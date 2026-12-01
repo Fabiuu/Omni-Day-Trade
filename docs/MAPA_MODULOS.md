@@ -140,6 +140,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/backoff_429.py`: Backoff exponencial com jitter para 429 (GDELT): 1 pedido por janela, estado so apos o primeiro 429, linha de saude 'limitado' (assistente 30/11 BRT).
 - `engine/data/base_study.py`: Estudo de base sobre historico longo M15 (DONO,
 - `engine/data/bea_calendar.py`: Offline BEA Release Schedule parser.
+- `engine/data/collector_health.py` [sem-import]: Monitor de saude dos coletores: classifica ok/degradado/parado pela idade do ultimo dado vs limiares do config; fail-closed em config invalido.
 - `engine/data/candle_import.py` [sem-import]: Strict, read-only import of portable collector OHLC captures.
 - `engine/data/candle_ticks_sombra.py`: Candle de 1 min montado dos ticks em modo SOMBRA (ODT_CANDLE_TICKS): so grava local vs API, nunca decide (assistente 30/11).
 - `engine/data/cftc_legacy_transform.py` [sem-import]: CFTC Legacy Futures Only transformer — OFFLINE ONLY.

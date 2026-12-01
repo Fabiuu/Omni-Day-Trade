@@ -64,6 +64,7 @@ engine/bridge/telemetry.py
 engine/coletor.py
 engine/collector_work.py
 engine/data/backfill.py
+engine/data/collector_health.py
 engine/data/candle_import.py
 engine/data/cftc_legacy_transform.py
 engine/data/confidence_calibration.py
