@@ -7,6 +7,8 @@ import sqlite3
 import time
 import os
 
+import jsonschema
+
 from engine.alerts import AlertQueue, _default_queue, enqueue_deduplicated
 
 
@@ -24,22 +26,40 @@ SOURCE_LABELS = {
 }
 
 
+_CONFIG_SCHEMA = {
+    "type": "object",
+    "additionalProperties": {"type": "number", "exclusiveMinimum": 0},
+}
+
+
 def _load_external_config(config_path=None):
-    """Carrega limiares de config externo com fallback nos DEFAULT_LIMITS."""
+    """Carrega limiares do config externo.
+
+    Arquivo AUSENTE: usa DEFAULT_LIMITS (comportamento antigo, silencioso).
+    Arquivo PRESENTE mas invalido (JSON quebrado, ilegível ou fora do schema):
+    FAIL-CLOSED — erro claro no log + alerta na fila, e levanta ValueError.
+    NUNCA segue com limiares padrão em silêncio.
+    """
     if config_path is None:
         config_path = os.path.join(os.path.dirname(__file__), "..", "config", "collector_health.json")
+    if not os.path.exists(config_path):
+        return DEFAULT_LIMITS.copy()
     try:
-        if os.path.exists(config_path):
-            with open(config_path, 'r') as f:
-                external_config = json.load(f)
-                # Mescla com DEFAULT_LIMITS, dando prioridade ao config externo
-                merged_config = DEFAULT_LIMITS.copy()
-                merged_config.update(external_config)
-                return merged_config
-    except (json.JSONDecodeError, IOError, OSError):
-        pass
-    # Fallback para DEFAULT_LIMITS se config não existir ou falhar
-    return DEFAULT_LIMITS.copy()
+        with open(config_path, 'r') as f:
+            external_config = json.load(f)
+    except (json.JSONDecodeError, IOError, OSError) as e:
+        motivo = f"{config_path}: {e}"
+        print(f"ERROR collector_health config invalido: {motivo}")
+        raise ValueError(f"collector_health config invalido: {motivo}") from e
+    try:
+        jsonschema.validate(external_config, _CONFIG_SCHEMA)
+    except jsonschema.ValidationError as e:
+        motivo = f"{config_path}: fora do schema: {e.message}"
+        print(f"ERROR collector_health config invalido: {motivo}")
+        raise ValueError(f"collector_health config invalido: {motivo}") from e
+    merged_config = DEFAULT_LIMITS.copy()
+    merged_config.update(external_config)
+    return merged_config
 
 
 def _valid_epoch(value) -> float | None:
@@ -87,7 +107,13 @@ async def check_collector_health(conn, limits=None, *, now=None, queue: AlertQue
     
     # Carrega config externo se não foi fornecido explicitamente
     if limits is None:
-        limits = _load_external_config()
+        try:
+            limits = _load_external_config()
+        except ValueError as e:
+            await enqueue_deduplicated(
+                conn, queue, str(e), alert_type="collector_health_config",
+                target="config", window_s=DEDUP_WINDOW_S, now=now)
+            raise
     else:
         limits = limits or {}
     

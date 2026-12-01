@@ -70,7 +70,7 @@ class TestCollectorHealthConfig(unittest.TestCase):
             self.assertEqual(result["deriv_ticks"], 300)
     
     def test_load_external_config_com_json_invalido(self):
-        """Testa fallback quando JSON é inválido."""
+        """JSON presente mas invalido = falha alto (fail-closed)."""
         # Mock do caminho do config
         with patch('engine.collector_health.os.path.join') as mock_join, \
              patch('engine.collector_health.os.path.exists') as mock_exists, \
@@ -81,15 +81,13 @@ class TestCollectorHealthConfig(unittest.TestCase):
             mock_exists.return_value = True
             mock_json_load.side_effect = json.JSONDecodeError("Invalid JSON", "", 0)
             
-            result = _load_external_config()
-            
-            # Deve fallback para DEFAULT_LIMITS
-            self.assertEqual(result["rss_sentiment"], 7200)
-            self.assertEqual(result["economic_calendar"], 86400)
-            self.assertEqual(result["deriv_ticks"], 300)
+            # FAIL-CLOSED (ordem 12:06): JSON presente mas invalido FALHA ALTO,
+            # sem seguir com limiares padrao em silencio.
+            with self.assertRaises(ValueError):
+                _load_external_config()
     
     def test_load_external_config_com_erro_io(self):
-        """Testa fallback quando há erro de IO."""
+        """Arquivo presente mas ilegivel = falha alto (fail-closed)."""
         # Mock do caminho do config
         with patch('engine.collector_health.os.path.join') as mock_join, \
              patch('engine.collector_health.os.path.exists') as mock_exists, \
@@ -99,12 +97,9 @@ class TestCollectorHealthConfig(unittest.TestCase):
             mock_exists.return_value = True
             mock_open.side_effect = IOError("File not accessible")
             
-            result = _load_external_config()
-            
-            # Deve fallback para DEFAULT_LIMITS
-            self.assertEqual(result["rss_sentiment"], 7200)
-            self.assertEqual(result["economic_calendar"], 86400)
-            self.assertEqual(result["deriv_ticks"], 300)
+            # FAIL-CLOSED (ordem 12:06): arquivo presente mas ilegivel FALHA ALTO.
+            with self.assertRaises(ValueError):
+                _load_external_config()
     
     @patch('engine.collector_health._load_external_config')
     def test_check_collector_health_usa_config_externo(self, mock_load_config):
