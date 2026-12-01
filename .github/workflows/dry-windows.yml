@@ -119,19 +119,21 @@ jobs:
           $p=Start-Process -FilePath $py -ArgumentList @('-m','engine.api.painel_readonly_main','--host','127.0.0.1','--port','3100') -WorkingDirectory (Join-Path $d 'app') -PassThru -WindowStyle Hidden -RedirectStandardOutput $pOut -RedirectStandardError $pErr
           try {
             $ok=$false
-            $tentativas=90  # 1a abertura pode demorar (Defender/first-run): ate 180s
-            foreach($i in 1..$tentativas){
+            $fim=(Get-Date).AddSeconds(180)  # 1a abertura pode demorar (Defender/first-run)
+            while((Get-Date) -lt $fim -and -not $ok){
               Start-Sleep -Seconds 2
-              foreach($alvo in @('http://127.0.0.1:3100/saude','http://localhost:3100/saude','http://[::1]:3100/saude')){
+              foreach($alvo in @('http://127.0.0.1:3100/saude','http://127.0.0.1:3100/health','http://localhost:3100/saude','http://[::1]:3100/saude')){
                 try { $resp=Invoke-WebRequest -Uri $alvo -UseBasicParsing -TimeoutSec 5; if($resp.StatusCode -eq 200){ Write-Output ("probe OK em " + $alvo); $ok=$true; break } } catch {}
               }
-              if($ok){ break }
             }
             if(-not $ok){
               Write-Output '--- painel stdout (ultimas 60 linhas) ---'
               if(Test-Path $pOut){ Get-Content $pOut -Tail 60 }
               Write-Output '--- painel stderr (ultimas 60 linhas) ---'
               if(Test-Path $pErr){ Get-Content $pErr -Tail 60 }
+              Write-Output '--- painel-api.log (ultimas 80 linhas; stdout/stderr do painel sao redirecionados pra ca) ---'
+              $apiLog=Join-Path $d 'app\painel-api.log'
+              if(Test-Path $apiLog){ Get-Content $apiLog -Tail 80 }
               Write-Output '--- netstat porta 3100 ---'
               netstat -ano | Select-String ':3100'
               Write-Output '--- Get-Process python ---'
