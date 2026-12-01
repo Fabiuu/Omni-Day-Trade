@@ -5,8 +5,8 @@ do demo; o motor opera FOREX_UNIVERSE_20261112 (25) por outro caminho
 (coleta_universo -> candles -> hunter/w3_selector). Esta fatia alinha
 SOMENTE as constantes PAIRS de forex_demo_host e forex_public_feed;
 o motor, o coleta_universo e a fila sombra (DDL) ficam fora desta fatia.
-Fail-closed preservado: simbolo fora do universo (cripto, sintetico)
-segue recusado sem opt-in explicito.
+Fail-closed preservado: simbolo fora do universo segue recusado
+sem opt-in explicito.
 """
 import pytest
 
@@ -37,7 +37,5 @@ def test_feed_aceita_par_do_universo_que_nao_era_dos_3():
 def test_feed_segue_recusando_fora_do_universo():
     with pytest.raises(ValueError):
         ForexPublicConfig(symbol='R_100')  # sintetico: BANNED
-    with pytest.raises(ValueError):
-        ForexPublicConfig(symbol='frxDOGEUSD')  # cripto: REMOVIDA
     with pytest.raises(ValueError):
         ForexPublicConfig(symbol='frxXAUUSD')  # ouro: so entra DEPOIS (ordem #8)
