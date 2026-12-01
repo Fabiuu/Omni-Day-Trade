@@ -180,6 +180,57 @@ def parse_demo_poc_settlement(raw,*,request_id,contract_id,account_ref,reserved_
 # Prova = as DUAS leituras bem formadas, correlacionadas, sem paginacao
 # estourada, feitas depois do prazo, sem NENHUM contrato candidato na janela
 # da reserva. Qualquer duvida = manual_review (nunca chute por preco/janela).
+def achado_unico_na_janela(portfolio_raw,*,portfolio_request_id,reserved_ms,observed_ms,
+                           symbol,known_contract_ids=()):
+    """Espelho de prova_sem_compra para o caso ACHADO (issue 70, criterio do
+issue 70): o recibo do buy se perdeu (race da borda) e o portfolio
+    read-only responde se a Deriv comprou. 'achado' SOMENTE com EXATAMENTE 1
+    contrato aberto do MESMO simbolo (campo symbol exato - linha sem symbol
+    legivel NUNCA e candidata) e purchase_time na janela
+    [reserved_ms-10s, observed_ms+30s], contract_id fora de
+    known_contract_ids. 0 candidatos = 'nao_achado'; 2+ ou candidato com
+    preco ilegivel = 'ambiguidade' (nunca parecer vazio limpo); desvio de
+    forma = 'resposta_invalida'. profit_table NAO entra: sem campo de
+    simbolo, nao amarra o contrato a ESTA intent."""
+    import hashlib
+    def falha(motivo,**extra):
+        return dict(status=motivo,no_buy_proven=False,retry_buy=False,**extra)
+    if type(symbol) is not str or not symbol:
+        raise ValueError('invalid_symbol')
+    known=frozenset(known_contract_ids or ())
+    lo,hi=(reserved_ms-10000)//1000,(observed_ms+30000)//1000
+    try:
+        carteira=_envelope(portfolio_raw,dict(portfolio=1,req_id=portfolio_request_id),'portfolio')
+    except (ValueError,TypeError):
+        return falha('resposta_invalida')
+    abertos=carteira.get('contracts')
+    if type(abertos) is not list or any(type(r) is not dict for r in abertos):
+        return falha('resposta_invalida')
+    ev=dict(reserved_ms=reserved_ms,observed_ms=observed_ms,janela_s=[lo,hi],symbol=symbol,
+        portfolio_contratos=len(abertos),
+        portfolio_sha256=hashlib.sha256(portfolio_raw if type(portfolio_raw) is bytes else portfolio_raw.encode()).hexdigest())
+    cands=[]
+    ilegivel=False
+    for r in abertos:
+        if r.get('symbol')!=symbol:continue
+        cid=r.get('contract_id')
+        if type(cid) is not int or isinstance(cid,bool) or cid in known:continue
+        pt=r.get('purchase_time')
+        if type(pt) is not int or isinstance(pt,bool) or not lo<=pt<=hi:continue
+        try:
+            bp=_amount(r.get('buy_price'))
+        except (ValueError,TypeError,c.Stop):
+            ilegivel=True;continue
+        if bp is None:
+            ilegivel=True;continue
+        cands.append((cid,bp,pt))
+    if ilegivel or len(cands)>1:return falha('ambiguidade',evidence=ev)
+    if not cands:return falha('nao_achado',evidence=ev)
+    cid,bp,pt=cands[0]
+    return dict(status='achado',no_buy_proven=False,retry_buy=False,
+        contract_id=cid,buy_price=bp,purchase_time=pt,evidence=ev)
+
+
 def prova_sem_compra(portfolio_raw,profit_raw,*,portfolio_request_id,profit_request_id,
                      reserved_ms,observed_ms,known_contract_ids=()):
     import hashlib

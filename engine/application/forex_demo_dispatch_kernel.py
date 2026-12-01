@@ -9,7 +9,7 @@ from decimal import Decimal
 import math
 import re
 from engine.data.deriv_demo_write_boundary import StopWriteBoundary
-from engine.data.deriv_demo_reconciliation import parse_demo_buy_receipt,parse_demo_profit_table,parse_demo_poc_settlement,DemoSettlementEvidence
+from engine.data.deriv_demo_reconciliation import parse_demo_buy_receipt,parse_demo_profit_table,parse_demo_poc_settlement,DemoSettlementEvidence,DemoBuyReceipt
 from engine.application.forex_demo_dispatch_ledger import ReservedDemoIntent,persist_demo_unknown,persist_demo_buy_receipt,persist_demo_corte_no_buy,_account_ref
 from engine.application.forex_decision_evidence import bind_dispatch_evidence, EvidenceBindingError
 
@@ -150,6 +150,23 @@ class DemoDispatchKernel:
         self._written=True
         return dict(status='written_unknown_awaiting_receipt',environment='demo',retry_buy=False,
             broker_acceptance_verified=False,execution_allowed=False,purchase_allowed=False)
+
+    def adopt_reconciled(self,*,contract_id,buy_price):
+        """issue 70: recuperacao pos-perda do recibo
+        (race da borda) - a reconciliacao read-only achou EXATAMENTE 1
+        contrato aberto na janela (achado_unico_na_janela). Persiste pelo
+        MESMO caminho do recibo (persist_demo_buy_receipt, todos os guards) e
+        o fluxo segue para o settlement normal (POC). Exige dispatch
+        'written' e nenhum recibo previo; NUNCA reenvia buy."""
+        if not self._attempted or not self._written:raise ValueError('adopt_requires_written')
+        if self._receipt is not None:raise ValueError('dispatch_conflicting_buy_receipt')
+        if type(buy_price) is not Decimal:raise ValueError('typed_price_required')
+        receipt=DemoBuyReceipt(contract_id,_account_ref(self._binding.scope),self._rid,
+            Decimal(1) if self._price==1 else Decimal(repr(self._price)))
+        persist_demo_buy_receipt(self._conn,binding=self._binding,context=self._context,receipt=receipt)
+        self._receipt=receipt
+        return dict(status='bought_unrecorded_awaiting_settlement',environment='demo',
+            retry_buy=False,execution_allowed=False,purchase_allowed=False,reconciled=True)
 
     def record_buy_receipt(self,raw):
         # Drain cancellation may leave a real frame. Permit saving a later exact
