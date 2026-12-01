@@ -28,3 +28,7 @@ codex.log
 config/drive_token.json
 config/drive_credentials.json
 ops/host/.test-gate/
+
+# artefatos de runtime locais (ordem dono 01/12 05:02)
+data.db
+engine/data/out/
