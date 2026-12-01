@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Forex Demo Monitor Collectors - System Monitor",
+  "description": "Monitor de coletores para demo forex (monitoramento de sistema)",
+  "type": "object",
+  "schema_version": 1,
+  "required": ["state", "rss_mb", "cpu_pct"],
+  "properties": {
+    "state": {
+      "description": "Estado da coleta",
+      "type": "string",
+      "enum": ["ok"]
+    },
+    "rss_mb": {
+      "description": "Uso de RSS em megabytes",
+      "type": "number",
+      "minimum": 0
+    },
+    "cpu_pct": {
+      "description": "Uso de CPU em porcentagem",
+      "type": ["number", "null"],
+      "minimum": 0,
+      "maximum": 100
+    },
+    "machine_mem_pct": {
+      "description": "Uso de memória da máquina em porcentagem",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "platform": {
+      "description": "Plataforma do sistema",
+      "type": "string",
+      "enum": ["linux", "windows"]
+    }
+  }
+}
