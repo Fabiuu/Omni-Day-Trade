@@ -187,7 +187,8 @@ def _normaliza(obj, tmp_path):
         return [_normaliza(v, tmp_path) for v in obj]
     if isinstance(obj, str):
         import re as _re
-        s = obj.replace(str(tmp_path), '<TMP>')
+        s = obj.replace(str(tmp_path), '<TMP>').replace(
+            str(tmp_path).replace('\\', '/'), '<TMP>')
         # pid do processo (cycle-log, logs) e req_id aleatorio do
         # protocolo WS NUNCA sao parte da decisao: fora do digest.
         s = _re.sub(r'"pid":\s*\d+', '"pid":<PID>', s)
