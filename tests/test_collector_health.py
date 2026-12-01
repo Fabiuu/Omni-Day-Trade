@@ -1,20 +1,19 @@
 """Testes para monitor de saúde de coletores."""
 import datetime as dt
-import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch, MagicMock
 
 from engine.data.collector_health import CollectorHealthMonitor, CollectorHealthConfig
 
 
 class TestCollectorHealth(unittest.TestCase):
-    """Testes básicos para monitor de health de coletores."""
+    """Testes para monitor de health de coletores."""
     
     def setUp(self):
         """Configura ambiente de teste."""
         self.temp_dir = tempfile.mkdtemp()
-        self.db_path = Path(self.temp_dir) / "test.db"
         self.config_path = Path(self.temp_dir) / "config.json"
         
         # Config de teste
@@ -41,66 +40,50 @@ class TestCollectorHealth(unittest.TestCase):
     
     def test_collector_status_ok(self):
         """Testa status 'ok' quando dados estão frescos."""
-        # Cria banco de teste com dados recentes
-        conn = sqlite3.connect(self.db_path)
-        conn.execute("CREATE TABLE news_sentiment_items (source TEXT, fetched_at TEXT)")
-        conn.execute("INSERT INTO news_sentiment_items VALUES (?, ?)", 
-                    ("test_collector", "2024-01-01T12:00:00Z"))
-        conn.commit()
-        conn.close()
+        monitor = CollectorHealthMonitor(str(self.config_path))
         
-        monitor = CollectorHealthMonitor(str(self.config_path), str(self.db_path))
+        # Mock do método _get_latest_timestamp
+        fresh_time = dt.datetime(2024, 1, 1, 12, 0, 0, tzinfo=dt.timezone.utc)
+        current_time = dt.datetime(2024, 1, 1, 13, 0, 0, tzinfo=dt.timezone.utc)
         
-        # Mock timestamp atual (1 hora depois)
-        original_check = monitor.check_collectors_health
-        monitor.check_collectors_health = lambda: {
-            "collectors": [{
-                "name": "test_collector",
-                "status": "ok",
-                "timestamp_last_data": "2024-01-01T12:00:00Z",
-                "schema_version": "1.0"
-            }]
-        }
-        
-        report = monitor.check_collectors_health()
-        collector = report["collectors"][0]
-        self.assertEqual(collector["status"], "ok")
+        with patch.object(monitor, '_get_latest_timestamp', return_value=fresh_time), \
+             patch('engine.data.collector_health.dt') as mock_dt:
+            mock_dt.datetime.now.return_value = current_time
+            
+            report = monitor.check_collectors_health()
+            collector = report["collectors"][0]
+            self.assertEqual(collector["status"], "ok")
     
     def test_collector_status_degraded(self):
         """Testa status 'degraded' quando dados estão velhos."""
-        monitor = CollectorHealthMonitor(str(self.config_path), str(self.db_path))
+        monitor = CollectorHealthMonitor(str(self.config_path))
         
-        # Mock relatório para coletor degradado
-        monitor.check_collectors_health = lambda: {
-            "collectors": [{
-                "name": "test_collector",
-                "status": "degraded",
-                "timestamp_last_data": "2024-01-01T10:00:00Z",
-                "schema_version": "1.0"
-            }]
-        }
+        # Mock do método _get_latest_timestamp (dados de 2 horas atrás)
+        old_time = dt.datetime(2024, 1, 1, 11, 0, 0, tzinfo=dt.timezone.utc)
+        current_time = dt.datetime(2024, 1, 1, 13, 0, 0, tzinfo=dt.timezone.utc)
         
-        report = monitor.check_collectors_health()
-        collector = report["collectors"][0]
-        self.assertEqual(collector["status"], "degraded")
+        with patch.object(monitor, '_get_latest_timestamp', return_value=old_time), \
+             patch('engine.data.collector_health.dt') as mock_dt:
+            mock_dt.datetime.now.return_value = current_time
+            
+            report = monitor.check_collectors_health()
+            collector = report["collectors"][0]
+            self.assertEqual(collector["status"], "degraded")
     
     def test_collector_status_stopped(self):
         """Testa status 'stopped' quando não há dados."""
-        monitor = CollectorHealthMonitor(str(self.config_path), str(self.db_path))
+        monitor = CollectorHealthMonitor(str(self.config_path))
         
-        # Mock relatório para coletor parado
-        monitor.check_collectors_health = lambda: {
-            "collectors": [{
-                "name": "test_collector",
-                "status": "stopped",
-                "timestamp_last_data": None,
-                "schema_version": "1.0"
-            }]
-        }
+        # Mock do método _get_latest_timestamp (sem dados)
+        current_time = dt.datetime(2024, 1, 1, 13, 0, 0, tzinfo=dt.timezone.utc)
         
-        report = monitor.check_collectors_health()
-        collector = report["collectors"][0]
-        self.assertEqual(collector["status"], "stopped")
+        with patch.object(monitor, '_get_latest_timestamp', return_value=None), \
+             patch('engine.data.collector_health.dt') as mock_dt:
+            mock_dt.datetime.now.return_value = current_time
+            
+            report = monitor.check_collectors_health()
+            collector = report["collectors"][0]
+            self.assertEqual(collector["status"], "stopped")
 
 
 if __name__ == '__main__':
