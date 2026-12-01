@@ -1,0 +1,49 @@
+name: precisa-ok-gate
+
+# Trava de dinheiro: PR que toca caminho de dinheiro recebe a label
+# 'precisa-ok' automaticamente e este check FALHA enquanto a label estiver
+# presente. A label sai so manualmente, com OK do dono (registro na issue 59).
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: aplica label por path e falha enquanto presente
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          ACTION_NAME: ${{ github.event.action }}
+        run: |
+          set -euo pipefail
+          files=$(gh api "repos/$REPO/pulls/$PR/files?per_page=300" --paginate --jq '.[].filename')
+          match=0
+          for f in $files; do
+            case "$f" in
+              engine/application/*|engine/risk/*|engine/deriv/*|engine/execution/*|engine/jobs/*|engine/storage/*|engine/data/*|scripts/*|.github/workflows/*)
+                match=1; break;;
+            esac
+          done
+          labeled=$(gh api "repos/$REPO/issues/$PR/labels" --jq '[.[].name] | map(select(. == "precisa-ok")) | length')
+          case "$ACTION_NAME" in
+            opened|synchronize|reopened)
+              if [ "$match" = 1 ] && [ "$labeled" = 0 ]; then
+                gh api "repos/$REPO/issues/$PR/labels" -f 'labels[]=precisa-ok' >/dev/null
+                labeled=1
+                echo "label precisa-ok aplicada (paths de dinheiro no diff)"
+              fi
+              ;;
+          esac
+          if [ "$labeled" != 0 ]; then
+            echo "::error::PR rotulado 'precisa-ok': merge bloqueado ate OK do dono e remocao manual da label."
+            exit 1
+          fi
+          echo "sem label precisa-ok: gate verde"
