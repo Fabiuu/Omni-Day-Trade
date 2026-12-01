@@ -7,7 +7,9 @@ from engine.data.current_public_contract import CurrentPublicConfig,candle_reque
 from engine.data.current_public_stream import StreamStopped
 from engine.models import Candle
 from engine.relay.public_api_diagnostic import PUBLIC_OPTIONS_WS
-PAIRS=('frxEURUSD','frxGBPUSD','frxUSDJPY')
+# #8 (decisao registrada): feed publico alinhado ao universo do motor.
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112 as _UNI
+PAIRS=tuple(sorted(_UNI))
 SCHEDULE_TTL_S=600  # agenda verificada expira (Driver v15): stale = desconhecido
 
 
