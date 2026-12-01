@@ -76,8 +76,10 @@ T0 = float(BORDA - 960)
 
 # Pin do HEAD pre-cirurgia (2af30f37, 30/11): borda real 15:45 BRT
 # (frxAUDJPY PUT, contrato 22361801119) -> settled com 1 ordem.
-DIGEST_ESPERADO = ('1146e91b59ef14393ffbf151e4a5981f227924352'
-                   '6c32f921b2c751ded17a447')
+# Re-pinado apos ordenar rows do db por conteudo (digest nao depende
+# mais da ordem de insercao, que varia com o scheduling async).
+DIGEST_ESPERADO = ('2f18b1de7bef746b0a3fbbaa94e7b7f742a707f'
+                   '3c4d64db0251ccbff900513e8')
 
 
 class FeedFixture:
@@ -180,6 +182,22 @@ ARQUIVOS_VOLATEIS = ('crash-faulthandler.log', 'runner-ram-metrics.csv',
                      'telemetria.jsonl', 'saude-fontes/')
 
 
+def _variantes_path(tmp_path):
+    p = str(tmp_path)
+    vs = {p, p.replace('\\', '/')}
+    if os.name == 'nt':
+        # runner do GitHub expoe TEMP com short name 8.3
+        # (C:\Users\RUNNER~1\...): os logs podem carregar essa forma.
+        import ctypes
+        buf = ctypes.create_unicode_buffer(1024)
+        ctypes.windll.kernel32.GetShortPathNameW(p, buf, 1024)
+        if buf.value:
+            vs.update({buf.value, buf.value.replace('\\', '/')})
+        rp = os.path.realpath(p)
+        vs.update({rp, rp.replace('\\', '/')})
+    return vs
+
+
 def _normaliza(obj, tmp_path):
     if isinstance(obj, dict):
         return {k: _normaliza(v, tmp_path) for k, v in sorted(obj.items())}
@@ -187,8 +205,9 @@ def _normaliza(obj, tmp_path):
         return [_normaliza(v, tmp_path) for v in obj]
     if isinstance(obj, str):
         import re as _re
-        s = obj.replace(str(tmp_path), '<TMP>').replace(
-            str(tmp_path).replace('\\', '/'), '<TMP>')
+        s = obj
+        for v in _variantes_path(tmp_path):
+            s = s.replace(v, '<TMP>')
         # pid do processo (cycle-log, logs) e req_id aleatorio do
         # protocolo WS NUNCA sao parte da decisao: fora do digest.
         s = _re.sub(r'"pid":\s*\d+', '"pid":<PID>', s)
@@ -207,7 +226,11 @@ def _digest_run(tmp_path, out):
             "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
         for t in tabelas:
             cols = [c[1] for c in conn.execute(f'PRAGMA table_info({t})')]
-            rows = conn.execute(f'SELECT * FROM {t}').fetchall()
+            # ordem de insercao pode variar com o scheduling async do
+            # ProactorEventLoop no Windows: digest e sobre CONTEUDO.
+            ordem = ', '.join('"%s"' % c for c in cols)
+            rows = conn.execute(
+                f'SELECT * FROM {t} ORDER BY {ordem}').fetchall()
             partes['db'][t] = _normaliza(
                 {'cols': cols, 'rows': rows}, tmp_path)
         conn.close()
@@ -215,7 +238,10 @@ def _digest_run(tmp_path, out):
     if work.exists():
         for p in sorted(work.rglob('*')):
             if p.is_file():
-                rel = str(p.relative_to(work))
+                # as_posix: no Windows rel viria com backslash e furaria
+                # o filtro de volateis ('saude-fontes/' nao casa com
+                # 'saude-fontes\\...') e divergiria do digest do Linux.
+                rel = p.relative_to(work).as_posix()
                 if any(v in rel for v in ARQUIVOS_VOLATEIS):
                     continue
                 try:
@@ -225,6 +251,35 @@ def _digest_run(tmp_path, out):
                 partes['arquivos'][rel] = _normaliza(txt, tmp_path)
     canon = json.dumps(partes, sort_keys=True, default=str)
     return hashlib.sha256(canon.encode()).hexdigest(), partes
+
+
+def _explica_diff(a, b, caminho=''):
+    """Primeira diferenca entre duas arvores de digest (diagnostico de
+    nao-determinismo: mostra O QUE diverge entre 2 runs, nao so o hash)."""
+    if type(a) is not type(b):
+        return '%s: tipo %r vs %r' % (caminho, type(a).__name__,
+                                      type(b).__name__)
+    if isinstance(a, dict):
+        ka, kb = set(a), set(b)
+        if ka != kb:
+            return '%s: chaves a+=%r b+=%r' % (caminho, sorted(ka - kb),
+                                              sorted(kb - ka))
+        for k in sorted(a):
+            r = _explica_diff(a[k], b[k], '%s/%s' % (caminho, k))
+            if r:
+                return r
+        return ''
+    if isinstance(a, list):
+        if len(a) != len(b):
+            return '%s: len %d vs %d' % (caminho, len(a), len(b))
+        for i, (x, y) in enumerate(zip(a, b)):
+            r = _explica_diff(x, y, '%s[%d]' % (caminho, i))
+            if r:
+                return r
+        return ''
+    if a != b:
+        return '%s: %r vs %r' % (caminho, str(a)[:160], str(b)[:160])
+    return ''
 
 
 async def _dirige_borda_fixture(tmp_path, monkeypatch, capsys):
@@ -284,9 +339,15 @@ async def test_golden_off_byte_a_byte(tmp_path, monkeypatch, capsys):
     # rollback explicito: ODT_MULTI_PAR=0 (pre-cirurgia a flag nao existe;
     # pos-cirurgia prova o caminho serial congelado)
     monkeypatch.setenv('ODT_MULTI_PAR', '0')
+    # tooling que honra SOURCE_DATE_EPOCH fica deterministico entre runs
+    monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
     out_a = await _dirige_borda_fixture(tmp_path / 'a', monkeypatch, capsys)
     digest_a, _ = _digest_run(tmp_path / 'a', out_a)
     out_b = await _dirige_borda_fixture(tmp_path / 'b', monkeypatch, capsys)
-    digest_b, _ = _digest_run(tmp_path / 'b', out_b)
-    assert digest_a == digest_b, 'run da fixture nao e deterministico'
+    digest_b, partes_b = _digest_run(tmp_path / 'b', out_b)
+    if digest_a != digest_b:
+        raise AssertionError('run da fixture nao e deterministico: ' +
+                             _explica_diff(_digest_run(tmp_path / 'a',
+                                                       out_a)[1],
+                                           partes_b))
     assert digest_a == DIGEST_ESPERADO

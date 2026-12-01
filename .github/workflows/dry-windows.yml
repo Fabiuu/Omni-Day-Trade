@@ -1,0 +1,191 @@
+name: dry-windows
+# Windows dry parity (owner rule 22:41/22:42): what used to only run on the
+# reception PC dry now runs on a clean Windows runner. Push to main = full
+# dry (install, open, run, uninstall). PRs run the same gates. Zero new
+# errors reaching the PC.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  installer-dry:
+    name: windows dry (install/boot/panel/uninstall)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
+      - name: dry evidence from secret (zero-exposure, fail-closed)
+        env:
+          DRY_EVIDENCE_JSON: ${{ secrets.DRY_EVIDENCE_JSON }}
+        shell: pwsh
+        run: |
+          if([string]::IsNullOrWhiteSpace($env:DRY_EVIDENCE_JSON)){ throw 'secret DRY_EVIDENCE_JSON missing (maintained by the operator, PII-scanned)' }
+          New-Item -ItemType Directory -Force evidencia | Out-Null
+          [IO.File]::WriteAllText((Join-Path $PWD 'evidencia\dry-evidence.json'), $env:DRY_EVIDENCE_JSON, [Text.UTF8Encoding]::new($false))  # Set-Content -Encoding falhou no runner win2025
+
+      - name: PII scan of the evidence (mandatory, fail-closed)
+        shell: pwsh
+        run: |
+          $raw = Get-Content -Raw evidencia\dry-evidence.json
+          $padroes = @(
+            '(?i)fabio','(?i)fabin','(?i)henrique','(?i)corr[eê]a',
+            '(?i)scaling-space','(?i)dono [0-9]{2}/[0-9]{2}',
+            '[A-Za-z]:\\\\Users\\\\(?!Public)(?!Default)(?!runneradmin)[^"\\]+',
+            '(?i)"host(name)?"\s*:'
+          )
+          foreach($p in $padroes){
+            if($raw -match $p){ throw "evidence failed the PII scan (pattern: $p). Nothing was uploaded." }
+          }
+          Write-Output 'evidence PII scan: CLEAN'
+
+      - name: build payload
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_payload.ps1 `
+            -RepoDir "$env:GITHUB_WORKSPACE" `
+            -EvidencePath "$env:GITHUB_WORKSPACE\evidencia\dry-evidence.json" `
+            -Commit "$env:GITHUB_SHA" `
+            -LlmService "OmniDayTrade.NVIDIA.FreePrototype" `
+            -LlmUsername "nemotron-3-ultra"
+
+      - name: compile installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppBuild=ci" installer\omni_day_trade.iss
+          if($LASTEXITCODE -ne 0){ throw "ISCC failed: $LASTEXITCODE" }
+
+      - name: install into path WITH SPACES AND ACCENTS + file checks
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $log='dry-install.log'
+          function L($m){ $m | Tee-Object -FilePath $log -Append }
+          $d='C:\Omni Teste Com Espaço AcentoÇÃO'
+          $exe=(Get-ChildItem installer\saida\*.exe)[0].FullName
+          $p=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$d`"",'/TASKS=backupdiario,desktopicon') -Wait -PassThru
+          L ("install rc=" + $p.ExitCode)
+          if($p.ExitCode -ne 0){ throw "install failed rc=$($p.ExitCode)" }
+          foreach($f in 'app\ops\painel\omni-tray.ps1','python\python.exe','evidence\dry-evidence.json'){
+            if(-not (Test-Path (Join-Path $d $f))){ throw "missing in spaced/accented path: $f" }
+          }
+          $lnk="$env:USERPROFILE\Desktop\Omni Day Trade.lnk"
+          if(-not (Test-Path $lnk)){ throw "desktop shortcut missing: $lnk" }
+          L 'INSTALL_OK: payload installed, desktop shortcut present'
+
+      - name: tray argv proof + app bootstrap (same construction as the tray)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $log='dry-install.log'
+          function L($m){ $m | Tee-Object -FilePath $log -Append }
+          $d='C:\Omni Teste Com Espaço AcentoÇÃO'
+          $tray=Get-Content (Join-Path $d 'app\ops\painel\omni-tray.ps1') -Raw
+          $m=[regex]::Match($tray,'(?s)function ConvertTo-OmniArgLine[\s\S]*?\n\}')
+          if(-not $m.Success){ throw 'ConvertTo-OmniArgLine missing from installed omni-tray.ps1' }
+          Invoke-Expression $m.Value
+          $py=Join-Path $d 'python\python.exe'
+          $probe=Join-Path $env:TEMP 'argv-probe.py'
+          @('import json,sys','print(json.dumps(sys.argv[1:]))') | Set-Content $probe -Encoding ASCII
+          $saida=Join-Path $env:TEMP 'argv-probe.json'
+          $q=Start-Process -FilePath $py -ArgumentList (ConvertTo-OmniArgLine @($probe,'--install-dir',$d)) -RedirectStandardOutput $saida -Wait -PassThru -WindowStyle Hidden
+          if($q.ExitCode -ne 0){ throw "argv probe rc=$($q.ExitCode)" }
+          $argv=Get-Content $saida -Raw | ConvertFrom-Json
+          if($argv.Count -ne 2 -or $argv[1] -ne $d){ throw 'spaced/accented path did NOT arrive as a single argv item' }
+          L 'ARGV_OK: path with spaces+accents arrives as one argument'
+          $saida2=Join-Path $env:TEMP 'plano-espaco.json'
+          $r=Start-Process -FilePath $py -ArgumentList (ConvertTo-OmniArgLine @('-m','engine.application.omni_app_bootstrap','--install-dir',$d)) -WorkingDirectory (Join-Path $d 'app') -RedirectStandardOutput $saida2 -Wait -PassThru -WindowStyle Hidden
+          L ("bootstrap rc=" + $r.ExitCode)
+          if($r.ExitCode -ne 0){ throw 'bootstrap failed with spaced/accented path' }
+          L 'BOOTSTRAP_OK'
+
+      - name: panel probe on 127.0.0.1:3100
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d='C:\Omni Teste Com Espaço AcentoÇÃO'
+          $py=Join-Path $d 'python\python.exe'
+          $pOut=Join-Path $env:TEMP 'painel-out.log'
+          $pErr=Join-Path $env:TEMP 'painel-err.log'
+          $p=Start-Process -FilePath $py -ArgumentList @('-m','engine.api.painel_readonly_main','--host','127.0.0.1','--port','3100') -WorkingDirectory (Join-Path $d 'app') -PassThru -WindowStyle Hidden -RedirectStandardOutput $pOut -RedirectStandardError $pErr
+          try {
+            $ok=$false
+            $fim=(Get-Date).AddSeconds(180)  # 1a abertura pode demorar (Defender/first-run)
+            while((Get-Date) -lt $fim -and -not $ok){
+              Start-Sleep -Seconds 2
+              foreach($alvo in @('http://127.0.0.1:3100/saude','http://127.0.0.1:3100/health','http://localhost:3100/saude','http://[::1]:3100/saude')){
+                try { $resp=Invoke-WebRequest -Uri $alvo -UseBasicParsing -TimeoutSec 5; Write-Output ("probe " + $alvo + " -> " + $resp.StatusCode); if($resp.StatusCode -eq 200){ $ok=$true; break } } catch { Write-Output ("probe " + $alvo + " -> " + $_.Exception.Message) }
+              }
+            }
+            if(-not $ok){
+              Write-Output '--- ultima sonda verbosa (curl.exe -v, 10s) ---'
+              curl.exe -v --max-time 10 http://127.0.0.1:3100/saude 2>&1 | Select-Object -First 40
+              Write-Output '--- painel stdout (ultimas 60 linhas) ---'
+              if(Test-Path $pOut){ Get-Content $pOut -Tail 60 }
+              Write-Output '--- painel stderr (ultimas 60 linhas) ---'
+              if(Test-Path $pErr){ Get-Content $pErr -Tail 60 }
+              Write-Output '--- painel-api.log (ultimas 80 linhas; stdout/stderr do painel sao redirecionados pra ca) ---'
+              $apiLog=Join-Path $d 'app\painel-api.log'
+              if(Test-Path $apiLog){ Get-Content $apiLog -Tail 80 }
+              Write-Output '--- netstat porta 3100 ---'
+              netstat -ano | Select-String ':3100'
+              Write-Output '--- Get-Process python ---'
+              Get-Process python* -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize
+              throw 'panel /saude did not answer 200 on 127.0.0.1:3100'
+            }
+            Write-Output 'PANEL_OK: /saude 200 on 127.0.0.1:3100'
+          } finally {
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: uninstall clean
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d='C:\Omni Teste Com Espaço AcentoÇÃO'
+          $u=Join-Path $d 'unins000.exe'
+          $v=Start-Process -FilePath $u -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          if($v.ExitCode -ne 0){ throw "uninstall failed rc=$($v.ExitCode)" }
+          Write-Output 'UNINSTALL_OK'
+
+      - name: upload dry logs (3-day retention)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-dry-logs-${{ github.run_id }}
+          path: dry-install.log
+          retention-days: 3
+
+  dry-3b:
+    name: dry 3B orchestration (offline, fixed seed)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: run mandatory dry scenarios (no network, no BUY ever)
+        env:
+          PYTHONHASHSEED: '0'
+        run: |
+          python scripts/dry_3b.py --cenario tres_aprovados_uma_sombra --logs-dir dry-logs
+          python scripts/dry_3b.py --cenario mesma_perna_moeda_segundo_vira_sombra --logs-dir dry-logs
+      - name: upload cycle-logs (feeds the final-build report; 3-day retention)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dry-cycle-logs-${{ github.run_id }}
+          path: dry-logs/
+          retention-days: 3
