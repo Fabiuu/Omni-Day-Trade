@@ -28,8 +28,8 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 1 |
 | engine/api/main.py | 563 | ativo via script | importado por scripts/preview_shadow.py | 3 | 15 | 14 |
 | engine/api/painel_estatico.py | 354 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 11 | 2 |
-| engine/api/painel_readonly.py | 148 | incompleto | so testes importam | 0 | 6 | 7 |
-| engine/api/painel_readonly_main.py | 89 | ferramenta | entrada propria | 0 | 1 | 4 |
+| engine/api/painel_readonly.py | 148 | incompleto | so testes importam | 0 | 6 | 8 |
+| engine/api/painel_readonly_main.py | 89 | ferramenta | entrada propria | 0 | 1 | 5 |
 | engine/api/primeiro_uso.py | 126 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | 1 | 0 | 1 |
 | engine/api/private_server.py | 47 | ferramenta | entrada propria | 0 | 1 | 1 |
 | engine/application/aplicador_contrato.py | 87 | faltando ligacao | so testes importam | 0 | 1 | 1 |
@@ -40,7 +40,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/forex_demo_buy_flag.py | 72 | ativo via script | importado por scripts/aceite_3_harness.py | 1 | 2 | 0 |
 | engine/application/forex_demo_monitor_collectors.py | 191 | ativo via script | importado por scripts/aceite_5_monitor.py | 1 | 1 | 0 |
 | engine/application/forex_observed_cycle.py | 108 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 1 | 2 |
-| engine/application/omni_app_bootstrap.py | 196 | ferramenta | entrada propria | 0 | 3 | 4 |
+| engine/application/omni_app_bootstrap.py | 196 | ferramenta | entrada propria | 0 | 3 | 5 |
 | engine/application/par_hora_sombra_ciclo.py | 59 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/application/session_binding.py | 76 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 2 | 2 |
 | engine/application/sources_runner.py | 125 | faltando ligacao | so testes importam | 0 | 1 | 1 |

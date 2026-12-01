@@ -227,6 +227,35 @@ def _digest_run(tmp_path, out):
     return hashlib.sha256(canon.encode()).hexdigest(), partes
 
 
+def _explica_diff(a, b, caminho=''):
+    """Primeira diferenca entre duas arvores de digest (diagnostico de
+    nao-determinismo: mostra O QUE diverge entre 2 runs, nao so o hash)."""
+    if type(a) is not type(b):
+        return '%s: tipo %r vs %r' % (caminho, type(a).__name__,
+                                      type(b).__name__)
+    if isinstance(a, dict):
+        ka, kb = set(a), set(b)
+        if ka != kb:
+            return '%s: chaves a+=%r b+=%r' % (caminho, sorted(ka - kb),
+                                              sorted(kb - ka))
+        for k in sorted(a):
+            r = _explica_diff(a[k], b[k], '%s/%s' % (caminho, k))
+            if r:
+                return r
+        return ''
+    if isinstance(a, list):
+        if len(a) != len(b):
+            return '%s: len %d vs %d' % (caminho, len(a), len(b))
+        for i, (x, y) in enumerate(zip(a, b)):
+            r = _explica_diff(x, y, '%s[%d]' % (caminho, i))
+            if r:
+                return r
+        return ''
+    if a != b:
+        return '%s: %r vs %r' % (caminho, str(a)[:160], str(b)[:160])
+    return ''
+
+
 async def _dirige_borda_fixture(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(runner, '_feed_contexts', _fake_contexts)
     clock = {'t': T0}
@@ -287,6 +316,10 @@ async def test_golden_off_byte_a_byte(tmp_path, monkeypatch, capsys):
     out_a = await _dirige_borda_fixture(tmp_path / 'a', monkeypatch, capsys)
     digest_a, _ = _digest_run(tmp_path / 'a', out_a)
     out_b = await _dirige_borda_fixture(tmp_path / 'b', monkeypatch, capsys)
-    digest_b, _ = _digest_run(tmp_path / 'b', out_b)
-    assert digest_a == digest_b, 'run da fixture nao e deterministico'
+    digest_b, partes_b = _digest_run(tmp_path / 'b', out_b)
+    if digest_a != digest_b:
+        raise AssertionError('run da fixture nao e deterministico: ' +
+                             _explica_diff(_digest_run(tmp_path / 'a',
+                                                       out_a)[1],
+                                           partes_b))
     assert digest_a == DIGEST_ESPERADO

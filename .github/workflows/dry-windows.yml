@@ -114,14 +114,22 @@ jobs:
           $ErrorActionPreference='Stop'
           $d='C:\Omni Teste Com Espaço AcentoÇÃO'
           $py=Join-Path $d 'python\python.exe'
-          $p=Start-Process -FilePath $py -ArgumentList @('-m','engine.api.painel_readonly_main','--host','127.0.0.1','--port','3100') -WorkingDirectory (Join-Path $d 'app') -PassThru -WindowStyle Hidden
+          $pOut=Join-Path $env:TEMP 'painel-out.log'
+          $pErr=Join-Path $env:TEMP 'painel-err.log'
+          $p=Start-Process -FilePath $py -ArgumentList @('-m','engine.api.painel_readonly_main','--host','127.0.0.1','--port','3100') -WorkingDirectory (Join-Path $d 'app') -PassThru -WindowStyle Hidden -RedirectStandardOutput $pOut -RedirectStandardError $pErr
           try {
             $ok=$false
             foreach($i in 1..30){
               Start-Sleep -Seconds 2
               try { $resp=Invoke-WebRequest -Uri 'http://127.0.0.1:3100/saude' -UseBasicParsing -TimeoutSec 5; if($resp.StatusCode -eq 200){ $ok=$true; break } } catch {}
             }
-            if(-not $ok){ throw 'panel /saude did not answer 200 on 127.0.0.1:3100' }
+            if(-not $ok){
+              Write-Output '--- painel stdout (ultimas 60 linhas) ---'
+              if(Test-Path $pOut){ Get-Content $pOut -Tail 60 }
+              Write-Output '--- painel stderr (ultimas 60 linhas) ---'
+              if(Test-Path $pErr){ Get-Content $pErr -Tail 60 }
+              throw 'panel /saude did not answer 200 on 127.0.0.1:3100'
+            }
             Write-Output 'PANEL_OK: /saude 200 on 127.0.0.1:3100'
           } finally {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
