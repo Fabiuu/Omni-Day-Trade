@@ -217,6 +217,17 @@ def test_vigia_por_posicao_dispara_antes_do_global(tmp_path):
         time.sleep(0.02)
     fim.set()
     assert disp.is_set()
+    # a thread do vigia sinaliza ANTES de gravar a trilha (disparou.set() ->
+    # _registra): espera limitada pela linha em vez de ler no mesmo instante
+    # (flake sob xdist: FileNotFoundError/IndexError no worker em carga)
+    for _ in range(200):
+        try:
+            ev = _eventos(tmp_path / 'work')
+        except FileNotFoundError:
+            ev = []
+        if ev:
+            break
+        time.sleep(0.02)
     assert _eventos(tmp_path / 'work')[-1]['por_posicao'] is True
 
 
