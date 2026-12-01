@@ -34,7 +34,10 @@ SCHEMAS = PKG / 'engine' / 'ops' / 'coleta_publica_schemas'
 
 
 def _sha(p):
-    return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+    # CRLF de checkout Windows (core.autocrlf) nao muda o conteudo logico:
+    # normaliza antes do hash pra pin valer igual nos dois SOs
+    return hashlib.sha256(
+        Path(p).read_bytes().replace(b'\r\n', b'\n')).hexdigest()
 
 
 def calcula_pins():

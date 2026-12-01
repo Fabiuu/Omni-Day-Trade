@@ -111,7 +111,7 @@ def test_flag_off_nao_chama_rotacao_nova(tmp_path, monkeypatch):
 
 def test_flag_on_roda_so_na_pasta_do_omni_e_com_teto_cheio(tmp_path, monkeypatch):
     c = _roda(tmp_path, monkeypatch, True)
-    assert c and all(x.endswith('backups') and '/r/' in x for x in c)
+    assert c and all(x.replace('\\', '/').endswith('/r/backups') for x in c)
     (tmp_path / 'x').mkdir()
     c2 = _roda(tmp_path / 'x', monkeypatch, True, suspenso=True)
     assert len(c2) == 1 and c2[0].endswith('backups')
