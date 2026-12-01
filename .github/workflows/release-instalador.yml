@@ -38,7 +38,7 @@ jobs:
         run: |
           if([string]::IsNullOrWhiteSpace($env:DRY_EVIDENCE_JSON)){ throw 'secret DRY_EVIDENCE_JSON ausente: o Driver cria antes do run e apaga depois' }
           New-Item -ItemType Directory -Force evidencia | Out-Null
-          Set-Content -Encoding UTF8 -NoNewline evidencia\dry-evidence.json $env:DRY_EVIDENCE_JSON
+          [IO.File]::WriteAllText("$PWD\evidencia\dry-evidence.json", $env:DRY_EVIDENCE_JSON, (New-Object System.Text.UTF8Encoding $false))
 
       - name: varredura PII da evidencia (obrigatoria, fail-closed)
         shell: pwsh
