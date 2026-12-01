@@ -1,0 +1,49 @@
+{
+  "schema_version": "1.0",
+  "type": "object",
+  "required": ["schema_version", "timestamp", "collectors"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version do schema do relatório de health"
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Timestamp UTC ISO 8601 do relatório"
+    },
+    "collectors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "status", "timestamp_last_data", "schema_version"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nome do coletor"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["ok", "degraded", "stopped"],
+            "description": "Status do coletor"
+          },
+          "timestamp_last_data": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Timestamp do último dado (ISO 8601 UTC ou null)"
+          },
+          "schema_version": {
+            "type": "string",
+            "description": "Version do schema em uso"
+          },
+          "age_s": {
+            "type": ["integer", "null"],
+            "minimum": 0,
+            "description": "Idade do dado em segundos (opcional)"
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}
