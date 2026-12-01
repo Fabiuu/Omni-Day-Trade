@@ -1,0 +1,52 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Coleta Universo - Forex Universe Collector",
+  "description": "Coletor público do universo forex (pacote 6, prioridade 1)",
+  "type": "object",
+  "schema_version": 1,
+  "required": ["mode", "symbols", "granularity_s", "ticks_count", "candles_count"],
+  "properties": {
+    "mode": {
+      "description": "Modo de operação",
+      "type": "string",
+      "enum": ["PUBLIC_DATA_ONLY"]
+    },
+    "symbols": {
+      "description": "Lista de símbolas forex coletados",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "granularity_s": {
+      "description": "Granularidade em segundos",
+      "type": "integer",
+      "minimum": 1
+    },
+    "ticks_count": {
+      "description": "Número total de ticks coletados",
+      "type": "integer",
+      "minimum": 0
+    },
+    "candles_count": {
+      "description": "Número total de candles coletados",
+      "type": "integer",
+      "minimum": 0
+    },
+    "duplicados": {
+      "description": "Número de ticks duplicados",
+      "type": "integer",
+      "minimum": 0
+    },
+    "atrasados": {
+      "description": "Número de ticks atrasados",
+      "type": "integer",
+      "minimum": 0
+    },
+    "atualizados": {
+      "description": "Número de candles atualizados",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

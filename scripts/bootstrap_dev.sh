@@ -54,3 +54,23 @@ fi
 echo "bootstrap OK: dir=$DIR branch=$BRANCH venv=$VENV gitleaks=$GLEAKS"
 "$VENV/bin/python" --version
 "$GLEAKS" version
+
+# 5) venv persistente do codespace (01/12): o python3 do codespace BLOQUEIA
+#    "pip install --user" (user site-packages desabilitado). Cria ~/venv312
+#    com o python3 do sistema (>= 3.12) e instala as deps de dev nele.
+#    Idempotente: pula se o venv ja tem pytest.
+VENV_CS="${VENV_CS_DIR:-$HOME/venv312}"
+if [ ! -x "$VENV_CS/bin/pytest" ]; then
+  python3 -m venv "$VENV_CS"
+  "$VENV_CS/bin/pip" install -q -r requirements-dev.txt
+fi
+
+
+# 6) pre-commit (01/12): regenera docs/INVENTARIO_MODULOS.md a cada commit
+#    que toca .py, pra o guard do CI nao travar PR por inventario velho.
+if [ -x "$VENV_CS/bin/pip" ] && [ ! -x "$VENV_CS/bin/pre-commit" ]; then
+  "$VENV_CS/bin/pip" install -q pre-commit
+fi
+if [ -x "$VENV_CS/bin/pre-commit" ] && [ -d "$DIR/.git" ]; then
+  (cd "$DIR" && "$VENV_CS/bin/pre-commit" install -q || true)
+fi

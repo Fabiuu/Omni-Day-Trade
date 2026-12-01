@@ -1,0 +1,62 @@
+# Dependabot configuration for Omni-Day-Trade
+version: 2
+updates:
+  # Enable version updates for pip packages
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    reviewers:
+      - "Fabiuu"
+    assignees:
+      - "Fabiuu"
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    groups:
+      pip-minor-patches:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+  
+  # Enable version updates for GitHub Actions
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    reviewers:
+      - "Fabiuu"
+    assignees:
+      - "Fabiuu"
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    groups:
+      actions-minor-patches:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Enable version updates for npm packages (for web directory)
+  - package-ecosystem: "npm"
+    directory: "/web"
+    schedule:
+      interval: "weekly"
+    reviewers:
+      - "Fabiuu"
+    assignees:
+      - "Fabiuu"
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+    groups:
+      npm-minor-patches:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

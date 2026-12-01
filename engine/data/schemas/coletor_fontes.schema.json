@@ -1,0 +1,34 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Coletor Fontes - Scheduled Sources Collector",
+  "description": "Coletor agendado das fontes APROVADAS (offline/demo, fila local)",
+  "type": "object",
+  "schema_version": 1,
+  "required": ["accepted", "queued", "failed"],
+  "properties": {
+    "accepted": {
+      "description": "Número de métricas aceitas",
+      "type": "integer",
+      "minimum": 0
+    },
+    "queued": {
+      "description": "IDs dos registros na fila",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "failed": {
+      "description": "Fontes que falharam com motivos",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "skipped_expired": {
+      "description": "Número de registros expirados pulados",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

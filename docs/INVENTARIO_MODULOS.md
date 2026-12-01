@@ -38,7 +38,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/forex_collection_materializer.py | 146 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 2 | 2 |
 | engine/application/forex_dedicated_demo_session.py | 123 | ativo via script | importado por scripts/aceite_2_harness.py, scripts/aceite_3_harness.py | 3 | 3 | 0 |
 | engine/application/forex_demo_buy_flag.py | 72 | ativo via script | importado por scripts/aceite_3_harness.py | 1 | 2 | 0 |
-| engine/application/forex_demo_monitor_collectors.py | 191 | ativo via script | importado por scripts/aceite_5_monitor.py | 1 | 1 | 0 |
+| engine/application/forex_demo_monitor_collectors.py | 191 | ativo via script | importado por scripts/aceite_5_monitor.py | 1 | 1 | 1 |
 | engine/application/forex_observed_cycle.py | 108 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 1 | 2 |
 | engine/application/omni_app_bootstrap.py | 196 | ferramenta | entrada propria | 0 | 3 | 5 |
 | engine/application/par_hora_sombra_ciclo.py | 59 | faltando ligacao | so testes importam | 0 | 1 | 1 |
@@ -46,7 +46,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/sources_runner.py | 125 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/application/windows_credential.py | 120 | ativo via script | importado por installer/guarda_token_repo.py, installer/update_inplace.py | 9 | 7 | 0 |
 | engine/backtest/capture_confidence.py | 256 | ativo via script | importado por scripts/validate_capture.py | 1 | 1 | 1 |
-| engine/backtest/collector_sqlite_harness.py | 49 | ferramenta | citado em ops/doc | 0 | 1 | 2 |
+| engine/backtest/collector_sqlite_harness.py | 49 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
 | engine/backtest/paper_rise_fall.py | 116 | faltando ligacao | so testes importam | 0 | 2 | 2 |
 | engine/backtest/runner.py | 160 | faltando ligacao | importado fora da lista por engine/backtest/__init__.py | 3 | 1 | 3 |
 | engine/backtest/team_comparison.py | 399 | ferramenta | entrada propria | 0 | 2 | 2 |
@@ -62,8 +62,8 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/bridge/relay_ref.py | 97 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/bridge/snapshot_producer.py | 264 | faltando ligacao | so outros sem-import importam: engine/bridge/panel_snapshot.py | 1 | 2 | 1 |
 | engine/bridge/telemetry.py | 646 | incompleto | so outros sem-import importam: engine/bridge/panel_snapshot.py, engine/bridge/relay_ref.py | 3 | 5 | 3 |
-| engine/coletor.py | 52 | ferramenta | entrada propria | 0 | 4 | 2 |
-| engine/collector_work.py | 185 | incompleto | so outros sem-import importam: engine/coletor.py | 1 | 3 | 1 |
+| engine/coletor.py | 52 | ferramenta | entrada propria | 0 | 4 | 3 |
+| engine/collector_work.py | 185 | incompleto | so outros sem-import importam: engine/coletor.py | 1 | 3 | 2 |
 | engine/data/backfill.py | 58 | ferramenta | entrada propria | 0 | 0 | 1 |
 | engine/data/candle_import.py | 209 | ativo via script | importado por scripts/validate_capture.py | 1 | 2 | 2 |
 | engine/data/cftc_legacy_transform.py | 487 | faltando ligacao | so testes importam | 0 | 1 | 1 |
@@ -82,13 +82,13 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/data/forex_universe_contract.py | 112 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/data/forex_public_catalog_receipt.py | 1 | 1 | 2 |
 | engine/data/history_normalization.py | 99 | ativo via script | importado por scripts/normalize_history_csv.py | 2 | 1 | 0 |
 | engine/data/latencia_medicao.py | 89 | faltando ligacao | so testes importam | 0 | 1 | 1 |
-| engine/data/macro_collector.py | 517 | faltando ligacao | so testes importam | 0 | 1 | 3 |
+| engine/data/macro_collector.py | 517 | faltando ligacao | so testes importam | 0 | 1 | 4 |
 | engine/data/par_hora_bloqueio.py | 96 | faltando ligacao | so outros sem-import importam: engine/application/par_hora_sombra_ciclo.py, engine/data/sombra_estado.py | 2 | 1 | 1 |
 | engine/data/payout_peso.py | 46 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/data/public_research_contract.py | 35 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 1 | 2 |
 | engine/data/rate_calendars.py | 86 | ativo via script | importado por scripts/normalize_rate_calendar.py | 1 | 1 | 0 |
 | engine/data/revisao_semanal.py | 77 | faltando ligacao | so testes importam | 0 | 1 | 1 |
-| engine/data/rss_connector.py | 853 | faltando ligacao | so testes importam | 0 | 3 | 2 |
+| engine/data/rss_connector.py | 853 | faltando ligacao | so testes importam | 0 | 3 | 3 |
 | engine/data/rss_fixtures.py | 384 | ferramenta | nome de ferramenta/fixture | 0 | 3 | 0 |
 | engine/data/sombra_estado.py | 93 | faltando ligacao | so outros sem-import importam: engine/application/par_hora_sombra_ciclo.py | 1 | 1 | 1 |
 | engine/data/tick_recorder.py | 370 | incompleto | so outros sem-import importam: engine/collector_work.py | 1 | 7 | 5 |
@@ -128,10 +128,10 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/ops/backup_schedule.py | 281 | ativo via script | importado por scripts/run_backup_daily.py | 1 | 5 | 2 |
 | engine/ops/backup_status.py | 95 | ativo via script | importado por scripts/run_backup_daily.py | 2 | 3 | 0 |
 | engine/ops/buy_sentinel.py | 126 | incompleto | so outros sem-import importam: engine/jobs/hunter_shadow_rehearsal.py | 1 | 1 | 1 |
-| engine/ops/coleta_publica_deriv.py | 708 | ativo via script | importado por scripts/coletor_launch.py | 2 | 6 | 8 |
-| engine/ops/coleta_publica_escada.py | 333 | faltando ligacao | so outros sem-import importam: engine/ops/coleta_publica_deriv.py, engine/ops/coleta_universo.py | 2 | 1 | 1 |
-| engine/ops/coleta_universo.py | 467 | ativo via script | importado por scripts/coletor_universo_launch.py | 1 | 4 | 2 |
-| engine/ops/coletor_fontes.py | 92 | ativo via script | importado por scripts/run_coletor.py | 2 | 9 | 2 |
+| engine/ops/coleta_publica_deriv.py | 708 | ativo via script | importado por scripts/coletor_launch.py | 2 | 6 | 9 |
+| engine/ops/coleta_publica_escada.py | 333 | faltando ligacao | so outros sem-import importam: engine/ops/coleta_publica_deriv.py, engine/ops/coleta_universo.py | 2 | 1 | 2 |
+| engine/ops/coleta_universo.py | 467 | ativo via script | importado por scripts/coletor_universo_launch.py | 1 | 4 | 3 |
+| engine/ops/coletor_fontes.py | 92 | ativo via script | importado por scripts/run_coletor.py | 2 | 9 | 3 |
 | engine/ops/first_use_flow.py | 128 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/ops/health_alert.py | 68 | faltando ligacao | so outros sem-import importam: engine/api/painel_estatico.py | 1 | 2 | 2 |
 | engine/ops/http_fetchers.py | 208 | ativo via script | importado por scripts/run_coletor.py | 1 | 7 | 1 |
