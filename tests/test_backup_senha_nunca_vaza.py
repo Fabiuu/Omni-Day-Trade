@@ -30,7 +30,7 @@ def _roda(args, pw):
 
 
 def _arquivos(root):
-    return sorted(str(p.relative_to(root)) for p in root.rglob('*')
+    return sorted(p.relative_to(root).as_posix() for p in root.rglob('*')
                   if p.is_file() and 'a.json' not in p.name)
 
 

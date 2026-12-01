@@ -217,6 +217,12 @@ def _normaliza(obj, tmp_path):
     return obj
 
 
+def _e_volatil(rel_posix):
+    """True se o path (SEMPRE posix) e volatil: hora/estado real do
+    ambiente, fora do digest."""
+    return any(v in rel_posix for v in ARQUIVOS_VOLATEIS)
+
+
 def _digest_run(tmp_path, out):
     partes = {'stdout': _normaliza(out, tmp_path), 'db': {}, 'arquivos': {}}
     db_path = tmp_path / 'a.sqlite'
@@ -242,7 +248,7 @@ def _digest_run(tmp_path, out):
                 # o filtro de volateis ('saude-fontes/' nao casa com
                 # 'saude-fontes\\...') e divergiria do digest do Linux.
                 rel = p.relative_to(work).as_posix()
-                if any(v in rel for v in ARQUIVOS_VOLATEIS):
+                if _e_volatil(rel):
                     continue
                 try:
                     txt = p.read_text(encoding='utf-8', errors='replace')
