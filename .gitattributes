@@ -1,3 +1,20 @@
+# texto sempre LF no repo; checkout Windows nao converte (evita CRLF
+# mudando hashes/pins — regra permanente 30/11)
+* text=auto eol=lf
+# scripts de shell do Windows precisam CRLF no checkout
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+# binarios: nunca converter
+*.png -text
+*.jpg -text
+*.jpeg -text
+*.gif -text
+*.ico -text
+*.mp4 -text
+*.zip -text
+*.sqlite -text
+*.db -text
 tests/fixtures/**/*.html linguist-generated=true
 engine/ops/coleta_publica_schemas/* -text
 engine/ops/coleta_publica_*.py -text
