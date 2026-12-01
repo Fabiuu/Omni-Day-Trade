@@ -7,7 +7,7 @@ from unittest.mock import patch, MagicMock
 
 import pytest
 
-from engine.data.collector_health import CollectorHealthMonitor, CollectorHealthConfig
+from engine.collector_health import CollectorHealthMonitor, CollectorHealthConfig
 
 
 class TestCollectorHealth(unittest.TestCase):
@@ -60,7 +60,7 @@ class TestCollectorHealth(unittest.TestCase):
         fresh_time = current_time - dt.timedelta(minutes=30)  # 30 minutos atrás
         
         with patch.object(monitor, '_get_latest_timestamp', return_value=fresh_time), \
-             patch('engine.data.collector_health.dt') as mock_dt:
+             patch('engine.collector_health.dt') as mock_dt:
             mock_dt.datetime.now.return_value = current_time
             
             report = monitor.check_collectors_health()
@@ -75,7 +75,7 @@ class TestCollectorHealth(unittest.TestCase):
         old_time = current_time - dt.timedelta(hours=2)  # 2 horas atrás
         
         with patch.object(monitor, '_get_latest_timestamp', return_value=old_time), \
-             patch('engine.data.collector_health.dt') as mock_dt:
+             patch('engine.collector_health.dt') as mock_dt:
             mock_dt.datetime.now.return_value = current_time
             
             report = monitor.check_collectors_health()
@@ -89,7 +89,7 @@ class TestCollectorHealth(unittest.TestCase):
         current_time = dt.datetime(2024, 1, 1, 13, 0, 0, tzinfo=dt.timezone.utc)
         
         with patch.object(monitor, '_get_latest_timestamp', return_value=None), \
-             patch('engine.data.collector_health.dt') as mock_dt:
+             patch('engine.collector_health.dt') as mock_dt:
             mock_dt.datetime.now.return_value = current_time
             
             report = monitor.check_collectors_health()
@@ -104,7 +104,7 @@ class TestCollectorHealth(unittest.TestCase):
         very_old_time = current_time - dt.timedelta(hours=3)  # 3 horas atrás, > limiar degradado
         
         with patch.object(monitor, '_get_latest_timestamp', return_value=very_old_time), \
-             patch('engine.data.collector_health.dt') as mock_dt:
+             patch('engine.collector_health.dt') as mock_dt:
             mock_dt.datetime.now.return_value = current_time
             
             report = monitor.check_collectors_health()
@@ -143,7 +143,7 @@ class TestCollectorHealth(unittest.TestCase):
         
         with patch.object(monitor, '_get_latest_timestamp', 
                          return_value=frozen_time - dt.timedelta(hours=1)), \
-             patch('engine.data.collector_health.dt') as mock_dt:
+             patch('engine.collector_health.dt') as mock_dt:
             mock_dt.datetime.now.return_value = frozen_time
             
             report = monitor.check_collectors_health()
@@ -168,7 +168,7 @@ class TestCollectorHealth(unittest.TestCase):
             return timestamps.get(collector)
         
         with patch.object(monitor, '_get_latest_timestamp', side_effect=mock_get_timestamp), \
-             patch('engine.data.collector_health.dt') as mock_dt:
+             patch('engine.collector_health.dt') as mock_dt:
             mock_dt.datetime.now.return_value = current_time
             
             report = monitor.check_collectors_health()
