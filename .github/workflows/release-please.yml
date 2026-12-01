@@ -28,7 +28,7 @@ jobs:
           skip-if-empty: true
           extra-json-updates: |
             {
-              \"version\": \"{{newVersion}}\"
+              "version": "{{newVersion}}"
             }
           manifest-file: .release-please-manifest.json
           config-file: release-please-config.json
@@ -36,7 +36,7 @@ jobs:
           pull-request-labels: |
             automated
             release
-          token: \${{ secrets.GITHUB_TOKEN }}
+          token: ${{ secrets.GITHUB_TOKEN }}
 
   publica-instalador:
     name: build + publica .exe na release mais recente
