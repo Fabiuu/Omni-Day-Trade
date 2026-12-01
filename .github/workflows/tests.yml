@@ -17,13 +17,17 @@ jobs:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    env:
+      PYTEST_ADDOPTS: '-n auto'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.txt
       - name: install test dependencies
-        run: python -m pip install -r requirements-dev.txt
+        run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
 
       - name: guard suite (official runner)
         if: runner.os != 'Windows'
