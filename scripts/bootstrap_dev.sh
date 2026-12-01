@@ -54,3 +54,14 @@ fi
 echo "bootstrap OK: dir=$DIR branch=$BRANCH venv=$VENV gitleaks=$GLEAKS"
 "$VENV/bin/python" --version
 "$GLEAKS" version
+
+# 5) venv persistente do codespace (01/12): o python3 do codespace BLOQUEIA
+#    "pip install --user" (user site-packages desabilitado). Cria ~/venv312
+#    com o python3 do sistema (>= 3.12) e instala as deps de dev nele.
+#    Idempotente: pula se o venv ja tem pytest.
+VENV_CS="${VENV_CS_DIR:-$HOME/venv312}"
+if [ ! -x "$VENV_CS/bin/pytest" ]; then
+  python3 -m venv "$VENV_CS"
+  "$VENV_CS/bin/pip" install -q -r requirements-dev.txt
+fi
+
