@@ -1,20 +1,20 @@
 # Núcleo do motor. Versões fixadas e conferidas no PyPI em 2026-11-05.
 websockets==17.4
-fastapi==0.162.0
+fastapi==0.165.0
 uvicorn==0.54.0
-pydantic==2.14.3
-pydantic-settings==2.16.2
-httpx==0.28.1
+pydantic==2.14.4
+pydantic-settings==2.16.3
+httpx==0.29.0
 
 # Indicadores (tarefas 03 e 04). pandas-ta exige Python >= 3.12.
-numpy==2.2.6
+numpy==2.5.5
 pandas==2.3.3
-numba==0.61.2
+numba==0.68.1
 pandas-ta==0.4.71b0
 
 cryptography>=42.0  # B4: AES-GCM do backup (AEAD)
 tzdata==2026.6  # v22x35.1: America/Sao_Paulo no Windows (sem base do SO)
 
 # Google Drive API (v22x36b-drive): upload do backup criptografado
-google-api-python-client==2.187.0
-google-auth-oauthlib==1.2.3
+google-api-python-client==2.202.0
+google-auth-oauthlib==1.5.0
