@@ -17,7 +17,7 @@
     "memory": "8gb",
     "storage": "32gb"
   },
-  "postCreateCommand": "bash ops/bootstrap-codex.sh",
+  "postCreateCommand": "python -m venv .venv && .venv/bin/pip install -r requirements.txt -r requirements-dev.txt && bash ops/bootstrap-codex.sh",
   "customizations": {
     "codespaces": {
       "openFiles": [
@@ -25,5 +25,9 @@
       ]
     }
   },
-  "postStartCommand": "bash ops/watchdog.sh || true"
+  "postStartCommand": "bash ops/watchdog.sh || true",
+  "containerEnv": {
+    "PIP_USER": "0",
+    "PYTHONNOUSERSITE": "1"
+  }
 }
