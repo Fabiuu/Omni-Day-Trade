@@ -199,3 +199,21 @@ async def test_reconcile_poc_fonte_principal_e_sem_recibo(tmp_path):
     assert result.source=='Deriv_proposal_open_contract'
     assert con.execute('SELECT state FROM order_intents').fetchone()[0]=='bought_unrecorded'
     con.close()
+
+
+async def test_adopt_reconciled_recupera_recibo_perdido(tmp_path):
+    from decimal import Decimal
+    con,ctx,binding,ref,ws,boundary,args,kernel=await setup(tmp_path)
+    await kernel.dispatch_once()
+    r=kernel.adopt_reconciled(contract_id=805,buy_price=Decimal('1'))
+    assert r['status']=='bought_unrecorded_awaiting_settlement' and r['reconciled'] is True
+    assert kernel.contract_id==805
+    with pytest.raises(ValueError):kernel.adopt_reconciled(contract_id=806,buy_price=Decimal('1'))
+    with pytest.raises(ValueError):kernel.adopt_reconciled(contract_id=805,buy_price='1')
+
+
+async def test_adopt_reconciled_exige_dispatch_written(tmp_path):
+    from decimal import Decimal
+    con,ctx,binding,ref,ws,boundary,args,kernel=await setup(tmp_path)
+    with pytest.raises(ValueError,match='adopt_requires_written'):
+        kernel.adopt_reconciled(contract_id=805,buy_price=Decimal('1'))
