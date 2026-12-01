@@ -41,7 +41,7 @@ jobs:
           RUN_TESTS_TIMEOUT: '3000'
         run: |
           set -u
-          mapfile -t TESTES < tests/guardas.txt
+          mapfile -t TESTES < <(tr -d '\r' < tests/guardas.txt)  # strip CR (autocrlf on windows runner)
           COLETA="$(python -m pytest --collect-only -q "${TESTES[@]}" 2>&1)" || { echo "$COLETA" | tail -20 >&2; exit 1; }
           COLETADOS="$(printf '%s\n' "$COLETA" | grep -c '::')"
           PISO="$(tr -d '[:space:]' < tests/guardas_piso.txt)"
