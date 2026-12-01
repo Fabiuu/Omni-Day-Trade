@@ -60,7 +60,7 @@ def load():
 
 
 def snapshot(path):
-    return {str(p.relative_to(path)):p.read_bytes() for p in path.rglob('*') if p.is_file()}
+    return {p.relative_to(path).as_posix():p.read_bytes() for p in path.rglob('*') if p.is_file()}
 
 
 def strict_summary(actual):
@@ -122,10 +122,10 @@ def test_root_refusals_without_data_effects(tmp_path,pathmode):
         'existingfile':str(destination)}
     if pathmode=='existingempty':destination.mkdir()
     if pathmode=='existingfile':destination.write_text(SENTINEL)
-    before=snapshot(tmp_path);names={str(p.relative_to(tmp_path)) for p in tmp_path.rglob('*')}
+    before=snapshot(tmp_path);names={p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob('*')}
     result=invoke(['--root',paths[pathmode]])
     assert (result.returncode,result.stdout,result.stderr)==(2,'','REHEARSAL_INPUT_REJECTED\n')
-    assert snapshot(tmp_path)==before and {str(p.relative_to(tmp_path)) for p in tmp_path.rglob('*')}==names
+    assert snapshot(tmp_path)==before and {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob('*')}==names
 
 @pytest.mark.parametrize('mode',['leaf','parent','grandparent'])
 def test_symlink_component_refused_before_resolution(tmp_path,mode):

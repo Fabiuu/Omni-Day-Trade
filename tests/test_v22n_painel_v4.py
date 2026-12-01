@@ -166,7 +166,7 @@ def test_ps1_bom_ou_ascii():
             continue
         src = cru.decode('utf-8')
         if any(ord(c) > 127 for c in src):
-            violadores.add(str(q.relative_to(RAIZ)))
+            violadores.add(q.relative_to(RAIZ).as_posix())
     assert violadores <= LEGADO_SEM_BOM, violadores - LEGADO_SEM_BOM
 
 

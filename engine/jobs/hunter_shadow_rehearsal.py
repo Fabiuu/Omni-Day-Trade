@@ -1222,9 +1222,9 @@ def run_rehearsal(repo_root, parent_root, *, popen=subprocess.Popen,
     for f in sorted(parent.rglob("*")):
         if f.is_file() and not f.is_symlink():
             if f.stat().st_size > HASH_FILE_CAP_BYTES:
-                hashes[str(f.relative_to(parent))] = "CAP_EXCEDIDO"
+                hashes[f.relative_to(parent).as_posix()] = "CAP_EXCEDIDO"
             else:
-                hashes[str(f.relative_to(parent))] = _sha256_file(f)
+                hashes[f.relative_to(parent).as_posix()] = _sha256_file(f)
     report["preservacao"] = {"root": str(parent), "hashes_sha256": hashes,
                              "descarte": "somente com autorização explícita"}
     ok = (interrupted["sig"] is None
