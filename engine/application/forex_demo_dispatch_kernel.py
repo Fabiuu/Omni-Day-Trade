@@ -10,8 +10,8 @@ import math
 import re
 from engine.data.deriv_demo_write_boundary import StopWriteBoundary
 from engine.data.deriv_demo_reconciliation import parse_demo_buy_receipt,parse_demo_profit_table,parse_demo_poc_settlement,DemoSettlementEvidence
-from engine.application.forex_demo_dispatch_ledger import ReservedDemoIntent,persist_demo_unknown,persist_demo_buy_receipt,_account_ref
-from engine.application.forex_decision_evidence import bind_dispatch_evidence
+from engine.application.forex_demo_dispatch_ledger import ReservedDemoIntent,persist_demo_unknown,persist_demo_buy_receipt,persist_demo_corte_no_buy,_account_ref
+from engine.application.forex_decision_evidence import bind_dispatch_evidence, EvidenceBindingError
 
 
 # Margem do 1o guard (antes do one-shot/persist_unknown): corte - 5 s, para
@@ -134,6 +134,15 @@ class DemoDispatchKernel:
             # attempted_unknown, NUNCA alegar no-buy.
             if not self._boundary.used:
                 self._pre_send_refused=True
+            raise
+        except EvidenceBindingError:
+            # v22x37zz32 (issue 64): quando o final_guard nega o buy ANTES de qualquer frame sair,
+            # a reserva DEVE ir para 'resolved_no_buy' na MESMA transação do registro do desfecho.
+            # Reusa a transação existente persist_demo_corte_no_buy (usada por cortes e scripts/resolve_reserva_orfa.py).
+            # Fail-closed: se a resolução falhar, o erro sobe (nunca engolir).
+            persist_demo_corte_no_buy(self._conn,binding=self._binding,context=self._context,now_ms=self._clock(),
+                extra_symbols=self._extra,forex_symbols=self._forex)
+            self._pre_send_refused=True
             raise
         self._written=True
         return dict(status='written_unknown_awaiting_receipt',environment='demo',retry_buy=False,
