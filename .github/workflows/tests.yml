@@ -1,0 +1,50 @@
+name: tests
+# Full guard suite (tests/guardas.txt manifest, floor from tests/guardas_piso.txt)
+# on every push and PR, matrix ubuntu + windows. No secrets: everything runs offline.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: install test dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: guard suite (official runner)
+        if: runner.os != 'Windows'
+        env:
+          RUN_TESTS_TIMEOUT: '3000'
+        run: bash scripts/run_guardas.sh
+
+      # Windows leg: run_tests.sh needs flock/setsid (unavailable on Git Bash),
+      # so the same manifest + floor check runs inline and the suite goes
+      # through scripts/run_tests.py directly (one suite per fresh VM anyway).
+      - name: guard suite (windows path)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          RUN_TESTS_TIMEOUT: '3000'
+        run: |
+          set -u
+          mapfile -t TESTES < tests/guardas.txt
+          COLETA="$(python -m pytest --collect-only -q "${TESTES[@]}" 2>&1)" || { echo "$COLETA" | tail -20 >&2; exit 1; }
+          COLETADOS="$(printf '%s\n' "$COLETA" | grep -c '::')"
+          PISO="$(tr -d '[:space:]' < tests/guardas_piso.txt)"
+          echo "collected=$COLETADOS floor=$PISO"
+          if [ "$COLETADOS" -lt "$PISO" ]; then echo "FAIL: collected < floor"; exit 1; fi
+          mkdir -p ops/test-runs
+          python scripts/run_tests.py "${TESTES[@]}"

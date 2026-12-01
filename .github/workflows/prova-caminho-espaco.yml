@@ -1,7 +1,6 @@
 name: prova-caminho-com-espaco
 on:
-  push:
-    branches: ['task/update1-*']
+  # push trigger retired: superseded by dry-windows.yml (main + PR parity)
   workflow_dispatch: {}
 permissions:
   contents: read
