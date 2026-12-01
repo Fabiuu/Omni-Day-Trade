@@ -1,0 +1,119 @@
+{
+  "schema_version": "1.0",
+  "collectors": {
+    "rss_sentiment": {
+      "name": "rss_sentiment",
+      "degraded_threshold_s": 3600,
+      "stopped_threshold_s": 7200,
+      "description": "Coletor de sentimento RSS"
+    },
+    "economic_calendar": {
+      "name": "economic_calendar",
+      "degraded_threshold_s": 172800,
+      "stopped_threshold_s": 259200,
+      "description": "Coletor de calendário econômico"
+    },
+    "deriv_ticks": {
+      "name": "deriv_ticks",
+      "degraded_threshold_s": 600,
+      "stopped_threshold_s": 1800,
+      "description": "Coletor de ticks Deriv"
+    },
+    "deriv_candles": {
+      "name": "deriv_candles",
+      "degraded_threshold_s": 600,
+      "stopped_threshold_s": 1800,
+      "description": "Coletor de candles Deriv"
+    },
+    "gdelt_events": {
+      "name": "gdelt_events",
+      "degraded_threshold_s": 86400,
+      "stopped_threshold_s": 172800,
+      "description": "Coletor de eventos GDELT"
+    },
+    "forex_sentiment": {
+      "name": "forex_sentiment",
+      "degraded_threshold_s": 3600,
+      "stopped_threshold_s": 7200,
+      "description": "Coletor de sentimento Forex"
+    },
+    "news_sentiment": {
+      "name": "news_sentiment",
+      "degraded_threshold_s": 3600,
+      "stopped_threshold_s": 7200,
+      "description": "Coletor de sentimento de notícias"
+    },
+    "myfxbook_sentiment": {
+      "name": "myfxbook_sentiment",
+      "degraded_threshold_s": 3600,
+      "stopped_threshold_s": 7200,
+      "description": "Coletor de sentimento MyFXBook"
+    },
+    "forex_proposal": {
+      "name": "forex_proposal",
+      "degraded_threshold_s": 300,
+      "stopped_threshold_s": 900,
+      "description": "Coletor de propostas Forex"
+    },
+    "cftc_legacy": {
+      "name": "cftc_legacy",
+      "degraded_threshold_s": 86400,
+      "stopped_threshold_s": 172800,
+      "description": "Coletor legado CFTC"
+    },
+    "stooq_fng": {
+      "name": "stooq_fng",
+      "degraded_threshold_s": 86400,
+      "stopped_threshold_s": 172800,
+      "description": "Coletor Fear & Greed Stooq"
+    },
+    "forex_news_capture": {
+      "name": "forex_news_capture",
+      "degraded_threshold_s": 3600,
+      "stopped_threshold_s": 7200,
+      "description": "Coletor de notícias Forex"
+    },
+    "w3_selection": {
+      "name": "w3_selection",
+      "degraded_threshold_s": 300,
+      "stopped_threshold_s": 900,
+      "description": "Coletor de seleção W3"
+    },
+    "deriv_demo_readonly": {
+      "name": "deriv_demo_readonly",
+      "degraded_threshold_s": 300,
+      "stopped_threshold_s": 900,
+      "description": "Coletor demo readonly Deriv"
+    },
+    "deriv_demo_reconciliation": {
+      "name": "deriv_demo_reconciliation",
+      "degraded_threshold_s": 300,
+      "stopped_threshold_s": 900,
+      "description": "Coletor de reconciliação demo Deriv"
+    },
+    "official_calendar": {
+      "name": "official_calendar",
+      "degraded_threshold_s": 86400,
+      "stopped_threshold_s": 172800,
+      "description": "Coletor de calendário oficial"
+    },
+    "rate_calendars": {
+      "name": "rate_calendars",
+      "degraded_threshold_s": 86400,
+      "stopped_threshold_s": 172800,
+      "description": "Coletor de calendários de taxas"
+    },
+    "dtrader_capture": {
+      "name": "dtrader_capture",
+      "degraded_threshold_s": 300,
+      "stopped_threshold_s": 900,
+      "description": "Coletor dTrader"
+    },
+    "tick_recorder": {
+      "name": "tick_recorder",
+      "degraded_threshold_s": 300,
+      "stopped_threshold_s": 900,
+      "description": "Coletor de ticks"
+    }
+  }
+}

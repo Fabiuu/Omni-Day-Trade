@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "type": "object",
+  "required": ["schema_version", "collectors"],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "description": "Version do schema do config"
+    },
+    "collectors": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "required": ["name", "degraded_threshold_s", "stopped_threshold_s"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Nome do coletor"
+          },
+          "degraded_threshold_s": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Limite de degradação em segundos"
+          },
+          "stopped_threshold_s": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Limite de parada em segundos"
+          },
+          "description": {
+            "type": "string",
+            "description": "Descrição opcional do coletor"
+          }
+        }
+      }
+    }
+  },
+  "additionalProperties": false
+}
