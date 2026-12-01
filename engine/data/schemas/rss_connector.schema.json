@@ -1,0 +1,68 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "RSS Connector - News Feeds",
+  "description": "Dados de feeds RSS coletados de fontes públicas",
+  "type": "object",
+  "schema_version": 1,
+  "required": ["feed_name", "title", "link", "published_at", "source_url"],
+  "properties": {
+    "feed_name": {
+      "description": "Nome do feed RSS",
+      "type": "string",
+      "example": "bbc"
+    },
+    "title": {
+      "description": "Título da notícia",
+      "type": "string",
+      "maxLength": 500
+    },
+    "link": {
+      "description": "URL da notícia",
+      "type": "string",
+      "format": "uri",
+      "maxLength": 2048
+    },
+    "summary": {
+      "description": "Resumo da notícia",
+      "type": "string",
+      "maxLength": 2000
+    },
+    "published_at": {
+      "description": "Data de publicação (Unix epoch)",
+      "type": "integer",
+      "minimum": 0
+    },
+    "source_url": {
+      "description": "URL do feed original",
+      "type": "string",
+      "format": "uri"
+    },
+    "feed_risk": {
+      "description": "Nível de risco do feed",
+      "type": "string",
+      "enum": ["low", "high", "pending", "disabled"]
+    },
+    "etag": {
+      "description": "ETag do feed (para cache)",
+      "type": "string"
+    },
+    "last_modified": {
+      "description": "Last-Modified header (para cache)",
+      "type": "string"
+    },
+    "collection_timestamp": {
+      "description": "Timestamp da coleta (Unix epoch)",
+      "type": "integer",
+      "minimum": 0
+    },
+    "status": {
+      "description": "Status da coleta",
+      "type": "string",
+      "enum": ["success", "error", "stale"]
+    },
+    "error_message": {
+      "description": "Mensagem de erro (se houver)",
+      "type": "string"
+    }
+  }
+}
