@@ -1,0 +1,39 @@
+# Workflow para release-please
+name: release-please
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, closed]
+    branches:
+      - main
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: google-github-actions/release-please-action@v4
+        id: release
+        with:
+          release-type: simple
+          package-name: Omni-Day-Trade
+          bump-files: |
+            package.json
+          changelog-title: \"## Omni-Day-Trade Changelog\"
+          skip-if-empty: true
+          extra-json-updates: |
+            {
+              \"version\": \"{{newVersion}}\"
+            }
+          manifest-file: .release-please-manifest.json
+          config-file: release-please-config.json
+          pull-request-title-pattern: \"chore: release v{{newVersion}}\"
+          pull-request-labels: |
+            automated
+            release
+          token: \${{ secrets.GITHUB_TOKEN }}

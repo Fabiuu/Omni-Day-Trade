@@ -1,0 +1,19 @@
+{
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "bump-files": [
+        "package.json"
+      ],
+      "commit-message": "chore: release v{{newVersion}}",
+      "prerelease": false
+    }
+  },
+  "exclude-commit-patterns": [
+    "docs:",
+    "test:",
+    "ci:",
+    "chore: deps",
+    "chore: release"
+  ]
+}
