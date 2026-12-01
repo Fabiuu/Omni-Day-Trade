@@ -129,12 +129,13 @@ class CollectorHealthMonitor:
         degraded_threshold = collector_config.get("degraded_threshold_s", 3600)
         stopped_threshold = collector_config.get("stopped_threshold_s", 7200)
         
-        if age <= degraded_threshold:
-            return "ok"
-        elif age <= stopped_threshold:
+        # Fail-closed: dado ausente, velho ou inválido => estado pior, NUNCA ok
+        if age > stopped_threshold:
+            return "stopped"
+        elif age > degraded_threshold:
             return "degraded"
         else:
-            return "stopped"
+            return "ok"
     
     def check_collectors_health(self) -> Dict[str, Any]:
         """Verifica health de todos os coletores e retorna relatório."""
