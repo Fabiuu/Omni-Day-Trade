@@ -70,7 +70,7 @@ def check_summary(value,reason='DEADLINE'):
     assert value['session_id']!=value['clock_epoch']
 
 
-def snapshot(path):return {str(p.relative_to(path)):p.read_bytes() for p in path.rglob('*') if p.is_file()}
+def snapshot(path):return {p.relative_to(path).as_posix():p.read_bytes() for p in path.rglob('*') if p.is_file()}
 
 @pytest.mark.parametrize('optimized',[False,True])
 @pytest.mark.parametrize('stdin',[None,'untrusted stdin '+SENTINEL])

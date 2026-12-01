@@ -15,7 +15,7 @@ def test_nenhum_modulo_de_producao_importa_macro_collector():
             if p.name == 'macro_collector.py':
                 continue
             if PAD.search(p.read_text(encoding='utf-8', errors='replace')):
-                ofensores.append(str(p.relative_to(RAIZ)))
+                ofensores.append(p.relative_to(RAIZ).as_posix())
     assert ofensores == []
 
 

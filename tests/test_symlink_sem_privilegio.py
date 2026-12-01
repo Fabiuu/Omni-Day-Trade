@@ -54,7 +54,7 @@ def test_backup_nao_arquiva_link_de_pasta_com_nome_de_log(tmp_path, monkeypatch)
     root = tmp_path / 'root'
     root.mkdir()
     prep = BF.prepara_fontes(w, root, agora=int(time.time()))
-    rels = [str(p.relative_to(prep['stage'])) for p in Path(prep['stage']).rglob('*')]
+    rels = [p.relative_to(prep['stage']).as_posix() for p in Path(prep['stage']).rglob('*')]
     assert not any(r.startswith('ln.log') for r in rels)
     assert not any(r.endswith('dentro.txt') for r in rels)
 

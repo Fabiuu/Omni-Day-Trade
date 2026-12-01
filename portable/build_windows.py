@@ -92,12 +92,12 @@ def build(source, python_zip, wheel, output):
         (root/'LEIA_PRIMEIRO.txt').write_text(README,encoding='utf-8')
         manifest={'status':'offline_verified_candidate_windows_execution_pending','python':'3.14.10-amd64','websockets':'17.4-py3-none-any',
                   'vendor_archive_sha256':{'python':PYTHON_SHA,'websockets':WEBSOCKETS_SHA},'sources':SOURCES,
-                  'files':{str(p.relative_to(root)).replace('\\','/'):digest(p) for p in sorted(root.rglob('*')) if p.is_file()}}
+                  'files':{p.relative_to(root).as_posix():digest(p) for p in sorted(root.rglob('*')) if p.is_file()}}
         (root/'MANIFEST.json').write_text(json.dumps(manifest,indent=2,ensure_ascii=False)+'\n',encoding='utf-8')
         output.parent.mkdir(parents=True,exist_ok=True)
         with zipfile.ZipFile(output,'w',zipfile.ZIP_DEFLATED,compresslevel=9) as archive:
             for path in sorted(root.rglob('*')):
-                if path.is_file():archive.write(path,str(path.relative_to(root.parent)))
+                if path.is_file():archive.write(path,path.relative_to(root.parent).as_posix())
     print(json.dumps({'output':str(output),'bytes':output.stat().st_size,'sha256':digest(output)}))
 
 if __name__=='__main__':
