@@ -3,21 +3,21 @@ on:
   push:
   pull_request:
 jobs:
-  pii-slug-cripto:
+  pii-slug-guarda:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
-      - name: guarda sem-cripto + slug pessoal
+      - name: guarda de ativos vetados + slug pessoal
         run: |
           python -m pip install --quiet -r requirements-dev.txt
           python -m pytest tests/test_v22x37zz33_sem_cripto.py -q
       - name: varredura de dados pessoais e datas de ordem
         run: |
           ! grep -rniE 'fabio-henrique|-fabio|fabin|henrique|corr[eê]a|dono [0-9]{2}/[0-9]{2}' \
-            $(git ls-files | grep -v '^vendor/' | grep -v '\.pyc$') | grep -vi fabiuu
+            $(git ls-files | grep -v '^vendor/' | grep -v '\.pyc$' | grep -v '^\.github/workflows/guardas.yml$') | grep -vi fabiuu
   gitleaks:
     runs-on: ubuntu-latest
     steps:
