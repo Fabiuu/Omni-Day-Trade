@@ -49,7 +49,7 @@ def test_export_marca_falha_clara_finish_length(tmp_path):
         reason_code='invalid_response')}}
     runner._export_votes_jsonl(tmp_path, 'E:1:2', collected, agents=[_Ag()],
                                utc=lambda: 1760000000.0)
-    v = json.loads((tmp_path / 'votes-2025-10-09.jsonl').read_text()
+    v = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl').read_text()
                    .splitlines()[0])['votes']['multiround_debate']
     assert v['falha_clara'] == 'multiround_debate_finish_length'
     assert v['invalid_provedor']['reasoning_chars'] == 7078
