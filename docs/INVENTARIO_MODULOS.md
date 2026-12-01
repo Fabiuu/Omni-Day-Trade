@@ -67,7 +67,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/data/backfill.py | 58 | ferramenta | entrada propria | 0 | 0 | 1 |
 | engine/data/candle_import.py | 209 | ativo via script | importado por scripts/validate_capture.py | 1 | 2 | 2 |
 | engine/data/cftc_legacy_transform.py | 487 | faltando ligacao | so testes importam | 0 | 1 | 1 |
-| engine/data/collector_health.py | 211 | ferramenta | entrada propria | 0 | 1 | 1 |
+| engine/data/collector_health.py | 211 | ferramenta | entrada propria | 0 | 1 | 2 |
 | engine/data/dtrader_capture.py | 56 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 1 | 2 |
 | engine/data/extra_data_adapters.py | 61 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/data/fontes_trilhob.py | 1 | 2 | 2 |
 | engine/data/fontes_trilhob.py | 171 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/ops/coletor_fontes.py | 1 | 2 | 2 |
