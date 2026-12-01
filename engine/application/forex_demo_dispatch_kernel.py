@@ -152,7 +152,7 @@ class DemoDispatchKernel:
             broker_acceptance_verified=False,execution_allowed=False,purchase_allowed=False)
 
     def adopt_reconciled(self,*,contract_id,buy_price):
-        """issue 70 (criterio do dono 01/12): recuperacao pos-perda do recibo
+        """issue 70: recuperacao pos-perda do recibo
         (race da borda) - a reconciliacao read-only achou EXATAMENTE 1
         contrato aberto na janela (achado_unico_na_janela). Persiste pelo
         MESMO caminho do recibo (persist_demo_buy_receipt, todos os guards) e

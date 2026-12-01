@@ -1,4 +1,4 @@
-"""issue 70 (criterio do dono 01/12): achado_unico_na_janela so devolve
+"""issue 70: achado_unico_na_janela so devolve
 'achado' com EXATAMENTE 1 contrato aberto do MESMO simbolo na janela da
 reserva. 0 = 'nao_achado'; 2+ ou preco ilegivel = 'ambiguidade'; forma
 errada = 'resposta_invalida'. Nunca no-buy, nunca achado por suposicao."""

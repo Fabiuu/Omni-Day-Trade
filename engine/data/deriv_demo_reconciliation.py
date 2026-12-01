@@ -183,7 +183,7 @@ def parse_demo_poc_settlement(raw,*,request_id,contract_id,account_ref,reserved_
 def achado_unico_na_janela(portfolio_raw,*,portfolio_request_id,reserved_ms,observed_ms,
                            symbol,known_contract_ids=()):
     """Espelho de prova_sem_compra para o caso ACHADO (issue 70, criterio do
-    dono 01/12): o recibo do buy se perdeu (race da borda) e o portfolio
+issue 70): o recibo do buy se perdeu (race da borda) e o portfolio
     read-only responde se a Deriv comprou. 'achado' SOMENTE com EXATAMENTE 1
     contrato aberto do MESMO simbolo (campo symbol exato - linha sem symbol
     legivel NUNCA e candidata) e purchase_time na janela
