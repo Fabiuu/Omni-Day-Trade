@@ -1,0 +1,12 @@
+# Pre-commit: re-gera docs/INVENTARIO_MODULOS.md quando a arvore muda,
+# pra o guard test_inventario_modulos nao travar PR no CI.
+# Instala com: pre-commit install   (o bootstrap_dev.sh ja faz isso)
+repos:
+  - repo: local
+    hooks:
+      - id: inventario-modulos
+        name: Re-gera docs/INVENTARIO_MODULOS.md
+        entry: python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.md
+        language: system
+        pass_filenames: false
+        files: '\.py$'
