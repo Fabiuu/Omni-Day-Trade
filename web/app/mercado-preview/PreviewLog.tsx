@@ -1,0 +1,3 @@
+'use client';
+import {useState} from 'react';
+export default function PreviewLog(){const [rows,setRows]=useState<any[]|null>(null);return <section className="market-preview-log"><h2>Erros das fontes web</h2><button type="button" onClick={async()=>{const r=await fetch('/api/mercado-preview?errors=1');const j=await r.json();setRows(j.errors??[])}}>Consultar erros</button><p>Diagnostico de fontes publicas desta instancia. Sem Supabase, dados do PC ou comandos. Sem persistencia entre instancias.</p>{rows===null?<p>Ainda nao consultado.</p>:rows.length?rows.map((x,i)=><p key={i}><b>{x.papel}</b><br/>{x.corpo}</p>):<p>Sem falhas registradas nesta instancia. Nao prova o estado de outras instancias.</p>}</section>}

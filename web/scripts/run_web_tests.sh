@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Testes Node do painel (entram no gate). Uso: cd web && bash scripts/run_web_tests.sh
+# Compila lib/relay-painel.ts para /tmp/relay-painel-build (caminho que os
+# testes .mjs usam) e define RELAY_BUILD para o teste do placar breakeven.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OUT="${RELAY_BUILD:-/tmp/relay-painel-build}"
+# tsc >= 5.9 exige --ignoreConfig com arquivos na linha de comando
+IC=""; npx tsc --help 2>/dev/null | grep -q ignoreConfig && IC="--ignoreConfig"
+npx tsc lib/relay-painel.ts $IC --outDir "$OUT" --module commonjs --target es2022 --skipLibCheck
+export RELAY_BUILD="$OUT"
+T="npx tsc $IC --module commonjs --target es2022 --skipLibCheck"
+$T app/api/forex/stop/route.ts app/api/forex/relay/trades/route.ts app/api/auth/confirm/route.ts lib/panel-auth.ts --outDir /tmp/auth-build
+$T app/api/forex/stop/route.ts lib/panel-auth.ts --outDir /tmp/route-build
+$T app/api/forex/real-site/intencao/route.ts app/api/forex/real-site/confirmar/route.ts app/api/forex/real-site/desativar/route.ts lib/panel-auth.ts lib/relay-real.ts --outDir /tmp/route-build
+$T middleware.ts lib/panel-auth.ts app/api/auth/google/route.ts app/api/auth/callback/route.ts --outDir /tmp/v22x31-auth-build
+$T --jsx preserve middleware.ts lib/panel-auth.ts app/api/auth/google/route.ts app/api/auth/callback/route.ts --outDir /tmp/v22x36-auth-build
+export NODE_PATH="$PWD/node_modules"
+export AUTH_BUILD=/tmp/v22x36-auth-build
+$T lib/erros-painel.ts --outDir /tmp/erros-painel-build
+node --test tests/*.test.mjs

@@ -1,0 +1,291 @@
+"""3B golden byte-a-byte: borda real 15:45 BRT 30/11 (frxAUDJPY PUT,
+payout 1.9, contrato 22361801119 - fixture golden_pack_borda1545).
+
+Requisito (o dono via assistente, Quadro): a flag ODT_MULTI_PAR=0
+(rollback) reproduz a saida serial PRE-CIRURGIA byte-a-byte. Este teste
+(1) roda a borda 2x e prova determinismo, (2) confere o digest sha256
+pinado no HEAD pre-cirurgia. Digest = ciclo-journal + decisions +
+order_intents + outbox + evidencias + stdout do run, canonico, sem
+campos volateis (caminhos de tmp).
+"""
+import asyncio
+import hashlib
+import json
+import os
+import sqlite3
+import sys
+from pathlib import Path
+
+import pytest
+from websockets.server import ServerProtocol
+from websockets.protocol import OPEN
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import scripts.aceite_1_live_demo as runner
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
+from test_aceite1_live_dry_run import (
+    FakeHttp,
+    _fake_contexts,
+    _make_role_inputs,
+    _wire_socket,
+)
+from engine.data.deriv_demo_readonly import DemoReadOnlySession, PAIRS
+
+
+def _session_factory_golden(ws_holder):
+    """Mesma factory do dry-modelo, mas com o universo forex 25
+    (forex_extra): sem ele a sessao aborta a proposal com
+    PROPOSAL_SCOPE (default = trio pinado PAIRS)."""
+    forex_extra = frozenset(s for s in FOREX_UNIVERSE_20261112
+                            if s not in PAIRS)
+
+    def factory(args):
+        async def token():
+            return 'pat_' + 'a' * 64
+
+        def socket_factory(url):
+            class Ctx:
+                async def __aenter__(self):
+                    ws = _wire_socket()
+                    ws_holder['ws'] = ws
+                    return ws
+
+                async def __aexit__(self, *a):
+                    pass
+            return Ctx()
+        return DemoReadOnlySession(token_provider=token,
+                                   account_pin='DOT_TEST',
+                                   http_factory=FakeHttp,
+                                   socket_factory=socket_factory,
+                                   forex_extra=forex_extra)
+    return factory
+
+FIXTURE = Path(__file__).resolve().parent / 'fixtures' / 'golden_borda1545'
+EPISODIO = json.loads((FIXTURE / 'episodio.json').read_text())
+CANDLES = json.loads((FIXTURE / 'candles_frxaudjpy.json').read_text())['candles']
+# borda real gravada: 18:45:00 UTC (15:45 BRT). Relogio INJETADO e
+# deterministico (padrao NOW constante do fix CMC/test_vix_fixture_real,
+# regra o dono/assistente): T0 ancora no borda_epoch da FIXTURE e o
+# tempo so avanca pelo sleep injetado - NUNCA relogio real. O loop
+# episodico precisa de avanco monotonico para cruzar as esperas ate a
+# janela de entrada; NOW congelado estagnaria o ciclo (fase 960s =
+# coleta fecha antes de E-8, roll de 1 candle tolerado como na DEMO).
+BORDA = EPISODIO['borda_epoch']
+T0 = float(BORDA - 960)
+
+# Pin do HEAD pre-cirurgia (2af30f37, 30/11): borda real 15:45 BRT
+# (frxAUDJPY PUT, contrato 22361801119) -> settled com 1 ordem.
+DIGEST_ESPERADO = ('1146e91b59ef14393ffbf151e4a5981f227924352'
+                   '6c32f921b2c751ded17a447')
+
+
+class FeedFixture:
+    """Feed do par da fixture: candles M1 reais da borda 15:45 BRT."""
+
+    def snapshot(self, now_epoch, now_mono):
+        import math as _m
+        ancora = int(_m.floor(now_epoch / 60) * 60) - 60
+        fechados = [c for c in CANDLES if c[0] <= ancora][-300:]
+        batch = type('Batch', (), {})()
+        bars = []
+        for c in fechados:
+            bar = type('Bar', (), {})()
+            bar.epoch = c[0]
+            bar.granularity_s = 60
+            bars.append(bar)
+        batch.closed = bars
+        return dict(snapshot_status='available', candle_batch=batch,
+                    tick_age_s=1, candle_age_s=1)
+
+
+class FeedDown:
+    """Par fora da borda: mercado fechado (broker_status False -> skip)."""
+
+    def snapshot(self, now_epoch, now_mono):
+        return dict(snapshot_status='unavailable', market_status='closed',
+                    tick_age_s=9999, candle_age_s=9999)
+
+
+class LlmFixture:
+    async def complete(self, system, user, model):
+        return json.dumps({'direction': EPISODIO['direction'],
+                           'confidence': 0.9, 'rationale': 'fixture-borda1545'})
+
+
+async def _responder_golden(ws_holder, stop_flag, clock):
+    server = ServerProtocol(state=OPEN)
+    state = {}
+    consumed = 0
+    while not stop_flag['stop']:
+        ws = ws_holder.get('ws')
+        if ws is None:
+            await asyncio.sleep(0.005)
+            continue
+        if ws is not state.get('ws_vivo'):
+            state['ws_vivo'] = ws
+            consumed = 0
+        while consumed < len(ws.transport.sent):
+            server.receive_data(ws.transport.sent[consumed])
+            consumed += 1
+        for ev in server.events_received():
+            if not isinstance(ev.data, (str, bytes)):
+                continue
+            req = json.loads(ev.data)
+            rid = req.get('req_id')
+            base = state.get('buy_time', int(clock['t']) - 915)
+            if 'proposal_open_contract' in req:
+                reply = dict(req_id=rid, msg_type='proposal_open_contract',
+                             echo_req=req,
+                             proposal_open_contract=dict(
+                                 contract_id=req['contract_id'],
+                                 status='won', is_sold=1,
+                                 buy_price=EPISODIO['ask_price'],
+                                 sell_price=EPISODIO['payout'],
+                                 purchase_time=base, sell_time=base + 900,
+                                 transaction_ids=dict(buy=901, sell=902)))
+            elif 'balance' in req:
+                reply = dict(req_id=rid, msg_type='balance', echo_req=req,
+                             balance=dict(balance=10000, currency='USD'))
+            elif 'proposal' in req:
+                reply = dict(req_id=rid, msg_type='proposal', echo_req=req,
+                             proposal=dict(id=EPISODIO['proposal_id'],
+                                           ask_price=EPISODIO['ask_price'],
+                                           payout=EPISODIO['payout']))
+            elif 'buy' in req:
+                state['buy_time'] = int(clock['t'])
+                reply = dict(req_id=rid, msg_type='buy', echo_req=req,
+                             buy=dict(contract_id=EPISODIO['contract_id'],
+                                      buy_price=EPISODIO['ask_price']))
+            elif 'profit_table' in req:
+                reply = dict(req_id=rid, msg_type='profit_table',
+                             profit_table=dict(count=1, transactions=[dict(
+                                 contract_id=EPISODIO['contract_id'],
+                                 transaction_id=902,
+                                 buy_price=EPISODIO['ask_price'],
+                                 sell_price=EPISODIO['payout'],
+                                 purchase_time=base, sell_time=base + 896)]))
+            else:
+                continue
+            sp = ServerProtocol(state=OPEN)
+            sp.send_text(json.dumps(reply).encode())
+            for chunk in sp.data_to_send():
+                ws.data_received(chunk)
+        await asyncio.sleep(0.005)
+
+
+# Arquivos com hora/estado REAL do ambiente (nao fazem parte da saida de
+# decisao do motor): fora do digest.
+ARQUIVOS_VOLATEIS = ('crash-faulthandler.log', 'runner-ram-metrics.csv',
+                     'telemetria.jsonl', 'saude-fontes/')
+
+
+def _normaliza(obj, tmp_path):
+    if isinstance(obj, dict):
+        return {k: _normaliza(v, tmp_path) for k, v in sorted(obj.items())}
+    if isinstance(obj, (list, tuple)):
+        return [_normaliza(v, tmp_path) for v in obj]
+    if isinstance(obj, str):
+        import re as _re
+        s = obj.replace(str(tmp_path), '<TMP>')
+        # pid do processo (cycle-log, logs) e req_id aleatorio do
+        # protocolo WS NUNCA sao parte da decisao: fora do digest.
+        s = _re.sub(r'"pid":\s*\d+', '"pid":<PID>', s)
+        s = _re.sub(r'\bpid \d+', 'pid <PID>', s)
+        s = _re.sub(r'"req_id":\s*\d+', '"req_id":<REQ>', s)
+        return s
+    return obj
+
+
+def _digest_run(tmp_path, out):
+    partes = {'stdout': _normaliza(out, tmp_path), 'db': {}, 'arquivos': {}}
+    db_path = tmp_path / 'a.sqlite'
+    if db_path.exists():
+        conn = sqlite3.connect(db_path)
+        tabelas = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+        for t in tabelas:
+            cols = [c[1] for c in conn.execute(f'PRAGMA table_info({t})')]
+            rows = conn.execute(f'SELECT * FROM {t}').fetchall()
+            partes['db'][t] = _normaliza(
+                {'cols': cols, 'rows': rows}, tmp_path)
+        conn.close()
+    work = tmp_path / 'work'
+    if work.exists():
+        for p in sorted(work.rglob('*')):
+            if p.is_file():
+                rel = str(p.relative_to(work))
+                if any(v in rel for v in ARQUIVOS_VOLATEIS):
+                    continue
+                try:
+                    txt = p.read_text(encoding='utf-8', errors='replace')
+                except OSError:
+                    continue
+                partes['arquivos'][rel] = _normaliza(txt, tmp_path)
+    canon = json.dumps(partes, sort_keys=True, default=str)
+    return hashlib.sha256(canon.encode()).hexdigest(), partes
+
+
+async def _dirige_borda_fixture(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(runner, '_feed_contexts', _fake_contexts)
+    clock = {'t': T0}
+    monkeypatch.setattr(runner, 'collect_context_role_inputs',
+                        _make_role_inputs(clock))
+
+    async def fake_sleep(d):
+        if d != 1:
+            clock['t'] += max(d, 0.001)
+        await asyncio.sleep(0)
+
+    ws_holder = {}
+    stop_flag = {'stop': False}
+    responder = None
+
+    async def fake_pump(feeds, sf):
+        return None
+
+    original_run = runner.run
+
+    async def run_with_responder(**kw):
+        nonlocal responder
+        responder = asyncio.ensure_future(
+            _responder_golden(ws_holder, stop_flag, clock))
+        try:
+            return await original_run(**kw)
+        finally:
+            stop_flag['stop'] = True
+            responder.cancel()
+
+    code = await run_with_responder(
+        session_factory=_session_factory_golden(ws_holder),
+        llm_factory=lambda args: LlmFixture(),
+        calendar_factory=lambda: None,
+        sleep=fake_sleep, feed_pump=fake_pump,
+        utc=lambda: clock['t'], now_ms=lambda: int(clock['t'] * 1000),
+        monotonic=lambda: clock['t'],
+        feeds_factory=lambda: {
+                  s: (FeedFixture() if s == 'frxAUDJPY' else FeedDown())
+                  for s in FOREX_UNIVERSE_20261112},
+        argv=['--aceite1-live-demo', '--service', 'svc', '--username', 'usr',
+              '--pin', 'DOT_TEST', '--llm-service', 'lsvc',
+              '--llm-username', 'lusr',
+              '--db-path', str(tmp_path / 'a.sqlite'),
+              '--work-root', str(tmp_path / 'work'),
+              '--universo-forex-25', '--max-minutes', '30'])
+    out = json.loads(capsys.readouterr().out)
+    assert code == 0, out
+    assert out['status'] == 'settled' and out['orders_sent'] == 1, out
+    return out
+
+
+@pytest.mark.asyncio
+async def test_golden_off_byte_a_byte(tmp_path, monkeypatch, capsys):
+    # rollback explicito: ODT_MULTI_PAR=0 (pre-cirurgia a flag nao existe;
+    # pos-cirurgia prova o caminho serial congelado)
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')
+    out_a = await _dirige_borda_fixture(tmp_path / 'a', monkeypatch, capsys)
+    digest_a, _ = _digest_run(tmp_path / 'a', out_a)
+    out_b = await _dirige_borda_fixture(tmp_path / 'b', monkeypatch, capsys)
+    digest_b, _ = _digest_run(tmp_path / 'b', out_b)
+    assert digest_a == digest_b, 'run da fixture nao e deterministico'
+    assert digest_a == DIGEST_ESPERADO

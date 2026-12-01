@@ -1,0 +1,17 @@
+{
+ "engine/data/forex_universe_20261112.py": "33b5657e0569cd8a5f9528af6eb8296437ecfe047d87f65da04891c31e90e601",
+ "engine/ops/coleta_publica_deriv.py": "8ead9222fbccdf8b997ada83ed46da51ee26f3b9d6382df06bd4bedf4b5f9fe3",
+ "engine/ops/coleta_publica_escada.py": "c5cad9dee6e4823ddb8b8a07aab270848edd6272f21396f62392a226f2f4f018",
+ "engine/ops/coleta_universo.py": "e1c0cf3a82dc32d54bc474fa508aacbfb09bf3797e89a84e92f331ee4e98157f",
+ "schemas/SOURCES.json": "12b4fccd0e29baae45aed4f877489dda8fc553e1925a0742a8811be9ee947fd7",
+ "schemas/ping_request.schema.json": "b9a60fb1ab51eeca7e5e068ac0d37ea21d738db3372ad4acb800557b2c99ed74",
+ "schemas/ping_response.schema.json": "1c864851e0c173ca8ca00e5738c90fc3501fdd8441177267ad7ff629e16f5d26",
+ "schemas/proposal_request.schema.json": "21163dbe0ac64a04d14187c7c332aae5ce9702649f68874315b63f505b4d7c62",
+ "schemas/proposal_response.schema.json": "74858b5739471294a41e1a61f124f40ff967a5cab01b84104e409c25b947fadf",
+ "schemas/ticks_request.schema.json": "e66308a3bee3d2ffc02df96ef35b38bf15b2051ed23301677542d85a2b1e7de2",
+ "schemas/ticks_response.schema.json": "e45cb48b2d3bdcc02f89456b2a3d7e9745c0c6ca1588233b15b7c6732b41ea5b",
+ "schemas/time_request.schema.json": "9a5f6f3600d641ec101ba191e470638ecdbc5693bda44e2cbb30cb9b69064118",
+ "schemas/time_response.schema.json": "7fd4580176c76fae3be0fa114adf8d55b3351058e2f35a1768dedb87420dc303",
+ "schemas/trading_times_request.schema.json": "e2a781ec5df2a4c5b96bdf5a66eaa4dbe235883f84baf16c62bf3328c8d89a39",
+ "schemas/trading_times_response.schema.json": "69d9a9fab81f6ac3175c90c11af7e1853f649f6231148b33f6c8a02ed240ad1f"
+}

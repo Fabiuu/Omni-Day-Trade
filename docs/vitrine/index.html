@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Omni Day Trade — a team of AI agents that disagrees on purpose</title>
+<meta name="description" content="Omni Day Trade: a personal, experimental project — start on DEMO, go REAL whenever you want. A team of AI agents debates every entry for and against, with a risk manager holding veto power. No profit promises.">
+<meta property="og:title" content="Omni Day Trade">
+<meta property="og:description" content="Demo first. Proof always.">
+<meta property="og:image" content="assets/omnidt-hero-v2.jpg">
+<meta name="theme-color" content="#04080f">
+<link rel="icon" href="assets/omni-icon.png">
+<style>
+:root{--bg:#04080f;--card:rgba(255,255,255,.04);--line:rgba(120,255,200,.16);--g:#2dffa8;--c:#35d0ff;--v:#8b5cf6;--t:#e8f1ee;--m:#8fa6a0;--warn:#ffd166}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--t);font:17px/1.65 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+a{color:var(--g)}
+nav{position:fixed;top:0;left:0;right:0;z-index:9;display:flex;gap:20px;align-items:center;padding:12px 22px;background:rgba(4,8,15,.78);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+nav .sp{flex:1}.badge{font-size:12px;border:1px solid var(--g);color:var(--g);padding:2px 10px;border-radius:99px;white-space:nowrap}
+.hero{min-height:100vh;display:flex;align-items:center;padding:110px 22px 60px;background:linear-gradient(180deg,rgba(4,8,15,.55),var(--bg)),url(assets/omnidt-hero-v2.jpg) center/cover;position:relative;overflow:hidden}
+.hero video.bgvideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;opacity:.5}
+.hero .w{position:relative;z-index:1}
+.w{max-width:1060px;margin:0 auto}
+h1{font-size:clamp(42px,8vw,96px);line-height:1;margin:0 0 18px;letter-spacing:-.02em}
+h1 span{background:linear-gradient(90deg,var(--g),var(--c));-webkit-background-clip:text;background-clip:text;color:transparent}
+.lead{font-size:clamp(18px,2.4vw,25px);max-width:780px;color:#cfe3dc}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:28px}
+.btn{padding:12px 22px;border-radius:99px;border:1px solid var(--g);color:var(--g);text-decoration:none;font-weight:600}
+.btn.p{background:var(--g);color:#031}
+.riskband{border:1px solid var(--warn);background:rgba(255,209,102,.08);border-radius:16px;padding:16px 20px;margin-top:34px;color:var(--warn);font-size:15px;max-width:780px}
+section{padding:84px 22px}
+h2{font-size:clamp(28px,4.5vw,48px);margin:0 0 10px;letter-spacing:-.01em}
+h2 span{color:var(--g)}
+.sub{color:var(--m);max-width:720px;margin:0 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin-top:28px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px}
+.card h3{margin:0 0 6px;font-size:17px;color:var(--g)}.card p{margin:0;color:#c3d4cf;font-size:14.5px}
+.img{width:100%;border-radius:18px;border:1px solid var(--line);margin-top:28px;display:block}
+.steps{counter-reset:s;list-style:none;padding:0;margin:28px 0 0;display:grid;gap:10px}
+.steps li{counter-increment:s;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px 12px 56px;position:relative}
+.steps li:before{content:counter(s);position:absolute;left:16px;top:10px;width:28px;height:28px;border-radius:50%;background:var(--g);color:#031;font-weight:700;text-align:center;line-height:28px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:center}
+@media(max-width:760px){.two{grid-template-columns:1fr}nav a.h{display:none}}
+.tag{display:inline-block;font-size:12px;padding:2px 9px;border-radius:99px;margin-left:6px;vertical-align:middle;border:1px solid var(--line);color:var(--m)}
+.tag.ok{color:var(--g);border-color:var(--g)}.tag.wip{color:var(--warn);border-color:var(--warn)}
+.ladder{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}.ladder div{padding:10px 16px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.ladder .on{border-color:var(--g);color:var(--g)}
+.warn{border:1px solid var(--warn);background:rgba(255,209,102,.06);border-radius:16px;padding:22px}
+footer{padding:50px 22px;text-align:center;color:var(--m);font-size:14px;border-top:1px solid var(--line)}
+.fade{opacity:0;transform:translateY(22px);transition:.8s}.fade.in{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){.fade{opacity:1;transform:none;transition:none}html{scroll-behavior:auto}}
+table{border-collapse:collapse;width:100%;margin-top:24px;font-size:15px}
+td,th{border-bottom:1px solid var(--line);padding:10px 8px;text-align:left;vertical-align:top}
+th{color:var(--g);font-weight:600}
+</style>
+</head>
+<body>
+
+<nav>
+  <img src="assets/omni-icon.png" alt="Omni" style="width:32px;height:32px;border-radius:8px">
+  <b>OMNI DAY TRADE</b>
+  <span class="sp"></span>
+  <a class="h" href="#funil">Funnel</a>
+  <a class="h" href="#agentes">Agents</a>
+  <a class="h" href="#modulos">Modules</a>
+  <a class="h" href="#interface">New interface</a>
+  <a class="h" href="#tutoriais">Tutorials</a>
+  <span class="badge">DEMO + REAL</span>
+</nav>
+
+<header class="hero">
+  <video class="bgvideo" autoplay muted loop playsinline poster="assets/omnidt-hero-video-poster.jpg">
+    <source src="assets/omnidt-hero-video-720p.webm" type="video/webm">
+    <source src="assets/omnidt-hero-video-1080p.mp4" type="video/mp4">
+  </video>
+  <div class="w">
+    <img src="assets/omni-icon-rounded.png" alt="Omni Day Trade" style="width:min(180px,40vw);height:auto;border-radius:24px;margin-bottom:22px;display:block">
+    <h1>Eleven AIs vote. Risk decides. <span>You're in command.</span></h1>
+    <p class="lead">Omni Day Trade is a team of AI agents that debates every trade for and against — with a risk manager above them all, holding a veto no AI can override.</p>
+    <p class="lead" style="font-size:16px;line-height:1.9">🤖 A team of AIs that disagrees on purpose: no trade passes without surviving the debate<br>
+    📡 Live market, news and sentiment data, 24/5<br>
+    🛡️ Hard risk rules — no martingale, ever; REAL only with one click from you<br>
+    🖥️ Full panel on PC and mobile<br>
+    🔓 Free and open source</p>
+    <div class="cta">
+      <span class="btn p" style="cursor:default">Download — coming soon</span>
+      <a class="btn" href="#funil">See how it works</a>
+      <a class="btn" href="https://github.com/Fabiuu/Omni-Day-Trade">GitHub</a>
+    </div>
+  </div>
+</header>
+
+<section id="funil">
+  <div class="w">
+    <h2>The relentless <span>funnel</span></h2>
+    <p class="sub">The system was built to stop itself from trading — and only trades when the evidence outweighs the caution.</p>
+    <div class="two">
+      <ol class="steps">
+        <li><b>Collection</b> — Deriv ticks and candles, 24/5, with every source's health monitored.</li>
+        <li><b>Numeric filter</b> — statistics per pair and per hour; no measured edge, not even a candidate.</li>
+        <li><b>Gates</b> — time windows, high-impact news lockout, volatility guards.</li>
+        <li><b>Debate</b> — agents vote CALL, PUT or ABSTAIN, with a real score weighting votes.</li>
+        <li><b>Synthesis</b> — a single, auditable verdict.</li>
+        <li><b>Risk</b> — hard limits and the final veto. <b>No martingale. Ever.</b></li>
+        <li><b>DEMO execution</b> — real broker payout quote at entry time.</li>
+        <li><b>Journal</b> — every decision becomes memory; the system studies its own mistakes.</li>
+      </ol>
+      <img class="img" src="assets/omnidt-funil.gif" alt="Decision funnel animation">
+    </div>
+  </div>
+</section>
+
+<section id="agentes">
+  <div class="w">
+    <h2>Eleven agents. <span>A score that never forgives.</span></h2>
+    <p class="sub">An agent that misses loses weight. A new agent joins as a shadow and only votes for real after 100 comparable trades with a +2pp edge — a measured system rule.</p>
+    <div class="grid">
+      <div class="card"><h3>🔥 Hikari</h3><p>Bull vote (CALL).</p></div>
+      <div class="card"><h3>⚡ Kairo</h3><p>Technical analyst.</p></div>
+      <div class="card"><h3>🛡️ Raiden</h3><p>Volatility filter.</p></div>
+      <div class="card"><h3>⏱️ Tokei</h3><p>Entry-timing gate.</p></div>
+      <div class="card"><h3>🌋 Fogueira</h3><p>Debate synthesis.</p></div>
+      <div class="card"><h3>📰 Fumi</h3><p>News analyst.</p></div>
+      <div class="card"><h3>🕰️ Azathoth</h3><p>Time Machine — Monte Carlo over long history.</p></div>
+      <div class="card"><h3>🌍 Atlas</h3><p>Aggregate context (adjustment, not a vote).</p></div>
+      <div class="card"><h3>🌑 Yami</h3><p>Bear vote (PUT).</p></div>
+      <div class="card"><h3>🌸 Hibana</h3><p>Round-based debate.</p></div>
+      <div class="card"><h3>🛡️ Mamoru</h3><p>Round-based defense.</p></div>
+    </div>
+    <img class="img" src="assets/omnidt-debate-v2.jpg" alt="The agent debate">
+    <video class="img" autoplay muted loop playsinline poster="assets/omnidt-agentes-video-poster.jpg">
+      <source src="assets/omnidt-agentes-video-720p.webm" type="video/webm">
+      <source src="assets/omnidt-agentes-video-1080p.mp4" type="video/mp4">
+    </video>
+    <p class="sub" style="margin-top:8px;font-size:13px">Machines debating, voting and auditing themselves — without rest. Video: Pixabay.</p>
+  </div>
+</section>
+
+<section id="modulos">
+  <div class="w">
+    <h2>Every module, <span>in detail</span></h2>
+    <table>
+      <tr><th>Module</th><th>What it does</th></tr>
+      <tr><td>Tick collector</td><td>24/5 Deriv stream with reconnect, retention and health checks</td></tr>
+      <tr><td>History & candles</td><td>Paginated backfill, M1/M5/M15 candles, local cache</td></tr>
+      <tr><td>Indicators</td><td>Technical layer computed over real candles</td></tr>
+      <tr><td>Filters & gates</td><td>Numeric filter per pair/hour, time windows, news lockout</td></tr>
+      <tr><td>Realistic backtest</td><td>Latency, slippage, random baseline, untouched holdout</td></tr>
+      <tr><td>DEMO executor</td><td>Real Deriv payout quotes; every trade recorded</td></tr>
+      <tr><td>Orchestrator + watchdog</td><td>M15 edge cycles, supervision, auditable HALT</td></tr>
+      <tr><td>PWA panel</td><td>Votes, score, curve and engine errors — mobile-first in the new version</td></tr>
+      <tr><td>WhatsApp alerts</td><td>Daily digest, accuracy drops and critical events</td></tr>
+      <tr><td>Encrypted backup</td><td>Protected engine state, with rotation</td></tr>
+      <tr><td>PC↔cloud bridge</td><td>Signed relay; orders and tokens only ever exist on the PC</td></tr>
+      <tr><td>Windows installer</td><td>Guided setup + updater</td></tr>
+      <tr><td>Guard suite</td><td><b>1475 tests passing</b> (measured in the suite)</td></tr>
+    </table>
+  </div>
+</section>
+
+<section id="fontes">
+  <div class="w">
+    <h2>The data <span>sources</span></h2>
+    <div class="grid">
+      <div class="card"><h3>Deriv</h3><p>Ticks, candles, demo execution and real-time payouts.</p></div>
+      <div class="card"><h3>Economic calendar</h3><p>Entry lockout near high-impact news.</p></div>
+      <div class="card"><h3>FRED</h3><p>Macro series, including VIX.</p></div>
+      <div class="card"><h3>BLS + Eurostat</h3><p>Official macro indicators (context, fail-closed).</p></div>
+      <div class="card"><h3>GDELT + RSS</h3><p>News and sentiment for Fumi.</p></div>
+      <div class="card"><h3>Stooq / F&G</h3><p>Index context and risk appetite.</p></div>
+    </div>
+    <p class="sub" style="margin-top:18px">If a source goes down, the system <b>doesn't invent data</b> — the field stays "waiting".</p>
+  </div>
+</section>
+
+<section id="escudo">
+  <div class="w">
+    <h2>The rules <span>no one breaks</span></h2>
+    <div class="two">
+      <div>
+        <div class="warn">
+          <b>⛔ No martingale. EVER.</b><br>
+          🛑 Emergency STOP always available.<br>
+          🌫️ Every change starts as a measured shadow.<br>
+          🚫 Synthetics forbidden — only the 25 Forex-universe pairs.<br>
+          📏 Hard limits on edge, per pair and per loss streak.<br>
+          🔒 REAL only with the owner's explicit action.
+        </div>
+      </div>
+      <img class="img" src="assets/omnidt-shield-v2.jpg" alt="Risk shield">
+    </div>
+  </div>
+</section>
+
+<section id="prova">
+  <div class="w">
+    <h2>Proof <span>before money</span></h2>
+    <div class="warn">
+      <b>No edge result exists yet.</b> Period. When one exists, it will be measured on demo, with a comparable number and a confidence interval. Promoting any rule: ≥100 comparable trades and +2pp of edge, decided manually. Backtest with latency, slippage and a random robot as baseline. Untouched holdout.
+    </div>
+    <div class="ladder">
+      <div class="on">1 · Read-only ✅</div>
+      <div class="on">2 · Demo with panel ✅</div>
+      <div class="on">3 · New interface 🔄</div>
+      <div>4 · Assisted autonomy ⏳</div>
+      <div>5 · REAL 🔒</div>
+    </div>
+    <img class="img" src="assets/omnidt-roadmap-v2.jpg" alt="Roadmap">
+  </div>
+</section>
+
+<section id="interface">
+  <div class="w">
+    <h2>New interface <span>(preview)</span></h2>
+    <p class="sub">The next generation of the panel: Liquid Glass across the whole screen, <b>mobile-first</b> — the phone gets the same horizontal layout as the PC, real data or "waiting", never placeholder.</p>
+    <img class="img" src="../../docs/design/referencia-front-novo-FINAL-20261130.jpg" alt="New interface mockup" onerror="this.src='assets/maquete-nova-interface.jpg'">
+    <p class="sub" style="margin-top:8px;font-size:13px">Illustrative mockup — fictional numbers.</p>
+  </div>
+</section>
+
+<section id="tutoriais">
+  <div class="w">
+    <h2>Complete <span>tutorials</span></h2>
+    <div class="grid">
+      <div class="card"><h3>1 · Download</h3><p>Release or git clone.</p></div>
+      <div class="card"><h3>2 · Install on Windows</h3><p>Guided installer, no WSL.</p></div>
+      <div class="card"><h3>3 · Deriv DEMO</h3><p>Demo account, app_id and minimum-scope token.</p></div>
+      <div class="card"><h3>4 · First run</h3><p>Initial assistant and checks.</p></div>
+      <div class="card"><h3>5 · Every panel tab</h3><p>Home, cards, errors, warnings, config.</p></div>
+      <div class="card"><h3>6 · WhatsApp alerts</h3><p>Daily digest and critical events (coming soon).</p></div>
+      <div class="card"><h3>7 · Uninstall</h3><p>Remove or run without installing.</p></div>
+    </div>
+    <p class="sub" style="margin-top:18px">Step-by-step guides in the <a href="https://github.com/Fabiuu/Omni-Day-Trade/tree/main/docs/tutoriais">docs/tutoriais</a> folder.</p>
+  </div>
+</section>
+
+<section id="dinheiro">
+  <div class="w">
+    <h2>Your money, <span>your rules</span></h2>
+    <video class="img" autoplay muted loop playsinline poster="assets/omnidt-risco-video-poster.jpg">
+      <source src="assets/omnidt-risco-video-720p.webm" type="video/webm">
+      <source src="assets/omnidt-risco-video-1080p.mp4" type="video/mp4">
+    </video>
+    <p class="sub" style="margin-top:14px">Hard limits, an emergency STOP always at hand, and REAL only with your explicit action.</p>
+    <div class="riskband" style="margin-top:18px">⚠️ Trading involves risk of loss. This is not investment advice. No promise of results.</div>
+    <p class="sub" style="margin-top:8px;font-size:13px">Video: Pixabay.</p>
+  </div>
+</section>
+
+<footer>
+  <p><b>Omni Day Trade</b> — a personal, experimental and non-commercial project. Start on DEMO, go REAL whenever you want.</p>
+  <p>Trading involves risk of loss. This site is not investment advice.</p>
+  <img class="img" src="assets/omnidt-closing-v2.jpg" alt="" style="margin-top:24px">
+  <p style="margin-top:24px">Demo first. Proof always.</p>
+  <p style="font-size:12px;opacity:.7">Video: Pixabay</p>
+</footer>
+
+<script>
+const io = new IntersectionObserver((es) => es.forEach((e) => e.isIntersecting && e.target.classList.add('in')), {threshold: .12});
+document.querySelectorAll('section,.card,.steps li').forEach((el) => { el.classList.add('fade'); io.observe(el); });
+</script>
+</body>
+</html>

@@ -1,0 +1,1427 @@
+{
+ "_aviso": "ULTRA 40 RPM (relay 18:55): teto de 40 chamadas/min no Ultra = DA DOC/dashboard (generico, pode variar). RPD/TPM do Ultra e Gemini = LACUNA (ilimitados na sim). OpenRouter 50/dia = MEDIDA. Pacer ligado (70 s a 96 ciclos, 55 s nos demais). Tokens, ciclos, candidatos, cache 30%/noticias (so FE) = HIPOTESE. NAO e previsao.",
+ "agentes": {
+  "analyst_news": {
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "chamadas_por_candidato": "HIPOTESE",
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)"
+   },
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750
+  },
+  "contra": {
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "chamadas_por_candidato": "HIPOTESE",
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)"
+   },
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750
+  },
+  "favor": {
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "chamadas_por_candidato": "HIPOTESE",
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)"
+   },
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750
+  },
+  "multiround_debate": {
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "chamadas_por_candidato": "HIPOTESE",
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)"
+   },
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750
+  },
+  "risk_debate": {
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "chamadas_por_candidato": "HIPOTESE",
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)"
+   },
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750
+  },
+  "synthesis": {
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "chamadas_por_candidato": "HIPOTESE",
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)"
+   },
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750
+  }
+ },
+ "candidatos_por_ciclo": 8,
+ "cenarios": [
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "compartilhada_min": 15,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2556
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2481
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2483
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2782
+    }
+   },
+   "cache_fracao_poupada": 0.3,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FE 96 ciclos, r 2,74 (tokens menores) | Ultra 40 rpm",
+   "pacer": {
+    "origem": "DA DOC (codigo: CANDLE_PERIODO_S 60 + CANDLE_ROLL_MARGEM_S 10; ate 119 s com tolerancia de 1 roll)",
+    "prazo_s": 70
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2556
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2481
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2483
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2782
+    }
+   },
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FR 96 ciclos, r 2,74 (tokens menores) | Ultra 40 rpm",
+   "pacer": {
+    "origem": "DA DOC (codigo: CANDLE_PERIODO_S 60 + CANDLE_ROLL_MARGEM_S 10; ate 119 s com tolerancia de 1 roll)",
+    "prazo_s": 70
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "compartilhada_min": 15,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2556
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2481
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2483
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2782
+    }
+   },
+   "cache_fracao_poupada": 0.3,
+   "ciclos_por_dia": 480,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FE 480 ciclos, r 2,74 (tokens menores) | Ultra 40 rpm",
+   "origem": {
+    "candidatos_por_ciclo": "HIPOTESE",
+    "ciclos_por_dia": "HIPOTESE (sensibilidade; vela de 60 s permite ate 1440/dia)"
+   },
+   "pacer": {
+    "origem": "HIPOTESE (menor que o passo de 60 s do dia de 1440 ciclos; o prazo real do codigo e 70 s)",
+    "prazo_s": 55
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2556
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2481
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2483
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2782
+    }
+   },
+   "ciclos_por_dia": 480,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FR 480 ciclos, r 2,74 (tokens menores) | Ultra 40 rpm",
+   "origem": {
+    "candidatos_por_ciclo": "HIPOTESE",
+    "ciclos_por_dia": "HIPOTESE (sensibilidade; vela de 60 s permite ate 1440/dia)"
+   },
+   "pacer": {
+    "origem": "HIPOTESE (menor que o passo de 60 s do dia de 1440 ciclos; o prazo real do codigo e 70 s)",
+    "prazo_s": 55
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "compartilhada_min": 15,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2556
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2481
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2483
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2782
+    }
+   },
+   "cache_fracao_poupada": 0.3,
+   "ciclos_por_dia": 1440,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FE 1440 ciclos, r 2,74 (tokens menores) | Ultra 40 rpm",
+   "origem": {
+    "candidatos_por_ciclo": "HIPOTESE",
+    "ciclos_por_dia": "HIPOTESE (sensibilidade; vela de 60 s permite ate 1440/dia)"
+   },
+   "pacer": {
+    "origem": "HIPOTESE (menor que o passo de 60 s do dia de 1440 ciclos; o prazo real do codigo e 70 s)",
+    "prazo_s": 55
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2556
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2551
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2481
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2483
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.74 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 2782
+    }
+   },
+   "ciclos_por_dia": 1440,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FR 1440 ciclos, r 2,74 (tokens menores) | Ultra 40 rpm",
+   "origem": {
+    "candidatos_por_ciclo": "HIPOTESE",
+    "ciclos_por_dia": "HIPOTESE (sensibilidade; vela de 60 s permite ate 1440/dia)"
+   },
+   "pacer": {
+    "origem": "HIPOTESE (menor que o passo de 60 s do dia de 1440 ciclos; o prazo real do codigo e 70 s)",
+    "prazo_s": 55
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "compartilhada_min": 15,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3014
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2925
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2928
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3284
+    }
+   },
+   "cache_fracao_poupada": 0.3,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FE 96 ciclos, r 2,30 (tokens maiores) | Ultra 40 rpm",
+   "pacer": {
+    "origem": "DA DOC (codigo: CANDLE_PERIODO_S 60 + CANDLE_ROLL_MARGEM_S 10; ate 119 s com tolerancia de 1 roll)",
+    "prazo_s": 70
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3014
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2925
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2928
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3284
+    }
+   },
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FR 96 ciclos, r 2,30 (tokens maiores) | Ultra 40 rpm",
+   "pacer": {
+    "origem": "DA DOC (codigo: CANDLE_PERIODO_S 60 + CANDLE_ROLL_MARGEM_S 10; ate 119 s com tolerancia de 1 roll)",
+    "prazo_s": 70
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "compartilhada_min": 15,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3014
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2925
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2928
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3284
+    }
+   },
+   "cache_fracao_poupada": 0.3,
+   "ciclos_por_dia": 480,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FE 480 ciclos, r 2,30 (tokens maiores) | Ultra 40 rpm",
+   "origem": {
+    "candidatos_por_ciclo": "HIPOTESE",
+    "ciclos_por_dia": "HIPOTESE (sensibilidade; vela de 60 s permite ate 1440/dia)"
+   },
+   "pacer": {
+    "origem": "HIPOTESE (menor que o passo de 60 s do dia de 1440 ciclos; o prazo real do codigo e 70 s)",
+    "prazo_s": 55
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3014
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2925
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2928
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3284
+    }
+   },
+   "ciclos_por_dia": 480,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FR 480 ciclos, r 2,30 (tokens maiores) | Ultra 40 rpm",
+   "origem": {
+    "candidatos_por_ciclo": "HIPOTESE",
+    "ciclos_por_dia": "HIPOTESE (sensibilidade; vela de 60 s permite ate 1440/dia)"
+   },
+   "pacer": {
+    "origem": "HIPOTESE (menor que o passo de 60 s do dia de 1440 ciclos; o prazo real do codigo e 70 s)",
+    "prazo_s": 55
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "compartilhada_min": 15,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3014
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2925
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2928
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3284
+    }
+   },
+   "cache_fracao_poupada": 0.3,
+   "ciclos_por_dia": 1440,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FE 1440 ciclos, r 2,30 (tokens maiores) | Ultra 40 rpm",
+   "origem": {
+    "candidatos_por_ciclo": "HIPOTESE",
+    "ciclos_por_dia": "HIPOTESE (sensibilidade; vela de 60 s permite ate 1440/dia)"
+   },
+   "pacer": {
+    "origem": "HIPOTESE (menor que o passo de 60 s do dia de 1440 ciclos; o prazo real do codigo e 70 s)",
+    "prazo_s": 55
+   },
+   "top_n": 2
+  },
+  {
+   "agentes": {
+    "analyst_news": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, HIPOTESE (sem registro em routes; usei a mediana de favor), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "contra": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6565 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "openai/gpt-oss-120b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3014
+    },
+    "favor": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6550 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 3008
+    },
+    "multiround_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6360 de llm_routes do soak, MEDIDA (n=1), / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-20b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 2925
+    },
+    "risk_debate": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 6366 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "nvidia/nemotron-3.5-lightning:free"
+     ],
+     "tokens_por_chamada": 2928
+    },
+    "synthesis": {
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "chamadas_por_candidato": "HIPOTESE",
+      "tokens_por_chamada": "HIPOTESE (prompt_chars mediano 7185 de llm_routes do soak, MEDIDA, / razao 2.30 chars/token medida em OUTRO prompt + 160 de resposta)"
+     },
+     "rotas": [
+      "qwen/qwen3.8-27b",
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 3284
+    }
+   },
+   "ciclos_por_dia": 1440,
+   "limites_extra": {
+    "nvidia/nemotron-3-ultra-550b-a55b": {
+     "origem": "DA DOC (dashboard NVIDIA: \"Up to 40 rpm\", generico da conta; pode variar por modelo e trafego; RPD e TPM do Ultra = LACUNA)",
+     "rpm": 40
+    },
+    "nvidia/nemotron-3.5-lightning:free": {
+     "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+     "rpd": 50
+    }
+   },
+   "nome": "FR 1440 ciclos, r 2,30 (tokens maiores) | Ultra 40 rpm",
+   "origem": {
+    "candidatos_por_ciclo": "HIPOTESE",
+    "ciclos_por_dia": "HIPOTESE (sensibilidade; vela de 60 s permite ate 1440/dia)"
+   },
+   "pacer": {
+    "origem": "HIPOTESE (menor que o passo de 60 s do dia de 1440 ciclos; o prazo real do codigo e 70 s)",
+    "prazo_s": 55
+   },
+   "top_n": 2
+  }
+ ],
+ "ciclos_por_dia": 96,
+ "falha_modelo": {
+  "nvidia/nemotron-3-ultra-550b-a55b": {
+   "cada_n": 8,
+   "origem": "MEDIDA (3 TimeoutError em 25 chamadas = 12%, session-route-aggregate)"
+  }
+ },
+ "limites_extra": {
+  "nvidia/nemotron-3.5-lightning:free": {
+   "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)",
+   "rpd": 50
+  }
+ },
+ "origem": {
+  "candidatos_por_ciclo": "HIPOTESE",
+  "ciclos_por_dia": "HIPOTESE"
+ }
+}

@@ -1,0 +1,114 @@
+"""Cadeia do stake final (3B rev4: itens 2, 9, 10, 15 + Kelly limitado).
+
+Pura, sem IO, fail-closed: entrada invalida = ValueError (mesmo estilo do
+RiskManager). NENHUMA compra acontece aqui; o chamador aplica o resultado.
+
+Ordem aprovada (Quadro 30/11, decisoes 14:41 + correcao 14:42):
+1. base: fixo US$1 (padrao) OU Kelly limitado (item 10 + nota Kelly):
+   so com kelly_apto=True (>=200 ops E acerto > breakeven+2pp, verificado
+   pelo chamador), base = clamp(1% do saldo, US$1, US$5). kelly_apto
+   False = SEMPRE US$1, mesmo com saldo grande (nunca assume).
+2. tier de confianca (item 2): >=0.65 cheio; [0.55,0.65) metade;
+   <0.55 = SOMBRa (stake 0). Toda entrada forcada (forcada=True) vira
+   sombra - entrada forcada com dinheiro esta APOSENTADA (rev4).
+   Rotulo obrigatorio: enquanto a calibracao nao tem amostra minima
+   (100 ops, item 12), a confianca entra com calibrada=False e sai
+   rotulada 'bruta_nao_calibrada' - os tiers valem sobre a bruta
+   ROTULADA ate a amostra existir (decisao 14:41-a).
+3. redutor de streak (item 15): apos 3 perdas seguidas, x0.5 por 1h/5
+   bordas (a janela e medida pelo chamador; aqui entra so o multiplicador
+   ja decidido, em (0,1]). NUNCA dobra - sem martingale (rev4 item 9).
+4. clamp do limite diario de perda (item 9 corrigido 14:42): o limite
+   vem VAZIO (None) por padrao = SEM clamp. Com valor configurado
+   (wizard/engrenagem), restante = limite - perda_acumulada - reservado;
+   stake = min(stake, restante); restante <= 0 = stake 0 com motivo
+   'limite_diario_atingido'. Nunca ha default numerico.
+
+Saida: {'stake', 'sombra', 'motivos', 'confianca_rotulo', 'base'}.
+stake arredondado em 2 casas; o minimo de plataforma e responsabilidade
+do chamador (fonte verificada, fail-closed como em size_stake).
+"""
+
+TIERS = ((0.65, 1.0), (0.55, 0.5))  # (piso_inclusivo, multiplicador)
+BASE_FIXA_USD = 1.0
+KELLY_FRACAO = 0.01
+KELLY_MIN_USD = 1.0
+KELLY_MAX_USD = 5.0
+
+
+def _num(nome, v, *, positivo=False, nao_negativo=False):
+    if type(v) not in (int, float) or isinstance(v, bool):
+        raise ValueError('%s invalido' % nome)
+    f = float(v)
+    if f != f or f in (float('inf'), float('-inf')):
+        raise ValueError('%s invalido' % nome)
+    if positivo and f <= 0:
+        raise ValueError('%s deve ser positivo' % nome)
+    if nao_negativo and f < 0:
+        raise ValueError('%s deve ser >= 0' % nome)
+    return f
+
+
+def _base(kelly_apto, saldo):
+    if kelly_apto is not True:
+        return BASE_FIXA_USD, 'fixa_usd1'
+    s = _num('saldo', saldo, positivo=True)
+    return min(max(KELLY_FRACAO * s, KELLY_MIN_USD), KELLY_MAX_USD), 'kelly_limitado'
+
+
+def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
+                saldo=None, mult_streak=1.0, limite_diario_usd=None,
+                perda_acumulada_usd=0.0, reservado_usd=0.0):
+    """Calcula o stake final pela cadeia aprovada. Veja docstring do modulo."""
+    conf = _num('confianca', confianca)
+    if not 0.0 <= conf <= 1.0:
+        raise ValueError('confianca fora de [0,1]')
+    if type(calibrada) is not bool:
+        raise ValueError('calibrada deve ser bool')
+    if type(forcada) is not bool:
+        raise ValueError('forcada deve ser bool')
+    mult = _num('mult_streak', mult_streak)
+    if not 0.0 < mult <= 1.0:
+        raise ValueError('mult_streak fora de (0,1] - nunca dobra')
+    base, base_nome = _base(kelly_apto, saldo)
+    motivos = ['base_%s' % base_nome]
+    rotulo = 'calibrada' if calibrada else 'bruta_nao_calibrada'
+    if not calibrada:
+        motivos.append('confianca_bruta_rotulada')
+    sombra = False
+    stake = base
+    if forcada:
+        sombra = True
+        motivos.append('entrada_forcada_vira_sombra')
+    else:
+        mult_tier = 0.0
+        for piso, m in TIERS:
+            if conf >= piso:
+                mult_tier = m
+                break
+        if mult_tier == 0.0:
+            sombra = True
+            motivos.append('confianca_abaixo_0.55_sombra')
+        else:
+            stake = base * mult_tier
+            if mult_tier < 1.0:
+                motivos.append('tier_metade')
+    if not sombra and mult < 1.0:
+        stake *= mult
+        motivos.append('streak_reduz_metade')
+    if not sombra and limite_diario_usd is not None:
+        lim = _num('limite_diario_usd', limite_diario_usd, positivo=True)
+        perda = _num('perda_acumulada_usd', perda_acumulada_usd,
+                     nao_negativo=True)
+        res = _num('reservado_usd', reservado_usd, nao_negativo=True)
+        restante = lim - perda - res
+        if restante <= 0:
+            stake = 0.0
+            motivos.append('limite_diario_atingido')
+        elif stake > restante:
+            stake = restante
+            motivos.append('stake_clamp_limite_diario')
+    if sombra:
+        stake = 0.0
+    return {'stake': round(stake, 2), 'sombra': sombra, 'motivos': motivos,
+            'confianca_rotulo': rotulo, 'base': round(base, 2)}

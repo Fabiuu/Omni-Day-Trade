@@ -1,0 +1,5 @@
+# arquivo | motivo (obrigatorio). Excecoes ao guarda de lock de arquivo
+# (msvcrt.locking / fcntl.flock fora de engine.ops.filelock). Linha sem motivo e ignorada.
+# A proxima excecao legitima e uma linha aqui, nunca outro deselect.
+engine/ops/coleta_publica_deriv.py | dono exclusivo NAO bloqueante do coletor publico (LK_NBLCK/LOCK_NB), porte byte-fiel com hash pinado; "lock livre = dono morto" nao cabe no file_lock bloqueante
+engine/ops/coleta_universo.py | dono exclusivo NAO bloqueante do coletor do universo (LK_NBLCK/LOCK_NB), mesma regra do coletor publico: um escritor por sqlite WAL; lock livre = dono morto, nao cabe no file_lock bloqueante

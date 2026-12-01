@@ -1,0 +1,14 @@
+title = "OmniDayT gitleaks (estende default; allowlist so das 7 fixtures dummy)"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "7 fixtures dummy de tests/vendor (Driver 21:33 gate e089686; as 7 credenciais plausiveis foram redigidas no repo)"
+paths = [
+  '''(^|.*[\\/])tests[\\/]test_e4_await_gate\.py$''',
+  '''(^|.*[\\/])vendor[\\/]FinGPT[\\/]finogrid[\\/]tests[\\/]unit[\\/]test_agent_ledger\.py$''',
+  '''(^|.*[\\/])vendor[\\/]TradingAgents[\\/]tests[\\/]test_alpha_vantage_hardening\.py$''',
+  '''(^|.*[\\/])vendor[\\/]TradingAgents[\\/]tests[\\/]test_fred\.py$''',
+  '''(^|.*[\\/])vendor[\\/]ai-hedge-fund[\\/]hedge_fund[\\/]tui[\\/]test_home\.py$''',
+]

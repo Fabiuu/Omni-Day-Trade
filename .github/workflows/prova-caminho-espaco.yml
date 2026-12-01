@@ -1,0 +1,79 @@
+name: prova-caminho-com-espaco
+on:
+  push:
+    branches: ['task/update1-*']
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  espaco:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+      - name: payload (codigo da branch, evidencia dry congelada do pacote7)
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_payload.ps1 -RepoDir "$PWD" -EvidencePath "$PWD\installer\_ev\ensaio1-dry-evidence.json" -Commit "$env:GITHUB_SHA" -LlmService "OmniDayTrade.NVIDIA.FreePrototype" -LlmUsername "nemotron-3-ultra"
+      - name: inno setup (gratis)
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppBuild=update1" installer\omni_day_trade.iss
+      - name: "prova: instala em pasta COM ESPACO e o caminho chega como 1 argumento"
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          $log='prova-espaco.log'
+          function L($m){ $m | Tee-Object -FilePath $log -Append }
+          $d='C:\Omni Teste Com Espaco'
+          $exe=(Get-ChildItem installer\saida\*.exe)[0].FullName
+          L ("PS " + $PSVersionTable.PSVersion)
+          $p=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$d`"",'/TASKS=backupdiario') -Wait -PassThru
+          L ("install rc=" + $p.ExitCode)
+          if($p.ExitCode -ne 0){ throw "instalacao falhou rc=$($p.ExitCode)" }
+          foreach($f in 'app\ops\painel\omni-tray.ps1','python\python.exe','evidence\dry-evidence.json'){
+            if(-not (Test-Path (Join-Path $d $f))){ throw "arquivo ausente na pasta com espaco: $f" }
+          }
+          L 'PASTA_COM_ESPACO_OK: payload instalado'
+          # ConvertTo-OmniArgLine extraida DO omni-tray.ps1 instalado
+          $tray=Get-Content (Join-Path $d 'app\ops\painel\omni-tray.ps1') -Raw
+          $m=[regex]::Match($tray,'(?s)function ConvertTo-OmniArgLine[\s\S]*?\n\}')
+          if(-not $m.Success){ throw 'ConvertTo-OmniArgLine ausente no omni-tray.ps1 instalado' }
+          Invoke-Expression $m.Value
+          $linha=ConvertTo-OmniArgLine @('-m','engine.application.omni_app_bootstrap','--install-dir',$d)
+          L ("linha: " + $linha)
+          if($linha -notmatch [regex]::Escape('"{0}"' -f $d)){ throw 'install dir SEM aspas na linha de argumentos' }
+          # prova de argv: o python real recebe o caminho com espaco como 1 argumento
+          $probe=Join-Path $env:TEMP 'argv-probe.py'
+          @('import json,sys','print(json.dumps(sys.argv[1:]))') | Set-Content $probe -Encoding ASCII
+          $saida=Join-Path $env:TEMP 'argv-probe.json'
+          $py=Join-Path $d 'python\python.exe'
+          $q=Start-Process -FilePath $py -ArgumentList (ConvertTo-OmniArgLine @($probe,'--install-dir',$d)) -RedirectStandardOutput $saida -Wait -PassThru -WindowStyle Hidden
+          if($q.ExitCode -ne 0){ throw "probe rc=$($q.ExitCode)" }
+          $argv=Get-Content $saida -Raw | ConvertFrom-Json
+          L ("argv: " + ($argv -join ' | '))
+          if($argv.Count -ne 2 -or $argv[1] -ne $d){ throw 'caminho com espaco NAO chegou como argumento unico' }
+          L 'ARGV_OK: caminho com espaco chegou como 1 argumento'
+          # bootstrap real do app instalado, mesma construcao do tray
+          $saida2=Join-Path $env:TEMP 'plano-espaco.json'
+          $r=Start-Process -FilePath $py -ArgumentList (ConvertTo-OmniArgLine @('-m','engine.application.omni_app_bootstrap','--install-dir',$d)) -WorkingDirectory (Join-Path $d 'app') -RedirectStandardOutput $saida2 -Wait -PassThru -WindowStyle Hidden
+          L ("bootstrap rc=" + $r.ExitCode)
+          if($r.ExitCode -ne 0){ throw 'bootstrap falhou com caminho com espaco' }
+          L (Get-Content $saida2 -Raw)
+          L 'BOOTSTRAP_OK'
+          $u=Join-Path $d 'unins000.exe'
+          $v=Start-Process -FilePath $u -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          L ("uninstall rc=" + $v.ExitCode)
+          if($v.ExitCode -ne 0){ throw "desinstalacao falhou rc=$($v.ExitCode)" }
+          Start-Sleep -Seconds 5
+          if(Test-Path (Join-Path $d 'app')){ throw 'app\ sobrou apos desinstalar' }
+          L 'SEM_SOBRAS'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prova-espaco-log
+          path: prova-espaco.log
+          retention-days: 7

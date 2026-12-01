@@ -1,0 +1,95 @@
+{
+  "schema": "omnidayt.windows_wheel_research.v1",
+  "target": "CPython3.14 standard GIL Windows amd64, proposed not selected",
+  "packages": [
+    {
+      "package": "cryptography",
+      "version": "50.0.2",
+      "filename": "cryptography-50.0.2-cp311-abi3-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/9a/4f/adfc442765721292fff86d314ce385d3249d22db42295c0dd057727b60f3/cryptography-50.0.2-cp311-abi3-win_amd64.whl",
+      "metadata_url": "https://pypi.org/pypi/cryptography/50.0.2/json",
+      "sha256": "7afa5a6602a9f29af1f3a2965f831bae7c9d5d597b7cbb716d41ab3b7d89879c",
+      "bytes": 3824692,
+      "requires_python": ">=3.9, !=3.9.0, !=3.9.1",
+      "requires_dist": [
+        "cffi>=2.0.0 ; platform_python_implementation != 'PyPy'",
+        "typing-extensions>=4.13.2 ; python_full_version < '3.11'",
+        "bcrypt>=3.1.5 ; extra == 'ssh'"
+      ],
+      "license_expression": "Apache-2.0 OR BSD-3-Clause",
+      "license_files": [
+        "cryptography-50.0.2.dist-info/licenses/LICENSE",
+        "cryptography-50.0.2.dist-info/licenses/LICENSE.APACHE",
+        "cryptography-50.0.2.dist-info/licenses/LICENSE.BSD"
+      ],
+      "yanked": false,
+      "download_hash_verified": true,
+      "installed": false,
+      "executed": false
+    },
+    {
+      "package": "websockets",
+      "version": "17.4",
+      "filename": "websockets-17.4-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/eb/27/9db924cb0dbf22eade78d98fbae77790f9bf6bc729e6ab29aef9d68e4156/websockets-17.4-py3-none-any.whl",
+      "metadata_url": "https://pypi.org/pypi/websockets/17.4/json",
+      "sha256": "c6bd2c9781915592b209160d0f017d4c7c82ad53075e6b0c24d2a89299e7f9e9",
+      "bytes": 212900,
+      "requires_python": ">=3.11",
+      "requires_dist": [],
+      "license_expression": "BSD-3-Clause",
+      "license_files": [
+        "websockets-17.4.dist-info/licenses/LICENSE"
+      ],
+      "yanked": false,
+      "download_hash_verified": true,
+      "installed": false,
+      "executed": false
+    },
+    {
+      "package": "cffi",
+      "version": "2.1.1",
+      "filename": "cffi-2.1.1-cp314-cp314-win_amd64.whl",
+      "url": "https://files.pythonhosted.org/packages/a7/06/1c3e01e3ba14c39f6d10bfbac52753b7e22259e38088e5cfe1d704918690/cffi-2.1.1-cp314-cp314-win_amd64.whl",
+      "metadata_url": "https://pypi.org/pypi/cffi/2.1.1/json",
+      "sha256": "3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48",
+      "bytes": 187949,
+      "requires_python": ">=3.10",
+      "requires_dist": [
+        "pycparser; implementation_name != \"PyPy\""
+      ],
+      "license_expression": "MIT-0",
+      "license_files": [
+        "cffi-2.1.1.dist-info/licenses/LICENSE"
+      ],
+      "yanked": false,
+      "download_hash_verified": true,
+      "installed": false,
+      "executed": false
+    },
+    {
+      "package": "pycparser",
+      "version": "3.12",
+      "filename": "pycparser-3.12-py3-none-any.whl",
+      "url": "https://files.pythonhosted.org/packages/b6/ae/315bbeee126a769cbde43cf4908acb4b40408d8bf8bbf334dd7368d8dadf/pycparser-3.12-py3-none-any.whl",
+      "metadata_url": "https://pypi.org/pypi/pycparser/3.12/json",
+      "sha256": "a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e",
+      "bytes": 62600,
+      "requires_python": ">=3.11",
+      "requires_dist": [],
+      "license_expression": "BSD-3-Clause",
+      "license_files": [
+        "pycparser-3.12.dist-info/licenses/LICENSE"
+      ],
+      "yanked": false,
+      "download_hash_verified": true,
+      "installed": false,
+      "executed": false
+    }
+  ],
+  "wheel_bytes": 4288141,
+  "runtime_included": false,
+  "windows_runtime_verified": false,
+  "lock_committed": false,
+  "release_ready": false
+}

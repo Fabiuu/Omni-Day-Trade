@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "recorded_at": "2026-11-19T10:01:00-03:00",
+  "task": "single_shot_demo_proposal_payout_subscribe_regression",
+  "source": {
+    "driver_report_time": "2026-11-19T10:00:35-03:00",
+    "result_sha256": "e06d72c34f48d426894b6b67c089accba06f5b92c478a2c440f55949688fd146",
+    "package": "readonly_smoke_0950.zip",
+    "package_sha256": "ed27f40da2aa47daf997f12635e9a42bf886628d3f7fc7f8330c9161aeb1e847"
+  },
+  "observed": {
+    "driver_exit": 0,
+    "symbol": "frxEURUSD",
+    "quotes": [
+      {
+        "side": "CALL",
+        "payout": "1.82",
+        "ask_price": "1.0",
+        "verdict": "approved"
+      },
+      {
+        "side": "PUT",
+        "payout": "1.69",
+        "ask_price": "1.0",
+        "verdict": "barred"
+      }
+    ],
+    "buy_requests": 0,
+    "retries": 0,
+    "reconnections": 0,
+    "read_only": "1",
+    "scope": "DEMO_REST_and_exact_demo_OTP_WS_route"
+  },
+  "diagnosis": {
+    "previous_run_0949": {
+      "success": false,
+      "stage": "proposal",
+      "error_class": "ProposalError",
+      "code": "transport_error",
+      "inner_error_not_captured": true
+    },
+    "published_wire_change": "omit_subscribe_entirely_and_reject_explicit_subscribe",
+    "old_and_new_payload_difference_verified": true,
+    "successful_smoke_after_change": true,
+    "old_api_rejection_observed": false,
+    "causality": "consistent_with_subscribe_schema_fix_not_proven_by_old_rejection_frame",
+    "known_hypothesis": "subscribe_0_rejected_single_shot_omits_field",
+    "other_payload_scope_unchanged": true
+  },
+  "limits": {
+    "ws_is_virtual_observed": false,
+    "ws_loginid_observed": false,
+    "backoff_reauthentication_tested": false,
+    "host_natural_post_vote_smoke": false,
+    "not_an_entry_quote_cache": true
+  },
+  "code_backup": {
+    "builder": "3a152dd1d5d6d0425825cb0f5fbef1a077a29178",
+    "transport": "4dcdd773a7a229a2279ff5bc1e16123e05e52a0b",
+    "integrated_fixture": "5448bafb37695d5ce389eed8947e55b34b70b8d1"
+  },
+  "verification_before_smoke": {
+    "formal_files": 65,
+    "passed": 2023,
+    "failed": 0,
+    "elapsed_s": 95.46,
+    "short_combined_passed": 202,
+    "first_gate_failed": 14,
+    "first_gate_passed": 2009,
+    "first_gate_cause": "integrated_fake_expected_subscribe_key_before_recording_request",
+    "gitleaks_findings": 0
+  },
+  "regression": {
+    "strategy": "extend_existing_test_not_duplicate",
+    "path": "tests/test_forex_proposal.py",
+    "test": "TestTransportCallValid::test_e2e_subscribe_absent_in_outbound_and_echo",
+    "required_cases": [
+      {
+        "side": "CALL",
+        "payout": "1.75",
+        "approved": true
+      },
+      {
+        "side": "CALL",
+        "payout": "1.82",
+        "approved": true
+      },
+      {
+        "side": "PUT",
+        "payout": "1.69",
+        "approved": false
+      }
+    ],
+    "new_gate": "pending"
+  }
+}

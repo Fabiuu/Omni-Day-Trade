@@ -1,0 +1,104 @@
+{
+  "schema": "omnidayt.wheel_static_inspection.v1",
+  "target": "CPython3.14 standard GIL Windows amd64",
+  "wheels": [
+    {
+      "wheel": "cffi-2.1.1-cp314-cp314-win_amd64.whl",
+      "matching_tags": [
+        "cp314-cp314-win_amd64"
+      ],
+      "record_hashes_verified": 30,
+      "native": [
+        {
+          "path": "_cffi_backend.cp314-win_amd64.pyd",
+          "pe_machine": "AMD64",
+          "imported_dlls": [
+            "python314.dll",
+            "USER32.dll",
+            "KERNEL32.dll",
+            "VCRUNTIME140.dll",
+            "api-ms-win-crt-heap-l1-1-0.dll",
+            "api-ms-win-crt-stdio-l1-1-0.dll",
+            "api-ms-win-crt-convert-l1-1-0.dll",
+            "api-ms-win-crt-string-l1-1-0.dll",
+            "api-ms-win-crt-runtime-l1-1-0.dll",
+            "api-ms-win-crt-math-l1-1-0.dll"
+          ]
+        }
+      ]
+    },
+    {
+      "wheel": "cryptography-50.0.2-cp311-abi3-win_amd64.whl",
+      "matching_tags": [
+        "cp311-abi3-win_amd64"
+      ],
+      "record_hashes_verified": 119,
+      "native": [
+        {
+          "path": "cryptography/hazmat/bindings/_rust.pyd",
+          "pe_machine": "AMD64",
+          "imported_dlls": [
+            "python3.dll",
+            "api-ms-win-core-synch-l1-2-0.dll",
+            "bcryptprimitives.dll",
+            "USER32.dll",
+            "CRYPT32.dll",
+            "WS2_32.dll",
+            "ADVAPI32.dll",
+            "KERNEL32.dll",
+            "ntdll.dll",
+            "VCRUNTIME140.dll",
+            "api-ms-win-crt-string-l1-1-0.dll",
+            "api-ms-win-crt-runtime-l1-1-0.dll",
+            "api-ms-win-crt-utility-l1-1-0.dll",
+            "api-ms-win-crt-heap-l1-1-0.dll",
+            "api-ms-win-crt-time-l1-1-0.dll",
+            "api-ms-win-crt-stdio-l1-1-0.dll",
+            "api-ms-win-crt-convert-l1-1-0.dll",
+            "api-ms-win-crt-filesystem-l1-1-0.dll",
+            "api-ms-win-crt-environment-l1-1-0.dll"
+          ]
+        }
+      ]
+    },
+    {
+      "wheel": "pycparser-3.12-py3-none-any.whl",
+      "matching_tags": [
+        "py3-none-any"
+      ],
+      "record_hashes_verified": 12,
+      "native": []
+    },
+    {
+      "wheel": "websockets-17.4-py3-none-any.whl",
+      "matching_tags": [
+        "py3-none-any"
+      ],
+      "record_hashes_verified": 60,
+      "native": []
+    }
+  ],
+  "installed": false,
+  "loaded_native_code": false,
+  "windows_runtime_verified": false,
+  "release_ready": false,
+  "runtime_inspected": {
+    "url": "https://www.python.org/ftp/python/3.14.10/python-3.14.10-embed-amd64.zip",
+    "sha256": "90905e64a840557d8c1bc4f5b74db3d7ee85e3ffb217611cac1c7813acea4159",
+    "bytes": 12619664,
+    "files": 37,
+    "dlls": [
+      "python314.dll",
+      "python3.dll",
+      "vcruntime140.dll",
+      "vcruntime140_1.dll",
+      "libcrypto-3.dll",
+      "libffi-8.dll",
+      "libssl-3.dll",
+      "libtommath.dll",
+      "sqlite3.dll"
+    ],
+    "download_hash_matches_prior_pin": true,
+    "executed": false
+  }
+}

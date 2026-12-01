@@ -1,0 +1,1 @@
+"""Estatísticas históricas pré-computadas."""

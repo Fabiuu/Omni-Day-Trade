@@ -1,0 +1,154 @@
+{
+  "schema": "omnidayt.windows_source_plan.v1",
+  "product": "Omni Day Trade",
+  "status": "source_plan_not_build",
+  "files": {
+    "engine/__init__.py": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "engine/bridge/__init__.py": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "engine/bridge/pc_cloud_bridge.py": {
+      "bytes": 18212,
+      "sha256": "a193a4923decf9d693f41021968deb6614a5c030e4348c3dd9b2a2d677261d5e"
+    },
+    "engine/data/evidence_contract.py": {
+      "bytes": 4713,
+      "sha256": "baefa01a6ff755861352a0a31ab842725253c43f8159ac9be7bdf515eac53ee5"
+    },
+    "engine/data/extra_data_adapters.py": {
+      "bytes": 5094,
+      "sha256": "521159f249b8944717ee6f0dc59f37fd526e855c67a20d8339dd13d6275b417e"
+    },
+    "engine/data/fontes_trilhob.py": {
+      "bytes": 11599,
+      "sha256": "d811e8e421f00075c1cd31805c2f8ebb6554027082592bb86146cde0e520cbb9"
+    },
+    "engine/jobs/__init__.py": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "engine/jobs/local_ecosystem_cycle.py": {
+      "bytes": 4811,
+      "sha256": "6995754d211adf53c606127a1e067514ab833d427c1ee7057b7f4a6f7686904e"
+    },
+    "engine/jobs/metric_context_cycle.py": {
+      "bytes": 7318,
+      "sha256": "3b3e04dbacebf38f496fe6c481d0774ab07e6fe3a4a839ed3bad3c63a2c83a27"
+    },
+    "engine/models.py": {
+      "bytes": 2593,
+      "sha256": "4fa4ca8cff583300d299ab687907a181d0ec3cc6aa8f9b3fb8c8b27eacb3a063"
+    },
+    "engine/ops/__init__.py": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "engine/ops/backup.py": {
+      "bytes": 13740,
+      "sha256": "5e6cd55bb22936199830477c0d1e34a121d5f57f1a429c248a6f08770d0aceee"
+    },
+    "engine/ops/backup_retention.py": {
+      "bytes": 9149,
+      "sha256": "147b560c7f97c4c2b08814f2c303da4fab35ca03dd60b432fbfae082959aaaff"
+    },
+    "engine/ops/backup_schedule.py": {
+      "bytes": 4145,
+      "sha256": "776b7d7b5f573c7d646a5ec76ed8ae04caf10432b22193f9a7c4c42e8e1f3022"
+    },
+    "engine/ops/coletor_fontes.py": {
+      "bytes": 5494,
+      "sha256": "07d5e7dcd0f15297ff178dc81e30d784cfa2d4e02f73cf37dd3c91a78113da44"
+    },
+    "engine/ops/demo_guard.py": {
+      "bytes": 3867,
+      "sha256": "ed5bd50a00424c2e263e860001918acb2d016f315f73dff53d468c643f79a7c8"
+    },
+    "engine/ops/filelock.py": {
+      "bytes": 2086,
+      "sha256": "33dd2ec20f1aabd88586e87c72db8b2effce392500cdfd0f0941193ce02eada8"
+    },
+    "engine/ops/http_fetchers.py": {
+      "bytes": 10218,
+      "sha256": "48345b0c645e3fd33db874447561f258a4ac64465021cea4559cdf8330e557a9"
+    },
+    "engine/ops/secret_store.py": {
+      "bytes": 6800,
+      "sha256": "2544e4c86f4e8f8c8fefb5e271583c4e72554952a872c6d26e1e256b5f7f7f33"
+    },
+    "engine/ops/setup_checks.py": {
+      "bytes": 5273,
+      "sha256": "f5640980d001a13047bc154182fee2838e1c506c2441e6e14999c5fa872fd450"
+    },
+    "engine/ops/setup_state.py": {
+      "bytes": 5507,
+      "sha256": "40a1559f82e441343467f76a094e01363b6b590f6f88e6bc8992df934fe1256d"
+    },
+    "engine/ops/supervisor.py": {
+      "bytes": 2294,
+      "sha256": "be27ab3d5bd0d498a160a4f8604ef5fdfc6c1dcd4597a18c84186b836fe3805d"
+    },
+    "engine/relay/guarded_runner.py": {
+      "bytes": 3412,
+      "sha256": "012a57b423bc8d9da75998fe9a3a0a7574bf973a4ede5be66596d06e27e994ba"
+    },
+    "engine/relay/public_capture.py": {
+      "bytes": 19616,
+      "sha256": "0b23701ec309bc2c80ff99e2646f0b4437e666f5f63f64935b4c4c9df832ea30"
+    },
+    "engine/relay/resource_guard.py": {
+      "bytes": 5082,
+      "sha256": "ce2e208ebf3e2a0d91b5c97e50cf0560ba8e0b5b96b4bc6aa8e1719fc7a0191a"
+    },
+    "engine/storage/__init__.py": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "engine/storage/db.py": {
+      "bytes": 2563,
+      "sha256": "6dc0a95a26a7363f721f16b9e7b8a7f10a3d1dbb84beb2650df227ad74c0b9a2"
+    },
+    "engine/storage/schema.sql": {
+      "bytes": 3276,
+      "sha256": "bc6711d4c60c6e656119a107e665296783fc59a0f2748e9a8a6b209b00de2b44"
+    },
+    "portable/launcher.py": {
+      "bytes": 1913,
+      "sha256": "d23355c001aabec591b290ff236e0bd6e84bd17cb5f2c16a91817825766c72eb"
+    },
+    "portable/offline_check.py": {
+      "bytes": 2226,
+      "sha256": "d9195dc03304489b6e0eb1755b77f440ffede25bfbf5d397175322c49feebab4"
+    },
+    "scripts/run_backup.py": {
+      "bytes": 3872,
+      "sha256": "27954c777616e420b511fcec14f9bf8cb763f402f8a3a56d6b435b36420cc43c"
+    },
+    "scripts/run_backup_daily.py": {
+      "bytes": 2895,
+      "sha256": "c95e46ff2980fdea739663326a79c99a1c01ceeb15ef0178f6ed619d577e1009"
+    },
+    "scripts/run_coletor.py": {
+      "bytes": 3256,
+      "sha256": "cda9ec1d784215843ccc1b050ba56753c1baff7f1b55d710f15d0630a61020c4"
+    }
+  },
+  "third_party_imports": [
+    "cryptography",
+    "websockets"
+  ],
+  "forbidden_heavy_imports": [],
+  "dynamic_import_or_execution_files": [],
+  "unreviewed_third_party_imports": [],
+  "source_lightweight": true,
+  "dependency_lock_verified": false,
+  "windows_verified": false,
+  "ui_ready": false,
+  "executable_created": false,
+  "install_allowed": false,
+  "orders_enabled": false,
+  "release_ready": false
+}

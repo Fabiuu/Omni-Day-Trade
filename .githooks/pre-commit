@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# barra nome com : ou backslash antes do commit
+exec python3 scripts/check_filenames.py

@@ -1,0 +1,23 @@
+# Prepared extra inputs, 2026-11-07
+
+Verifiedoperatorpages:
+https://mempool.space/docs/api/rest
+https://redditinc.com/policies/data-api-terms
+
+daily. Oneboundedcurrentvalidationallowed, noassumptionofrecurringservice.
+Mempoolfees sat/vB are snapshotfetchtime, notchain-eventtimestamp or price.
+Bybitfunding decimalperinterval, OIbaseassetcontractquantity, notUSDorannualrate.
+PublicAPIexistence is not permissionforallreuse. Hostmustgroundtermsandregion
+beforeselectingpreparedadapter. BothBybit/mempoolpreparedwithtermsgatefalse.
+
+CoinMetricsfreeCommunityAPIrate10requests/6sverified;exactCCvariantstillneeded.
+FMPBasiccalendarNOTincluded perofficialpricingcheckednow:
+https://site.financialmodelingprep.com/developer/docs/pricing
+NoFMPkey/accountrequestedforcalendar; paidtiersnotallowed.
+Redditlicenselimitscopy/display; reusefortrainingIArequiresrightholderspermission,
+so noOAuthsetup/ingestionforagentalimentationhere. GoogleTrendsmanualCSVonly.
+CBOEexactCSVlinkandtermsofreusenotyetverifiedbythisoperator. NoinventedURL.
+
+Alladaptersareopt-in,localparsersandfinitefetchwithnoautostart,64KiBcap,
+25sdeadline,minimum900sTTL,HTTPdeniallatch. NoAPIkeyoraccountaccess.Orderfree.
+AdditionalinputsneveraffectsyntheticR_100. Moreinputsarenotevidenceofaccuracy.

@@ -1,0 +1,393 @@
+// v22x22 (decisão registrada): adaptacao dos dados REAIS do relay Supabase
+// (odt_status + odt_trades, projeto omni-day-trade-relay) para os
+// contratos que o ForexStatusPanel ja consome. Nada aqui inventa dado:
+// campo ausente no Supabase vira indisponivel, nunca zero.
+// Funcoes puras (sem fetch): o componente decide a ordem das fontes.
+
+export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null };
+export type RelayStatusAdaptado = {
+  schema_version: number; symbol: string; conta: string | null; status: string;
+  age_s: number | null; execution_allowed: boolean; source: string;
+  agents: RelayAgent[];
+  tokei: { status: string; block_new_entries: boolean; reason_code: string; until_epoch: number | null };
+  // v22x36d (decisão registrada item 3): Diario ao vivo - ultimas decisoes
+  // (CALL/PUT/recusa) com horario real e motivo, publicadas pelo relay;
+  // ausente = null (a UI mostra 'aguardando publicacao do motor').
+  decisoes: Array<{ ts: number; symbol: string; acao: string; motivo: string | null }> | null;
+  atlas: { status: string; adjustment: number | null; confidence: number | null; calibrated: boolean; ts_epoch: number | null };
+  heartbeat_ts_epoch: number; ultimo_trade: Record<string, unknown> | null;
+  // v22x29 (decisão registrada): saldo DEMO real (saldo.json ou
+  // balance_after do recibo do ultimo BUY); ausente = null.
+  saldo_demo: number | null;
+  // epoch do ultimo saldo conhecido (ODT_SALDO_ULTIMO); ausente = null
+  saldo_demo_ts: number | null;
+  // v22x23 (decisão registrada): rotulos derivados SO destes campos do
+  // heartbeat; ausente = null (a UI rotula "sem dado do relay").
+  estado_robo: string | null;
+  halt_reason: string | null;
+  conta_demo_autenticada: boolean | null;
+  contrato_aberto: Record<string, unknown> | null;
+  contrato_aberto_informado: boolean;
+  ultimo_buy: Record<string, unknown> | null;
+  // v22x36f (registroitem 1): valor da entrada ativo e o
+  // pendente de validacao pela Deriv (string '1' e null por padrao).
+  stake_usd: string;
+  stake_usd_pendente: string | null;
+  // decisão registrada: conta REAL separada da DEMO. real_somente_leitura =
+  // true enquanto o robo so liquida contrato REAL aberto (sem compra).
+  real_somente_leitura: boolean;
+  stats_dia_real: Record<string, number> | null;
+  contrato_aberto_real: Record<string, unknown> | null;
+  // v22x36f (decisão registrada, fila 13:48): painel 'o que aprendeu' -
+  // pesos aprendidos por indicador, priors do estudo de base na hora
+  // atual e fatores de vol do ranking, publicados pelo relay; ausente
+  // = null (a UI nao mostra a secao, nunca inventa).
+  // item 5 (decisão registrada): desempenho DEMO+REAL, so exibicao; ausente = null.
+  desempenho: Record<string, unknown> | null;
+  // A5 (o dono, 1o update): medidor de acerto direcional dos sinais do
+  // painel (somente leitura); ausente = null (a UI nao mostra a secao,
+  // nunca inventa numero). 'aviso' ('nao prova vantagem') e obrigatorio.
+  acerto_direcional: { total: Record<string, unknown>; aviso: string } | null;
+  // item 6: estado do backtest sob demanda; ausente = null.
+  backtest: Record<string, unknown> | null;
+  aprendizado: {
+    features: Record<string, number> | null;
+    priors_base: Record<string, Record<string, number>> | null;
+    vol_fatores: Record<string, number> | null;
+    anti_overfit?: { encolhidos: Array<{ feature: string; w_antes: number; w_depois: number; z: number }> } | null;
+  } | null;
+};
+
+const ROSTER: Array<[string, string, string]> = [
+  ['favor', 'Hikari', 'vote'], ['contra', 'Yami', 'vote'],
+  ['analyst_technical', 'Kairo', 'vote'],
+  // v22x36f (fila Driver item 3): Raiden e FILTRO, nunca voto de
+  // direcao; o placar conta os 8 votantes restantes.
+  ['analyst_volatility', 'Raiden', 'filter'],
+  ['analyst_news', 'Fumi', 'vote'], ['entry_timer', 'Tokei', 'gate'],
+  ['timemachine', 'Azathoth', 'vote'], ['analyst_context_score', 'Atlas', 'confidence_modifier'],
+  ['synthesis', 'Fogueira', 'vote'], ['multiround_debate', 'Hibana', 'vote'],
+  ['risk_debate', 'Mamoru', 'vote'],
+];
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+function votosDoTrade(row: unknown): Record<string, unknown> | null {
+  if (!isRecord(row)) return null;
+  const v = row.votos;
+  if (!isRecord(v) || Object.keys(v).length === 0) return null;
+  return v;
+}
+
+function ultimoTradeComVotos(trades: unknown[], symbol: string): Record<string, unknown> | null {
+  for (const row of trades) {
+    if (!isRecord(row)) continue;
+    if (String(row.symbol || '') !== symbol) continue;
+    if (votosDoTrade(row)) return row;
+  }
+  return null;
+}
+
+export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symbol: string, nowS: number): RelayStatusAdaptado | null {
+  if (!isRecord(statusRow)) return null;
+  const ts = statusRow.ts_epoch;
+  if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) return null;
+  if (!Array.isArray(tradesRows)) return null;
+  const age = Math.max(0, Math.floor(nowS - ts));
+  const estadoRaw = statusRow.estado_robo;
+  const estadoRobo = estadoRaw === 'operando' || estadoRaw === 'pausado' || estadoRaw === 'halt' ? estadoRaw : null;
+  const autenticada = typeof statusRow.conta_demo_autenticada === 'boolean' ? statusRow.conta_demo_autenticada : null;
+  const contratoAberto = isRecord(statusRow.contrato_aberto) && typeof statusRow.contrato_aberto.contract_id === 'number'
+    ? statusRow.contrato_aberto : null;
+  const ultimoBuy = isRecord(statusRow.ultimo_buy) && typeof statusRow.ultimo_buy.contract_id === 'number'
+    ? statusRow.ultimo_buy : null;
+  const trade = ultimoTradeComVotos(tradesRows, symbol);
+  const heartbeatVotes = isRecord(statusRow.agentes) && Object.keys(statusRow.agentes).length > 0 ? statusRow.agentes : null;
+  const votos = heartbeatVotes || (trade ? votosDoTrade(trade) : null);
+  // v22x36f (decisão registrada, aprovado 12:40): peso aprendido por agente
+  // publicado pelo relay; ausente/invalido = null (a UI nao mostra).
+  const pesos = isRecord(statusRow.agentes_pesos) ? statusRow.agentes_pesos : null;
+  const agents: RelayAgent[] = ROSTER.map(([id, name, role]) => {
+    const pesoRaw = pesos ? pesos[id] : null;
+    const peso = typeof pesoRaw === 'number' && Number.isFinite(pesoRaw) ? pesoRaw : null;
+    if (!votos || role !== 'vote') {
+      return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso };
+    }
+    const raw = votos[id];
+    const v = typeof raw === 'string' ? {action: raw} : raw;
+    if (!isRecord(v)) {
+      return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso };
+    }
+    const action = typeof v.action === 'string' ? v.action : (typeof v.direction === 'string' ? v.direction : null);
+    const direction = action === 'CALL' || action === 'PUT' ? action : null;
+    const confidence = typeof v.confidence === 'number' && Number.isFinite(v.confidence) ? v.confidence : null;
+    if (direction === null && confidence === null) {
+      return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso };
+    }
+    return { id, name, role, status: 'observed', direction, confidence, peso };
+  });
+  return {
+    schema_version: 1,
+    symbol,
+    conta: typeof statusRow.conta === 'string' ? statusRow.conta : null,
+    status: age < 900 ? 'observed' : 'stale',
+    age_s: age,
+    execution_allowed: false,
+    source: 'relay',
+    agents,
+    // v22x36b (decisão registrada item 6): leitura real do gate Tokei
+    // publicada pelo relay; ausente = aguardando leitura (nao fabrica).
+    tokei: (() => {
+      const tk = statusRow.tokei;
+      if (tk !== null && typeof tk === 'object'
+          && typeof (tk as Record<string, unknown>).block_new_entries === 'boolean') {
+        const t = tk as Record<string, unknown>;
+        return { status: 'observed', block_new_entries: t.block_new_entries as boolean,
+                 reason_code: typeof t.reason_code === 'string' ? t.reason_code : 'inconclusive',
+                 // v22x36d (decisão registrada): 'bloqueado por noticia, volta
+                 // em X min' - fim previsto publicado pelo motor; ausente
+                 // = null (painel mostra so o motivo, nunca inventa).
+                 until_epoch: typeof t.until_epoch === 'number' && Number.isFinite(t.until_epoch) ? Math.floor(t.until_epoch) : null };
+      }
+      return { status: 'unavailable', block_new_entries: false, reason_code: 'aguardando_leitura', until_epoch: null };
+    })(),
+    // update1 (passo 3): telemetria Atlas real publicada pelo relay
+    // (ajuste pos-direcao do journal + ts da linha); ausente/invalida
+    // = aguardando leitura (nao fabrica).
+    atlas: (() => {
+      const at = statusRow.atlas;
+      if (at !== null && typeof at === 'object') {
+        const a = at as Record<string, unknown>;
+        return { status: 'observed',
+                 adjustment: typeof a.adjustment === 'number' && Number.isFinite(a.adjustment) ? a.adjustment as number : null,
+                 confidence: typeof a.adjusted_confidence === 'number' && Number.isFinite(a.adjusted_confidence) ? a.adjusted_confidence as number : null,
+                 calibrated: a.calibrated === true,
+                 ts_epoch: typeof a.ts_epoch === 'number' && Number.isFinite(a.ts_epoch) ? Math.floor(a.ts_epoch as number) : null };
+      }
+      return { status: 'unavailable', adjustment: null, confidence: null, calibrated: false, ts_epoch: null };
+    })(),
+    heartbeat_ts_epoch: Math.floor(ts),
+    ultimo_trade: trade,
+    saldo_demo: typeof statusRow.saldo_demo === 'number' && Number.isFinite(statusRow.saldo_demo) ? statusRow.saldo_demo : null,
+    saldo_demo_ts: typeof statusRow.saldo_demo_ts === 'number' && Number.isFinite(statusRow.saldo_demo_ts) ? statusRow.saldo_demo_ts : null,
+    estado_robo: estadoRobo,
+    halt_reason: typeof statusRow.halt_reason === 'string' && /^[a-z_]{1,80}$/.test(statusRow.halt_reason) ? statusRow.halt_reason : null,
+    conta_demo_autenticada: autenticada,
+    contrato_aberto: contratoAberto,
+    contrato_aberto_informado: statusRow.estado_robo !== undefined && Object.prototype.hasOwnProperty.call(statusRow, 'contrato_aberto'),
+    ultimo_buy: ultimoBuy,
+    real_somente_leitura: statusRow.real_somente_leitura === true,
+    stats_dia_real: (() => {
+      const sd = statusRow.stats_dia_real;
+      if (!isRecord(sd)) return null;
+      const o: Record<string, number> = {};
+      for (const [k, v] of Object.entries(sd)) { if (typeof v === 'number' && Number.isFinite(v)) o[k] = v; }
+      return Object.keys(o).length ? o : null;
+    })(),
+    contrato_aberto_real: isRecord(statusRow.contrato_aberto_real) ? statusRow.contrato_aberto_real : null,
+    // v22x36f (registroitem 1): passthrough sanitizado do
+    // valor da entrada; formato validado, ausente = '1'/null.
+    stake_usd: (() => { const s = statusRow.stake_usd; return typeof s === 'string' && /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(s) ? s : '1'; })(),
+    stake_usd_pendente: (() => { const s = statusRow.stake_usd_pendente; return typeof s === 'string' && /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(s) ? s : null; })(),
+    // v22x36f (decisão registrada, fila 13:48): passthrough sanitizado do
+    // bloco 'o que aprendeu'; so numeros finitos, ausente = null.
+    desempenho: isRecord(statusRow.desempenho) ? statusRow.desempenho : null,
+    // A5: passthrough sanitizado; total record + aviso string obrigatorios,
+    // qualquer desvio = null (nunca exibe numero sem o aviso).
+    acerto_direcional: (() => { const a = statusRow.acerto_direcional; if (!isRecord(a) || !isRecord(a.total) || typeof a.aviso !== 'string' || a.aviso.length === 0) return null; return { total: a.total, aviso: a.aviso }; })(),
+    backtest: isRecord(statusRow.backtest) ? statusRow.backtest : null,
+    aprendizado: (() => {
+      const ap = statusRow.aprendizado;
+      if (!isRecord(ap)) return null;
+      const mapaNum = (v: unknown): Record<string, number> | null => {
+        if (!isRecord(v)) return null;
+        const out: Record<string, number> = {};
+        for (const [k, x] of Object.entries(v)) {
+          if (typeof x === 'number' && Number.isFinite(x)) out[k] = x;
+        }
+        return Object.keys(out).length > 0 ? out : null;
+      };
+      const priors = ((): Record<string, Record<string, number>> | null => {
+        if (!isRecord(ap.priors_base)) return null;
+        const out: Record<string, Record<string, number>> = {};
+        for (const [par, m] of Object.entries(ap.priors_base)) {
+          const mm = mapaNum(m);
+          if (mm) out[par] = mm;
+        }
+        return Object.keys(out).length > 0 ? out : null;
+      })();
+      const features = mapaNum(ap.features);
+      const vol = mapaNum(ap.vol_fatores);
+      if (!features && !priors && !vol && !isRecord(ap.anti_overfit)) return null;
+      // anti_overfit (fase 1): so linhas com feature textual e numeros finitos.
+      const aof = ((): { encolhidos: Array<{ feature: string; w_antes: number; w_depois: number; z: number }> } | null => {
+        const blk = ap.anti_overfit;
+        if (!isRecord(blk) || !Array.isArray(blk.encolhidos)) return null;
+        const enc: Array<{ feature: string; w_antes: number; w_depois: number; z: number }> = [];
+        for (const e of blk.encolhidos) {
+          if (isRecord(e) && typeof e.feature === 'string' && typeof e.w_antes === 'number' && Number.isFinite(e.w_antes)
+              && typeof e.w_depois === 'number' && Number.isFinite(e.w_depois) && typeof e.z === 'number' && Number.isFinite(e.z)) {
+            enc.push({ feature: e.feature, w_antes: e.w_antes, w_depois: e.w_depois, z: e.z });
+          }
+        }
+        return { encolhidos: enc };
+      })();
+      return { features, priors_base: priors, vol_fatores: vol, anti_overfit: aof };
+    })(),
+    // v22x36d (decisão registrada item 3): passthrough sanitizado do Diario;
+    // so entram linhas com ts numerico e acao textual reais.
+    decisoes: (() => {
+      const ds = statusRow.decisoes;
+      if (!Array.isArray(ds)) return null;
+      const out: Array<{ ts: number; symbol: string; acao: string; motivo: string | null }> = [];
+      for (const d of ds) {
+        if (!isRecord(d)) continue;
+        const ts = typeof d.ts === 'number' && Number.isFinite(d.ts) ? Math.floor(d.ts) : null;
+        const acao = typeof d.acao === 'string' ? d.acao : null;
+        if (ts === null || acao === null) continue;
+        out.push({ ts,
+                   symbol: typeof d.symbol === 'string' ? d.symbol : '',
+                   acao,
+                   motivo: typeof d.motivo === 'string' ? d.motivo : null });
+      }
+      return out;
+    })(),
+  };
+}
+
+export type RelayHistoryAdaptado = {
+  schema_version: number; conta: string; restored: boolean; live: boolean; read_only: boolean;
+  operations: Array<Record<string, unknown>>; pending: Array<Record<string, unknown>>;
+  pending_count: number; settlement_event_count: number; truncated: boolean;
+};
+
+export function adaptRelayTrades(tradesRows: unknown[], symbol: string): RelayHistoryAdaptado | null {
+  if (!Array.isArray(tradesRows)) return null;
+  const operations: Array<Record<string, unknown>> = [];
+  const pending: Array<Record<string, unknown>> = [];
+  for (const row of tradesRows) {
+    if (!isRecord(row)) continue;
+    if (String(row.symbol || '') !== symbol) continue;
+    const cid = typeof row.contract_id === 'number' && Number.isFinite(row.contract_id) ? row.contract_id : null;
+    const ciclo = typeof row.cycle_id === 'string' ? row.cycle_id : '';
+    const direction = typeof row.direction === 'string' && (row.direction === 'CALL' || row.direction === 'PUT') ? row.direction : null;
+    const resultado = typeof row.resultado === 'string' ? row.resultado : null;
+    const stake = typeof row.stake === 'number' && Number.isFinite(row.stake) ? row.stake : null;
+    const payout = typeof row.payout === 'number' && Number.isFinite(row.payout) ? row.payout : null;
+    const ts = typeof row.ts_epoch === 'number' && Number.isFinite(row.ts_epoch) ? row.ts_epoch : null;
+    if (resultado === 'win' || resultado === 'loss' || resultado === 'neutral') {
+      operations.push({
+        operation_id: cid !== null ? 'op:' + cid : 'cycle:' + ciclo,
+        symbol, direction, result: resultado,
+        // v22x36d (decisão registrada item 4): lucro por trade passa a trafegar
+        // (curva do saldo DEMO); ausente/nao numerico = null, nunca
+        // inventado (linha antiga da coluna sem profit convive).
+        profit: typeof row.profit === 'number' && Number.isFinite(row.profit) ? row.profit : null,
+        decided_at: ts,
+        stake, payout, contract_id: cid,
+      });
+    } else {
+      pending.push({
+        operation_id: cid !== null ? 'op:' + cid : 'cycle:' + ciclo,
+        symbol, direction, result: 'pending',
+        profit: typeof row.profit === 'number' && Number.isFinite(row.profit) ? row.profit : null, decided_at: ts,
+        expiry_ms: null,
+        stake, payout, contract_id: cid,
+      });
+    }
+  }
+  return {
+    schema_version: 1, conta: 'DEMO', restored: true, live: false, read_only: true,
+    operations, pending,
+    pending_count: pending.length,
+    settlement_event_count: operations.length,
+    truncated: false,
+  };
+}
+
+// v22x36f (placar breakeven, so tela; o dono/assistente): taxa de
+// acerto das operacoes liquidadas vs breakeven da corretora.
+// CONVENCAO odt_trades (confirmada no relay): payout = retorno TOTAL
+// do contrato (buy receipt da Deriv); razao = payout/stake (ex.:
+// 1.95/1.00 = 1.95) e breakeven = 1/razao_media (1/1.75 = 57.1%).
+// LEITURA do odt_trades (zero motor); aceita linhas adaptadas
+// ('result') ou brutas ('resultado'). Honesto: razao so entra com
+// stake > 0 e payout > 0; neutros fora da taxa; sem dados = null,
+// NUNCA inventado. Taxa historica nao e garantia.
+export type PlacarBreakeven = {
+  wins: number; losses: number; neutros: number;
+  winrate: number | null; payout_medio: number | null;
+  breakeven: number | null; edge: number | null;
+};
+
+export function placarBreakeven(operations: Array<Record<string, unknown>>): PlacarBreakeven {
+  let wins = 0, losses = 0, neutros = 0, somaPayout = 0, nPayout = 0;
+  for (const r of Array.isArray(operations) ? operations : []) {
+    if (!isRecord(r)) continue;
+    const res = r.result !== undefined ? r.result : r.resultado;
+    if (res === 'win') wins++; else if (res === 'loss') losses++;
+    else if (res === 'neutral') neutros++;
+    const po = r.payout; const st = r.stake;
+    if (typeof po === 'number' && Number.isFinite(po) && po > 0
+        && typeof st === 'number' && Number.isFinite(st) && st > 0) {
+      somaPayout += po / st; nPayout++;
+    }
+  }
+  const decididos = wins + losses;
+  const winrate = decididos > 0 ? wins / decididos : null;
+  const payout_medio = nPayout > 0 ? somaPayout / nPayout : null; // razao payout/stake media
+  const breakeven = payout_medio !== null ? 1 / payout_medio : null;
+  const edge = winrate !== null && breakeven !== null ? winrate - breakeven : null;
+  return { wins, losses, neutros, winrate, payout_medio, breakeven, edge };
+}
+
+// v22x28 (escopo UI v7, decisão registrada item 2): candles M15 + stats_dia
+// do heartbeat (colunas novas do odt_status). Candle = [epoch, open,
+// high, low, close] (mesma forma do state.json do launcher). Ausente
+// ou invalido = sem dado (null/vazio); NENHUM candle e sintetizado.
+export type RelayCandle = [number, number, number, number, number];
+export type RelayStatsDia = {
+  resultado_dia: number | null; trades_dia: number | null;
+  limite_diario: null; parada_automatica: null;
+  // v22x36b (decisão registrada): placar WIN/LOSS - aditivo; ausente em
+  // heartbeat antigo = sem dado na UI, nunca zero inventado
+  wins_dia?: number; losses_dia?: number;
+  wins_total?: number; losses_total?: number;
+};
+export type RelayCandlesAdaptado = {
+  schema_version: number; symbol: string; granularity_s: number;
+  candles: RelayCandle[]; stats_dia: RelayStatsDia | null;
+};
+
+function candleTupla(c: unknown): c is RelayCandle {
+  return Array.isArray(c) && c.length === 5
+    && c.every((v) => typeof v === 'number' && Number.isFinite(v));
+}
+
+export function adaptRelayCandles(statusRow: unknown, symbol: string): RelayCandlesAdaptado | null {
+  if (!isRecord(statusRow)) return null;
+  const out: RelayCandlesAdaptado = {
+    schema_version: 1, symbol, granularity_s: 900, candles: [], stats_dia: null,
+  };
+  const raw = statusRow.candles;
+  if (isRecord(raw) && Array.isArray(raw[symbol])) {
+    out.candles = (raw[symbol] as unknown[]).filter(candleTupla).slice(-60);
+  }
+  const sd = statusRow.stats_dia;
+  if (isRecord(sd)) {
+    out.stats_dia = {
+      resultado_dia: typeof sd.resultado_dia === 'number' && Number.isFinite(sd.resultado_dia) ? sd.resultado_dia : null,
+      trades_dia: typeof sd.trades_dia === 'number' && Number.isFinite(sd.trades_dia) ? sd.trades_dia : null,
+      limite_diario: null,
+      parada_automatica: null,
+    };
+    for (const k of ['wins_dia', 'losses_dia', 'wins_total', 'losses_total'] as const) {
+      const v = sd[k];
+      if (typeof v === 'number' && Number.isFinite(v) && v >= 0) out.stats_dia[k] = Math.floor(v);
+    }
+  }
+  if (out.candles.length === 0 && out.stats_dia === null) return null;
+  return out;
+}

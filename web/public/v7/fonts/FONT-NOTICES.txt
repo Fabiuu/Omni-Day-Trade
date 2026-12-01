@@ -1,0 +1,1 @@
+Inter copyright 2016 Inter Project Authors. Orbitron copyright 2018 Orbitron Project Authors, ReservedFontName Orbitron; repository license also preserves 2009 Matt McInerney notice. Both SIL OFL 1.1. Source URLs https://github.com/rsms/inter/blob/master/LICENSE.txt and https://github.com/theleagueof/orbitron/blob/master/Open%20Font%20License.markdown

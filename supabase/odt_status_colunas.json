@@ -1,0 +1,41 @@
+{
+  "tabela": "odt_status",
+  "projeto": "omni-day-trade-relay (ref SEU_PROJETO_REF)",
+  "nota": "Colunas de dados que o relay pode enviar. Atualize junto com cada migration em supabase/migrations. O teste tests/test_relay_contrato_schema.py falha se montar_status mandar chave fora desta lista.",
+  "colunas": [
+    "ts_epoch",
+    "par",
+    "saldo_demo",
+    "stop_dono",
+    "estado_robo",
+    "conta",
+    "conta_demo_autenticada",
+    "contrato_aberto",
+    "candles",
+    "stats_dia",
+    "ultimo_buy",
+    "agentes",
+    "cycle_log_tail",
+    "erros_recentes",
+    "agentes_motivos",
+    "agentes_pesos",
+    "aprendizado",
+    "backtest",
+    "contrato_aberto_real",
+    "decisoes",
+    "desempenho",
+    "real_somente_leitura",
+    "stake_usd",
+    "stake_usd_pendente",
+    "stats_dia_real",
+    "tokei",
+    "acerto_direcional",
+    "halt_reason",
+    "atlas",
+    "saude_fontes"
+  ],
+  "condicionais_sem_coluna": {
+    "saldo_demo_ts": "so existe com ODT_SALDO_ULTIMO=1 (OFF). Nao ligue a flag sem aplicar supabase/migrations/20261130050000_odt_status_saldo_ts.sql (NAO APLICADA).",
+    "warming_up": "so existe com ODT_WARMING_UP_ESTADO=1 (OFF). Nao ligue a flag sem migration que crie a coluna."
+  }
+}
