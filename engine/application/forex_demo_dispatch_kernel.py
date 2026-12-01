@@ -128,21 +128,24 @@ class DemoDispatchKernel:
         try:
             await self._boundary.write_once(ws=self._ws,text=json.dumps(request,sort_keys=True,separators=(',',':')),
                 final_guard=self._guard,persist_unknown=unknown)
+        except EvidenceBindingError:
+            # v22x37zz32 (issue 64): final_guard negou o buy ANTES de qualquer
+            # frame sair -> a reserva vai para 'resolved_no_buy' na MESMA
+            # transacao do desfecho (persist_demo_corte_no_buy, a mesma dos
+            # cortes e de scripts/resolve_reserva_orfa.py). So com boundary
+            # NAO usada: UNKNOWN persistido = bytes possiveis, nunca no-buy.
+            # Fail-closed: se a resolucao falhar, o erro sobe (nunca engolir).
+            if not self._boundary.used:
+                persist_demo_corte_no_buy(self._conn,binding=self._binding,context=self._context,now_ms=self._clock(),
+                    extra_symbols=self._extra,forex_symbols=self._forex)
+                self._pre_send_refused=True
+            raise
         except Exception:
             # v22x18: boundary NAO usada = recusa pre-envio (nada saiu);
             # boundary usada = UNKNOWN persistido, bytes possiveis -
             # attempted_unknown, NUNCA alegar no-buy.
             if not self._boundary.used:
                 self._pre_send_refused=True
-            raise
-        except EvidenceBindingError:
-            # v22x37zz32 (issue 64): quando o final_guard nega o buy ANTES de qualquer frame sair,
-            # a reserva DEVE ir para 'resolved_no_buy' na MESMA transação do registro do desfecho.
-            # Reusa a transação existente persist_demo_corte_no_buy (usada por cortes e scripts/resolve_reserva_orfa.py).
-            # Fail-closed: se a resolução falhar, o erro sobe (nunca engolir).
-            persist_demo_corte_no_buy(self._conn,binding=self._binding,context=self._context,now_ms=self._clock(),
-                extra_symbols=self._extra,forex_symbols=self._forex)
-            self._pre_send_refused=True
             raise
         self._written=True
         return dict(status='written_unknown_awaiting_receipt',environment='demo',retry_buy=False,
