@@ -46,6 +46,7 @@ from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_k
 from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent, ReservedDemoIntent, persist_demo_recusa_api_no_buy
 from engine.data.deriv_janela_oferta import forex_duracao_curta_bloqueada as _janela_oferta_bloqueada
 from engine.application.forex_demo_dispatch_ledger import persist_demo_dry_no_buy
+from engine.application.forex_demo_dispatch_ledger import persist_demo_corte_no_buy, persist_demo_unknown_resolved_no_buy
 from engine.application.forex_demo_dispatch_ledger import persist_demo_corte_no_buy
 from engine.application.forex_demo_owner_stop import create_demo_stop_command
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
@@ -5382,6 +5383,63 @@ async def _reconcilia_unknowns_startup(*, conn, session, ref, now_ms,
     return out
 
 
+def _resolve_orfas_sem_ordem(conn, *, now_ms, prova, pair_scopes,
+                             extra_symbols=None, forex_symbols=None):
+    """v22x37zz33 (issue 64, B5): intents orfas SEM ordem ('intent'/'unknown'
+    com contract_id NULL) viram 'resolved_no_buy' SOMENTE com prova read-only
+    de exposicao zerada na corretora (0 contratos em portfolio + 0 candidatos
+    em profit_table desde a orfa mais antiga), na MESMA transacao do desfecho
+    (persist_demo_corte_no_buy para 'intent'; persist_demo_unknown_resolved_no_buy
+    para 'unknown'). Sem prova ou com candidato: NADA e escrito e cada orfa
+    segue pendente ('manual_review_unknown') - o audit continua sujo e o
+    HALT fail-closed permanece. Nunca retry de buy, nunca ordem nova."""
+    rows = conn.execute(
+        "SELECT idempotency_key,scope,decision_id,proposal_id,created_ms,state"
+        " FROM order_intents WHERE state IN ('intent','unknown')"
+        " AND contract_id IS NULL ORDER BY created_ms").fetchall()
+    if not rows:
+        return []
+    if (type(prova) is not dict
+            or prova.get('candidatos_portfolio') != 0
+            or prova.get('candidatos_profit_table') != 0):
+        return [dict(contract_id=None, result='manual_review_unknown')
+                for _r in rows]
+    out = []
+    for key, scope, did, proposal_id, created_ms, state in rows:
+        result = 'manual_review_unknown'
+        try:
+            row = conn.execute(
+                'SELECT d.id,d.signal_id,s.symbol,s.epoch,d.direction,d.payout,'
+                'd.duration_s,d.approved,d.stake FROM decisions d'
+                ' JOIN signals s ON s.id=d.signal_id WHERE d.id=?',
+                (did,)).fetchone()
+            if row is not None:
+                ctx = load_or_create_risk_context(
+                    conn, pair_scopes=pair_scopes, now_ms=now_ms,
+                    extra_symbols=extra_symbols, forex_symbols=forex_symbols)
+                binding = ReservedDemoIntent(key, scope, proposal_id, row[2],
+                                             row, created_ms)
+                if state == 'intent':
+                    persist_demo_corte_no_buy(
+                        conn, binding=binding, context=ctx, now_ms=now_ms,
+                        extra_symbols=extra_symbols,
+                        forex_symbols=forex_symbols)
+                else:
+                    persist_demo_unknown_resolved_no_buy(
+                        conn, binding=binding, context=ctx, now_ms=now_ms,
+                        proof={'status': 'no_buy_proven',
+                               'no_buy_proven': True,
+                               'evidence': {
+                                   'reserved_ms': created_ms,
+                                   'candidatos_portfolio': 0,
+                                   'candidatos_profit_table': 0}})
+                result = 'settled'
+        except Exception:
+            result = 'manual_review_unknown'
+        out.append(dict(contract_id=None, result=result))
+    return out
+
+
 async def _drain_unsettled_contracts(*, conn, session, ref, risk, work_root,
                                      utc, now_ms, sleep, stop_flag, refusals,
                                      log_cycle, code_hash, symbols=None,
@@ -5671,6 +5729,45 @@ async def _drain_unsettled_contracts(*, conn, session, ref, risk, work_root,
             refusals.record(reason='startup_drain_failed')
         out.append(dict(contract_id=cid, result=result, projection_repair=True))
         log_cycle(gate_reason='startup_drain_projection', result=result)
+    # v22x37zz33 (issue 64, B5): orfas sem ordem ('intent'/'unknown' com
+    # contract_id NULL) - reserva nunca sai de 'intent' fora do dispatch e
+    # unknown sem receipt nao tem contrato a reconciliar. Com a prova
+    # read-only de exposicao zerada (portfolio + profit_table SEM candidato
+    # desde a orfa mais antiga), cada orfa vira resolved_no_buy na MESMA
+    # transacao do desfecho e o boot segue SEM derrubar o sistema. Prova
+    # indisponivel ou com candidato = pendente (rc 3 / audit sujo -> HALT
+    # fail-closed, como antes).
+    _orfa_min = conn.execute(
+        "SELECT MIN(created_ms) FROM order_intents"
+        " WHERE state IN ('intent','unknown')"
+        " AND contract_id IS NULL").fetchone()[0]
+    if _orfa_min is not None:
+        _prova_orfa = None
+        try:
+            _raw_port, _rid_port = await session._portfolio_message()
+            _raw_pt, _rid_pt = await session._profit_table_message(
+                date_from=int(_orfa_min // 1000) - 60)
+            _cp = len((json.loads(_raw_port).get('portfolio') or {})
+                      .get('contracts') or [])
+            _cpt = len((json.loads(_raw_pt).get('profit_table') or {})
+                       .get('transactions') or [])
+            _prova_orfa = dict(candidatos_portfolio=_cp,
+                               candidatos_profit_table=_cpt)
+        except Exception:
+            _prova_orfa = None
+        _fx_o = (frozenset(x for x in (symbols or ())
+                           if x.startswith('frx') and x not in PAIRS) or None)
+        _ex_o = (frozenset(x for x in (symbols or ())
+                           if x not in PAIRS and not x.startswith('frx'))
+                 or None)
+        _scopes_o = {x: ref + ':' + _scope_ns(x) + ':' + x
+                     for x in (symbols or sorted(PAIRS))}
+        for _ro in _resolve_orfas_sem_ordem(
+                conn, now_ms=now_ms, prova=_prova_orfa,
+                pair_scopes=_scopes_o, extra_symbols=_ex_o,
+                forex_symbols=_fx_o):
+            out.append(_ro)
+            log_cycle(gate_reason='startup_drain_orfa', result=_ro['result'])
     return out
 
 
