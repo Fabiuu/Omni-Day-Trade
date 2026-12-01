@@ -238,7 +238,10 @@ def _digest_run(tmp_path, out):
     if work.exists():
         for p in sorted(work.rglob('*')):
             if p.is_file():
-                rel = str(p.relative_to(work))
+                # as_posix: no Windows rel viria com backslash e furaria
+                # o filtro de volateis ('saude-fontes/' nao casa com
+                # 'saude-fontes\\...') e divergiria do digest do Linux.
+                rel = p.relative_to(work).as_posix()
                 if any(v in rel for v in ARQUIVOS_VOLATEIS):
                     continue
                 try:
