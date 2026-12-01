@@ -47,6 +47,6 @@ def test_export_traz_uso_provedor_em_voto_ok(tmp_path):
         rationale='x', reason_code='call')}}
     m._export_votes_jsonl(tmp_path, 'E:1:2', collected, agents=[ag],
                           utc=lambda: 1760000000.0)
-    linha = json.loads((tmp_path / 'votes-2025-10-09.jsonl')
+    linha = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl')
                        .read_text().splitlines()[0])
     assert linha['votes']['favor']['uso_provedor'] == USO

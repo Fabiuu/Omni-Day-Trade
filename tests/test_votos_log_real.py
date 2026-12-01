@@ -27,7 +27,7 @@ def _roda(tmp_path, monkeypatch, on):
                                    reason_code='volatility_filter_no_direction')}}
     m._export_votes_jsonl(tmp_path, 'E:1:2', col, agents=[_Ag()],
                           utc=lambda: 1760000000.0)
-    return json.loads((tmp_path / 'votes-2025-10-09.jsonl')
+    return json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl')
                       .read_text().splitlines()[0])
 
 
@@ -56,7 +56,7 @@ def test_kairo_abstencao_grava_detalhe_e_indicadores(tmp_path, monkeypatch):
                                                 'nome': 'x'}}}
     m._export_votes_jsonl(tmp_path, 'E:1:2', col, agents=[], contexts=ctx,
                           utc=lambda: 1760000000.0)
-    l = json.loads((tmp_path / 'votes-2025-10-09.jsonl')
+    l = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl')
                    .read_text().splitlines()[0])
     k = l['votes']['analyst_technical']
     assert k['indicadores_usados'] == {'adx': 12.5, 'rsi': 48.0}
@@ -70,7 +70,7 @@ def test_kairo_off_nao_acrescenta(tmp_path, monkeypatch):
         reason_code='no_eligible_side')}}
     m._export_votes_jsonl(tmp_path, 'E:1:2', col, agents=[],
                           contexts={}, utc=lambda: 1760000000.0)
-    l = json.loads((tmp_path / 'votes-2025-10-09.jsonl')
+    l = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl')
                    .read_text().splitlines()[0])
     assert 'ausencia_detalhe' not in l['votes']['analyst_technical']
 

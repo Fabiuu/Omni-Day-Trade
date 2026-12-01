@@ -49,7 +49,7 @@ def _sem_flags(monkeypatch):
 
 
 def _linhas(tmp_path):
-    path = tmp_path / ('votes-%s.jsonl' % DIA)
+    path = tmp_path / ('votes-utc-%s.jsonl' % DIA)
     return [json.loads(l) for l in
             path.read_text(encoding='utf-8').splitlines()]
 

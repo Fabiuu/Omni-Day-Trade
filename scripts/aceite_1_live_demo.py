@@ -1792,7 +1792,7 @@ def _export_votes_jsonl(work_root, cycle_id, collected, *, agents=None,
                                                   if type(k) is str
                                                   and type(v) in (int, float)
                                                   and not isinstance(v, bool)}
-        _path = work_root / ('votes-%s.jsonl' % dia.isoformat())
+        _path = work_root / ('votes-utc-%s.jsonl' % dia.isoformat())
         _txt = json.dumps(linha, ensure_ascii=True,
                           allow_nan=False, sort_keys=True) + '\n'
         if type(ajuste) is dict:
@@ -1841,11 +1841,17 @@ def _busca_votes_export(work_root, *, cycle_id=None, symbol=None,
                    datetime.fromtimestamp(int(settled_at), timezone.utc).date()})
     sufixo = (':%d' % int(entry_s)) if type(entry_s) is int else None
     for dia in dias:
-        path = Path(work_root) / ('votes-%s.jsonl' % dia.isoformat())
-        try:
-            linhas = path.read_text(encoding='utf-8').splitlines()
-        except OSError:
-            continue
+        # #57 (decisao registrada): writer novo grava votes-utc-*; o
+        # fallback votes-* (legado) preserva o match de contratos
+        # abertos antes do rename. Arquivo novo tem precedencia.
+        linhas = []
+        for _nome in ('votes-utc-%s.jsonl', 'votes-%s.jsonl'):
+            try:
+                linhas = (Path(work_root) / (_nome % dia.isoformat())
+                          ).read_text(encoding='utf-8').splitlines()
+                break
+            except OSError:
+                continue
         for ln in linhas:
             try:
                 d = json.loads(ln)

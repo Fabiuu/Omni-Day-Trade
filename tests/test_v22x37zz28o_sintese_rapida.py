@@ -102,6 +102,6 @@ def test_export_grava_rota_real_do_voto(tmp_path, monkeypatch):
         reason_code='put')}}
     runner._export_votes_jsonl(tmp_path, 'E:1:2', collected, agents=[_Ag()],
                                utc=lambda: 1760000000.0)
-    v = json.loads((tmp_path / 'votes-2025-10-09.jsonl').read_text()
+    v = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl').read_text()
                    .splitlines()[0])['votes']['synthesis']
     assert v['model'] == 'nvidia/x' and v['rota_real'] == f.route_providers[_o[1]] + '/m'
