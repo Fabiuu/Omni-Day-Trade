@@ -90,6 +90,13 @@ def _loop(cfg, relogio, spawn, **kw):
     kw.setdefault('stop_server', lambda _cfg: (_StopSrvFalso(), None))
     kw.setdefault('status_final', lambda _cfg, run_id=None: 'settled')
     kw.setdefault('prova_terminal', lambda _db, **_k: True)
+    # Flake #55: o escritor de state.json roda numa thread daemon com o
+    # relogio REAL; o primeiro tick podia cair DEPOIS do evento final do
+    # cenario e registrar 'alerta_queda' por cima, derrubando asserts de
+    # ultimo evento (ex.: test_sem_minuto_viavel_nao_spawna). Nos testes
+    # o escritor e injetado como no-op deterministico; a cobertura real
+    # dele fica nos testes test_state_json_*.
+    kw.setdefault('state_writer', lambda _cfg: {'stop': False})
     return loop_continuo(cfg, **kw)
 
 
