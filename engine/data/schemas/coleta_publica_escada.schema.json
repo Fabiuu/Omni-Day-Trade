@@ -1,0 +1,54 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Coleta Pública Escada - Refusal Ladder",
+  "description": "Escada de recusas de sessão durável para o coletor standalone",
+  "type": "object",
+  "schema_version": 1,
+  "required": ["refusals", "latched", "latch_until", "cooldown_until", "market_closed_until", "last_seen"],
+  "properties": {
+    "refusals": {
+      "description": "Lista de recusas",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "category": {
+            "type": "string",
+            "enum": ["TRANSIENT", "PERMANENT"]
+          }
+        }
+      }
+    },
+    "latched": {
+      "description": "Se está travado permanentemente",
+      "type": "boolean"
+    },
+    "latch_until": {
+      "description": "Timestamp até quando está travado (None = permanente)",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "cooldown_until": {
+      "description": "Timestamp do fim do cooldown",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "market_closed_until": {
+      "description": "Timestamp do fim da espera de mercado fechado",
+      "type": ["integer", "null"],
+      "minimum": 0
+    },
+    "last_seen": {
+      "description": "Timestamp da última verificação",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

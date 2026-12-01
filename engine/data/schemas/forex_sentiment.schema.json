@@ -1,0 +1,130 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Forex Sentiment - Market Sentiment Data",
+  "description": "Dados de sentimento do mercado forex coletados de fontes como FXNewsBias e CFTC COT",
+  "type": "object",
+  "schema_version": 1,
+  "required": [
+    "provider",
+    "observed_at",
+    "published_at",
+    "source_url",
+    "attribution",
+    "asset_class",
+    "symbol",
+    "market_domain",
+    "context_only",
+    "delay_hours",
+    "summary"
+  ],
+  "properties": {
+    "provider": {
+      "description": " provedor dos dados de sentimento",
+      "type": "string",
+      "enum": [
+        "fxnewsbias",
+        "cftc_cot"
+      ]
+    },
+    "observed_at": {
+      "description": "Quando o parser rodou (UTC, aware)",
+      "type": "string",
+      "format": "date-time"
+    },
+    "published_at": {
+      "description": "Tempo de publicação dos dados (da fonte, UTC aware)",
+      "type": "string",
+      "format": "date-time"
+    },
+    "source_url": {
+      "description": "URL da fonte para atribuição",
+      "type": "string",
+      "format": "uri"
+    },
+    "attribution": {
+      "description": "Texto de atribuição obrigatório",
+      "type": "string"
+    },
+    "asset_class": {
+      "description": "Classe de ativo",
+      "type": "string",
+      "enum": [
+        "forex",
+        "index"
+      ]
+    },
+    "symbol": {
+      "description": "Símbolo de trading (ex: \"EURUSD\" ou \"SPX\")",
+      "type": "string"
+    },
+    "market_domain": {
+      "description": "Domínio do mercado",
+      "type": "string",
+      "enum": [
+        "BINARY"
+      ]
+    },
+    "context_only": {
+      "description": "Sempre True - sem scores brutos vazados",
+      "type": "boolean"
+    },
+    "delay_hours": {
+      "description": "Atraso dos dados (horas)",
+      "type": "integer",
+      "minimum": 0
+    },
+    "summary": {
+      "description": "Resumo legível para contexto",
+      "type": "string"
+    },
+    "extra": {
+      "description": "Campos estruturados adicionais",
+      "type": "object",
+      "properties": {
+        "base_currency": {
+          "type": "string"
+        },
+        "quote_currency": {
+          "type": "string"
+        },
+        "base_bias": {
+          "type": "string"
+        },
+        "quote_bias": {
+          "type": "string"
+        },
+        "schema": {
+          "type": "string"
+        },
+        "delayed": {
+          "type": "boolean"
+        },
+        "market_code": {
+          "type": "string"
+        },
+        "market_name": {
+          "type": "string"
+        },
+        "published_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "as_of_date": {
+          "type": "string",
+          "format": "date"
+        },
+        "publication_source_url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "noncomm_net_dir": {
+          "type": "string"
+        },
+        "comm_net_dir": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

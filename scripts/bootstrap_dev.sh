@@ -65,3 +65,12 @@ if [ ! -x "$VENV_CS/bin/pytest" ]; then
   "$VENV_CS/bin/pip" install -q -r requirements-dev.txt
 fi
 
+
+# 6) pre-commit (01/12): regenera docs/INVENTARIO_MODULOS.md a cada commit
+#    que toca .py, pra o guard do CI nao travar PR por inventario velho.
+if [ -x "$VENV_CS/bin/pip" ] && [ ! -x "$VENV_CS/bin/pre-commit" ]; then
+  "$VENV_CS/bin/pip" install -q pre-commit
+fi
+if [ -x "$VENV_CS/bin/pre-commit" ] && [ -d "$DIR/.git" ]; then
+  (cd "$DIR" && "$VENV_CS/bin/pre-commit" install -q || true)
+fi

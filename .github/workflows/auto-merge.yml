@@ -1,0 +1,24 @@
+name: auto-merge
+# PR verde entra sozinho: liga auto-merge (squash)
+# em todo PR nao-draft aberto/atualizado. O ruleset main-gate (7 checks)
+# continua sendo o portao; sem merge queue (conta pessoal).
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  enable:
+    name: enable auto-merge (squash)
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: enable auto-merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge --auto --squash "$PR_URL"

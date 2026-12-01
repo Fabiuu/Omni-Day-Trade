@@ -1,0 +1,55 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Coleta Pública Deriv - Public Data Collector",
+  "description": "Coleta pública de dados Deriv (ticks e candles)",
+  "type": "object",
+  "schema_version": 1,
+  "required": ["mode", "paper_state", "ticks", "first_tick_epoch", "last_tick_epoch", "candles_900s"],
+  "properties": {
+    "mode": {
+      "description": "Modo de operação",
+      "type": "string",
+      "enum": ["PUBLIC_DATA_ONLY"]
+    },
+    "paper_state": {
+      "description": "Estado do papel",
+      "type": "string",
+      "enum": ["PAPER_WAIT_NO_AUTHENTICATED_VOTES"]
+    },
+    "ticks": {
+      "description": "Número total de ticks coletados",
+      "type": "integer",
+      "minimum": 0
+    },
+    "first_tick_epoch": {
+      "description": "Timestamp do primeiro tick",
+      "type": "integer",
+      "minimum": 0
+    },
+    "last_tick_epoch": {
+      "description": "Timestamp do último tick",
+      "type": "integer",
+      "minimum": 0
+    },
+    "candles_900s": {
+      "description": "Número de candles de 900s",
+      "type": "integer",
+      "minimum": 0
+    },
+    "decisions": {
+      "description": "Número de decisões",
+      "type": "integer",
+      "minimum": 0
+    },
+    "paper_entries": {
+      "description": "Número de entradas em papel",
+      "type": "integer",
+      "minimum": 0
+    },
+    "broker_orders": {
+      "description": "Número de ordens do broker",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

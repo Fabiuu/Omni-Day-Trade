@@ -1795,7 +1795,8 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                   spawn=None, valida=None, sentinela=None,
                   git_head=None, audit_limpo=None,
                   manifesto=None, stop_server=None,
-                  status_final=None, prova_terminal=None):
+                  status_final=None, prova_terminal=None,
+                  state_writer=None):
     """Loop continuo. Desfechos: 'stop' (sentinela/stopped_by_owner),
     'gate_evidencia', 'runner_commit_diverge', 'halt' (parada
     automatica com HALT_SISTEMA gravado), 'exit_after_current'
@@ -1826,7 +1827,9 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
     _LOCK_VIVO.clear()
     _LOCK_VIVO.append(lock)
     # v22x24: state.json passa a ser gravado por ESTE launcher.
-    state_writer = _state_writer_inicia(cfg)
+    if state_writer is None:
+        state_writer = _state_writer_inicia
+    state_writer = state_writer(cfg)
     # Driver 05:21 (I): PARAR TUDO via stop-server dedicado (sobe so
     # com a porta livre; ocupada = segue sem servidor, sem matar
     # ninguem - a sentinela por arquivo continua valendo).
