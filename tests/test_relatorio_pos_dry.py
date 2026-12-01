@@ -5,14 +5,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
-
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from scripts import relatorio_pos_dry as rp  # noqa: E402
-
-SOAK = [Path('/downloads/62e8-soak-cycle-log-20261128-3c725630.jsonl'),
-        Path('/downloads/395c-soak-cycle-log-20261128-8c47163d.jsonl')]
 
 
 def _v(status, rc, **kw):
@@ -141,10 +136,33 @@ def test_sem_rede_nem_import_do_motor():
     assert "'w'" not in src and 'open(' in src
 
 
-@pytest.mark.skipif(not all(x.exists() for x in SOAK),
-                    reason='cycle-logs gravados ausentes')
-def test_cycle_logs_gravados_do_soak_de_28_11():
-    linhas, ruins = rp.le_linhas(SOAK)
+def _ciclo_soak(i):
+    """Linha de cycle-log sintetica no formato do soak: 4 votos
+    (risk_debate sempre valido; multiround_debate invalido nos 10
+    primeiros ciclos) e 4 rotas ok, sem 429 nem campos de cooldown."""
+    anchor = 1700000000 + i * 300
+    votos = {
+        'risk_debate': _v('available', None),
+        'multiround_debate': _v('available', None) if i >= 10 else
+        _v('unavailable', 'invalid_response'),
+        'technical_debate': _v('available', None),
+        'news_debate': _v('available', None),
+    }
+    rotas = [{'agent': ag, 'provider': 'prov-a', 'model': 'm-1',
+              'finish': 'stop', 'outcome': 'ok', 'latency_s': 1.5}
+             for ag in votos]
+    return {'run_id': 'soak-sintetico',
+            'cycle_id': 'frxEURUSD:%d:%d' % (anchor, anchor + 60),
+            'ts_epoch': anchor + 90, 'candle_ancora_utc': anchor,
+            'votes': votos, 'llm_routes': rotas}
+
+
+def test_cycle_logs_sinteticos_no_formato_do_soak(tmp_path):
+    # os jsonl gravados do soak de 28/11 nunca foram versionados e se
+    # perderam com o ambiente dev antigo; a fixture sintetica reproduz as
+    # metricas que o teste original conferia (12 ciclos, 48 rotas, 0x429)
+    p = _log(tmp_path, [_ciclo_soak(i) for i in range(12)], 'soak.jsonl')
+    linhas, ruins = rp.le_linhas([p])
     a = rp.analisa(linhas)
     assert ruins == 0 and a['ciclos'] == 12 and a['n_rotas'] == 48
     assert a['por_ag']['risk_debate']['valido'] == 12
