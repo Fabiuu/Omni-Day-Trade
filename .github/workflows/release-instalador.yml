@@ -73,11 +73,16 @@ jobs:
           if($LASTEXITCODE -ne 0){ throw "ISCC falhou: $LASTEXITCODE" }
 
       - name: SHA256SUMS + pacote
+        id: sums
         shell: pwsh
         run: |
           $exe = Get-ChildItem installer\saida\*.exe | Select-Object -First 1
-          (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower() + '  ' + $exe.Name | Set-Content -Encoding ASCII installer\saida\SHA256SUMS.txt
-          Write-Output "EXE: $($exe.Name)"
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          # padrao: SHA256SUMS sempre LF + UTF8 sem BOM (sha256sum -c funciona no Linux; win2025 rejeita Set-Content -Encoding)
+          [IO.File]::WriteAllText("$pwd\installer\saida\SHA256SUMS.txt", "$hash  $($exe.Name)`n", [Text.UTF8Encoding]::new($false))
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          "exename=$($exe.Name)" >> $env:GITHUB_OUTPUT
+          Write-Output "EXE: $($exe.Name) SHA256: $hash"
 
       - name: artifact interno (retention curta)
         uses: actions/upload-artifact@v4
@@ -91,7 +96,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: pwsh
         run: |
+          # padrao (ordem 01/12): notas em ingles SEMPRE com o SHA256 do .exe inline,
+          # alem do SHA256SUMS.txt anexo — o aceite compara com valor publico
+          $notes = @(
+            'Windows installer beta pre-release. DEMO + REAL. Trading involves real risk of loss.'
+            ''
+            '**SHA256** of `${{ steps.sums.outputs.exename }}`:'
+            ''
+            '`${{ steps.sums.outputs.hash }}`'
+            ''
+            'Also attached as `SHA256SUMS.txt`. Verify after download (PowerShell): `Get-FileHash .\${{ steps.sums.outputs.exename }} -Algorithm SHA256`'
+          ) -join "`n"
+          [IO.File]::WriteAllText("$pwd\release-notes.md", $notes, [Text.UTF8Encoding]::new($false))
           gh release create "${{ inputs.tag }}" --prerelease `
             --title "Omni Day Trade ${{ inputs.tag }}" `
-            --notes "Pre-release beta do instalador Windows. DEMO + REAL. Trading envolve risco real de perda." `
+            --notes-file release-notes.md `
             installer\saida\*.exe installer\saida\SHA256SUMS.txt
