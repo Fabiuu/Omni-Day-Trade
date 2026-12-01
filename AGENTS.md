@@ -19,8 +19,8 @@ Este documento estabelece as diretrizes sagradas para desenvolvimento no reposit
   - IPs específicos (exceto ranges de rede autorizados)
   - Nomes de máquinas
   - Horários específicos de ordens
-  - Slugs como 'fabio-henrique'
-- **PERMITIDO apenas**: nome público "Fábio Henrique"
+  - Slugs pessoais em qualquer forma
+- **REGRA**: nenhum nome pessoal em arquivos do repo; a lista exata de padroes proibidos esta no job pii-slug-guarda em `.github/workflows/guardas.yml`, que e a fonte canonica
 - Todos os commits/issues/PRs/logs devem ser verificados quanto a PII
 - Use placeholders genéricos em testes e documentação
 
@@ -60,7 +60,7 @@ Este documento estabelece as diretrizes sagradas para desenvolvimento no reposit
 ## Verificação Obrigatória
 
 Antes de qualquer commit ou PR:
-1. [ ] Escanear por PII usando `grep -i 'fabio-henrique|Correa|Corrêa|RECEPCAO|100\.121\.'`
+1. [ ] Escanear por PII com a mesma varredura do job pii-slug-guarda (padroes em `.github/workflows/guardas.yml`)
 2. [ ] Verificar ausência de segredos
 3. [ ] Confirmar que guardas de PII estão verdes (se aplicável)
 4. [ ] Seguir convenção de commits
