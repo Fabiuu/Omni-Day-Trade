@@ -1,5 +1,5 @@
 name: dependabot-automerge
-# Auto-merge de patches do Dependabot (ordem dono 01/12 07:56): so
+# Auto-merge de patches do Dependabot: so
 # version-update:semver-patch; minor/major seguem manual. O ruleset
 # main-gate (7 checks) continua sendo o portao.
 on:

@@ -1,5 +1,5 @@
 name: auto-merge
-# PR verde entra sozinho (ordem dono 01/12 07:56): liga auto-merge (squash)
+# PR verde entra sozinho: liga auto-merge (squash)
 # em todo PR nao-draft aberto/atualizado. O ruleset main-gate (7 checks)
 # continua sendo o portao; sem merge queue (conta pessoal).
 on:
