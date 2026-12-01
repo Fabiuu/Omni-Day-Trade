@@ -24,7 +24,7 @@ jobs:
           package-name: Omni-Day-Trade
           bump-files: |
             package.json
-          changelog-title: \"## Omni-Day-Trade Changelog\"
+          changelog-title: '## Omni-Day-Trade Changelog'
           skip-if-empty: true
           extra-json-updates: |
             {
@@ -32,8 +32,106 @@ jobs:
             }
           manifest-file: .release-please-manifest.json
           config-file: release-please-config.json
-          pull-request-title-pattern: \"chore: release v{{newVersion}}\"
+          pull-request-title-pattern: 'chore: release v{{newVersion}}'
           pull-request-labels: |
             automated
             release
           token: \${{ secrets.GITHUB_TOKEN }}
+
+  publica-instalador:
+    name: build + publica .exe na release mais recente
+    needs: release
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: acha a release mais recente sem .exe anexo (idempotente)
+        id: rel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $rel = gh release list --limit 1 --json tagName,isDraft | ConvertFrom-Json | Select-Object -First 1
+          if(-not $rel -or $rel.isDraft){ 'skip=sem release publicada' >> $env:GITHUB_OUTPUT; exit 0 }
+          $assets = gh release view $rel.tagName --json assets --jq '.assets[].name'
+          if($assets -match '\.exe$'){ "skip=release $($rel.tagName) ja tem .exe" >> $env:GITHUB_OUTPUT; exit 0 }
+          "tag=$($rel.tagName)" >> $env:GITHUB_OUTPUT
+          Write-Output "alvo: $($rel.tagName)"
+
+      - name: dry evidence from secret (zero-exposure, fail-closed)
+        if: steps.rel.outputs.tag != ''
+        env:
+          DRY_EVIDENCE_JSON: ${{ secrets.DRY_EVIDENCE_JSON }}
+        shell: pwsh
+        run: |
+          if([string]::IsNullOrWhiteSpace($env:DRY_EVIDENCE_JSON)){ throw 'secret DRY_EVIDENCE_JSON missing (maintained by the operator, PII-scanned)' }
+          New-Item -ItemType Directory -Force evidencia | Out-Null
+          [IO.File]::WriteAllText((Join-Path $PWD 'evidencia\dry-evidence.json'), $env:DRY_EVIDENCE_JSON, [Text.UTF8Encoding]::new($false))
+
+      - name: PII scan of the evidence (mandatory, fail-closed)
+        if: steps.rel.outputs.tag != ''
+        shell: pwsh
+        run: |
+          $raw = Get-Content -Raw evidencia\dry-evidence.json
+          $padroes = @(
+            '(?i)fabio','(?i)fabin','(?i)henrique','(?i)corr[eê]a',
+            '(?i)scaling-space',
+            '[A-Za-z]:\\\\Users\\\\(?!Public)(?!Default)(?!runneradmin)[^"\\]+',
+            '(?i)"host(name)?"\s*:'
+          )
+          foreach($p in $padroes){
+            if($raw -match $p){ throw "evidence failed the PII scan (pattern: $p). Nothing was uploaded." }
+          }
+          Write-Output 'evidence PII scan: CLEAN'
+
+      - name: build payload
+        if: steps.rel.outputs.tag != ''
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_payload.ps1 `
+            -RepoDir "$env:GITHUB_WORKSPACE" `
+            -EvidencePath "$env:GITHUB_WORKSPACE\evidencia\dry-evidence.json" `
+            -Commit "$env:GITHUB_SHA" `
+            -LlmService "OmniDayTrade.NVIDIA.FreePrototype" `
+            -LlmUsername "nemotron-3-ultra"
+
+      - name: compile installer (Inno Setup)
+        if: steps.rel.outputs.tag != ''
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppBuild=${{ steps.rel.outputs.tag }}" installer\omni_day_trade.iss
+          if($LASTEXITCODE -ne 0){ throw "ISCC failed: $LASTEXITCODE" }
+
+      - name: SHA256SUMS (LF, UTF8 sem BOM) + hash inline
+        id: sums
+        if: steps.rel.outputs.tag != ''
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem installer\saida\*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$pwd\installer\saida\SHA256SUMS.txt", "$hash  $($exe.Name)`n", [Text.UTF8Encoding]::new($false))
+          "hash=$hash" >> $env:GITHUB_OUTPUT
+          "exename=$($exe.Name)" >> $env:GITHUB_OUTPUT
+
+      - name: publica .exe + SHA256SUMS na release e anexa hash inline nas notas
+        if: steps.rel.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.rel.outputs.tag }}
+          HASH: ${{ steps.sums.outputs.hash }}
+          EXENAME: ${{ steps.sums.outputs.exename }}
+        shell: pwsh
+        run: |
+          gh release upload "$env:TAG" installer\saida\*.exe installer\saida\SHA256SUMS.txt --clobber
+          $body = (gh release view "$env:TAG" --json body --jq '.body') | Out-String
+          if($body -notmatch [regex]::Escape($env:HASH)){
+            $extra = "`r`n`r`n**SHA256** of ``$env:EXENAME``:`r`n`r`n``$env:HASH```r`n`r`nAlso attached as ``SHA256SUMS.txt``. Verify after download (PowerShell): ``Get-FileHash .\$env:EXENAME -Algorithm SHA256``"
+            [IO.File]::WriteAllText("$pwd\release-notes.md", ($body.TrimEnd() + $extra), [Text.UTF8Encoding]::new($false))
+            gh release edit "$env:TAG" --notes-file release-notes.md
+          }
+          Write-Output "publicado em $env:TAG"
