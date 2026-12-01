@@ -1,0 +1,66 @@
+name: suite-completa
+
+# Medicao da suite inteira (ordem do dono 18:31): roda TUDO com xdist,
+# NAO obrigatorio, para contar falhas e agrupar por causa. Quando verde,
+# vira obrigatorio e o manifesto passa a ser gerado de tests/ com exclusoes
+# justificadas. PROIBIDO skip/xfail sem motivo escrito.
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      PYTEST_ADDOPTS: '-n auto'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.txt
+      - name: install test dependencies
+        run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
+      - name: suite inteira (medicao, sem travar o merge)
+        continue-on-error: true
+        env:
+          RUN_TESTS_TIMEOUT: '2400'
+        run: |
+          set +e
+          python -m pytest tests/ --tb=no -q -rf --junitxml=suite-completa.xml 2>&1 | tail -60
+          echo "exit=$?"
+      - name: resumo de falhas por arquivo
+        if: always()
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+          from collections import Counter
+          c = Counter()
+          total = falhas = 0
+          try:
+              t = ET.parse('suite-completa.xml')
+          except Exception as e:
+              print('sem junit xml:', e); raise SystemExit(0)
+          for tc in t.iter('testcase'):
+              total += 1
+              if tc.find('failure') is not None or tc.find('error') is not None:
+                  falhas += 1
+                  c[tc.get('classname').split('.')[-1]] += 1
+          print(f'TOTAL={total} FALHAS={falhas}')
+          for arq, n in c.most_common(40):
+              print(f'{n:5d}  {arq}')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suite-completa-junit
+          path: suite-completa.xml
+          retention-days: 7
