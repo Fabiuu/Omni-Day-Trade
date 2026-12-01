@@ -1,0 +1,49 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Coletor Principal - Ticks Públicos Deriv",
+  "description": "Dados de ticks coletados pelo coletor principal da Deriv (ambiente público)",
+  "type": "object",
+  "schema_version": 1,
+  "required": ["symbol", "epoch", "bid", "ask", "quote"],
+  "properties": {
+    "symbol": {
+      "description": "Símbolo do ativo negociado",
+      "type": "string",
+      "example": "R_100"
+    },
+    "epoch": {
+      "description": "Timestamp Unix do tick",
+      "type": "integer",
+      "minimum": 0
+    },
+    "bid": {
+      "description": "Preço de compra (bid)",
+      "type": "number",
+      "minimum": 0
+    },
+    "ask": {
+      "description": "Preço de venda (ask)",
+      "type": "number",
+      "minimum": 0
+    },
+    "quote": {
+      "description": "Preço de mercado (quote)",
+      "type": "number",
+      "minimum": 0
+    },
+    "id": {
+      "description": "Identificador único da conexão",
+      "type": "string"
+    },
+    "pip_size": {
+      "description": "Tamanho do pip para o símbolo",
+      "type": "number",
+      "minimum": 0
+    },
+    "timestamp_utc": {
+      "description": "Timestamp UTC da coleta (ISO format)",
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

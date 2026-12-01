@@ -1,0 +1,53 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Forex Public Feed - Pure Bounded Feed",
+  "description": "Pure bounded forex feed (candles públicos)",
+  "type": "object",
+  "schema_version": 1,
+  "required": ["status", "pairs", "schedule_ttl_s"],
+  "properties": {
+    "status": {
+      "description": "Status do feed",
+      "type": "string",
+      "enum": ["running", "stopped", "error"]
+    },
+    "pairs": {
+      "description": "Pares forex configurados",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["frxEURUSD", "frxGBPUSD", "frxUSDJPY"]
+      }
+    },
+    "schedule_ttl_s": {
+      "description": "TTL da agenda em segundos",
+      "type": "integer",
+      "minimum": 1
+    },
+    "candles_count": {
+      "description": "Número total de candles processados",
+      "type": "integer",
+      "minimum": 0
+    },
+    "errors_count": {
+      "description": "Número de erros encontrados",
+      "type": "integer",
+      "minimum": 0
+    },
+    "revisions_count": {
+      "description": "Número de revisões de candles",
+      "type": "integer",
+      "minimum": 0
+    },
+    "last_update": {
+      "description": "Timestamp da última atualização",
+      "type": ["number", "null"],
+      "minimum": 0
+    },
+    "queue_size": {
+      "description": "Tamanho da fila de processamento",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}
