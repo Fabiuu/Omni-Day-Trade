@@ -15,12 +15,12 @@
 🔓 Free and open source</p>
 
 <p align="center">
-  <b>Download — coming soon</b> ·
+  <b><a href="https://github.com/Fabiuu/Omni-Day-Trade/releases/tag/v1.0.0-beta.1">Download v1.0.0-beta.1</a></b> ·
   <a href="#-how-it-works-end-to-end"><b>See how it works</b></a>
 </p>
 
 <p align="center">
-  <a href="#-about-this-repository"><img src="https://img.shields.io/badge/release-coming%20soon-35d0ff" alt="release coming soon"></a>
+  <a href="https://github.com/Fabiuu/Omni-Day-Trade/releases/tag/v1.0.0-beta.1"><img src="https://img.shields.io/badge/release-v1.0.0--beta.1-35d0ff" alt="release v1.0.0-beta.1"></a>
   <a href="docs/tutoriais/02-install.md"><img src="https://img.shields.io/badge/platform-Windows-2dffa8" alt="Windows"></a>
   <a href="#%EF%B8%8F-legal-notice"><img src="https://img.shields.io/badge/mode-DEMO%20%2B%20REAL-ffd166" alt="DEMO + REAL"></a>
   <a href="#%EF%B8%8F-legal-notice"><img src="https://img.shields.io/badge/license-personal%20%2B%20non--commercial-8fa6a0" alt="license"></a>
