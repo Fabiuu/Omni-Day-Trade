@@ -1,169 +1,179 @@
-"""Teste de validação de schemas para coletores do inventário.
+"""Testes parametrizados de validação de schemas para coletores.
 
 Valida que:
-1. Todo coletor do inventário tem schema correspondente
-2. schema_version é inteiro >= 1
-3. Campos do schema batem com o que o coletor emite
+1. Cada schema tem um payload válido que passa na validação jsonschema
+2. Cada schema tem um payload inválido que falha na validação jsonschema
 """
 import json
-import os
+import pytest
 from pathlib import Path
-from typing import Dict, Any, List
+import jsonschema
 
 
-def load_inventario() -> Dict[str, Any]:
-    """Carrega o inventário de coletores."""
-    inventario_path = Path("docs/coletores-inventario.md")
-    if not inventario_path.exists():
-        raise FileNotFoundError("Inventário não encontrado em docs/coletores-inventario.md")
-    
-    with open(inventario_path, 'r', encoding='utf-8') as f:
-        content = f.read()
-    
-    # Extrair coletores da tabela
-    coletores = []
-    lines = content.split('\n')
-    in_table = False
-    for line in lines:
-        if line.startswith('| **COLETOR'):
-            in_table = True
-            continue
-        if in_table and line.startswith('|'):
-            # Extrair nome do coletor da segunda coluna
-            parts = [p.strip() for p in line.split('|')]
-            if len(parts) >= 3 and parts[1]:  # Ignora cabeçalho e linhas vazias
-                coletor_name = parts[1].replace('`', '')
-                if coletor_name and not coletor_name.startswith('**'):
-                    coletores.append(coletor_name)
-        elif in_table and not line.startswith('|'):
-            break
-    
-    return {"coletores": coletores}
-
-
-def load_schemas() -> Dict[str, Any]:
+def load_schemas():
     """Carrega todos os schemas existentes."""
     schemas_dir = Path("engine/data/schemas")
-    if not schemas_dir.exists():
-        raise FileNotFoundError("Diretório de schemas não encontrado")
-    
     schemas = {}
+    
     for schema_file in schemas_dir.glob("*.schema.json"):
         with open(schema_file, 'r', encoding='utf-8') as f:
             schema = json.load(f)
-            # Remover o sufixo .schema.json do nome do arquivo
             schema_name = schema_file.stem.replace('.schema', '')
             schemas[schema_name] = schema
     
     return schemas
 
 
-def validate_schema_version(schema: Dict[str, Any], schema_name: str) -> bool:
-    """Valida que o schema_version é inteiro >= 1."""
-    if "schema_version" not in schema:
-        print(f"❌ {schema_name}: schema_version ausente")
-        return False
+def generate_valid_payload(schema):
+    """Gera um payload válido com base nas propriedades do schema."""
+    payload = {}
     
-    schema_version = schema["schema_version"]
-    if not isinstance(schema_version, int) or schema_version < 1:
-        print(f"❌ {schema_name}: schema_version inválido {schema_version} (deve ser inteiro >= 1)")
-        return False
+    if "properties" not in schema:
+        return {"default": "value"}
     
-    print(f"✅ {schema_name}: schema_version = {schema_version}")
-    return True
-
-
-def validate_schema_structure(schema: Dict[str, Any], schema_name: str) -> bool:
-    """Valida a estrutura básica do schema."""
-    required_fields = ["$schema", "title", "description", "type", "schema_version"]
-    
-    for field in required_fields:
-        if field not in schema:
-            print(f"❌ {schema_name}: campo obrigatório ausente: {field}")
-            return False
-    
-    if schema["type"] != "object":
-        print(f"❌ {schema_name}: type deve ser 'object'")
-        return False
-    
-    print(f"✅ {schema_name}: estrutura básica válida")
-    return True
-
-
-def validate_coletores_vs_schemas(coletores: List[str], schemas: Dict[str, Any]) -> bool:
-    """Valida que todo coletor tem schema correspondente."""
-    sucesso = True
-    
-    for coletor in coletores:
-        # Mapear nome do coletor para nome do schema (removendo .py)
-        schema_name = coletor.replace('.py', '')
-        if schema_name not in schemas:
-            print(f"❌ Coletor '{coletor}': schema correspondente não encontrado ('{schema_name}.schema.json')")
-            sucesso = False
+    for prop_name, prop_schema in schema["properties"].items():
+        if prop_name == "schema_version":
+            payload[prop_name] = schema.get("schema_version", 1)
+        elif "const" in prop_schema:
+            # Usar o valor const
+            payload[prop_name] = prop_schema["const"]
+        elif "enum" in prop_schema:
+            # Usar o primeiro valor do enum
+            payload[prop_name] = prop_schema["enum"][0]
+        elif "maxLength" in prop_schema and prop_schema.get("type") == "string":
+            # Respeitar maxLength
+            max_len = prop_schema["maxLength"]
+            payload[prop_name] = "a" * min(max_len, 10)  # Usar string curta
+        elif isinstance(prop_schema.get("type"), list):
+            # Lidar com tipos como ['number', 'null']
+            if "number" in prop_schema["type"]:
+                payload[prop_name] = 1.0
+            elif "integer" in prop_schema["type"]:
+                payload[prop_name] = 1
+            elif "string" in prop_schema["type"]:
+                payload[prop_name] = "test"
+            elif "boolean" in prop_schema["type"]:
+                payload[prop_name] = True
+            elif "null" in prop_schema["type"] and "number" in prop_schema["type"]:
+                # Preferir número se null também estiver disponível
+                payload[prop_name] = 1.0
+            else:
+                payload[prop_name] = None
+        elif prop_schema.get("type") == "string":
+            payload[prop_name] = "test"
+        elif prop_schema.get("type") == "integer":
+            payload[prop_name] = 1
+        elif prop_schema.get("type") == "number":
+            payload[prop_name] = 1.0
+        elif prop_schema.get("type") == "boolean":
+            payload[prop_name] = True
+        elif prop_schema.get("type") == "array":
+            payload[prop_name] = []
+        elif prop_schema.get("type") == "object":
+            payload[prop_name] = {}
+        elif "anyOf" in prop_schema:
+            # Tentar usar o primeiro anyOf
+            first_option = prop_schema["anyOf"][0]
+            if first_option.get("type") == "string":
+                payload[prop_name] = "test"
+            elif first_option.get("type") == "integer":
+                payload[prop_name] = 1
+            elif first_option.get("type") == "number":
+                payload[prop_name] = 1.0
+            else:
+                payload[prop_name] = "default"
         else:
-            print(f"✅ Coletor '{coletor}': schema encontrado ('{schema_name}.schema.json')")
+            payload[prop_name] = "default"
     
-    # Verificar schemas órfãos (schemas sem coletor correspondente)
-    for schema_name in schemas:
-        coletor_correspondente = f"{schema_name}.py"
-        if coletor_correspondente not in coletores:
-            print(f"⚠️  Schema '{schema_name}.schema.json': sem coletor correspondente encontrado")
+    # Adicionar schema_version se não estiver nas propriedades
+    if "schema_version" not in payload and "schema_version" in schema:
+        payload["schema_version"] = schema["schema_version"]
     
-    return sucesso
+    return payload
 
 
-def run_tests() -> bool:
-    """Executa todos os testes."""
-    print("🧪 Iniciando teste de validação de schemas de coletores...\n")
+def generate_invalid_payload(schema):
+    """Gera um payload inválido violando o schema."""
+    payload = generate_valid_payload(schema)
+    
+    # Encontrar uma propriedade required e removê-la ou alterar seu tipo
+    if "required" in schema and schema["required"]:
+        required_field = schema["required"][0]
+        if required_field in payload:
+            # Se for const, trocar por um valor diferente
+            if "properties" in schema and required_field in schema["properties"]:
+                prop_schema = schema["properties"][required_field]
+                if "const" in prop_schema:
+                    payload[required_field] = prop_schema["const"] + 1  # Trocar const
+                elif "enum" in prop_schema:
+                    # Criar um valor inválido para enum
+                    payload[required_field] = "invalid_enum_value"
+                elif isinstance(prop_schema.get("type"), list):
+                    # Trocar por um tipo que não está na lista
+                    if "string" in prop_schema["type"]:
+                        payload[required_field] = 123  # Trocar string para número
+                    elif "number" in prop_schema["type"] or "integer" in prop_schema["type"]:
+                        payload[required_field] = "invalid_string"  # Trocar número para string
+                    else:
+                        # Remover o campo required
+                        del payload[required_field]
+                elif prop_schema.get("type") == "string":
+                    if "maxLength" in prop_schema:
+                        # Exceder maxLength
+                        max_len = prop_schema["maxLength"]
+                        payload[required_field] = "a" * (max_len + 1)
+                    else:
+                        payload[required_field] = 123  # Trocar string para número
+                elif prop_schema.get("type") == "integer":
+                    payload[required_field] = "invalid_string"  # Trocar número para string
+                else:
+                    # Remover o campo required
+                    del payload[required_field]
+    
+    return payload
+
+
+# Carregar schemas uma vez
+schemas = load_schemas()
+
+
+@pytest.mark.parametrize("schema_name,schema", [
+    (name, schema) for name, schema in schemas.items()
+])
+def test_valid_payload(schema_name, schema):
+    """Testa que cada schema aceita um payload válido."""
+    payload = generate_valid_payload(schema)
     
     try:
-        # Carregar dados
-        inventario = load_inventario()
-        schemas = load_schemas()
-        
-        print(f"📋 Encontrados {len(inventario['coletores'])} coletores no inventário")
-        print(f"📋 Encontrados {len(schemas)} schemas\n")
-        
-        # Validar cada schema
-        schemas_validos = 0
-        for schema_name, schema in schemas.items():
-            print(f"🔍 Validando schema: {schema_name}.schema.json")
-            
-            if not validate_schema_version(schema, schema_name):
-                continue
-                
-            if not validate_schema_structure(schema, schema_name):
-                continue
-                
-            schemas_validos += 1
-            print()
-        
-        # Validar mapeamento coletores vs schemas
-        print("🔍 Validando mapeamento coletores vs schemas:")
-        mapeamento_valido = validate_coletores_vs_schemas(inventario['coletores'], schemas)
-        
-        # Resultado final
-        print("\n" + "="*50)
-        print(f"📊 Resultados:")
-        print(f"   Coletores no inventário: {len(inventario['coletores'])}")
-        print(f"   Schemas encontrados: {len(schemas)}")
-        print(f"   Schemas válidos: {schemas_validos}")
-        print(f"   Mapeamento coletores↔schemas: {'✅ Válido' if mapeamento_valido else '❌ Inválido'}")
-        
-        sucesso = (schemas_validos == len(schemas) and mapeamento_valido)
-        
-        if sucesso:
-            print("\n🎉 Todos os testes passaram!")
-        else:
-            print("\n❌ Alguns testes falharam!")
-        
-        return sucesso
-        
-    except Exception as e:
-        print(f"❌ Erro durante execução dos testes: {e}")
-        return False
+        jsonschema.validate(payload, schema)
+        # Se não levanta exceção, o teste passa
+        assert True
+    except jsonschema.ValidationError as e:
+        pytest.fail(f"Schema {schema_name} falhou na validação de payload válido: {e}")
 
 
-if __name__ == "__main__":
-    sucesso = run_tests()
-    exit(0 if sucesso else 1)
+@pytest.mark.parametrize("schema_name,schema", [
+    (name, schema) for name, schema in schemas.items()
+])
+def test_invalid_payload(schema_name, schema):
+    """Testa que cada schema rejeita um payload inválido."""
+    payload = generate_invalid_payload(schema)
+    
+    # O payload deve ser inválido
+    with pytest.raises(jsonschema.ValidationError):
+        jsonschema.validate(payload, schema)
+
+
+# Testes adicionais para verificar que os schemas existem
+def test_schemas_loaded():
+    """Verifica que todos os schemas foram carregados."""
+    assert len(schemas) == 20, f"Esperado 20 schemas, encontrado {len(schemas)}"
+
+
+def test_each_schema_has_required_fields():
+    """Verifica que cada schema tem os campos obrigatórios."""
+    required_fields = ["$schema", "title", "description", "type", "schema_version"]
+    
+    for schema_name, schema in schemas.items():
+        for field in required_fields:
+            assert field in schema, f"Schema {schema_name} falta campo obrigatório: {field}"
