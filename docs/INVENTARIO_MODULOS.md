@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 323; alcancaveis das raizes: 177; sem import alcancavel: 146.
+- modulos engine: 324; alcancaveis das raizes: 177; sem import alcancavel: 147.
 
 ## Modulos sem import alcancavel
 
@@ -67,6 +67,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/data/backfill.py | 58 | ferramenta | entrada propria | 0 | 0 | 1 |
 | engine/data/candle_import.py | 209 | ativo via script | importado por scripts/validate_capture.py | 1 | 2 | 2 |
 | engine/data/cftc_legacy_transform.py | 487 | faltando ligacao | so testes importam | 0 | 1 | 1 |
+| engine/data/collector_health.py | 210 | ferramenta | entrada propria | 0 | 0 | 1 |
 | engine/data/dtrader_capture.py | 56 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 1 | 2 |
 | engine/data/extra_data_adapters.py | 61 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/data/fontes_trilhob.py | 1 | 2 | 2 |
 | engine/data/fontes_trilhob.py | 171 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/ops/coletor_fontes.py | 1 | 2 | 2 |
@@ -159,16 +160,16 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 159; o calculo acima achou 146.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 159; o calculo acima achou 147.
 - so na lista (hoje alcancaveis ou removidos): engine/application/candidatos_borda.py, engine/application/dispatch_multi_ciclo.py, engine/application/execucao_plano.py, engine/application/reserva_plano.py, engine/data/confidence_calibration.py, engine/data/fed_demo_window.py, engine/data/gdelt_doc.py, engine/data/multi_par_politica.py, engine/data/plano_borda.py, engine/ops/ciclo_preso.py, engine/ops/flags_update1.py, engine/relay/resource_guard.py, engine/risk/stake_cadeia.py
-- so no calculo: nenhum
+- so no calculo: engine/data/collector_health.py
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
 
 ## Contagem por classe mecanica
 
 - ativo via script: 33
 - faltando ligacao: 80
-- ferramenta: 18
+- ferramenta: 19
 - incompleto: 15
 
 ## Modulos alcancaveis (resumo)
