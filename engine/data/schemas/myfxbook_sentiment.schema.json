@@ -1,0 +1,73 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Myfxbook Sentiment - Community Outlook Data",
+  "description": "Dados de sentimento da comunidade Myfxbook coletados de fontes públicas",
+  "type": "object",
+  "schema_version": 1,
+  "required": [
+    "symbols",
+    "fetched_at",
+    "warning",
+    "rate_limit_remaining"
+  ],
+  "properties": {
+    "symbols": {
+      "description": "Array de perspectivas de símbolos processados",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "symbol",
+          "short_percentage",
+          "long_percentage",
+          "fetched_at",
+          "quality_flags"
+        ],
+        "properties": {
+          "symbol": {
+            "description": "Símbolo forex (ex: \"EURUSD\")",
+            "type": "string"
+          },
+          "short_percentage": {
+            "description": "Porcentagem de posições curtas (0..100)",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "long_percentage": {
+            "description": "Porcentagem de posições longas (0..100)",
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "fetched_at": {
+            "description": "Timestamp UTC quando os dados foram coletados",
+            "type": "integer",
+            "minimum": 0
+          },
+          "quality_flags": {
+            "description": "Flags de qualidade para dados inconsistentes",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "fetched_at": {
+      "description": "Timestamp UTC quando os dados foram coletados",
+      "type": "integer",
+      "minimum": 0
+    },
+    "warning": {
+      "description": "Aviso sobre limitações dos dados",
+      "type": "string"
+    },
+    "rate_limit_remaining": {
+      "description": "Requisições restantes no limite de taxa",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}
