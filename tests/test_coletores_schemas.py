@@ -51,7 +51,9 @@ def load_schemas() -> Dict[str, Any]:
     for schema_file in schemas_dir.glob("*.schema.json"):
         with open(schema_file, 'r', encoding='utf-8') as f:
             schema = json.load(f)
-            schemas[schema_file.stem] = schema
+            # Remover o sufixo .schema.json do nome do arquivo
+            schema_name = schema_file.stem.replace('.schema', '')
+            schemas[schema_name] = schema
     
     return schemas
 
@@ -93,7 +95,7 @@ def validate_coletores_vs_schemas(coletores: List[str], schemas: Dict[str, Any])
     sucesso = True
     
     for coletor in coletores:
-        # Mapear nome do coletor para nome do schema
+        # Mapear nome do coletor para nome do schema (removendo .py)
         schema_name = coletor.replace('.py', '')
         if schema_name not in schemas:
             print(f"❌ Coletor '{coletor}': schema correspondente não encontrado ('{schema_name}.schema.json')")
