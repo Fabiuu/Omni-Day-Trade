@@ -1,0 +1,195 @@
+"""v22x35.1 (decisão registrada, opcao a): bootstrap do app INSTALADO na
+host (HOST-LOCAL, Documents\\OmniDayTrade, mesma conta DEMO de
+hoje).
+
+Le o token Deriv DEMO do Credential Manager (o MESMO alvo gravado pela
+Configuracao Inicial), confirma a conta na Deriv (authorize,
+is_virtual==1 - a prova autenticada, nao a forma do loginid) e monta o
+plano de processos com os caminhos do layout do instalador. O pin da
+sessao sai da resposta autenticada: a ancora da conta demo dedicada e
+o PROPRIO token do dono (sem banco, sem arquivo).
+
+O token NUNCA entra no plano, em log ou em excecao. O plano carrega o
+loginid (pin) em claro na linha de comando do motor - como ja acontece
+hoje no spawn do runner (identidade da conta, nao segredo).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+
+ALVO_TOKEN = 'OmniDayTrade/DerivTokenDemo'
+USUARIO_TOKEN = 'deriv-demo'
+
+
+class SemToken(RuntimeError):
+    """Credential Manager sem o token: abrir a Configuracao Inicial."""
+
+
+class SemConfigLLM(RuntimeError):
+    """Sem os labels LLM da maquina: o runner os exige nao vazios
+    (gate llm_config_missing) e eles NUNCA viram constante em git
+    (registro: paridade com o wrapper do continuo, que os le das
+    envs ODT_CFG_LLM_SERVICE/ODT_CFG_LLM_USERNAME)."""
+
+
+def _ler_token(alvo):
+    from engine.application import windows_credential as cred
+    return cred.ler_credencial(alvo)
+
+
+def _validar(token):
+    from engine.api.config_local import _validar_token_deriv
+    return _validar_token_deriv(token)
+
+
+def _le_commit(install_dir: Path) -> str:
+    arq = install_dir / 'COMMIT'
+    try:
+        commit = arq.read_text(encoding='utf-8').strip()
+    except OSError:
+        raise RuntimeError('commit_ausente_no_payload') from None
+    if len(commit) != 40 or not all(c in '0123456789abcdef'
+                                    for c in commit):
+        raise RuntimeError('commit_invalido_no_payload')
+    return commit
+
+
+SERVICO_LLM_FIXO = 'OmniDayTrade/LLM'
+USUARIO_LLM_FIXO = 'nvidia-1'
+# usernames do pool LLM gravados pela Configuracao Inicial no servico
+# fixo (launcher _PERFIL_ENV_POOL_LLM injeta estes mesmos usernames).
+# No Credential Manager o alvo e o COMPOSTO do keyring: usuario@servico
+# (1 credencial por TargetName; o runner le kr.get_password(servico,
+# username), que resolve primeiro o composto).
+_USUARIOS_POOL_FIXO = ('nvidia-1', 'groq-1', 'gemini-1', 'gemini-2',
+                       'openrouter-1')
+
+
+def alvo_composto_credencial(servico, usuario):
+    """TargetName do Windows Vault no formato do keyring: usuario@servico."""
+    return usuario + '@' + servico
+
+
+def _labels_llm(env, raiz):
+    """Labels (NOMES de entradas do Credential Manager, nao segredos)
+    do servico/usuario LLM. Ordem: (1) servico fixo OmniDayTrade/LLM,
+    se QUALQUER username do pool tiver chave no Credential Manager
+    (update1: a Configuracao Inicial grava nesse servico, entao PCs
+    limpos nao herdam labels da maquina de build); (2) env da maquina
+    ODT_CFG_LLM_SERVICE/ODT_CFG_LLM_USERNAME; (3) llm-labels.json do
+    payload (gravado no build pelo Driver). CM ilegivel/sem chave cai
+    para o proximo. Ausentes nos tres = SemConfigLLM (fail-closed: a
+    bandeja avisa; o motor NAO sobe sem LLM)."""
+    try:
+        from engine.application import windows_credential as _cred
+        for u in _USUARIOS_POOL_FIXO:
+            alvo = alvo_composto_credencial(SERVICO_LLM_FIXO, u)
+            if _cred.ler_credencial(alvo) is not None:
+                return SERVICO_LLM_FIXO, USUARIO_LLM_FIXO
+    except Exception:
+        pass  # CM fora do Windows/indisponivel: cai para env/arquivo
+    servico = (env.get('ODT_CFG_LLM_SERVICE') or '').strip()
+    usuario = (env.get('ODT_CFG_LLM_USERNAME') or '').strip()
+    if not (servico and usuario):
+        try:
+            dados = json.loads(
+                (raiz / 'llm-labels.json').read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            dados = {}
+        if type(dados) is dict:
+            servico = servico or str(dados.get('llm_service') or '')
+            usuario = usuario or str(dados.get('llm_username') or '')
+    servico = servico.strip()
+    usuario = usuario.strip()
+    if not servico or not usuario:
+        raise SemConfigLLM('labels_llm_ausentes')
+    return servico, usuario
+
+
+def montar_plano(install_dir, *, ler=None, validar=None,
+                 env=None) -> dict:
+    """Plano de processos do app instalado (motor continuo + relay).
+
+    Sem token -> SemToken (a bandeja abre a Configuracao Inicial).
+    Conta nao-DEMO -> _ContaNaoDemo (de config_local). Evidencia de
+    DRY ausente -> RuntimeError (o gate do launcher a exige; fail-
+    closed de proposito, decisão registrada: a evidencia atual serve).
+    """
+    if ler is None:
+        ler = _ler_token
+    if validar is None:
+        validar = _validar
+    raiz = Path(install_dir)
+    token = ler(ALVO_TOKEN)
+    if token is None:
+        raise SemToken('token_demo_ausente')
+    info = validar(token)
+    loginid = info['loginid']
+    commit = _le_commit(raiz)
+    app_dir = raiz / 'app'
+    work = raiz / 'work'
+    data = raiz / 'data'
+    evidence = raiz / 'evidence' / 'dry-evidence.json'
+    if not evidence.is_file():
+        raise RuntimeError('evidencia_dry_ausente_no_payload')
+    if env is None:
+        env = os.environ
+    llm_service, llm_username = _labels_llm(env, raiz)
+    pythonw = str(raiz / 'python' / 'pythonw.exe')
+    motor = [pythonw,
+             str(app_dir / 'scripts' / 'launcher_demo_continuo.py'),
+             '--runner-root', str(app_dir),
+             '--runner-commit', commit,
+             '--work-root', str(work),
+             '--db-path', str(data / 'omni.db'),
+             '--evidence', str(evidence),
+             '--pin', loginid,
+             '--service', ALVO_TOKEN,
+             '--username', USUARIO_TOKEN,
+             '--llm-service', llm_service,
+             '--llm-username', llm_username,
+             '--stop-port', '8137']
+    # News DB/status (Driver 22:21): caminhos DA MAQUINA, repassados so
+    # quando presentes (o runner roda sem eles; nunca inventar caminho).
+    news_db = (env.get('ODT_FOREX_NEWS_DB') or '').strip()
+    news_status = (env.get('ODT_FOREX_NEWS_STATUS') or '').strip()
+    if news_db:
+        motor += ['--news-db', news_db]
+    if news_status:
+        motor += ['--news-status', news_status]
+    relay = [pythonw,
+             str(app_dir / 'scripts' / 'relay_demo_continuo.py'),
+             '--work-root', str(work)]
+    return {'motor': motor, 'relay': relay,
+            'painel_ps1': str(app_dir / 'ops' / 'painel'
+                              / 'iniciar-painel.ps1'),
+            'pin_mascarado': loginid[:4] + '***' + loginid[-2:]
+            if len(loginid) > 6 else '***'}
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description='Bootstrap do app Omni (DEMO)')
+    p.add_argument('--install-dir', required=True)
+    args = p.parse_args(argv)
+    try:
+        plano = montar_plano(Path(args.install_dir))
+    except SemToken:
+        print(json.dumps({'sem_token': True}, sort_keys=True))
+        return 0
+    except SemConfigLLM:
+        print(json.dumps({'sem_config_llm': True}, sort_keys=True))
+        return 0
+    except Exception as exc:
+        # NUNCA str(exc) crua: uma falha de validacao pode carregar
+        # dado de conta; so a CLASSE sai.
+        print(json.dumps({'erro': type(exc).__name__}, sort_keys=True))
+        return 1
+    print(json.dumps(plano, sort_keys=True))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

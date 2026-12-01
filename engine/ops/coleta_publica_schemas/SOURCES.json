@@ -1,0 +1,33 @@
+{
+  "release": "production_v20261112_0",
+  "bundle_url": "https://github.com/deriv-com/deriv-api-schemas/releases/download/production_v20261112_0/schemas.zip",
+  "bundle_sha256": "1ca4598b6b079d8acae222b8a6967d5be171283e87866d925561713f15c3ad8c",
+  "openapi_url": "https://developers.deriv.com/data/production-openapi.json",
+  "openapi_sha256": "8a2655d9b9713f65296035ba02f8cf6f281ab95fcf454dd996b763a53506682f",
+  "schemas": [
+    {
+      "file": "ticks_request.schema.json",
+      "sha256": "e66308a3bee3d2ffc02df96ef35b38bf15b2051ed23301677542d85a2b1e7de2"
+    },
+    {
+      "file": "ticks_response.schema.json",
+      "sha256": "e45cb48b2d3bdcc02f89456b2a3d7e9745c0c6ca1588233b15b7c6732b41ea5b"
+    },
+    {
+      "file": "time_request.schema.json",
+      "sha256": "9a5f6f3600d641ec101ba191e470638ecdbc5693bda44e2cbb30cb9b69064118"
+    },
+    {
+      "file": "time_response.schema.json",
+      "sha256": "7fd4580176c76fae3be0fa114adf8d55b3351058e2f35a1768dedb87420dc303"
+    },
+    {
+      "file": "ws_public_request.schema.json",
+      "sha256": "aea8bc23be9fd3b65468c86ad816be47aab02285e29227be1bad973ee3376d75"
+    },
+    {
+      "file": "ws_public_response.schema.json",
+      "sha256": "51e3be36cdc58b3215fac909cfb9c0df216f8e42b515ee8434cf009f8f42f3fe"
+    }
+  ]
+}

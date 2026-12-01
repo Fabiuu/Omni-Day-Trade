@@ -1,0 +1,490 @@
+"""Gerente de risco: regras duras que nenhum agente quebra."""
+from __future__ import annotations
+
+import math
+import random
+import sqlite3
+from dataclasses import dataclass
+
+from engine.execution.executor import require_intent_schema
+from engine.models import Decision
+
+import re
+
+
+@dataclass(frozen=True)
+class ReservationDenied:
+    reason: str
+
+
+@dataclass(frozen=True)
+class RiskLimits:
+    """Limites do dia. Valores finais são do dono; estes são os padrões iniciais."""
+    max_stake_pct: float = 0.01        # 1% da banca por entrada
+    max_daily_loss_pct: float = 0.05   # para o dia ao perder 5% da banca
+    max_consecutive_losses: int = 5    # para após N perdas seguidas no dia
+    max_trades_per_day: int = 30
+    news_blackout_min: int = 15        # janela de bloqueio de notícia forte
+
+    def __post_init__(self):
+        """Validação estrita dos limites na criação."""
+        for field_name, value in (
+            ("max_stake_pct", self.max_stake_pct),
+            ("max_daily_loss_pct", self.max_daily_loss_pct),
+            ("max_consecutive_losses", self.max_consecutive_losses),
+            ("max_trades_per_day", self.max_trades_per_day),
+            ("news_blackout_min", self.news_blackout_min),
+        ):
+            if isinstance(value, bool):
+                raise ValueError(f"{field_name} não pode ser bool")
+        if self.max_stake_pct is None:
+            raise ValueError("max_stake_pct não pode ser None")
+        if not isinstance(self.max_stake_pct, (int, float)) or isinstance(self.max_stake_pct, bool) or not 0 < self.max_stake_pct <= 1:
+            raise ValueError("max_stake_pct deve ser float entre 0 e 1")
+        if not isinstance(self.max_daily_loss_pct, (int, float)) or isinstance(self.max_daily_loss_pct, bool) or not 0 < self.max_daily_loss_pct <= 1:
+            raise ValueError("max_daily_loss_pct deve ser float entre 0 e 1")
+        if not isinstance(self.max_consecutive_losses, int) or isinstance(self.max_consecutive_losses, bool) or self.max_consecutive_losses <= 0:
+            raise ValueError("max_consecutive_losses deve ser int positivo")
+        if not isinstance(self.max_trades_per_day, int) or isinstance(self.max_trades_per_day, bool) or self.max_trades_per_day <= 0:
+            raise ValueError("max_trades_per_day deve ser int positivo")
+        if not isinstance(self.news_blackout_min, int) or isinstance(self.news_blackout_min, bool) or self.news_blackout_min < 0:
+            raise ValueError("news_blackout_min deve be int não-negativo")
+
+
+@dataclass
+class DayState:
+    """Estado do dia corrente, lido do banco antes de cada decisão.
+    NOTA: daily_loss = PERDA ACUMULADA DO DIA (não-negativa). Não é PnL.
+    PnL é conceito separado: ganho/perda líquido. Aqui só acumulamos perdas."""
+    bankroll: float = 0.0
+    daily_loss: float = 0.0
+    consecutive_losses: int = 0
+    trades_today: int = 0
+
+    def __post_init__(self):
+        """Validação estrita dos campos numéricos - rejeitar bool e NaN/Inf."""
+        for field_name, value in (
+            ("bankroll", self.bankroll),
+            ("daily_loss", self.daily_loss),
+            ("consecutive_losses", self.consecutive_losses),
+            ("trades_today", self.trades_today),
+        ):
+            if isinstance(value, bool):
+                raise ValueError(f"DayState.{field_name} não pode ser bool")
+        for field_name, value in (
+            ("bankroll", self.bankroll),
+            ("daily_loss", self.daily_loss),
+        ):
+            if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(value):
+                raise ValueError(f"DayState.{field_name} deve ser float finito")
+        for field_name, value in (
+            ("consecutive_losses", self.consecutive_losses),
+            ("trades_today", self.trades_today),
+        ):
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError(f"DayState.{field_name} deve ser int não-negativo")
+
+
+def _validate_finite_float(name: str, value: float) -> None:
+    """Valida que um valor é float finito (não NaN, não Inf, não bool)."""
+    if isinstance(value, bool):
+        raise ValueError(f"{name} não pode ser bool")
+    if not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{name} deve ser float finito")
+
+
+def _validate_daystate_at_use(day: DayState) -> None:
+    """REPRO 1: Revalida TODOS os campos do DayState NO MOMENTO DO USO.
+    Protege contra mutação pós-construção (ex.: d.consecutive_losses = float('nan')).
+    Também valida semântica: daily_loss = perda acumulada NÃO-NEGATIVA."""
+    _validate_finite_float("day.bankroll", day.bankroll)
+    _validate_finite_float("day.daily_loss", day.daily_loss)
+    if day.bankroll <= 0:
+        raise ValueError("day.bankroll deve ser positivo")
+    # daily_loss = PERDA ACUMULADA DO DIA (não PnL). Não pode ser negativo.
+    if day.daily_loss < 0:
+        raise ValueError("day.daily_loss não pode ser negativo: é perda acumulada, não PnL")
+    # ints: validar tipo e não-negativo (bool já rejeitado acima)
+    if not isinstance(day.consecutive_losses, int) or isinstance(day.consecutive_losses, bool) or day.consecutive_losses < 0:
+        raise ValueError("day.consecutive_losses deve ser int não-negativo")
+    if not isinstance(day.trades_today, int) or isinstance(day.trades_today, bool) or day.trades_today < 0:
+        raise ValueError("day.trades_today deve ser int não-negativo")
+
+
+class RiskManager:
+    def __init__(
+        self,
+        limits: RiskLimits,
+        journal_conn: sqlite3.Connection | None = None,
+        intent_conn: sqlite3.Connection | None = None,
+        scope: str | None = None,
+        allow_fixture_no_intent_conn: bool = False,
+    ) -> None:
+        """
+        Inicializa o gerente de risco.
+        
+        Args:
+            limits: Limites de risco do dia.
+            journal_conn: Conexão opcional para journal.
+            intent_conn: Conexão opcional para banco de intents (schema F16).
+            scope: Escopo obrigatório quando intent_conn fornecido (str não-vazia após strip()).
+            allow_fixture_no_intent_conn: Se True, permite operar SEM intent_conn (modo fixture rotulado).
+                Sem esta flag, ausência de intent_conn = fail-closed (não operável).
+                ATENÇÃO: sem intent_conn, o guard de intenção está NÃO CONECTADO - sem claim de proteção global.
+        """
+        self.limits = limits
+        self.journal_conn = journal_conn
+        self.intent_conn = intent_conn
+        self.scope = scope
+        self.allow_fixture_no_intent_conn = allow_fixture_no_intent_conn
+
+        self._original_scope = scope
+        self._original_allow_fixture = allow_fixture_no_intent_conn
+        self._original_intent_conn = intent_conn
+
+        # REPRO 1: Validar schema F16 na inicialização - fail-closed se ausente/incompatível
+        if self.intent_conn is not None:
+            require_intent_schema(self.intent_conn)
+        elif not self.allow_fixture_no_intent_conn:
+            # Sem intent_conn e sem flag explícita = não operável (fail-closed)
+            raise RuntimeError("intent_conn ausente e allow_fixture_no_intent_conn=False: não operável sem conexão de intents")
+
+        # REPRO 3: Flag fixture deve ser EXATAMENTE bool (type(flag) is bool)
+        # Rejeitar 1, 'true', objetos truthy. Só flag is True permite fixture.
+        if type(self.allow_fixture_no_intent_conn) is not bool:
+            raise ValueError("allow_fixture_no_intent_conn deve ser bool (type exato)")
+
+        # REPRO 2: Validar scope quando intent_conn presente
+        if self.intent_conn is not None:
+            if self.scope is None or not isinstance(self.scope, str) or not self.scope.strip():
+                raise ValueError("scope obrigatório e não-vazio quando intent_conn fornecido")
+
+        # REPRO 2: Scope canônico - rejeitar whitespace nas pontas, controles, tipo errado
+        # Sem strip silencioso. Scope bem formado não autentica conta/sessão nem substitui binding.
+        if self.intent_conn is not None and self.scope is not None:
+            if not isinstance(self.scope, str):
+                raise ValueError("scope deve ser str")
+            if self.scope == "":
+                raise ValueError("scope não pode ser vazio")
+            # Verificar whitespace nas pontas (leading/trailing) - SEM strip silencioso
+            if self.scope != self.scope.strip():
+                raise ValueError("scope não pode ter whitespace nas pontas")
+            # Verificar caracteres de controle
+            if re.search(r'[\x00-\x1f\x7f]', self.scope):
+                raise ValueError("scope não pode conter caracteres de controle")
+
+    def _get_active_intent_count(self) -> int:
+        """Verifica quantas intenções ATIVAS existem no escopo atual.
+        ATIVO = state NOT IN ('settled', 'resolved_no_buy') - mesma regra do índice F16.
+        State desconhecido/fora do CHECK = fail-closed (bloqueia)."""
+        # REPRO BUG: Revalidar binding antes de qualquer uso
+        self._validate_binding_unchanged()
+        if self.intent_conn is None:
+            # REPRO 2: fixture explícita rotulada via allow_fixture_no_intent_conn
+            return 0
+        try:
+            # REPRO 2: Verificar states válidos primeiro - state fora do CHECK = fail-closed
+            valid_states = ("intent", "unknown", "bought_unrecorded", "bought", "settled", "resolved_no_buy")
+            rows = self.intent_conn.execute(
+                "SELECT state FROM order_intents WHERE scope = ?", (self.scope,)
+            ).fetchall()
+            for row in rows:
+                state = row[0]
+                if state not in valid_states:
+                    raise ValueError(f"state inválido na order_intents: {state}")
+            # Contar ativos (mesma regra do índice único parcial F16)
+            active = self.intent_conn.execute(
+                "SELECT COUNT(*) FROM order_intents WHERE scope = ? AND state NOT IN (?, ?)",
+                (self.scope, "settled", "resolved_no_buy")
+            ).fetchone()[0]
+            return active
+        except sqlite3.OperationalError as e:
+            if "no such table" in str(e):
+                raise RuntimeError("tabela order_intents ausente: schema F16 não instalado") from None
+            raise
+
+    def check(self, decision: Decision, day: DayState) -> tuple[bool, list[str]]:
+        """Valida a decisão contra TODOS os limites. Pode vetar qualquer operação."""
+        # REPRO BUG: Revalidar binding antes de qualquer uso
+        self._validate_binding_unchanged()
+        # REPRO 1: Validar NaN/Inf em todos os floats de entrada
+        _validate_finite_float("decision.stake", decision.stake)
+        # REPRO 1: Revalidar TODOS os campos do DayState NO MOMENTO DO USO
+        _validate_daystate_at_use(day)
+
+        reasons: list[str] = []
+        if day.daily_loss >= self.limits.max_daily_loss_pct * day.bankroll:
+            reasons.append("perda máxima do dia atingida")
+        if day.consecutive_losses >= self.limits.max_consecutive_losses:
+            reasons.append("sequência de perdas no limite")
+        if day.trades_today >= self.limits.max_trades_per_day:
+            reasons.append("máximo de operações do dia")
+        if decision.stake > self.limits.max_stake_pct * day.bankroll:
+            reasons.append("valor da entrada acima do limite")
+        if decision.stake <= 0:
+            reasons.append("valor inválido")
+        # REPRO 2: Bloquear se houver intenção ativa no escopo
+        active_intents = self._get_active_intent_count()
+        if active_intents > 0:
+            reasons.append("intenção ativa no escopo: compra bloqueada")
+        return not reasons, reasons
+
+    def check_forex_session(self, *, net_pnl_usd, reserved_usd, stake_usd=1):
+        """Pure USD net/session bound, not account proof or an atomic reservation.
+
+        Caller must bind DEMO account/session/day and verify the minimum stake.
+        Legacy cumulative-percent DayState/check remain separate and unchanged.
+        Accepts EXACT Decimal in addition to int/float, finite bounded abs <= 1e9.
+        """
+        from decimal import Decimal, localcontext
+        if type(net_pnl_usd) not in (int,float,Decimal):raise ValueError('invalid_net_pnl')
+        if isinstance(net_pnl_usd, Decimal):
+            if not net_pnl_usd.is_finite() or net_pnl_usd.copy_abs() > 10**9:
+                raise ValueError('invalid_net_pnl')
+        else:
+            try:_validate_finite_float('net_pnl_usd',net_pnl_usd)
+            except (ValueError,OverflowError):raise ValueError('invalid_net_pnl') from None
+        if type(reserved_usd) is not int or not 0<=reserved_usd<=2**53:
+            raise ValueError('invalid_reserved_usd')
+        if type(stake_usd) not in (int,float) or stake_usd!=1:
+            raise ValueError('invalid_stake_usd')
+        reasons=[]
+        with localcontext() as ctx:
+            ctx.prec=400
+            net=Decimal(net_pnl_usd) if isinstance(net_pnl_usd, Decimal) else Decimal(str(net_pnl_usd))
+            if net<=-10:reasons.append('forex_session_net_loss_limit')
+            if net-Decimal(reserved_usd)-1 < -10:reasons.append('forex_session_reserved_exposure')
+        return not reasons,reasons
+
+    def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None):
+        """Read existing F16 inside caller-owned write transaction, no commit.
+
+        Scope strings are caller bindings, NOT broker/session authentication.
+        Active unresolved stakes remain reserved across day/session boundaries.
+        """
+        from decimal import Decimal, InvalidOperation, localcontext
+        pairs=('frxEURUSD','frxGBPUSD','frxUSDJPY')
+        # Opt-in Driver v15 (ensaios em sintetico 24/7): extra_symbols ADITIVO
+        # aceita escopos de ativos como R_100 com os MESMOS controles (valores
+        # unicos e nao-vazios, IN dinamico com cardinalidade exata); default
+        # None exige o trio forex EXATO, como antes.
+        if not (extra_symbols is None or (type(extra_symbols) is frozenset
+                and all(type(s) is str and s not in pairs
+                        and re.fullmatch(r'[A-Za-z0-9_]{1,32}',s) is not None
+                        for s in extra_symbols))):raise ValueError('invalid_pair_scopes')
+        # v22x37b (fix B complemento): forex_symbols ADITIVO (universo
+        # 25, namespace frx); default None = legado byte-identico.
+        if not (forex_symbols is None or (type(forex_symbols) is frozenset
+                and all(type(s) is str and s not in pairs
+                        and re.fullmatch(r'frx[A-Za-z0-9_]{1,29}',s) is not None
+                        for s in forex_symbols))):raise ValueError('invalid_pair_scopes')
+        if conn.isolation_level is not None or not conn.in_transaction:
+            raise ValueError('caller_transaction_required')
+        if extra_symbols is None and forex_symbols is None:
+            bad_scopes=(type(pair_scopes) is not dict or set(pair_scopes)!=set(pairs))
+        else:
+            bad_scopes=(type(pair_scopes) is not dict or not pair_scopes
+                        or not set(pair_scopes)<=(set(pairs)|set(extra_symbols or ()) | set(forex_symbols or ())))
+        if (bad_scopes
+                or any(type(v) is not str or not v or v!=v.strip() for v in pair_scopes.values())
+                or len(set(pair_scopes.values()))!=len(pair_scopes)):raise ValueError('invalid_pair_scopes')
+        if any(type(v) is not int or not 0<v<=2**53 for v in (session_start_ms,day_start_ms)):
+            raise ValueError('invalid_window')
+        require_intent_schema(conn)
+        rows=conn.execute("SELECT scope,state,ask_price,created_ms,settle_profit,settle_epoch,settle_digest,settle_status FROM order_intents WHERE scope IN ("+','.join('?'*len(pair_scopes))+")",tuple(pair_scopes.values())).fetchall()
+        active=[];net=Decimal(0)
+        with localcontext() as ctx:
+            ctx.prec=400
+            for scope,state,ask,created,profit,epoch,digest,status in rows:
+                if state=='resolved_no_buy':continue
+                if type(ask) not in (int,float) or ask!=1:raise ValueError('invalid_fixed_stake')
+                if type(created) is not int or created<=0:raise ValueError('invalid_created_ms')
+                if state in ('intent','unknown','bought_unrecorded','bought'):
+                    active.append(scope);continue
+                if state!='settled':raise ValueError('invalid_intent_state')
+                if (type(profit) is not str or not profit or len(profit)>100
+                        or type(epoch) is not int or epoch<=0 or type(digest) is not str or not digest
+                        or status not in ('won','lost','tie')):raise ValueError('invalid_settlement')
+                try:value=Decimal(profit)
+                except InvalidOperation:raise ValueError('invalid_profit') from None
+                if not value.is_finite() or abs(value)>10**9:raise ValueError('invalid_profit')
+                if status=='tie' and value!=0:raise ValueError('invalid_tie_profit')
+                if created>=session_start_ms and epoch*1000>=max(session_start_ms,day_start_ms):net+=value
+        if len(active)!=len(set(active)):raise ValueError('duplicate_active_pair')
+        return dict(net_pnl_usd=str(net),reserved_usd=len(active),
+                    active_pairs=tuple(p for p in pair_scopes if pair_scopes[p] in active))
+
+    def reserve_forex_intent(self, conn, *, pair_scopes, session_start_ms, day_start_ms,
+                             symbol, decision_id, proposal_id, created_ms,
+                             control_session_id=None, expected_decision_row=None, expected_risk_context=None,
+                             extra_symbols=None, forex_symbols=None) -> str:
+        """Offline F16 reservation, mandatory controls, NOT broker authorization.
+
+        _tx takes write lock before controls. Denial commits observed daily latch
+        without inserting an intent, then raises outside the transaction.
+        """
+        from decimal import Decimal
+        from engine.execution.executor import _tx
+        from engine.risk.forex_control import observe_net
+        from engine.risk.forex_streak import _key, _state
+        _key(control_session_id,'control_session_id')
+        if not (extra_symbols is None or (type(extra_symbols) is frozenset
+                and all(type(s) is str and s not in ('frxEURUSD','frxGBPUSD','frxUSDJPY')
+                        and re.fullmatch(r'[A-Za-z0-9_]{1,32}',s) is not None
+                        for s in extra_symbols))):
+            raise ValueError('invalid_symbol')
+        # v22x37b (fix B complemento): forex_symbols ADITIVO (frx 25).
+        if not (forex_symbols is None or (type(forex_symbols) is frozenset
+                and all(type(s) is str and s not in ('frxEURUSD','frxGBPUSD','frxUSDJPY')
+                        and re.fullmatch(r'frx[A-Za-z0-9_]{1,29}',s) is not None
+                        for s in forex_symbols))):
+            raise ValueError('invalid_symbol')
+        if (type(symbol) is not str
+                or (symbol not in ('frxEURUSD','frxGBPUSD','frxUSDJPY')
+                    and not (type(extra_symbols) is frozenset
+                             and symbol in extra_symbols)
+                    and not (type(forex_symbols) is frozenset
+                             and symbol in forex_symbols))):
+            raise ValueError('invalid_symbol')
+        if any(type(v) is not int or not 0<v<=2**53 for v in (decision_id,created_ms)):
+            raise ValueError('invalid_intent_integer')
+        if type(proposal_id) is not str or not proposal_id or proposal_id!=proposal_id.strip() or len(proposal_id)>128:
+            raise ValueError('invalid_proposal_id')
+        result=None
+        with _tx(conn):
+            if expected_risk_context is not None:
+                from engine.risk.forex_persistent_session import require_risk_context_in_tx
+                require_risk_context_in_tx(conn,expected_risk_context,pair_scopes=pair_scopes,
+                    session_start_ms=session_start_ms,control_session_id=control_session_id)
+            if expected_decision_row is not None:
+                if type(expected_decision_row) is not tuple or len(expected_decision_row)!=9:
+                    raise ValueError('invalid_expected_decision_binding')
+                actual=conn.execute('''SELECT d.id,d.signal_id,s.symbol,s.epoch,d.direction,d.payout,
+                    d.duration_s,d.approved,d.stake FROM decisions d JOIN signals s ON s.id=d.signal_id
+                    WHERE d.id=?''',(decision_id,)).fetchall()
+                if len(actual)!=1 or tuple(actual[0])!=expected_decision_row or expected_decision_row[0]!=decision_id:
+                    raise ValueError('decision_binding_changed_before_reservation')
+            exposure=self.forex_intent_exposure(conn,pair_scopes=pair_scopes,
+                session_start_ms=session_start_ms,day_start_ms=day_start_ms,
+                extra_symbols=extra_symbols,forex_symbols=forex_symbols)
+            if created_ms<session_start_ms:raise ValueError('created_before_session')
+            if day_start_ms!=created_ms//86_400_000*86_400_000:raise ValueError('day_start_mismatch')
+            ctrl=observe_net(conn,control_session_id,created_ms,Decimal(exposure['net_pnl_usd']))
+            streak,pause=_state(conn,control_session_id)
+            last=conn.execute('SELECT max(settled_ms) FROM forex_streak_events WHERE session_id=?',(control_session_id,)).fetchone()[0]
+            if last is not None and created_ms<last:raise ValueError('clock_before_settlement')
+            allowed,reasons=self.check_forex_session(net_pnl_usd=Decimal(exposure['net_pnl_usd']),
+                reserved_usd=exposure['reserved_usd'])
+            # v22x36q (o dono 22/11 + decisão registrada): na DEMO NAO ha
+            # pausa automatica por sequencia de perdas - a pause do
+            # streak (inclusive uma JA gravada antes do fix) NUNCA
+            # bloqueia a reserva; so o STOP/PARAR TUDO do dono para.
+            # O _state acima segue lido para validar a integridade do
+            # estado persistido (fail-closed em corrupcao).
+            # v22x36s (o dono 22/11 + decisão registrada item 3): idem para
+            # o limite de perda diaria - o loss_latched segue REGISTRADO
+            # (observabilidade) mas NUNCA bloqueia a reserva na DEMO; no
+            # REAL o limite diario fica a cargo do real_guard (20:48).
+            # Os dois bracos do limite de perda de US$10 na sessao
+            # (net <= -10 e net-reservado-entrada < -10) sao o MESMO
+            # limite diario da ordem: filtrados aqui, nao bloqueiam.
+            # Outros motivos de sessao seguem bloqueando.
+            reasons=[r for r in reasons if r not in
+                ('forex_session_net_loss_limit','forex_session_reserved_exposure')]
+            reason=('forex_kill_switch' if ctrl['kill']
+                    else 'active_pair' if symbol in exposure['active_pairs']
+                    else reasons[0] if reasons else None)
+            if reason:result=ReservationDenied(reason)
+            else:
+                scope=pair_scopes[symbol];result=f'{scope}:decision:{decision_id}'
+                conn.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state) VALUES(?,?,?,?,1,?,'intent')",
+                    (result,scope,decision_id,proposal_id,created_ms))
+        if isinstance(result,ReservationDenied):raise ValueError(result.reason)
+        return result
+
+    def size_stake(self, bankroll: float, min_stake_verified: float | None = None) -> float:
+        """Calcula a entrada. min_stake_verified OBRIGATÓRIO - ausência => fail-closed.
+        Não há BUY real - só DEMO/paper.
+        
+        PROVENIÊNCIA DO MÍNIMO (PENDENTE - integração futura, sem rede aqui):
+        A fonte real do mínimo, método, moeda, contrato e validade seguem PENDENTES.
+        Não há evidência de que proposal(amount=0) retorne o mínimo da Deriv
+        nem de que active_symbols exponha isso. Integração futura necessária.
+        
+        O chamador DEVE obter o mínimo de fonte canônica verificada e provar a origem
+        (registrando no journal/código). Se não há fonte verificada = fail-closed.
+        """
+        if min_stake_verified is None:
+            raise RuntimeError("min_stake_verified obrigatório: ausência => não operável (fail-closed)")
+        _validate_finite_float("min_stake_verified", min_stake_verified)
+        if min_stake_verified <= 0:
+            raise ValueError("min_stake_verified deve ser positivo")
+        _validate_finite_float("bankroll", bankroll)
+        if bankroll <= 0:
+            raise ValueError("bankroll deve ser positivo")
+
+        # REPRO BUG: Revalidar binding antes de qualquer uso
+        self._validate_binding_unchanged()
+
+        worst_streak = simulate_worst_streak(0.56, 300)
+        pct = self.limits.max_stake_pct
+        reduced_pct = min(pct, 0.20 / worst_streak) if worst_streak else pct
+        if reduced_pct < pct and self.journal_conn is not None:
+            from engine.storage.db import log_journal
+            log_journal(self.journal_conn, "risk_stake_reduced", {
+                "reason": "sequência simulada excede 20% da banca",
+                "worst_streak": worst_streak,
+                "old_stake_pct": pct,
+                "new_stake_pct": reduced_pct,
+            })
+        calculated = round(reduced_pct * bankroll, 2)
+        return max(min_stake_verified, calculated)
+
+
+    def _validate_binding_unchanged(self) -> None:
+        """REPRO BUG: Validar que binding original não foi mutado.
+        Se intent_conn/scope/flag mudaram após construção, negar operação.
+        Binding/modo DEVEM ser imutáveis com identidade preservada.
+        Outro scope bem formado TAMBÉM não pode mudar o binding original.
+        """
+        if self.intent_conn is not self._original_intent_conn:
+            raise RuntimeError("binding mutado: intent_conn alterado após construção")
+        if self.scope != self._original_scope:
+            raise RuntimeError("binding mutado: scope alterado após construção")
+        if self.allow_fixture_no_intent_conn is not self._original_allow_fixture:
+            raise RuntimeError("binding mutado: allow_fixture_no_intent_conn alterado após construção")
+
+
+def simulate_worst_streak(win_rate: float, n_trades: int, simulations: int = 10_000) -> int:
+    """Retorna o percentil 95 da maior sequência de perdas simulada."""
+    if n_trades <= 0 or simulations <= 0:
+        return 0
+    if not 0 <= win_rate <= 1:
+        raise ValueError("win_rate deve estar entre 0 e 1")
+    rng = random.Random(42)
+    streaks: list[int] = []
+    for _ in range(simulations):
+        current = longest = 0
+        for _ in range(n_trades):
+            if rng.random() < win_rate:
+                current = 0
+            else:
+                current += 1
+                longest = max(longest, current)
+        streaks.append(longest)
+    streaks.sort()
+    return streaks[min(len(streaks) - 1, int(0.95 * len(streaks)))]
+
+
+def discipline_reminder(old: RiskLimits, new: RiskLimits, day: DayState) -> str | None:
+    """Lembra o dono de refletir ao afrouxar limites após perdas seguidas."""
+    loosened = (
+        new.max_stake_pct > old.max_stake_pct
+        or new.max_daily_loss_pct > old.max_daily_loss_pct
+        or new.max_consecutive_losses > old.max_consecutive_losses
+        or new.max_trades_per_day > old.max_trades_per_day
+        or new.news_blackout_min < old.news_blackout_min
+    )
+    if loosened and day.consecutive_losses > 0:
+        return "Você está afrouxando os limites após uma sequência de perdas. Faça uma pausa e reflita antes de decidir; a decisão final é sua."
+    return None

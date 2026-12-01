@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# omni-hooks v1 - pre-commit do Omni Day Trade.
+# Regra registrada: a tabela de flags (gerada do inventario) precisa ser re-gerada apos commit de scripts novos.
+# codigo) nunca diverge do commit. Instalacao idempotente:
+#   bash scripts/hooks/instala-hooks.sh
+set -u
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+exec bash "$REPO_ROOT/scripts/checa_flags_tabela.sh"

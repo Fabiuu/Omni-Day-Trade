@@ -1,0 +1,770 @@
+"""DEMO-only read-only adaptation of host Session, not a new auth protocol.
+
+Reuses demo_common validators and the existing REST accounts -> OTP -> exact WS
+flow. Original generic request is deliberately not exposed. No buy capability.
+"""
+import asyncio
+from decimal import Decimal
+import json
+import logging
+import hashlib
+import hmac
+import time
+import re
+import ssl
+from engine.data import deriv_demo_common as common
+
+APP_ID = '34YSM5ltRRCowl5WA0J7w'
+PAIRS = frozenset({'frxEURUSD','frxGBPUSD','frxUSDJPY'})
+
+
+class DemoReadOnlyError(RuntimeError):
+    def __init__(self, *, codigo=None, classe=None, ws_close=None,
+                 requisito=None, janela_de=None, janela_ate=None,
+                 campo=None, mensagem=None, req_id=None, ts=None,
+                 ws_estado=None):
+        # f9p (Driver 07:46 + decisão registrada): diagnostico ADITIVO e
+        # mascarado - NUNCA texto livre do provedor nem str(exc).
+        # codigo: codigo de erro Deriv sanitizado (ex.: InvalidToken);
+        # classe: nome da excecao original; ws_close: codigo numerico
+        # de fechamento; requisito: codigo do common.require.
+        # v22x36g (decisão registrada): janela_de/janela_ate = horarios HH:MM:SS
+        # GMT extraidos por regex da mensagem ContractBuyValidationError
+        # (so os horarios; nunca o texto livre); campo = details.field
+        # sanitizado (ex.: 'date_start', 'duration' - Driver 20:01).
+        # str() INTACTO ('demo_readonly_failed').
+        super().__init__('demo_readonly_failed')
+        self.codigo = (codigo if type(codigo) is str and
+                       re.fullmatch(r'[A-Za-z]{2,64}', codigo) else None)
+        self.classe = (classe if type(classe) is str and
+                       re.fullmatch(r'[A-Za-z_.0-9]{2,64}', classe) else None)
+        self.ws_close = ws_close if type(ws_close) is int else None
+        self.requisito = (requisito if type(requisito) is str and
+                          re.fullmatch(r'[A-Z0-9_]{2,64}', requisito) else None)
+        self.janela_de = (janela_de if type(janela_de) is str and
+                          re.fullmatch(r'\d{2}:\d{2}:\d{2}', janela_de)
+                          else None)
+        self.janela_ate = (janela_ate if type(janela_ate) is str and
+                           re.fullmatch(r'\d{2}:\d{2}:\d{2}', janela_ate)
+                           else None)
+        self.campo = (campo if type(campo) is str and
+                      re.fullmatch(r'[a-z_]{2,64}', campo) else None)
+        # v22x36u (decisão registrada + ): payload bruto
+        # SANITIZADO do erro da sonda, para o cycle-log provar a causa.
+        # mensagem: so frase ASCII imprimivel <=160 COM espaco (segredo
+        # e token-like nao tem espaco), sem run hex >=32, sem 'pat_';
+        # req_id: inteiro valido; ts: epoch da resposta. NADA disso
+        # entra no str() ('demo_readonly_failed' intacto) nem carrega
+        # token/app_id/segredo.
+        self.mensagem = (mensagem if type(mensagem) is str
+                         and ' ' in mensagem
+                         and re.fullmatch(r'[ -~]{1,160}', mensagem)
+                         and not re.search(r'[0-9a-fA-F]{32,}', mensagem)
+                         and 'pat_' not in mensagem else None)
+        self.req_id = (req_id if type(req_id) is int
+                       and 0 < req_id <= 2**53 else None)
+        self.ts = (int(ts) if type(ts) in (int, float)
+                   and ts == ts and 0 < ts < 2**53 else None)
+        # v22x36zf (Driver 23:32): snapshot do socket capturado ANTES
+        # do abort/Stop (estado, ultimo trafego, pong, close_code e
+        # idade da conexao) - gerado localmente, sem texto do
+        # provedor; so chaves conhecidas com tipos primitivos.
+        snap = {}
+        if type(ws_estado) is dict:
+            for chave in ('estado', 'ultimo_trafego_epoch',
+                          'ws_close_codigo', 'ultimo_pong_latencia_s',
+                          'conexao_idade_s', 'pings'):
+                valor = ws_estado.get(chave)
+                if valor is None or type(valor) in (str, int, float):
+                    snap[chave] = valor
+        self.ws_estado = snap or None
+
+
+class _ErroApi(Exception):
+    # f9p: resposta de ERRO da Deriv com o codigo sanitizado - a
+    # classificacao transitorio/fatal da sonda depende dele.
+    def __init__(self, codigo, janela=None, campo=None, mensagem=None,
+                 req_id=None, ts=None):
+        super().__init__('API_ERROR')
+        self.codigo = codigo
+        # v22x36g: janela (de, ate) HH:MM:SS sanitizada ou None;
+        # campo = details.field sanitizado ou None.
+        # v22x36u: mensagem/req_id/ts BRUTOS aqui; a sanitizacao e o
+        # filtro anti-segredo acontecem no DemoReadOnlyError.
+        self.mensagem = mensagem
+        self.req_id = req_id
+        self.ts = ts
+        self.janela = (janela if (type(janela) is tuple and len(janela) == 2
+                                  and all(type(x) is str and
+                                          re.fullmatch(r'\d{2}:\d{2}:\d{2}',
+                                                       x)
+                                          for x in janela))
+                       else None)
+        self.campo = (campo if type(campo) is str and
+                      re.fullmatch(r'[a-z_]{2,64}', campo) else None)
+
+
+def _janela_da_mensagem(msg):
+    # v22x36g (decisão registrada): extrai APENAS os horarios HH:MM:SS da
+    # mensagem de erro da Deriv (ex.: 'Trading is not available from
+    # 21:50:00 to 23:00:00.') - nunca o texto livre do provedor.
+    if type(msg) is not str:
+        return None
+    m = re.search(r'from (\d{2}:\d{2}:\d{2}) to (\d{2}:\d{2}:\d{2})', msg)
+    if m is None:
+        return None
+    return (m.group(1), m.group(2))
+
+
+def _diagnostico_de(exc):
+    # f9p (Driver 07:46): cadeia de causa mascarada - tipo + campos
+    # estruturados, NUNCA str(exc) do provedor.
+    if isinstance(exc, _ErroApi):
+        out = dict(codigo=exc.codigo, classe='ErroApi')
+        # v22x36g: janela de indisponibilidade quando o provedor manda.
+        if getattr(exc, 'janela', None) is not None:
+            out['janela_de'], out['janela_ate'] = exc.janela
+        if getattr(exc, 'campo', None) is not None:
+            out['campo'] = exc.campo
+        # v22x36u: payload bruto sanitizado (mensagem/req_id/ts) segue
+        # para o DemoReadOnlyError - a prova da causa no cycle-log.
+        out['mensagem'] = getattr(exc, 'mensagem', None)
+        out['req_id'] = getattr(exc, 'req_id', None)
+        out['ts'] = getattr(exc, 'ts', None)
+        return out
+    if isinstance(exc, common.Stop):
+        cod = exc.args[0] if exc.args and type(exc.args[0]) is str else None
+        return dict(classe='Stop', requisito=cod)
+    if isinstance(exc, asyncio.TimeoutError):
+        return dict(classe='TimeoutError')
+    try:
+        from websockets.exceptions import ConnectionClosed
+    except Exception:
+        ConnectionClosed = ()
+    if ConnectionClosed and isinstance(exc, ConnectionClosed):
+        cod = getattr(getattr(exc, 'rcvd', None), 'code', None)
+        return dict(classe=type(exc).__name__,
+                    ws_close=cod if type(cod) is int else None)
+    return dict(classe=type(exc).__name__)
+
+
+def _http():
+    import httpx
+    return httpx.AsyncClient(verify=ssl.create_default_context(),trust_env=False,
+        follow_redirects=False,timeout=10,
+        transport=httpx.AsyncHTTPTransport(retries=0,trust_env=False))
+
+
+def _socket(url):
+    from websockets.asyncio.client import connect
+    from websockets.exceptions import SecurityError
+    class NoRedirect(connect):
+        def process_redirect(self,exc):
+            return SecurityError('REDIRECT_REFUSED')
+    return NoRedirect(url,open_timeout=10,close_timeout=5,max_size=262144,
+        ping_interval=30,compression=None,proxy=None,
+        logger=logging.Logger('private_demo_readonly',level=100))
+
+
+
+# FONTE UNICA da duracao do contrato (o dono/assistente): a proposta
+# Deriv pinada abaixo (15 minutos, duration_unit='m') deriva desta
+# constante e o runner deriva DURATION_S dela - divergencia quebra o
+# teste tests/test_duracao_fonte_unica.py. Contrato do 1o update: M15.
+CONTRATO_DURACAO_S = 15 * 60
+
+class DemoReadOnlySession:
+    def __init__(self, *, token_provider, account_pin, log=None,
+                 http_factory=_http, socket_factory=_socket, extra_symbols=None,
+                 forex_extra=None,
+                 reserve_universe=None, stake=None, expected_environment='demo'):
+        if (not callable(token_provider) or type(account_pin) is not str
+                or re.fullmatch(r'[A-Za-z0-9_-]{1,128}',account_pin) is None
+                or not callable(http_factory) or not callable(socket_factory)
+                or (log is not None and not callable(log))):
+            raise DemoReadOnlyError()
+        # Opt-in ADITIVO (Driver v15, ensaios em indice sintetico 24/7):
+        # simbolos alem da allowlist forex pinada (PAIRS continua intocada;
+        # default None = comportamento legado identico). Apenas
+        # identificadores Deriv simples (ex.: R_100); escopo de reserva
+        # ':synthetic_index:' em vez de ':forex:'.
+        if extra_symbols is None:
+            extra_symbols = frozenset()
+        if (type(extra_symbols) is not frozenset
+                or any(type(s) is not str
+                       or re.fullmatch(r'[A-Za-z0-9_]{1,32}',s) is None
+                       or s in PAIRS for s in extra_symbols)):
+            raise DemoReadOnlyError()
+        # v22x36x (Driver 22:46, dry do 9744d6e8): opt-in ADITIVO do
+        # universo forex autorizado de 12/11 (22 pares alem do trio) -
+        # o dry 22:45 morreu em PROPOSAL_SCOPE porque a sessao ficava so
+        # com PAIRS. Mesmo shape do extra_symbols: frozenset de
+        # identificadores simples, disjunto de PAIRS e de extra_symbols;
+        # escopo de reserva ':forex:' (NUNCA ':synthetic_index:').
+        # Default None = legado byte-identico; NAO relaxa validacao.
+        if forex_extra is None:
+            forex_extra = frozenset()
+        if (type(forex_extra) is not frozenset
+                or any(type(s) is not str
+                       or re.fullmatch(r'[A-Za-z0-9_]{1,32}',s) is None
+                       or s in PAIRS or s in extra_symbols
+                       for s in forex_extra)):
+            raise DemoReadOnlyError()
+        self.__symbols = PAIRS | forex_extra | extra_symbols
+        self.__forex = forex_extra
+        self.__extra = extra_symbols
+        # Opt-in Driver v15 (ensaio sintetico-ONLY): o universo de escopos da
+        # reserva precisa ser EXATAMENTE o universo do runner (R_100 puro);
+        # default None = PAIRS | extras (comportamento legado identico).
+        # Subconjunto validado de PAIRS|extras, namespace por simbolo.
+        if reserve_universe is None:
+            reserve_universe = self.__symbols
+        if (type(reserve_universe) is not frozenset or not reserve_universe
+                or not reserve_universe <= self.__symbols):
+            raise DemoReadOnlyError()
+        self.__universe = reserve_universe
+        # v22x36f (registroitem 1): stake configuravel, default
+        # 1 (None = legado byte-identico). Shape aqui; min/max reais quem
+        # valida e a DERIV via proposal de leitura (validar_stake no
+        # runner) - nenhum limite inventado no cliente.
+        self.__stake = self.__valida_stake(stake)
+        # v22x36g (assistente): ambiente esperado da conta pinada
+        # ('demo' = legado byte-identico; 'real' = conta real USD ativa).
+        # Qualquer outro valor e recusado (fail-closed).
+        if expected_environment not in ('demo','real'):
+            raise DemoReadOnlyError()
+        self.__expected_env=expected_environment
+        self.__provider=token_provider
+        self.__pin=account_pin
+        self.__http=http_factory
+        self.__socket=socket_factory
+        self.__log=log
+        self.__owner=None
+        self.__ws=None
+        self.__generation=0
+        self.__verified=None
+        self.__stopped=False
+        self.__rid=0
+        self.__ultimo_trafego=None
+        self.__conectado_em=None
+        self.__receipt=None
+        self.__lock=asyncio.Lock()
+
+    @staticmethod
+    def __valida_stake(stake):
+        if stake is None:
+            return Decimal('1')
+        try:
+            valor = Decimal(str(stake))
+        except Exception:
+            raise DemoReadOnlyError() from None
+        if (not valor.is_finite() or valor <= 0
+                or valor != valor.quantize(Decimal('0.01'))):
+            raise DemoReadOnlyError()
+        return valor
+
+    def __stake_json(self):
+        # JSON canonico do stake: int quando inteiro (1, nao 1.0) -
+        # mesmo shape do pin legado amount=1.
+        valor = self.__stake
+        return int(valor) if valor == valor.to_integral_value() else float(valor)
+
+    @property
+    def stake(self):
+        return self.__stake
+
+    def set_stake(self, stake):
+        # Shape-validado e atomico; a VALIDACAO DE VERDADE (min/max) e a
+        # proposal de leitura que o runner faz em seguida (fail-closed:
+        # rejeicao da Deriv reverte para o stake anterior, sem compra).
+        self.__stake = self.__valida_stake(stake)
+        return self.__stake
+
+    def __event(self, code):
+        if self.__log is not None:
+            try:
+                self.__log(code)
+            except Exception:
+                pass  # A diagnostic callback cannot prevent socket cleanup.
+
+    def stop(self):
+        self.__stopped=True
+        self.__verified=None
+        self.__receipt=None
+        self.__generation+=1
+        self.__event('demo_readonly_stopped')
+
+    def __guard(self, generation, ws=None):
+        common.require(not self.__stopped and generation==self.__generation,'GENERATION_INVALID')
+        if ws is not None:
+            common.require(self.__ws is ws and self.__verified==generation
+                and getattr(getattr(ws,'state',None),'name',None)=='OPEN','SOCKET_INVALID')
+
+    def _diagnostico_socket(self):
+        # f9p (Driver 07:49): snapshot ADITIVO do socket autenticado
+        # para a sonda: estado, epoch do ultimo trafego, codigo de
+        # fechamento. f9p liga o keepalive a cada 30s (decisão registrada).
+        ws = self.__ws
+        estado = getattr(getattr(ws, 'state', None), 'name', None)
+        # f9q (Driver 08:20): ClientConnection (websockets 17.x) NAO
+        # tem .rcvd - o codigo de fechamento esta em ws.close_code
+        # (fallback: protocol.close_rcvd.code).
+        codigo = getattr(ws, 'close_code', None) if ws is not None else None
+        if codigo is None and ws is not None:
+            proto = getattr(ws, 'protocol', None)
+            close_rcvd = getattr(proto, 'close_rcvd', None)
+            codigo = getattr(close_rcvd, 'code', None)
+        # keepalive: latencia do ultimo pong quando a biblioteca expoe
+        # (None quando indisponivel - 'a_cada_30s' prova configuracao)
+        latencia = getattr(ws, 'latency', None) if ws is not None else None
+        return dict(
+            estado=estado if type(estado) is str else None,
+            ultimo_trafego_epoch=(self.__ultimo_trafego
+                                  if type(self.__ultimo_trafego) is float
+                                  else None),
+            ws_close_codigo=codigo if type(codigo) is int else None,
+            ultimo_pong_latencia_s=(latencia
+                                    if type(latencia) in (int, float)
+                                    else None),
+            conexao_idade_s=(round(time.time()-self.__conectado_em,3)
+                             if type(self.__conectado_em) is float
+                             else None),
+            pings='a_cada_30s')
+
+    async def __release(self):
+        owner=self.__owner
+        self.__ws=None
+        self.__conectado_em=None
+        self.__verified=None
+        self.__receipt=None
+        if owner is not None:
+            try:
+                await asyncio.wait_for(owner.__aexit__(None,None,None),6)
+                self.__owner=None
+            except Exception:
+                self.__event('demo_readonly_cleanup_failed')
+                raise DemoReadOnlyError() from None
+
+    async def __falhar(self, exc):
+        # v22x36zf (Driver 23:32): snapshot do socket ANTES do abort -
+        # o estado pre-abort (nao-OPEN, close_code, ultimo trafego,
+        # pong e idade da conexao) segue no erro como prova da causa
+        # no cycle-log. Regra fail-closed INTACTA: o abort e a falha
+        # acontecem exatamente como antes.
+        snap = self._diagnostico_socket()
+        await self.__abort()
+        diag = _diagnostico_de(exc)
+        diag['ws_estado'] = snap
+        raise DemoReadOnlyError(**diag) from None
+
+    async def __abort(self):
+        self.__generation+=1
+        self.__verified=None
+        self.__event('demo_readonly_failed')
+        try:
+            await self.__release()
+        except Exception:
+            pass
+
+    async def connect_and_verify(self):
+        async with self.__lock:
+            self.__generation+=1
+            generation=self.__generation
+            self.__verified=None
+            auth={}
+            token=None
+            url=None
+            try:
+                self.__guard(generation)
+                await self.__release()
+                self.__guard(generation)
+                token=await asyncio.wait_for(self.__provider(),10)
+                self.__guard(generation)
+                common.require(type(token) is str and re.fullmatch(r'pat_[0-9a-f]{64}',token) is not None,'TOKEN_FORMAT')
+                auth={'Authorization':'Bearer '+token,'Deriv-App-ID':APP_ID,
+                      'Accept':'application/json','Accept-Encoding':'identity'}
+                token=None
+                async with self.__http() as client:
+                    self.__guard(generation)
+                    async def rest(method,path):
+                        self.__guard(generation)
+                        async with client.stream(method,common.HOST+path,headers=auth) as res:
+                            self.__guard(generation)
+                            common.require(res.status_code==200,'HTTP_NON200')
+                            body=bytearray()
+                            async for chunk in res.aiter_bytes():
+                                self.__guard(generation)
+                                body.extend(chunk)
+                                common.require(len(body)<=65536,'BODY_LIMIT')
+                            result=common.decode(bytes(body))
+                        self.__guard(generation)
+                        return result
+                    accounts=await asyncio.wait_for(rest('GET',common.ACCOUNTS),12)
+                    self.__guard(generation)
+                    aid=common.choose(accounts,self.__pin,self.__expected_env)
+                    # All records for the pinned ID must agree with the expected env/USD/active classification.
+                    common.require(all(type(r) is not dict or r.get('account_id')!=aid or
+                        (r.get('account_type')==self.__expected_env and r.get('currency')=='USD' and r.get('status')=='active')
+                        for r in accounts['data']),'ACCOUNT_CONFLICT')
+                    otp=await asyncio.wait_for(rest('POST',common.ACCOUNTS+'/'+aid+'/otp'),12)
+                    self.__guard(generation)
+                    url=common.demo_url(otp) if self.__expected_env=='demo' else common.real_url(otp)
+                self.__guard(generation)
+                auth.clear()
+                self.__owner=self.__socket(url)
+                url=None
+                self.__ws=await asyncio.wait_for(self.__owner.__aenter__(),12)
+                self.__conectado_em=time.time()
+                self.__guard(generation)
+                common.require(getattr(getattr(self.__ws,'state',None),'name',None)=='OPEN','SOCKET_INVALID')
+                self.__verified=generation
+                self.__rid=0
+                self.__event('demo_readonly_verified')
+                return dict(environment=self.__expected_env,currency='USD',verified=True,can_buy=False,account_type=self.__expected_env)
+            except asyncio.CancelledError:
+                await self.__abort()
+                raise
+            except Exception as exc:
+                await self.__falhar(exc)
+            finally:
+                auth.clear()
+                token=None
+                url=None
+
+    async def __request(self,payload,kind):
+        # Private hard allowlist, not a public generic request transport.
+        allowed=(payload=={'balance':1} and kind=='balance') or (
+            kind=='proposal' and set(payload)=={'proposal','amount','basis','contract_type','currency',
+                'duration','duration_unit','underlying_symbol'} and payload.get('proposal')==1
+            and payload.get('amount')==self.__stake_json() and payload.get('basis')=='stake' and payload.get('currency')=='USD'
+            and payload.get('duration')==CONTRATO_DURACAO_S//60 and payload.get('duration_unit')=='m'
+            and payload.get('contract_type') in {'CALL','PUT'} and payload.get('underlying_symbol') in self.__symbols)
+        common.require(allowed,'READONLY_ALLOWLIST')
+        ws=self.__ws
+        generation=self.__generation
+        self.__guard(generation,ws)
+        common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
+        self.__rid+=1
+        req=dict(payload,req_id=self.__rid)
+        await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
+        self.__ultimo_trafego=time.time()
+        self.__guard(generation,ws)
+        raw=await asyncio.wait_for(ws.recv(),15)
+        self.__ultimo_trafego=time.time()
+        self.__guard(generation,ws)
+        common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
+        obj=json.loads(raw,object_pairs_hook=common.pairs,
+            parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+        if type(obj) is not dict or 'error' in obj or 'errors' in obj:
+            erro = obj.get('error') if type(obj) is dict else None
+            cod = erro.get('code') if type(erro) is dict else None
+            _det = (erro.get('details')
+                    if type(erro) is dict else None)
+            raise _ErroApi(cod if type(cod) is str and
+                           re.fullmatch(r'[A-Za-z]{2,64}', cod) else None,
+                           _janela_da_mensagem(
+                               erro.get('message')
+                               if type(erro) is dict else None),
+                           campo=(_det.get('field')
+                                  if type(_det) is dict else None),
+                           mensagem=(erro.get('message')
+                                     if type(erro) is dict else None),
+                           req_id=(obj.get('req_id')
+                                   if type(obj.get('req_id')) is int
+                                   else None),
+                           ts=self.__ultimo_trafego)
+        common.require(type(obj.get('req_id')) is int and obj['req_id']==req['req_id']
+            and obj.get('msg_type')==kind,'WS_CORRELATION')
+        common.require('echo_req' not in obj or obj['echo_req']==req,'WS_ECHO')
+        common.require(type(obj.get(kind)) is dict,'WS_RESULT')
+        return obj[kind]
+
+    async def balance(self):
+        async with self.__lock:
+            try:
+                value=await self.__request({'balance':1},'balance')
+                amount=common.number(value.get('balance'))
+                common.require(value.get('currency')=='USD','BALANCE_CURRENCY')
+                common.require('account_id' not in value or value['account_id']==self.__pin,'BALANCE_ACCOUNT')
+                return dict(environment=self.__expected_env,currency='USD',balance=str(amount),can_buy=False,
+                    response_schema={k:type(value[k]).__name__ for k in ('balance','currency','loginid','account_id') if k in value})
+            except asyncio.CancelledError:
+                await self.__abort();raise
+            except Exception as exc:
+                await self.__falhar(exc)
+
+    async def __quote(self, *, symbol, direction, receipt):
+        async with self.__lock:
+            try:
+                common.require(type(symbol) is str and symbol in self.__symbols and type(direction) is str
+                    and direction in {'CALL','PUT'},'PROPOSAL_SCOPE')
+                value=await self.__request(dict(proposal=1,amount=self.__stake_json(),basis='stake',contract_type=direction,
+                    currency='USD',duration=CONTRATO_DURACAO_S//60,duration_unit='m',underlying_symbol=symbol),'proposal')
+                ask=common.number(value.get('ask_price'));payout=common.number(value.get('payout'))
+                common.require(ask==self.__stake and payout>ask and type(value.get('id')) is str
+                    and bool(value['id']),'PROPOSAL_VALUE')
+                result=dict(environment=self.__expected_env,symbol=symbol,direction=direction,ask_price=str(ask),
+                    payout=str(payout),duration_s=CONTRATO_DURACAO_S,can_buy=False,
+                    response_schema={k:type(value[k]).__name__ for k in ('id','ask_price','payout') if k in value})
+                self.__receipt=None
+                if not receipt:
+                    return result
+                common.require(value['id']==value['id'].strip() and len(value['id'])<=128,'PROPOSAL_ID_FORMAT')
+                handle=object()
+                self.__receipt=(handle,self.__generation,self.__ws,symbol,direction,value['id'],time.monotonic(),result)
+                return handle
+            except asyncio.CancelledError:
+                await self.__abort();raise
+            except Exception as exc:
+                await self.__falhar(exc)
+
+    async def proposal(self, *, symbol, direction):
+        return await self.__quote(symbol=symbol,direction=direction,receipt=False)
+
+    async def _prepare_reservation_quote(self, *, symbol, direction):
+        """Internal opaque handle, not a buy or a reportable proposal identifier."""
+        return await self.__quote(symbol=symbol,direction=direction,receipt=True)
+
+    def _consume_reservation_quote(self, handle, *, symbol, direction, local_key, reserve, min_payout_total=None):
+        """Synchronous single-use handoff to local reservation, NEVER network/buy.
+
+        No broker expiry field is known. This checks local30s receipt freshness
+        only; a future dispatcher must still prove quote eligibility itself.
+        """
+        item=self.__receipt
+        self.__receipt=None
+        common.require(item is not None and item[0] is handle,'QUOTE_RECEIPT_INVALID')
+        _,generation,ws,pair,side,pid,received,summary=item
+        self.__guard(generation,ws)
+        age=time.monotonic()-received
+        common.require(0<=age<=30 and pair==symbol and side==direction,'QUOTE_RECEIPT_STALE_OR_SCOPE')
+        common.require(type(local_key) is bytes and len(local_key)>=16 and callable(reserve),'RESERVATION_BOUNDARY')
+        if min_payout_total is not None:
+            minimum=common.number(min_payout_total)
+            common.require(1<=minimum<=100 and common.number(summary['payout'])/common.number(summary['ask_price'])>=minimum,'PAYOUT_BELOW_MIN')
+        ref='dot-'+hmac.new(local_key,('deriv:'+self.__expected_env+':'+self.__pin).encode(),hashlib.sha256).hexdigest()[:32]
+        # v22x37zf: namespace do ref segue o ambiente (demo = byte-identico; REAL = proprio, como o runner)
+        # This is local synchronous work only. Session cannot gain a buy method through it.
+        scopes={p:ref+':forex:'+p for p in (PAIRS | self.__forex)
+                if p in self.__universe}
+        scopes.update({s:ref+':synthetic_index:'+s for s in self.__extra
+                       if s in self.__universe})
+        result=reserve(pid,scopes)
+        common.require(not hasattr(result,'__await__'),'ASYNC_RESERVATION_FORBIDDEN')
+        self.__guard(generation,ws)
+        return result
+
+    def _verified_transport(self):
+        """Additive read-only snapshot: (ws, guard) of the CURRENT verified generation.
+
+        NOT buy authority. The guard is synchronous and returns True only while
+        this exact session, generation and socket remain verified and OPEN.
+        """
+        generation=self.__generation
+        ws=self.__ws
+        if (self.__stopped or self.__verified is None or self.__verified!=generation
+                or ws is None or getattr(getattr(ws,'state',None),'name',None)!='OPEN'):
+            raise DemoReadOnlyError()
+        def guard(account_ref,sock=None):
+            if type(account_ref) is not str or not account_ref.startswith('dot-'):
+                return False
+            target=ws if sock is None else sock
+            return bool(not self.__stopped and self.__verified==generation
+                and self.__generation==generation and self.__ws is target
+                and getattr(getattr(target,'state',None),'name',None)=='OPEN')
+        return ws,guard
+
+    async def _await_incoming_message(self,*,timeout_s):
+        """Additive: receive the NEXT frame on the verified socket for the caller's
+        own parser (e.g. a buy receipt after a boundary write). Never sends."""
+        if type(timeout_s) not in (int,float) or isinstance(timeout_s,bool) or not 0<timeout_s<=60:
+            raise DemoReadOnlyError()
+        async with self.__lock:
+            try:
+                ws=self.__ws;generation=self.__generation
+                self.__guard(generation,ws)
+                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
+                raw=await asyncio.wait_for(ws.recv(),timeout_s)
+                self.__guard(generation,ws)
+                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
+                obj=json.loads(raw,object_pairs_hook=common.pairs,
+                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+                if type(obj) is not dict or 'error' in obj or 'errors' in obj:
+                    erro = obj.get('error') if type(obj) is dict else None
+                    cod = erro.get('code') if type(erro) is dict else None
+                    raise _ErroApi(cod if type(cod) is str and
+                                   re.fullmatch(r'[A-Za-z]{2,64}', cod) else None)
+                return raw if type(raw) is str else raw.decode('utf-8')
+            except asyncio.CancelledError:
+                await self.__abort();raise
+            except Exception as exc:
+                await self.__falhar(exc)
+
+    async def _proposal_open_contract_message(self, contract_id):
+        """v22m (decisão registrada): leitura ADITIVA allowlisted
+        {'proposal_open_contract':1,'contract_id':N} — estado autoritativo
+        de UM contrato em voo no gate pos-reconnect (so chamada com
+        ordem/proposta em voo). Read-only; nunca canal de buy/ordem.
+        Retorna (raw_text, req_id), mesmo contrato de _profit_table_message."""
+        if type(contract_id) is not int or isinstance(contract_id, bool) \
+                or contract_id <= 0:
+            raise DemoReadOnlyError()
+        async with self.__lock:
+            try:
+                ws=self.__ws;generation=self.__generation
+                self.__guard(generation,ws)
+                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
+                self.__rid+=1
+                rid=self.__rid
+                req={'proposal_open_contract':1,'contract_id':contract_id,
+                     'req_id':rid}
+                await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
+                self.__guard(generation,ws)
+                raw=await asyncio.wait_for(ws.recv(),15)
+                self.__guard(generation,ws)
+                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
+                obj=json.loads(raw,object_pairs_hook=common.pairs,
+                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+                if type(obj) is not dict or 'error' in obj or 'errors' in obj:
+                    erro = obj.get('error') if type(obj) is dict else None
+                    cod = erro.get('code') if type(erro) is dict else None
+                    raise _ErroApi(cod if type(cod) is str and
+                                   re.fullmatch(r'[A-Za-z]{2,64}', cod) else None)
+                common.require(type(obj.get('req_id')) is int and obj['req_id']==rid
+                    and obj.get('msg_type')=='proposal_open_contract','WS_CORRELATION')
+                common.require('echo_req' not in obj or obj['echo_req']==req,'WS_ECHO')
+                common.require(type(obj.get('proposal_open_contract')) is dict,'WS_RESULT')
+                return (raw if type(raw) is str else raw.decode('utf-8')),rid
+            except asyncio.CancelledError:
+                await self.__abort();raise
+            except Exception as exc:
+                await self.__falhar(exc)
+
+    async def _portfolio_message(self):
+        """v22m (decisão registrada): leitura ADITIVA allowlisted {'portfolio':1}
+        para o gate de reconciliacao pos-reconnect — 1 chamada barata em
+        TODA reconexao, pega contrato aberto que a memoria nao conhece.
+        Read-only; nunca canal de buy/ordem. Retorna (raw_text, req_id),
+        mesmo contrato de _profit_table_message."""
+        async with self.__lock:
+            try:
+                ws=self.__ws;generation=self.__generation
+                self.__guard(generation,ws)
+                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
+                self.__rid+=1
+                rid=self.__rid
+                req={'portfolio':1,'req_id':rid}
+                await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
+                self.__guard(generation,ws)
+                raw=await asyncio.wait_for(ws.recv(),15)
+                self.__guard(generation,ws)
+                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
+                obj=json.loads(raw,object_pairs_hook=common.pairs,
+                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+                if type(obj) is not dict or 'error' in obj or 'errors' in obj:
+                    erro = obj.get('error') if type(obj) is dict else None
+                    cod = erro.get('code') if type(erro) is dict else None
+                    raise _ErroApi(cod if type(cod) is str and
+                                   re.fullmatch(r'[A-Za-z]{2,64}', cod) else None)
+                common.require(type(obj.get('req_id')) is int and obj['req_id']==rid
+                    and obj.get('msg_type')=='portfolio','WS_CORRELATION')
+                common.require('echo_req' not in obj or obj['echo_req']==req,'WS_ECHO')
+                common.require(type(obj.get('portfolio')) is dict,'WS_RESULT')
+                return (raw if type(raw) is str else raw.decode('utf-8')),rid
+            except asyncio.CancelledError:
+                await self.__abort();raise
+            except Exception as exc:
+                await self.__falhar(exc)
+
+    async def _time_message(self):
+        """v22n (decisão registrada): leitura ADITIVA allowlisted {'time':1}
+        para o sync de relogio — a hora do SERVIDOR Deriv ancora o
+        offset local (janela de 5s e bordas do ciclo corrigidas).
+        Read-only; retorna (raw_text, req_id), mesmo contrato de
+        _portfolio_message."""
+        async with self.__lock:
+            try:
+                ws=self.__ws;generation=self.__generation
+                self.__guard(generation,ws)
+                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
+                self.__rid+=1
+                rid=self.__rid
+                req={'time':1,'req_id':rid}
+                await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
+                self.__guard(generation,ws)
+                raw=await asyncio.wait_for(ws.recv(),15)
+                self.__guard(generation,ws)
+                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
+                obj=json.loads(raw,object_pairs_hook=common.pairs,
+                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+                if type(obj) is not dict or 'error' in obj or 'errors' in obj:
+                    erro = obj.get('error') if type(obj) is dict else None
+                    cod = erro.get('code') if type(erro) is dict else None
+                    raise _ErroApi(cod if type(cod) is str and
+                                   re.fullmatch(r'[A-Za-z]{2,64}', cod) else None)
+                common.require(type(obj.get('req_id')) is int and obj['req_id']==rid
+                    and obj.get('msg_type')=='time','WS_CORRELATION')
+                common.require('echo_req' not in obj or obj['echo_req']==req,'WS_ECHO')
+                common.require(type(obj.get('time')) is int,'WS_RESULT')
+                return (raw if type(raw) is str else raw.decode('utf-8')),rid
+            except asyncio.CancelledError:
+                await self.__abort();raise
+            except Exception as exc:
+                await self.__falhar(exc)
+
+    async def _profit_table_message(self, date_from=None):
+        """Additive allowlisted {'profit_table':1} read for caller-side reconciliation.
+
+        Read-only; never a buy/order channel. Returns (raw_text, req_id).
+        With date_from (reserved_ms//1000-60 do chamador), envia o request
+        canonico completo: o echo_req do broker bate com a reconstrucao do
+        parser (response_correlation); sem ele, o echo minimo diverge e TODA
+        reconciliacao falharia fechada contra o broker real."""
+        async with self.__lock:
+            try:
+                ws=self.__ws;generation=self.__generation
+                self.__guard(generation,ws)
+                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
+                self.__rid+=1
+                rid=self.__rid
+                if type(date_from) is int and not isinstance(date_from, bool):
+                    req={'profit_table':1,'date_from':date_from,'limit':500,
+                         'offset':0,'sort':'DESC','req_id':rid}
+                else:
+                    req={'profit_table':1,'req_id':rid}
+                await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
+                self.__guard(generation,ws)
+                raw=await asyncio.wait_for(ws.recv(),15)
+                self.__guard(generation,ws)
+                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
+                obj=json.loads(raw,object_pairs_hook=common.pairs,
+                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+                if type(obj) is not dict or 'error' in obj or 'errors' in obj:
+                    erro = obj.get('error') if type(obj) is dict else None
+                    cod = erro.get('code') if type(erro) is dict else None
+                    raise _ErroApi(cod if type(cod) is str and
+                                   re.fullmatch(r'[A-Za-z]{2,64}', cod) else None)
+                common.require(type(obj.get('req_id')) is int and obj['req_id']==rid
+                    and obj.get('msg_type')=='profit_table','WS_CORRELATION')
+                common.require('echo_req' not in obj or obj['echo_req']==req,'WS_ECHO')
+                common.require(type(obj.get('profit_table')) is dict,'WS_RESULT')
+                return (raw if type(raw) is str else raw.decode('utf-8')),rid
+            except asyncio.CancelledError:
+                await self.__abort();raise
+            except Exception as exc:
+                await self.__falhar(exc)
+
+    def socket_aberto(self):
+        # v22x36zt (decisão registrada): leitura LOCAL do estado do
+        # socket (zero chamada de API) - a checagem pre-sonda do runner
+        # reconecta ANTES da sonda em vez de deixar a sonda bater no
+        # morto. Aditivo: nenhum comportamento existente muda.
+        ws=self.__ws
+        return (ws is not None
+                and getattr(getattr(ws,'state',None),'name',None)=='OPEN')
+
+    async def close(self):
+        self.__generation+=1
+        self.__verified=None
+        async with self.__lock:
+            await self.__release()

@@ -1,0 +1,14 @@
+# flag | efeito | rollback   (uma linha por flag; so as com decisao registrada)
+ODT_RECONCILIA_UNKNOWN | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence)
+ODT_MEMORIA_CONSOLIDADA | Resumo diario por agente e por par em agents-memory/consolidado, injetado em results.consolidado_diario da memoria dos agentes | LIGADA no perfil DEMO no 1o update (ordem 30/11 13:51); consolidado/ derivado, nunca apaga registros
+ODT_RESERVA_FALLBACK_PCT | Reserva de prazo para o fallback (Ultra no maximo pct% do restante, 10 a 90; Groq antes do Gemini sem ModelPolicy) | Remover a flag
+ODT_TIMEOUT_AGENTE | Timeout por agente (depende dos dados da sonda; fora do perfil) | Remover a flag
+ODT_TETO_TOKENS_AGENTE | Teto de tokens por agente (fora do perfil) | Remover a flag
+ODT_ESFORCO_AGENTE | Esforco de raciocinio por agente (fora do perfil) | Remover a flag
+ODT_LLM_TOP_N_REAL | Limite de candidatos com LLM no REAL (fora do perfil) | Remover a flag
+ODT_SONDA_PAUSA_CONTRATO | Pausa da sonda entre contratos (fora do perfil) | Remover a flag
+ODT_LOG_CONTAGEM_PROVEDOR | Log de contagem por provedor (ligado no perfil) | Tirar do perfil
+ODT_MOTIVO_VOTO | Motivo detalhado por voto indisponivel (ligado no perfil) | Tirar do perfil
+ODT_SAUDE_POR_AGENTE | agente_<nome> no /saude (ligado no perfil) | Tirar do perfil
+ODT_FOREX_SO_8_DIRECAO | Seletor forex so com os 8 agentes de direcao (ligado no perfil) | Tirar do perfil
+ODT_RECONCILIA_NO_BOOT | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia

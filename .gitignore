@@ -1,0 +1,30 @@
+.env
+.venv
+.venv/
+__pycache__/
+*.pyc
+/data/
+node_modules/
+.next/
+dist/
+.pytest_cache/
+web/tsconfig.tsbuildinfo
+web/next-env.d.ts
+.venv-test/
+ops/test-runs/
+
+# Fabio 21:36:40 — nunca mais junk de path Windows nem logs locais
+logs/
+*.log
+C:*
+*:*
+
+# Fabio 21:34:17 - logs de dev nunca voltam ao repo
+task.txt
+result.txt
+codex.log
+
+# segredos locais do Drive OAuth (NUNCA commitar; vao p/ Credential Manager)
+config/drive_token.json
+config/drive_credentials.json
+ops/host/.test-gate/

@@ -1,0 +1,173 @@
+"""Empacotamento unico do runner (decisão registrada): gera o MANIFEST.sha256
+no formato EXATO que o _confere_manifesto do launcher aceita e roda o
+proprio checker do launcher antes de entregar o tar - se o checker falhar,
+NAO entrega (fail-closed). Erro do pacote 45de2ec/b369 v1 nao volta.
+
+Uso: python scripts/empacota_runner.py [--sha SHA40] [--out SAIDA.tar.gz]
+
+Formato (passo 1b do installer/build_payload.ps1):
+  linha 1: 'commit: <SHA40>'
+  demais : '<sha256>  ./<rel>' para todo arquivo do estagio, ordenado,
+           fora o proprio MANIFEST.sha256 e caches __pycache__/.pytest_cache
+UTF-8 sem BOM, quebras \n, newline final. O tar NAO leva COMMIT_SHA.txt
+(extra reprovado pelo conjunto exato) nem vendor/, EXCETO os arquivos de
+referencia que engine/agents/knowledge.py cita (ROLE_KNOWLEDGE.sources, hoje
+23): sem eles o agente roda sem excertos de referencia no PC.
+"""
+import argparse
+import hashlib
+import importlib.util
+import os
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+SHA40 = re.compile(r'^[0-9a-f]{40}$')
+CACHES = ('__pycache__', '.pytest_cache')
+
+
+def _entradas(estagio: Path):
+    # Mesma lista do passo 1b: tudo sob o estagio, fora MANIFEST e caches.
+    achados = []
+    for dirpath, _dirs, files in os.walk(estagio):
+        for nome in files:
+            rel = (Path(dirpath) / nome).relative_to(estagio).as_posix()
+            if rel == 'MANIFEST.sha256':
+                continue
+            if set(rel.split('/')) .intersection(CACHES):
+                continue
+            achados.append(rel)
+    achados.sort()
+    return achados
+
+
+def gera_manifesto(estagio: Path, commit: str) -> int:
+    """Escreve estagio/MANIFEST.sha256 no formato do launcher. Retorna n de arquivos."""
+    if type(commit) is not str or SHA40.match(commit) is None:
+        raise ValueError('commit precisa ser sha1 hex de 40 chars')
+    linhas = ['commit: ' + commit]
+    rels = _entradas(estagio)
+    for rel in rels:
+        h = hashlib.sha256((estagio / rel).read_bytes()).hexdigest()
+        linhas.append(h + '  ./' + rel)
+    (estagio / 'MANIFEST.sha256').write_text(
+        '\n'.join(linhas) + '\n', encoding='utf-8', newline='\n')
+    return len(rels)
+
+
+def confere_com_launcher(estagio: Path, commit: str) -> bool:
+    """Roda o _confere_manifesto do launcher DA ARVORE EMPACOTADA (fail-closed)."""
+    launcher = estagio / 'scripts' / 'launcher_demo_continuo.py'
+    spec = importlib.util.spec_from_file_location('launcher_pkg', launcher)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return bool(mod._confere_manifesto(estagio, commit))
+
+
+def confere_fontes_leves(estagio: Path) -> dict:
+    """Preflight do fechamento de fontes (portable.windows_manifest) sobre o ESTAGIO,
+    em subprocesso com o codigo EMPACOTADO. Fail-closed: erro (link/junction, fonte
+    faltando) ou source_lightweight falso => SystemExit. Retorna resumo."""
+    codigo = ("import json;from portable import windows_manifest as m;"
+              "p=m.plan_windows_sources('.');"
+              "print(json.dumps({'ok':bool(p['source_lightweight']),'n':len(p['files']),"
+              "'externas':p['third_party_imports'],"
+              "'desconhecidas':p['unreviewed_third_party_imports']}))")
+    r = subprocess.run([sys.executable, '-B', '-c', codigo], cwd=str(estagio),
+                       capture_output=True, text=True,
+                       env=dict(os.environ, PYTHONPATH=str(estagio),
+                                PYTHONDONTWRITEBYTECODE='1'))
+    if r.returncode != 0:
+        raise SystemExit('preflight de fontes (windows_manifest) REPROVOU - NAO entregar')
+    import json
+    res = json.loads(r.stdout.strip().splitlines()[-1])
+    if res.get('ok') is not True:
+        raise SystemExit('fontes nao sao leves (dependencia desconhecida/import dinamico) - NAO entregar')
+    return res
+
+
+def confere_pins_coletor(estagio: Path) -> int:
+    """Pins do coletor (engine/ops/coleta_publica_pins.json) x arquivos pinados, ambos lidos
+    do ESTAGIO (o que vai no tar), pelo valida_pins DA ARVORE EMPACOTADA. Fail-closed: pin e
+    arquivo pinado nunca saem em versoes diferentes. Retorna o numero de pins."""
+    codigo = ("import importlib.util as u,json;"
+              "s=u.spec_from_file_location('cl','scripts/coletor_launch.py');"
+              "m=u.module_from_spec(s);s.loader.exec_module(m);"
+              "print(len(m.valida_pins()))")
+    r = subprocess.run([sys.executable, '-B', '-c', codigo], cwd=str(estagio),
+                       capture_output=True, text=True,
+                       env=dict(os.environ, PYTHONPATH=str(estagio),
+                                PYTHONDONTWRITEBYTECODE='1'))
+    if r.returncode != 0:
+        raise SystemExit('pins do coletor divergem dos arquivos pinados - NAO entregar')
+    return int(r.stdout.strip().splitlines()[-1])
+
+
+def vendor_referenciado(estagio: Path) -> list:
+    """Caminhos vendor/... citados por ROLE_KNOWLEDGE, lidos da ARVORE
+    EMPACOTADA (mesmo codigo que vai rodar). Fail-closed se vier vazio."""
+    codigo = ("import json;from engine.agents.knowledge import ROLE_KNOWLEDGE as R;"
+              "print(json.dumps(sorted({s for r in R.values() for s in r.sources})))")
+    saida = subprocess.run([sys.executable, '-B', '-c', codigo], cwd=str(estagio),
+                           capture_output=True, text=True, check=True,
+                           env=dict(os.environ, PYTHONPATH=str(estagio)))
+    import json
+    caminhos = json.loads(saida.stdout)
+    if not caminhos or any(type(c) is not str or not c.startswith('vendor/')
+                           or '..' in c.split('/') for c in caminhos):
+        raise SystemExit('lista de referencias do vendor invalida - NAO entregar')
+    return caminhos
+
+
+def empacota(repo: Path, sha: str, out: Path) -> tuple:
+    """Archive sem vendor/ (so as referencias citadas) + MANIFEST + checker do launcher. Retorna (n_arquivos, sha256_tar)."""
+    if SHA40.match(sha) is None:
+        raise SystemExit('sha precisa ser sha1 hex de 40 chars')
+    nome = 'omnidayt-' + sha[:8]
+    with tempfile.TemporaryDirectory() as tmp:
+        estagio = Path(tmp) / nome
+        estagio.mkdir()
+        ar = subprocess.run(
+            ['git', '-C', str(repo), 'archive', sha, '--', '.', ':(exclude)vendor/'],
+            capture_output=True, check=True)
+        import io
+        with tarfile.open(fileobj=io.BytesIO(ar.stdout)) as tf:
+            tf.extractall(estagio)
+        refs = vendor_referenciado(estagio)
+        ar2 = subprocess.run(['git', '-C', str(repo), 'archive', sha, '--'] + refs,
+                             capture_output=True, check=True)
+        with tarfile.open(fileobj=io.BytesIO(ar2.stdout)) as tf:
+            tf.extractall(estagio)
+        n_pins = confere_pins_coletor(estagio)
+        print('pins do coletor conferidos no estagio: %d' % n_pins)
+        fontes = confere_fontes_leves(estagio)
+        print('fontes leves: %d arquivos, externas %s' % (fontes['n'], fontes['externas']))
+        n = gera_manifesto(estagio, sha)
+        if not confere_com_launcher(estagio, sha):
+            raise SystemExit('checker do launcher REPROVOU o pacote - NAO entregar')
+        with tarfile.open(out, 'w:gz') as tf:
+            tf.add(estagio, arcname=nome)
+    return n, hashlib.sha256(out.read_bytes()).hexdigest()
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--sha', default=None)
+    ap.add_argument('--out', required=True)
+    a = ap.parse_args()
+    repo = Path(__file__).resolve().parent.parent
+    sha = a.sha or subprocess.run(
+        ['git', '-C', str(repo), 'rev-parse', 'HEAD'],
+        capture_output=True, text=True, check=True).stdout.strip()
+    n, digest = empacota(repo, sha, Path(a.out))
+    print('commit:', sha)
+    print('arquivos no manifest:', n)
+    print('sha256 do pacote:', digest)
+    print('checker do launcher: True')
+
+
+if __name__ == '__main__':
+    sys.exit(main())

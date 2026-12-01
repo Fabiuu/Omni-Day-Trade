@@ -1,0 +1,67 @@
+# Handlers "except:/except Exception: pass" JA EXISTENTES antes do pacote 4 (engine/).
+# Formato: arquivo:funcao:N | motivo. N = quantos handlers nessa funcao.
+# Handler novo deve chamar saude_fontes.fallback(componente, exc) (ou _conta_fallback) ou entrar aqui COM motivo proprio.
+# Motivo padrao (legado): best-effort de limpeza, IO ou telemetria que nao cai para outro caminho; falha nao muda decisao de trading.
+engine/agents/base.py:_avisa_invalid_response:1 | legado best-effort sem queda para outro caminho
+engine/agents/base.py:analyze_direction:1 | legado best-effort sem queda para outro caminho
+engine/agents/decision_logger.py:daily_summary:1 | legado best-effort sem queda para outro caminho
+engine/agents/llm.py:_diag_provedor:1 | legado best-effort sem queda para outro caminho
+engine/agents/llm.py:_diag_uso:1 | legado best-effort sem queda para outro caminho
+engine/agents/llm.py:_saude_marca_llm:1 | legado best-effort sem queda para outro caminho
+engine/agents/llm.py:origem_invalido:1 | legado best-effort sem queda para outro caminho
+engine/agents/research_observers.py:observe:1 | legado best-effort sem queda para outro caminho
+engine/bridge/deadline_transport.py:_abort:1 | legado best-effort sem queda para outro caminho
+engine/bridge/integration.py:_block:1 | legado best-effort sem queda para outro caminho
+engine/bridge/nonce_store.py:__init__:1 | legado best-effort sem queda para outro caminho
+engine/bridge/nonce_store.py:claim_nonce:1 | legado best-effort sem queda para outro caminho
+engine/bridge/nonce_store.py:close:1 | legado best-effort sem queda para outro caminho
+engine/bridge/nonce_store.py:count:1 | legado best-effort sem queda para outro caminho
+engine/bridge/odt_logger.py:log_erro:1 | legado best-effort sem queda para outro caminho
+engine/bridge/poller.py:poll_once:1 | legado best-effort sem queda para outro caminho
+engine/data/agent_selection_runtime.py:close:1 | legado best-effort sem queda para outro caminho
+engine/data/agent_selection_runtime.py:reject:1 | legado best-effort sem queda para outro caminho
+engine/data/cot_semanal.py:_marca_tentativa:1 | legado best-effort sem queda para outro caminho
+engine/data/deriv_demo_readonly.py:__abort:1 | legado best-effort sem queda para outro caminho
+engine/data/deriv_demo_readonly.py:__event:1 | legado best-effort sem queda para outro caminho
+engine/data/economic_calendar.py:run_calendar_loop:1 | legado best-effort sem queda para outro caminho
+engine/data/forex_context_role_provider.py:collect_context_role_inputs:1 | legado best-effort sem queda para outro caminho
+engine/data/forex_public_catalog_process.py:run:2 | legado best-effort sem queda para outro caminho
+engine/data/forex_public_feed.py:_diag_revisao:1 | legado best-effort sem queda para outro caminho
+engine/data/forex_public_feed.py:_forma_candles:1 | legado best-effort sem queda para outro caminho
+engine/data/fxnewsbias_fetch.py:_grava_estado:1 | legado best-effort sem queda para outro caminho
+engine/data/fxnewsbias_fetch.py:ciclo:1 | legado best-effort sem queda para outro caminho
+engine/data/macro_collector.py:run_bcb_macro_loop:1 | legado best-effort sem queda para outro caminho
+engine/data/macro_collector.py:run_bls_macro_loop:1 | legado best-effort sem queda para outro caminho
+engine/data/macro_collector.py:run_ibge_macro_loop:1 | legado best-effort sem queda para outro caminho
+engine/data/news_sentiment.py:run_news_sentiment_loop:1 | legado best-effort sem queda para outro caminho
+engine/data/saude_fontes.py:__exit__:1 | legado best-effort sem queda para outro caminho
+engine/data/saude_fontes.py:descarrega:1 | legado best-effort sem queda para outro caminho
+engine/data/saude_fontes.py:marca:1 | legado best-effort sem queda para outro caminho
+engine/data/stooq_fng.py:_busca:1 | legado best-effort sem queda para outro caminho
+engine/data/stooq_fng.py:_grava_cache:1 | legado best-effort sem queda para outro caminho
+engine/data/stooq_fng.py:_saude:1 | legado best-effort sem queda para outro caminho
+engine/data/stream/data.py:_flush:1 | legado best-effort sem queda para outro caminho
+engine/data/stream/supervisor.py:_mark_corrupt:1 | legado best-effort sem queda para outro caminho
+engine/data/stream/supervisor.py:_safe_close:2 | legado best-effort sem queda para outro caminho
+engine/data/stream/supervisor.py:run:3 | legado best-effort sem queda para outro caminho
+engine/data/stream/wiring.py:_latch_sentinel:1 | legado best-effort sem queda para outro caminho
+engine/data/stream/wiring.py:_persist_corrupt:1 | legado best-effort sem queda para outro caminho
+engine/data/stream/wiring.py:close:1 | legado best-effort sem queda para outro caminho
+engine/execution/buy_port.py:_incident:1 | legado best-effort sem queda para outro caminho
+engine/execution/buy_port.py:_latch:1 | legado best-effort sem queda para outro caminho
+engine/execution/executor.py:_mark_intent:1 | legado best-effort sem queda para outro caminho
+engine/jobs/hunter_shadow_rehearsal.py:collect:1 | legado best-effort sem queda para outro caminho
+engine/jobs/hunter_shadow_rehearsal.py:run_rehearsal:1 | legado best-effort sem queda para outro caminho
+engine/jobs/news_runtime.py:_link_https_mesmo_host:1 | legado best-effort sem queda para outro caminho
+engine/jobs/rss_recovery.py:_log_ciclo_destrave:1 | legado best-effort sem queda para outro caminho
+engine/launcher/__main__.py:_fundo:1 | legado best-effort sem queda para outro caminho
+engine/ops/backup_schedule.py:resolve_attempt:1 | legado best-effort sem queda para outro caminho
+engine/ops/coleta_publica_deriv.py:main:1 | legado best-effort sem queda para outro caminho
+engine/ops/coleta_publica_deriv.py:session:1 | legado best-effort sem queda para outro caminho
+engine/ops/durable_json.py:__del__:1 | legado best-effort sem queda para outro caminho
+engine/orchestrator.py:_maybe_run_hunter:1 | legado best-effort sem queda para outro caminho
+engine/orchestrator.py:_run_baseline_cycle:2 | legado best-effort sem queda para outro caminho
+engine/orchestrator.py:_run_forex_directional_cycle:1 | legado best-effort sem queda para outro caminho
+engine/orchestrator.py:run_cycle:1 | legado best-effort sem queda para outro caminho
+engine/ui/ws_server.py:handler:1 | legado best-effort sem queda para outro caminho
+engine/application/omni_app_bootstrap.py:_labels_llm:1 | CM fora do Windows/ilegivel: cai para env/llm-labels.json legado por desenho (fail-soft documentado; fail-closed so no SemConfigLLM final)

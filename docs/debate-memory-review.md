@@ -1,0 +1,24 @@
+# Debate/memory integration review, 2026-11-07
+
+The research/risk debates and reflection are code, not trained models or measured
+accuracy. Defaultbuild_team remains unchanged. Explicitbuild_shadow_research_team
+adds2bull/bearrounds(max5calls)and1three-profileriskround(max4calls), allshadow,
+inside existingglobalclientlimits. It doesnotstartanynetworkprocessororder.
+
+Review blockedcrossassetlessonsandaddedproduct/environment/duration/provenance
+scope. Unverifiedscope memorycanbe storedforaudit but notinjectedintoanalysis.
+Resolvedandlessoncreationtimes bothgateasof. Oldunscopedrowsfailclosed. Reflection
+getsuntrustedJSONdata andanexplicitguard; its outputneverbecomesinstructions.
+Limits1..20requests,1..4rounds,<=20lessonquery,<10000memoryrows,boundedtext.
+These boundexecution, notquality orcausalaccuracy. Noclaimthatlessonislearnedtruth.
+
+memory_runtime.mark_verified_journal_outcomes requires matchingpersistedorder,
+latestjournalresult, explicitEvaluationScope, closeandrecordedtime, status/boolean
+agreement andconfirmed_demo_contractprovenance. Legacyunscopedresults, synthetic
+fixtures andpubliccandlepaperresults cannotsettlethismemory. Existingexecutor
+currentlydoesnotemitthiscompleteevidence, soautomaticreflectionremainsblocked
+untilbrokerresultvalidation/wiringiscomplete. Donotpatchmetadatajusttomakeitpass.
+
+Remainingmotorwiring: explicitlyselectdebaterounds, attachsignalidandverified
+scope, afterrealconfirmedsettlementmarkoutcome, scheduleboundedreflectionunder
+measuredquota, sharelessonswithstandalonesynthesis. Noautomaticweightpromotion.

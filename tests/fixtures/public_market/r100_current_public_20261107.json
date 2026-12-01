@@ -1,0 +1,52 @@
+{
+  "request": {
+    "ticks_history": "R_100",
+    "count": 3,
+    "end": "latest",
+    "style": "candles",
+    "granularity": 60,
+    "req_id": 1
+  },
+  "response": {
+    "candles": [
+      {
+        "close": 541.72,
+        "epoch": 1794080400,
+        "high": 542.28,
+        "low": 541.61,
+        "open": 542.13
+      },
+      {
+        "close": 542.88,
+        "epoch": 1794080460,
+        "high": 542.88,
+        "low": 541.79,
+        "open": 541.79
+      },
+      {
+        "close": 542.59,
+        "epoch": 1794080520,
+        "high": 543.26,
+        "low": 542.45,
+        "open": 542.95
+      }
+    ],
+    "echo_req": {
+      "ticks_history": "R_100",
+      "count": 3,
+      "end": "latest",
+      "style": "candles",
+      "granularity": 60,
+      "req_id": 1
+    },
+    "msg_type": "candles",
+    "pip_size": 2.0,
+    "req_id": 1
+  },
+  "received_at": "2026-11-07T19:42:33.776532+00:00",
+  "source_endpoint": "wss://api.derivws.com/trading/v1/options/ws/public",
+  "asset_class": "synthetic_index",
+  "product_context": "options",
+  "symbol_identity": "request_and_echo",
+  "broker_settlement_verified": false
+}

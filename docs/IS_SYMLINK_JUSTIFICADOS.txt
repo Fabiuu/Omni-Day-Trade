@@ -1,0 +1,29 @@
+# is_symlink()/islink() fora de engine/ops/linkguard.py ainda NAO migrados para linkguard.is_link (nao ve junction).
+# Formato: arquivo:N | motivo (familia pendente). Migrou? remova a linha. Novo uso exige is_link ou entrada aqui com motivo.
+engine/agents/evidence_context.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/agents/memory_archive_index.py:3 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/application/composer.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/backtest/backtest_m15.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/backtest/collector_sqlite_harness.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/bridge/odt_logger.py:3 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/data/agent_learning.py:4 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/data/candle_import.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/data/ff_calendar.py:2 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/data/forex_public_catalog_process.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/jobs/ecosystem_health.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/jobs/forex_demo_host.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/jobs/hunter_shadow_rehearsal.py:2 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/jobs/local_ecosystem_cycle.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/jobs/rss_continuous.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/jobs/rss_recovery.py:2 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/ops/coleta_publica_deriv.py:1 | checagem EQUIVALENTE ja inline (reparse 0x400); paridade com linkguard em tests/test_coletor_reparse_paridade_linkguard.py (junction simulada recusada nos dois); migrar mudaria arquivo pinado sem ganho
+engine/relay/public_capture.py:4 | resto (fora de raiz/seguranca), depois das familias F1-F4
+engine/reporting_desempenho.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+scripts/coletor_launch.py:1 | checagem EQUIVALENTE ja inline (reparse 0x400); paridade com linkguard em tests/test_coletor_reparse_paridade_linkguard.py (junction simulada recusada nos dois); migrar mudaria arquivo pinado sem ganho
+scripts/forex_public_catalog_child.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+scripts/normalize_history_csv.py:2 | resto (fora de raiz/seguranca), depois das familias F1-F4
+scripts/host_supervise.py:1 | roda FORA do pacote: check de link inline (copia minima de linkguard) em executable_allowed com teste de paridade; o is_symlink restante e parte dessa copia (DUPLICATAS_JUSTIFICADAS is_link/1)
+scripts/run_coletor.py:1 | key-file e ARQUIVO: junction so existe para pasta; is_symlink basta
+scripts/seed_base_study.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
+scripts/validate_capture.py:4 | resto (fora de raiz/seguranca), depois das familias F1-F4
+scripts/coletor_universo_launch.py:1 | mesma checagem inline (reparse 0x400) do coletor_launch.py, que o launcher do universo copia (mesmo estilo, roda antes de importar o engine); migrar para linkguard exigiria pinar mais um arquivo

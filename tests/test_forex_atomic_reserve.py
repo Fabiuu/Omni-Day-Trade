@@ -1,0 +1,180 @@
+import ast,inspect,sqlite3
+from decimal import Decimal,localcontext
+import pytest
+from engine.risk.manager import RiskManager
+from engine.execution.executor import install_intent_schema
+from test_forex_session_net_risk import risk
+from test_forex_intent_exposure import PAIRS,seed as raw_seed
+from engine.risk.forex_control import install_control,set_kill,read_control
+from engine.risk.forex_streak import install_streak,record_settlement
+from engine.execution.executor import _tx
+DAY=86_400_000
+
+def seed(c,key,**kwargs):
+    args=dict(created=DAY+2000,epoch=DAY//1000+3);args.update(kwargs)
+    return raw_seed(c,key,**args)
+
+@pytest.fixture
+def conn(tmp_path):
+    c=sqlite3.connect(tmp_path/'intent.sqlite',isolation_level=None,timeout=.01)
+    install_intent_schema(c)
+    c.execute("PRAGMA busy_timeout=5000");install_control(c,"s",DAY+1000);install_streak(c,"s")
+    yield c
+    c.close()
+
+def reserve(c,**kwargs):
+    args=dict(pair_scopes=PAIRS,session_start_ms=DAY+1000,day_start_ms=DAY,symbol='frxEURUSD',decision_id=1,proposal_id='p',created_ms=DAY+2000,control_session_id='s')
+    args.update(kwargs);return risk().reserve_forex_intent(c,**args)
+
+def test_three_pairs_then_same_pair_blocked(conn):
+    ddl=conn.execute('SELECT name,sql FROM sqlite_master ORDER BY name').fetchall()
+    for i,p in enumerate(PAIRS):assert reserve(conn,symbol=p,decision_id=i+1)==PAIRS[p]+':decision:'+str(i+1)
+    assert conn.execute('SELECT count(*) FROM order_intents WHERE state=\'intent\' AND ask_price=1').fetchone()[0]==3
+    with pytest.raises(ValueError,match='active_pair'):reserve(conn,decision_id=4)
+    assert conn.execute('SELECT name,sql FROM sqlite_master ORDER BY name').fetchall()==ddl
+    assert not conn.in_transaction
+
+def test_net_boundary_sem_bloqueio_de_exposure_na_demo(conn):
+    # v22x36s (o dono 22/11 + decisão registrada item 3): o teto de US$10
+    # da sessao (net e exposicao reservada contra o mesmo teto) NAO
+    # bloqueia a DEMO - a 2a reserva passa e tudo segue persistido.
+    seed(conn,'loss',state='settled',profit='-9',epoch=DAY//1000+3)
+    assert reserve(conn)=='eur:decision:1'
+    assert reserve(conn,symbol='frxGBPUSD',decision_id=2)=='gbp:decision:2'
+    assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==3
+    assert not conn.in_transaction
+
+def test_net_limit_latched_registrado_mas_nao_bloqueia(conn):
+    # v22x36s (o dono 22/11 + decisão registrada item 3): na DEMO NAO ha
+    # pausa por limite diario - a reserva passa e o loss_latched fica
+    # REGISTRADO (read_control reporta); a seed segue intacta, sem rollback.
+    seed(conn,'loss',state='settled',profit='-10',epoch=DAY//1000+3)
+    assert reserve(conn)=='eur:decision:1'
+    with _tx(conn):assert read_control(conn,'s',DAY+2000)['loss_latched']
+    assert conn.execute('SELECT idempotency_key FROM order_intents ORDER BY rowid').fetchall()==[('loss',),('eur:decision:1',)]
+    assert not conn.in_transaction
+
+def test_replay_after_resolved_no_buy_keeps_primary_key(conn):
+    reserve(conn);conn.execute("UPDATE order_intents SET state='resolved_no_buy'")
+    with pytest.raises(sqlite3.IntegrityError):reserve(conn)
+    assert conn.execute('SELECT state FROM order_intents').fetchall()==[('resolved_no_buy',)]
+    assert not conn.in_transaction
+
+def test_two_connections_lock_and_rollback(conn):
+    path=conn.execute('PRAGMA database_list').fetchone()[2]
+    other=sqlite3.connect(path,isolation_level=None,timeout=.01)
+    other.execute('PRAGMA busy_timeout=10')
+    try:
+        conn.execute('BEGIN IMMEDIATE');seed(conn,'uncommitted')
+        with pytest.raises(sqlite3.OperationalError):reserve(other,symbol='frxGBPUSD')
+        assert not other.in_transaction
+        assert other.execute('SELECT count(*) FROM order_intents').fetchone()[0]==0
+        conn.rollback();reserve(other,symbol='frxGBPUSD')
+        assert conn.execute('SELECT scope FROM order_intents').fetchall()==[('gbp',)]
+    finally:other.close()
+
+def test_caller_owned_transaction_is_not_rolled_back(conn):
+    conn.execute('BEGIN IMMEDIATE');seed(conn,'mine')
+    with pytest.raises(RuntimeError):reserve(conn)
+    assert conn.in_transaction
+    assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==1
+    conn.rollback()
+
+@pytest.mark.parametrize('changes',[{'symbol':'R_100'},{'decision_id':True},{'decision_id':0},{'decision_id':2**53+1},{'proposal_id':''},{'proposal_id':' p'},{'proposal_id':'x'*129},{'created_ms':False},{'created_ms':500},{'pair_scopes':{}},{'session_start_ms':0}])
+def test_invalid_inputs_leave_no_intent(conn,changes):
+    with pytest.raises(ValueError):reserve(conn,**changes)
+    assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==0
+    assert not conn.in_transaction
+
+@pytest.mark.parametrize('value',['NaN','sNaN','Infinity','-Infinity','1000000000.0001','-1000000000.0001'])
+def test_decimal_invalid(value):
+    with localcontext() as ctx:
+        ctx.prec=2
+        with pytest.raises(ValueError):risk().check_forex_session(net_pnl_usd=Decimal(value),reserved_usd=0)
+
+def test_decimal_precision_and_no_execution_path():
+    with localcontext() as ctx:
+        ctx.prec=2
+        assert risk().check_forex_session(net_pnl_usd=Decimal('-9'),reserved_usd=0)[0]
+        assert not risk().check_forex_session(net_pnl_usd=Decimal('-9.00000000001'),reserved_usd=0)[0]
+        assert ctx.prec==2
+    tree=ast.parse(inspect.getsource(RiskManager))
+    method=next(n for n in tree.body[0].body if isinstance(n,ast.FunctionDef) and n.name=='reserve_forex_intent')
+    assert not any(isinstance(n,ast.Await) for n in ast.walk(method))
+    assert not any(isinstance(n,ast.Attribute) and n.attr in ('client','call','buy','execute_order') for n in ast.walk(method))
+
+
+def test_mandatory_control(conn):
+    with pytest.raises(ValueError,match='control_session_id'):reserve(conn,control_session_id=None)
+    with pytest.raises(ValueError,match='missing_control_state'):reserve(conn,control_session_id='missing')
+    assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==0
+
+
+def test_thread_barriers_kill_between_reservations(conn):
+    import threading
+    path=conn.execute('PRAGMA database_list').fetchone()[2]
+    barrier=threading.Barrier(2,timeout=10);errors=[]
+    def worker_a():
+        c=sqlite3.connect(path,isolation_level=None,timeout=5);c.execute('PRAGMA busy_timeout=5000')
+        try:
+            reserve(c)
+            barrier.wait();barrier.wait()
+            with pytest.raises(ValueError,match='kill_switch'):reserve(c,symbol='frxGBPUSD',decision_id=2)
+            assert c.execute('SELECT count(*) FROM order_intents').fetchone()[0]==1
+        except BaseException as e:errors.append(e);barrier.abort()
+        finally:c.close()
+    def worker_b():
+        c=sqlite3.connect(path,isolation_level=None,timeout=5);c.execute('PRAGMA busy_timeout=5000')
+        try:
+            barrier.wait();set_kill(c,'s',DAY+2000,True);barrier.wait()
+        except BaseException as e:errors.append(e);barrier.abort()
+        finally:c.close()
+    a=threading.Thread(target=worker_a);b=threading.Thread(target=worker_b)
+    a.start();b.start();a.join(15);b.join(15)
+    assert not a.is_alive() and not b.is_alive()
+    assert not errors,errors
+    assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==1
+
+
+def test_latch_registrado_reopen_gain_e_utc_sem_bloqueio(conn):
+    # v22x36s (o dono 22/11 + decisão registrada item 3): o loss_latched e
+    # REGISTRADO (read_control reporta; o rollover UTC limpa) mas NUNCA
+    # bloqueia a reserva na DEMO, nem por conexao reaberta, nem apos o
+    # ganho, nem no dia seguinte.
+    seed(conn,'loss',state='settled',profit='-10',epoch=DAY//1000+3)
+    assert reserve(conn)=='eur:decision:1'
+    path=conn.execute('PRAGMA database_list').fetchone()[2]
+    other=sqlite3.connect(path,isolation_level=None)
+    try:
+        with _tx(other):assert read_control(other,'s',DAY+2000)['loss_latched']
+        other.execute("UPDATE order_intents SET settle_profit='2',settle_status='won' WHERE idempotency_key='loss'")
+        assert reserve(other,symbol='frxGBPUSD',decision_id=2)=='gbp:decision:2'
+        assert other.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==2
+        assert reserve(other,symbol='frxUSDJPY',created_ms=2*DAY+2000,day_start_ms=2*DAY,decision_id=3)=='jpy:decision:3'
+    finally:other.close()
+
+
+def test_pause_reopen_does_not_block_new_intent(conn):
+    # v22x36q (o dono 22/11 + assistente): na DEMO NAO ha pausa por
+    # streak - 5 perdas seguidas NAO bloqueiam a reserva, nem lendo por
+    # outra conexao (a pausa nunca e armada nem aplicada).
+    for i in range(5):
+        record_settlement(conn,session_id='s',event_id=str(i),symbol=tuple(PAIRS)[i%3],settled_ms=DAY+1000+i,profit=-1)
+    path=conn.execute('PRAGMA database_list').fetchone()[2]
+    other=sqlite3.connect(path,isolation_level=None)
+    try:
+        assert reserve(other)=='eur:decision:1'
+        assert other.execute('SELECT count(*) FROM order_intents').fetchone()[0]==1
+    finally:other.close()
+
+
+def test_uncommitted_kill_write_lock_not_stale_read(conn):
+    path=conn.execute('PRAGMA database_list').fetchone()[2]
+    other=sqlite3.connect(path,isolation_level=None,timeout=.01);other.execute('PRAGMA busy_timeout=10')
+    try:
+        conn.execute('BEGIN IMMEDIATE');conn.execute("UPDATE forex_control SET kill=1 WHERE session_id='s'")
+        with pytest.raises(sqlite3.OperationalError):reserve(other)
+        conn.commit()
+        with pytest.raises(ValueError,match='kill_switch'):reserve(other)
+        assert other.execute('SELECT count(*) FROM order_intents').fetchone()[0]==0
+    finally:other.close()

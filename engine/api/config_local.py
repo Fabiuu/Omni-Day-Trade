@@ -1,0 +1,399 @@
+"""v22x35.1 (decisão registrada): Configuracao Inicial do app local -
+token Deriv DEMO direto no Credential Manager do Windows.
+
+Rotas registradas SOMENTE com OMNIDAYT_CONFIG_LOCAL=1 (o servidor de
+ensaio readonly fica byte-intacto sem a env). O token NUNCA entra em
+log, excecao ou resposta de erro; fora do Windows as rotas respondem
+503 honesto (windows_credential levanta RuntimeError; NUNCA ha
+fallback para arquivo).
+
+Prova de DEMO: a MESMA API nova (PAT) que o runner do DRY usa
+(REST accounts + validators de engine.data.deriv_demo_common:
+account_type demo + currency USD + status active, conta unica),
+nunca o authorize antigo - o PAT nao tem authorize (UnknownMethod).
+Fail-closed: qualquer falha recusa, SEM fallback que pule a checagem.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+
+from fastapi import FastAPI, HTTPException, Request
+
+_ALVO_CREDENCIAL = 'OmniDayTrade/DerivTokenDemo'
+_USUARIO_CREDENCIAL = 'deriv-demo'
+_TIMEOUT_S = 12
+
+# v22x36b-config (decisão registrada, portado do 8d1bf90): Configuracao
+# Inicial FUNCIONAL - cada campo grava no cofre do Windows (segredos)
+# ou no config local JSON (preferencias, NUNCA segredos). Senha de
+# recuperacao do backup vai para alvo PROPRIO no Credential Manager;
+# o backup le do cofre com fallback para OMNI_BACKUP_PASS
+# (engine/ops/backup.py).
+_ALVO_BACKUP_SENHA = 'OmniDayTrade/BackupSenha'
+_USUARIO_BACKUP = 'backup'
+_MIN_SENHA_BACKUP = 12
+# update1 (decisão registrada): servico FIXO 'OmniDayTrade/LLM' - PCs limpos nao
+# herdam labels da maquina de build. O alvo no Windows Vault e o composto
+# do keyring 'usuario@servico' (1 credencial por TargetName; o runner le
+# kr.get_password(servico, usuario)). O bootstrap prioriza este servico.
+_ALVOS_SEGREDOS = {
+    'nvidia-key': ('nvidia-1@OmniDayTrade/LLM', 'nvidia-1'),
+    'llm-groq': ('groq-1@OmniDayTrade/LLM', 'groq-1'),
+    'llm-gemini': ('gemini-1@OmniDayTrade/LLM', 'gemini-1'),
+    'llm-gemini2': ('gemini-2@OmniDayTrade/LLM', 'gemini-2'),
+    'llm-openrouter': ('openrouter-1@OmniDayTrade/LLM', 'openrouter-1'),
+    # relay remoto (Supabase): os mesmos 3 usuarios que forex_demo_relay
+    # le via keyring no servico ODT_CFG_RELAY (url nao e segredo, mas o
+    # relay a le do cofre por uniformidade)
+    'relay-url': ('supabase_url@ODT_CFG_RELAY', 'supabase_url'),
+    'relay-key': ('supabase_key@ODT_CFG_RELAY', 'supabase_key'),
+    'relay-hmac': ('hmac_secret@ODT_CFG_RELAY', 'hmac_secret'),
+    # alerta de robo parado (opcao c, decisão registrada): CallMeBot opcional,
+    # chave por usuario, gratis. O telefone vai nas preferencias.
+    'callmebot-key': ('whatsapp@OmniDayTrade/CallMeBot', 'whatsapp'),
+}
+_MIN_SEGREDO = 8
+# preferencias nao-secretas da tela (pasta/retencao/alertas/termos).
+# Gravadas em <OMNIDAYT_FOREX_ROOT>/config-local.json (atomico).
+_CHAVES_PREFS = {
+    'pasta_backup': str,
+    'retencao_dias': int,
+    'alertas_whatsapp': bool,
+    'termos_cboe': bool,
+    'concluida': bool,
+    'callmebot_phone': str,
+}
+_PREFS_PADRAO = {
+    'pasta_backup': 'Google Drive',
+    'retencao_dias': 30,
+    'alertas_whatsapp': True,
+    'termos_cboe': False,
+    'concluida': False,
+    'callmebot_phone': '',
+}
+
+
+class _ContaNaoDemo(Exception):
+    """A conta autorizada NAO e virtual (is_virtual != 1)."""
+
+
+def _prefs_path():
+    import os
+    from pathlib import Path
+    root = os.getenv('OMNIDAYT_FOREX_ROOT') or ''
+    if not root:
+        raise HTTPException(503, 'work_root_indisponivel')
+    return Path(root) / 'config-local.json'
+
+
+def _ler_prefs() -> dict:
+    try:
+        texto = _prefs_path().read_text(encoding='utf-8')
+        dados = json.loads(texto)
+    except (OSError, ValueError):
+        dados = {}
+    if not isinstance(dados, dict):
+        dados = {}
+    prefs = dict(_PREFS_PADRAO)
+    for chave, tipo in _CHAVES_PREFS.items():
+        valor = dados.get(chave)
+        # bool e subclasse de int: validar o tipo exato por chave.
+        if tipo is bool:
+            ok = isinstance(valor, bool)
+        elif tipo is int:
+            ok = isinstance(valor, int) and not isinstance(valor, bool)
+        else:
+            ok = isinstance(valor, tipo)
+        if ok:
+            prefs[chave] = valor
+    return prefs
+
+
+def _gravar_prefs(prefs: dict) -> None:
+    import os
+    import tempfile
+    alvo = _prefs_path()
+    # gravacao atomica: arquivo temporario + replace (nunca corrompe a
+    # config local se o processo cair no meio de uma escrita).
+    fd, tmp = tempfile.mkstemp(
+        dir=str(alvo.parent), prefix='.config-local-', suffix='.tmp')
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+            json.dump(prefs, fh, ensure_ascii=True, indent=1)
+        os.replace(tmp, alvo)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def _mascarar(loginid: str) -> str:
+    # loginid nao e segredo, mas nunca vai inteiro para a tela (mesma
+    # regra dos logs do motor).
+    if len(loginid) > 6:
+        return loginid[:4] + '***' + loginid[-2:]
+    return '***'
+
+
+def _validar_token_deriv(token: str) -> dict:
+    """Prova DEMO pela API nova (PAT), a MESMA do runner do DRY.
+
+    REST GET /trading/v1/options/accounts (Bearer pat_) + choose():
+    exige exatamente UMA conta demo/USD/active e devolve o account_id
+    (o pin do launcher). _ContaNaoDemo quando nao ha demo unica ou o
+    id conflita de classe; RuntimeError honesto em falha de rede ou
+    de protocolo. NENHUMA excecao carrega o token.
+    """
+    import urllib.error
+    import urllib.request
+    from engine.data import deriv_demo_common as common
+    from engine.data.deriv_demo_readonly import APP_ID as _APP_ID
+    if (not isinstance(token, str)
+            or re.fullmatch(r'pat_[0-9a-f]{64}', token) is None):
+        raise RuntimeError('token_formato_nao_pat')
+    req = urllib.request.Request(
+        common.HOST + common.ACCOUNTS, method='GET',
+        headers={'Authorization': 'Bearer ' + token,
+                 'Deriv-App-ID': _APP_ID})
+    try:
+        with urllib.request.urlopen(req, timeout=_TIMEOUT_S) as res:
+            corpo = res.read(65537)
+    except (OSError, ValueError) as exc:
+        raise RuntimeError('deriv_conexao_falhou') from exc
+    try:
+        aid = common.choose(common.decode(corpo))
+    except common.Stop as exc:
+        codigo = exc.args[0] if exc.args else ''
+        if codigo in ('DEMO_NOT_UNIQUE', 'ID_CLASS_CONFLICT'):
+            raise _ContaNaoDemo() from None
+        raise RuntimeError('deriv_resposta_invalida') from None
+    return {'loginid': aid, 'moeda': 'USD'}
+
+
+async def _token_do_corpo(request: Request) -> str:
+    try:
+        corpo = await request.json()
+    except (json.JSONDecodeError, UnicodeDecodeError):
+        raise HTTPException(422, 'corpo_json_invalido') from None
+    token = corpo.get('token') if isinstance(corpo, dict) else None
+    if (not isinstance(token, str) or not 8 <= len(token) <= 128
+            or any(c.isspace() for c in token)):
+        raise HTTPException(422, 'token_formato_invalido') from None
+    return token
+
+
+def add_rotas(app: FastAPI) -> None:
+    """Registra as rotas da Configuracao Inicial (app local instalado)."""
+    from engine.application import windows_credential as cred
+
+    @app.get('/config/token-demo/status')
+    def status_token() -> dict:
+        try:
+            tem = cred.ler_credencial(_ALVO_CREDENCIAL) is not None
+        except RuntimeError:
+            raise HTTPException(
+                503, 'credential_manager_indisponivel') from None
+        return {'tem_token': tem}
+
+    @app.post('/config/token-demo/testar')
+    async def testar_token(request: Request) -> dict:
+        token = await _token_do_corpo(request)
+        try:
+            info = _validar_token_deriv(token)
+        except _ContaNaoDemo:
+            # decisão registrada: conta que nao e DEMO = recusar e avisar.
+            return {'ok': False, 'motivo': 'conta_nao_demo'}
+        except RuntimeError:
+            raise HTTPException(503, 'deriv_indisponivel') from None
+        return {'ok': True, 'conta': 'DEMO',
+                'loginid': _mascarar(info['loginid']),
+                'moeda': info['moeda']}
+
+    @app.post('/config/token-demo')
+    async def gravar_token(request: Request) -> dict:
+        token = await _token_do_corpo(request)
+        try:
+            info = _validar_token_deriv(token)
+        except _ContaNaoDemo:
+            raise HTTPException(422, 'conta_nao_demo_recusada') from None
+        except RuntimeError:
+            raise HTTPException(503, 'deriv_indisponivel') from None
+        try:
+            cred.gravar_credencial(_ALVO_CREDENCIAL, _USUARIO_CREDENCIAL,
+                                   token)
+        except RuntimeError:
+            raise HTTPException(
+                503, 'credential_manager_indisponivel') from None
+        return {'ok': True}
+
+    @app.delete('/config/token-demo')
+    def apagar_token() -> dict:
+        # "trocar o token depois nas configuracoes" = apagar + gravar.
+        try:
+            existia = cred.apagar_credencial(_ALVO_CREDENCIAL)
+        except RuntimeError:
+            raise HTTPException(
+                503, 'credential_manager_indisponivel') from None
+        return {'ok': True, 'existia': existia}
+
+    # -- segredos no cofre (senha de recuperacao + chaves) ----------
+
+    def _alvo_segredo(nome: str):
+        if nome == 'backup-senha':
+            return _ALVO_BACKUP_SENHA, _USUARIO_BACKUP
+        if nome in _ALVOS_SEGREDOS:
+            return _ALVOS_SEGREDOS[nome]
+        raise HTTPException(404, 'segredo_desconhecido') from None
+
+    @app.get('/config/segredos/status')
+    def status_segredos() -> dict:
+        try:
+            tem = {
+                'token_demo': cred.ler_credencial(_ALVO_CREDENCIAL)
+                is not None,
+            }
+            for nome in ('backup-senha', 'nvidia-key'):
+                alvo, _usuario = _alvo_segredo(nome)
+                tem[nome.replace('-', '_')] = (
+                    cred.ler_credencial(alvo) is not None)
+        except RuntimeError:
+            raise HTTPException(
+                503, 'credential_manager_indisponivel') from None
+        return tem
+
+    @app.get('/config/segredos/status-completo')
+    def status_segredos_completo() -> dict:
+        """update1: tem/nao-tem de TODOS os alvos (LLM pool, relay,
+        callmebot). O /config/segredos/status legado fica byte-identico
+        (teste antigo pinado); o wizard novo consulta este."""
+        try:
+            tem = {
+                'token_demo': cred.ler_credencial(_ALVO_CREDENCIAL)
+                is not None,
+            }
+            for nome in ('backup-senha',) + tuple(_ALVOS_SEGREDOS):
+                alvo, _usuario = _alvo_segredo(nome)
+                tem[nome.replace('-', '_')] = (
+                    cred.ler_credencial(alvo) is not None)
+        except RuntimeError:
+            raise HTTPException(
+                503, 'credential_manager_indisponivel') from None
+        return tem
+
+    @app.post('/config/segredos/{nome}')
+    async def gravar_segredo(nome: str, request: Request) -> dict:
+        alvo, usuario = _alvo_segredo(nome)
+        try:
+            corpo = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise HTTPException(422, 'corpo_json_invalido') from None
+        segredo = corpo.get('segredo') if isinstance(corpo, dict) else None
+        minimo = (_MIN_SENHA_BACKUP if nome == 'backup-senha'
+                  else _MIN_SEGREDO)
+        if (not isinstance(segredo, str)
+                or not minimo <= len(segredo) <= 256
+                or any(c.isspace() for c in segredo)):
+            raise HTTPException(422, 'segredo_formato_invalido') from None
+        try:
+            cred.gravar_credencial(alvo, usuario, segredo)
+        except RuntimeError:
+            raise HTTPException(
+                503, 'credential_manager_indisponivel') from None
+        return {'ok': True}
+
+    @app.delete('/config/segredos/{nome}')
+    def apagar_segredo(nome: str) -> dict:
+        alvo, _usuario = _alvo_segredo(nome)
+        try:
+            existia = cred.apagar_credencial(alvo)
+        except RuntimeError:
+            raise HTTPException(
+                503, 'credential_manager_indisponivel') from None
+        return {'ok': True, 'existia': existia}
+
+    # -- preferencias locais (NUNCA segredos) -----------------------
+
+    @app.get('/config/preferencias')
+    def ler_preferencias() -> dict:
+        return _ler_prefs()
+
+    @app.post('/config/preferencias')
+    async def gravar_preferencias(request: Request) -> dict:
+        try:
+            corpo = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise HTTPException(422, 'corpo_json_invalido') from None
+        if not isinstance(corpo, dict):
+            raise HTTPException(422, 'corpo_json_invalido') from None
+        prefs = _ler_prefs()
+        for chave, tipo in _CHAVES_PREFS.items():
+            if chave not in corpo:
+                continue
+            valor = corpo[chave]
+            if tipo is bool:
+                ok = isinstance(valor, bool)
+            elif tipo is int:
+                ok = (isinstance(valor, int)
+                      and not isinstance(valor, bool)
+                      and 1 <= valor <= 3650)
+            else:
+                ok = isinstance(valor, str) and len(valor) <= 260
+            if not ok:
+                raise HTTPException(
+                    422, 'preferencia_invalida:' + chave) from None
+            prefs[chave] = valor
+        try:
+            _gravar_prefs(prefs)
+        except OSError:
+            raise HTTPException(503, 'prefs_gravacao_falhou') from None
+        return {'ok': True, 'preferencias': prefs}
+
+    # -- Google Drive via API (OAuth do usuario) ---------------------
+    # v22x36b-drive (decisão registrada + 17:06): o card Google dispara o
+    # consent screen para conectar o Drive. O token fica em
+    # config/drive_token.json; o backup_drive.py usa nos uploads.
+
+    @app.get('/config/drive/status')
+    def status_drive() -> dict:
+        from engine.application import drive_oauth
+        return {'ok': True,
+                'conectado': drive_oauth.tem_token(),
+                'client_secret_presente': drive_oauth.tem_client_secret()}
+
+    @app.post('/config/drive/client-secret')
+    async def gravar_client_secret(request: Request) -> dict:
+        # O usuario cola o JSON do client_secret; vai DIRETO ao cofre.
+        from engine.application import drive_oauth
+        try:
+            corpo = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise HTTPException(422, 'corpo_invalido') from None
+        segredo = (corpo or {}).get('client_secret', '')
+        if not isinstance(segredo, str) or len(segredo) < 20:
+            raise HTTPException(422, 'client_secret_invalido') from None
+        try:
+            drive_oauth.gravar_client_secret(segredo)
+        except (ValueError, json.JSONDecodeError):
+            raise HTTPException(422, 'client_secret_invalido') from None
+        except RuntimeError:
+            raise HTTPException(
+                503, 'credential_manager_indisponivel') from None
+        return {'ok': True}
+
+    @app.post('/config/drive/autorizar')
+    def autorizar_drive() -> dict:
+        from engine.application import drive_oauth
+        try:
+            return drive_oauth.autorizar_drive()
+        except Exception as exc:
+            raise HTTPException(
+                503, 'drive_autorizacao_falhou:'
+                + type(exc).__name__) from None
+
+    # primeiro uso: estado por etapa com prova (SetupState)
+    from engine.api import primeiro_uso
+    primeiro_uso.add_rotas(app)

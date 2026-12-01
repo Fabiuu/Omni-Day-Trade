@@ -1,0 +1,15 @@
+
+.v7-market-row {display:flex;flex-direction:column;gap:3px;padding:10px 0;border-bottom:1px solid #ffffff20;overflow-wrap:anywhere}
+.v7-market-row strong {font-size:1.25rem;color:#d4d9ff}
+.v7-indices details {margin-top:14px;line-height:1.5}
+.v7-indices details p {padding:6px 0}
+.v7 .v7-indices,.v7 .v7-medo {overflow-y:auto}
+.market-preview .v7-indices,.market-preview .v7-medo {grid-column:auto;grid-row:auto;width:100%;justify-self:stretch;padding:20px;overflow:visible}
+.market-preview .v7-market-row small {display:block}
+.market-preview .v7-glass {background:#17152d;color:#edeaf7}
+.market-preview h1 {font-size:28px;line-height:1.2}
+.market-preview p {line-height:1.6}
+.market-preview-log {margin-top:24px;padding:20px;border:1px solid #635979;border-radius:16px;background:#17152d;color:#edeaf7}
+.market-preview {color:#edeaf7}
+.market-preview>section {background:transparent;padding:0;min-height:0}
+.market-preview-log button {background:#343047;color:#fff;border-color:#8d80ac}

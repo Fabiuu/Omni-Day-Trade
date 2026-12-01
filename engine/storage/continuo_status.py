@@ -1,0 +1,313 @@
+"""Leitor SOMENTE-LEITURA dos registros REAIS do runner continuo
+(Driver 06:47, contrato do painel; decisao do Driver via parent
+07:00: opcao B - so painel, runner v22x10 intocado).
+
+Fontes reais do continuo (o runner roda Orchestrator(conn=None), logo
+NENHUM forex_directional_* chega ao journal do run.sqlite):
+- work/cycle-log.jsonl: 1 linha por ciclo (run_id/pid, symbol, votes
+  REAIS da coleta Groq por agente, tokei, atlas, gate_reason, payout,
+  quorum, payout_abaixo_piso, par_trocado_*, llm_routes);
+- run.sqlite tabela decisions (reasons, ex. abortada=reservation_refused);
+- journal kind v20_smoke_cycle (smoke; NAO e o fluxo continuo).
+
+Regras duras (contrato): NADA de votos sintetizados - agente sem
+registro na linha aparece 'unavailable'; shadow/hipotetico NUNCA vira
+BUY; falha de leitura = indisponivel honesto, nunca inventa dado.
+"""
+import json
+import math
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote
+
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
+from engine.storage.forex_status import ROSTER
+from engine.ops.linkguard import is_link
+
+# update1 (decisão registrada via parent): whitelist alargada para o universo
+# dos 25 pares do seletor (fonte canonica, a mesma de forex_status.py).
+# Causa provada no PC (Driver 12:04): com 3 pares fixos, o par operado
+# pelo seletor (ex. frxAUDCAD) tomava invalid_symbol (422). R_100 e
+# sinteticos seguem FORA do universo = invalid_symbol (fail-closed).
+_SYMBOLS = FOREX_UNIVERSE_20261112
+_TAIL_BYTES = 262144
+_MAX_LINE_BYTES = 65536
+
+
+def _tail_linhas(path):
+    """Ultimas linhas do cycle-log (cauda limitada; arquivo grande nao
+    e lido inteiro). Linhas truncadas/corrompidas sao ignoradas."""
+    p = Path(path)
+    if any(is_link(q) for q in (p, *p.parents)):
+        raise ValueError('symlink_forbidden')
+    if not p.is_file():
+        return []
+    with open(p, 'rb') as fh:
+        fh.seek(0, 2)
+        size = fh.tell()
+        fh.seek(max(0, size - _TAIL_BYTES))
+        data = fh.read()
+    linhas = []
+    for raw in data.split(b'\n'):
+        if not raw or len(raw) > _MAX_LINE_BYTES:
+            continue
+        try:
+            obj = json.loads(raw.decode('utf-8'))
+        except (ValueError, UnicodeDecodeError):
+            continue
+        if type(obj) is dict:
+            linhas.append(obj)
+    return linhas
+
+
+def _ts_epoch(obj):
+    ts = obj.get('ts')
+    if type(ts) is not str:
+        return None
+    try:
+        return datetime.fromisoformat(
+            ts.replace('Z', '+00:00')).timestamp()
+    except ValueError:
+        return None
+
+
+def _export_votos(work_root, dia=None):
+    """Driver gate v22x11 item 1: o export --export-votes-jsonl grava
+    votos REAIS em work/votes-YYYY-MM-DD.jsonl ANTES dos gates de
+    coleta/reserva (o cycle-log dessas bordas sai SEM votes). Chave de
+    juncao honesta: cycle_id (a linha do cycle-log tem symbol; a do
+    export nao - juntar por cycle_id evita mostrar voto de OUTRO par).
+    Devolve {cycle_id: linha}."""
+    root = Path(work_root)
+    dias = [dia] if dia else None
+    if dias is None:
+        try:
+            dias = sorted(p.name for p in root.glob('votes-*.jsonl'))
+        except OSError:
+            return {}
+    por_ciclo = {}
+    for nome in dias:
+        p = root / nome
+        if any(is_link(q) for q in (p, *p.parents)) or not p.is_file():
+            continue
+        try:
+            with open(p, 'rb') as fh:
+                fh.seek(0, 2)
+                size = fh.tell()
+                fh.seek(max(0, size - _TAIL_BYTES))
+                data = fh.read()
+        except OSError:
+            continue
+        for raw in data.split(b'\n'):
+            if not raw or len(raw) > _MAX_LINE_BYTES:
+                continue
+            try:
+                obj = json.loads(raw.decode('utf-8'))
+            except (ValueError, UnicodeDecodeError):
+                continue
+            if type(obj) is dict and type(obj.get('votes')) is dict \
+                    and obj.get('cycle_id') is not None:
+                por_ciclo[obj['cycle_id']] = obj
+    return por_ciclo
+
+
+def _base(symbol):
+    return dict(schema_version=1, symbol=symbol, conta=None,
+                execution_allowed=False, real_activation_available=False,
+                source='cycle_log', live=False, status='unavailable',
+                age_s=None, run_id=None, cycle_id=None, gate_reason=None,
+                age_fonte=None,
+                agents=[dict(id=i, name=n, role=r, status='unavailable',
+                             direction=None, confidence=None)
+                        for i, n, r in ROSTER],
+                tokei=dict(status='unavailable', block_new_entries=True,
+                           reason_code='unknown'),
+                atlas=dict(status='unavailable', adjustment=None,
+                           confidence=None, calibrated=False))
+
+
+def read_continuo_status(work_root, *, symbol, now_epoch):
+    """Ultimo ciclo REAL do continuo para o simbolo, na mesma forma de
+    exibicao de read_forex_status (mesma fileira de 11 do painel)."""
+    if symbol not in _SYMBOLS:
+        raise ValueError('invalid_symbol')
+    if type(now_epoch) not in (int, float) or not math.isfinite(now_epoch) \
+            or now_epoch <= 0:
+        raise ValueError('invalid_now')
+    base = _base(symbol)
+    if (Path(work_root) / 'HALT_SISTEMA').exists():
+        from engine.storage.halt_status import halt_reason
+        base.update(estado_robo='halt', halt_reason=halt_reason(work_root))
+    elif (Path(work_root) / 'PAUSA_NORMAL').exists():
+        base['estado_robo'] = 'pausado'
+
+    linhas = _tail_linhas(Path(work_root) / 'cycle-log.jsonl')
+    escolhida = None
+    for obj in reversed(linhas):
+        if obj.get('symbol') == symbol:
+            escolhida = obj
+            break
+    if escolhida is None:
+        # update1 (decisão registrada via parent): marca honesta de que NAO ha
+        # linha do par pedido. Sem a marca, a base vazia (200) era
+        # aceita pelo frontend estrito (v0.symbol===symbol) e escondia
+        # o relay com os votos do par operado; a rota local do painel
+        # responde 404 e o painel cai para o relay (mesma fonte da
+        # Vercel). Nada de voto de outro par atribuido a este.
+        base['linha_simbolo'] = False
+        return base
+    base['linha_simbolo'] = True
+    votos = escolhida.get('votes')
+    if type(votos) is not dict:
+        # Driver gate v22x11 item 1: borda recusada (collect_window,
+        # reservation_refused) sai SEM votes no cycle-log; os votos
+        # REAIS dessa MESMA borda estao no export votes-*.jsonl,
+        # juntados pelo cycle_id (nunca pelo arquivo inteiro: a linha
+        # do export nao carrega symbol).
+        # Driver gate v22x14 (replay 06:45): a linha refused NAO tem
+        # cycle_id; a linha anterior do MESMO symbol e MESMO run_id
+        # (collect_window da mesma borda) tem. Vincula retroativamente
+        # a mais recente com cycle_id; o gate final segue o da linha
+        # refused. Sem cruzar par nem run, sem sintetizar voto.
+        ciclo = escolhida.get('cycle_id')
+        if ciclo is None:
+            for obj in reversed(linhas):
+                if obj is escolhida:
+                    continue
+                if obj.get('symbol') == symbol \
+                        and obj.get('run_id') == escolhida.get('run_id') \
+                        and obj.get('cycle_id') is not None:
+                    ciclo = obj['cycle_id']
+                    break
+        exportada = _export_votos(work_root).get(ciclo)
+        if exportada is not None:
+            votos = exportada['votes']
+            controles = exportada.get('controles')
+            if type(controles) is dict:
+                escolhida = dict(escolhida)
+                escolhida.setdefault('tokei', controles.get('entry_timer'))
+                escolhida.setdefault('atlas',
+                                     controles.get('analyst_context_score'))
+                escolhida['ts'] = exportada.get('ts')
+    if type(votos) is not dict:
+        return base
+    # Driver gate v22x11 item 2: a linha REAL do cycle-log nao tem ts
+    # (so run_id/pid). Sem ts: idade honesta pelo mtime do arquivo,
+    # MARCADO como tal (age_fonte); sem os dois, age_s fica None.
+    epoch = _ts_epoch(escolhida)
+    age_fonte = 'ts_linha' if epoch is not None else None
+    if epoch is None:
+        try:
+            epoch = (Path(work_root) / 'cycle-log.jsonl').stat().st_mtime
+            age_fonte = 'mtime_arquivo'
+        except OSError:
+            epoch = None
+    age = (now_epoch - epoch) if epoch is not None else None
+    if age is not None and age < 0:
+        return base
+    base['age_fonte'] = age_fonte
+    base.update(conta='DEMO', status='observed', age_s=age,
+                run_id=escolhida.get('run_id'),
+                cycle_id=escolhida.get('cycle_id'),
+                gate_reason=escolhida.get('gate_reason'))
+    for item in base['agents']:
+        if item['role'] != 'vote':
+            continue
+        rec = votos.get(item['id'])
+        if type(rec) is not dict:
+            continue
+        conf = rec.get('confidence')
+        # export votes-*.jsonl grava 'direction'; cycle-log grava
+        # 'action' - os dois sao a MESMA coleta (fonte real).
+        acao = rec.get('action') if rec.get('action') is not None \
+            else rec.get('direction')
+        if (rec.get('status') == 'available'
+                and acao in ('CALL', 'PUT')
+                and type(conf) in (int, float) and math.isfinite(conf)
+                and 0 <= conf <= 1):
+            item.update(status='observed', direction=acao,
+                        confidence=conf)
+        # reason_code REAL do registro vai junto quando existe
+        # (diagnostico; nunca sintetiza voto ausente).
+        if type(rec.get('reason_code')) is str:
+            item['reason_code'] = rec['reason_code']
+    tokei = escolhida.get('tokei')
+    if type(tokei) is dict:
+        base['tokei'] = dict(
+            status='observed',
+            block_new_entries=bool(tokei.get('block_new_entries', True)),
+            reason_code=(tokei.get('reason_code')
+                         if type(tokei.get('reason_code')) is str
+                         else 'unknown'))
+    atlas = escolhida.get('atlas')
+    if type(atlas) is dict:
+        ajuste = atlas.get('adjustment')
+        base['atlas'] = dict(
+            status='observed',
+            adjustment=(ajuste if type(ajuste) in (int, float)
+                        and math.isfinite(ajuste) else None),
+            confidence=None, calibrated=False)
+    return base
+
+
+def read_continuo_ciclos(work_root, *, limit=50):
+    """Ultimas linhas de ciclo REAIS (resumo; campos da allowlist do
+    runner, sem prompt nem segredo - o runner ja grava sanitizado)."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError('invalid_limit')
+    ciclos = []
+    for obj in reversed(_tail_linhas(Path(work_root) / 'cycle-log.jsonl')):
+        if len(ciclos) >= limit:
+            break
+        if obj.get('symbol') not in _SYMBOLS and 'gate_reason' not in obj:
+            continue
+        ciclos.append(dict(
+            ts=obj.get('ts'), run_id=obj.get('run_id'),
+            cycle_id=obj.get('cycle_id'), symbol=obj.get('symbol'),
+            direction=obj.get('direction'), approved=obj.get('approved'),
+            gate_reason=obj.get('gate_reason'), result=obj.get('result'),
+            payout=obj.get('payout'),
+            payout_abaixo_piso=obj.get('payout_abaixo_piso'),
+            quorum=obj.get('quorum'),
+            par_trocado_de=obj.get('par_trocado_de'),
+            par_trocado_para=obj.get('par_trocado_para')))
+    return dict(schema_version=1, source='cycle_log', ciclos=ciclos)
+
+
+def read_continuo_decisoes(db_path, *, limit=50):
+    """Decisoes REAIS gravadas pelo runner no run.sqlite (tabela
+    decisions; reasons ex. abortada=reservation_refused). mode=ro,
+    sem schema/migracao, busy_timeout para o runner escrevendo ao lado."""
+    if type(limit) is not int or not 1 <= limit <= 100:
+        raise ValueError('invalid_limit')
+    p = Path(db_path).absolute()
+    if any(is_link(q) for q in (p, *p.parents)):
+        raise ValueError('symlink_forbidden')
+    if not p.is_file():
+        raise ValueError('database_required')
+    conn = sqlite3.connect('file:' + quote(str(p), safe='/') + '?mode=ro',
+                           uri=True, timeout=2)
+    try:
+        conn.execute('PRAGMA query_only=ON')
+        conn.execute('PRAGMA busy_timeout=3000')
+        conn.execute('BEGIN')
+        rows = conn.execute(
+            'SELECT id, signal_id, direction, payout, duration_s,'
+            ' approved, stake, reasons, conta FROM decisions'
+            ' ORDER BY id DESC LIMIT ?', (limit,)).fetchall()
+    finally:
+        conn.close()
+    decisoes = []
+    for rid, sid, direcao, payout, dur, aprovada, stake, reasons, conta in rows:
+        try:
+            motivos = json.loads(reasons) if type(reasons) is str else []
+        except ValueError:
+            motivos = []
+        if type(motivos) is not list:
+            motivos = []
+        decisoes.append(dict(id=rid, signal_id=sid, direction=direcao,
+                             payout=payout, duration_s=dur,
+                             approved=bool(aprovada), stake=stake,
+                             reasons=motivos, conta=conta))
+    return dict(schema_version=1, source='decisions', decisoes=decisoes)

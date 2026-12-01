@@ -1,0 +1,28 @@
+# Modulos LEGADO (parados). DONO: manter parados, sem apagar nem mover ate a versao final rodar.
+# Lido por scripts/inventario_modulos.py (classe 'legado (parado)'). Uma linha por modulo.
+engine/agents/forex_candle_shadow_settlement.py
+engine/agents/forex_shadow_baselines.py
+engine/application/forex_collection_materializer.py
+engine/application/forex_observed_cycle.py
+engine/data/dtrader_capture.py
+engine/data/extra_data_adapters.py
+engine/data/fontes_trilhob.py
+engine/data/forex_news_capture_audit.py
+engine/data/forex_observed_calendar.py
+engine/data/forex_observed_context.py
+engine/data/forex_observed_feed.py
+engine/data/forex_observed_usd.py
+engine/data/forex_prepared_context.py
+engine/data/forex_proposal_transport.py
+engine/data/forex_public_catalog_receipt.py
+engine/data/forex_universe_contract.py
+engine/data/public_research_contract.py
+engine/jobs/forex_context_demo.py
+engine/jobs/forex_demo_host.py
+engine/jobs/forex_shadow_queue.py
+engine/jobs/local_ecosystem_cycle.py
+engine/jobs/metric_context_cycle.py
+engine/signals/volume_profile.py
+engine/signals/vwap.py
+engine/storage/forex_demo_state.py
+engine/storage/forex_shadow_json_export.py

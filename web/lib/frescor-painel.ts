@@ -1,0 +1,34 @@
+// assistente 30/11 (decisão registrada): topo sem conexao nunca mostra estado do
+// robo. Texto pedido: 'SEM CONEXAO COM O PC (ultimo sinal hh:mm)'; se
+// nunca houve sinal, sem hora (nada inventado). Puro, sem React.
+export const LIMITE_VIVO_S = 900;
+
+export function horaBRT(epochS: number | null | undefined): string | null {
+  if (typeof epochS !== 'number' || !Number.isFinite(epochS) || epochS <= 0) return null;
+  return new Intl.DateTimeFormat('pt-BR', {
+    hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'America/Sao_Paulo',
+  }).format(new Date(epochS * 1000));
+}
+
+export interface EntradaRotuloRobo {
+  temDado: boolean;
+  ehRelay: boolean;
+  vivo: boolean;
+  estado: string | null;
+  execucaoPermitida?: boolean;
+  ultimoSinalEpoch: number | null;
+}
+
+export interface RotuloRobo { texto: string; semConexao: boolean }
+
+export function rotuloRobo(e: EntradaRotuloRobo): RotuloRobo {
+  if (!e.temDado || (e.ehRelay && !e.vivo)) {
+    const hora = horaBRT(e.ultimoSinalEpoch);
+    return { texto: hora ? `SEM CONEXÃO COM O PC (último sinal ${hora})` : 'SEM CONEXÃO COM O PC', semConexao: true };
+  }
+  if (e.ehRelay) {
+    const t = e.estado === 'operando' ? 'OPERANDO' : e.estado === 'pausado' ? 'PAUSADO' : e.estado === 'halt' ? 'HALT' : 'AGUARDANDO DADOS';
+    return { texto: `ROBÔ · ${t}`, semConexao: false };
+  }
+  return { texto: `ROBÔ · ${e.execucaoPermitida ? 'LIGADO' : 'PAUSADO'}`, semConexao: false };
+}

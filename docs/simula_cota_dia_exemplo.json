@@ -1,0 +1,280 @@
+{
+ "_aviso": "EXEMPLO. Papeis e rotas: soak de 27/11 mostrou favor e risk_debate em groq gpt-oss-120b, contra e synthesis em nvidia Ultra (fallback gemini), multiround_debate em openrouter :free (session-route-aggregate); a ordem de reserva alem disso e HIPOTESE. Tokens por chamada = so o prompt medido na sonda; Ultra/Gemini/OpenRouter sem tokens medidos e sem limite de tokens. Ciclos, candidatos, top_n, cache e noticias compartilhadas = HIPOTESE. NAO e previsao.",
+ "ciclos_por_dia": 96,
+ "candidatos_por_ciclo": 8,
+ "origem": {
+  "ciclos_por_dia": "HIPOTESE",
+  "candidatos_por_ciclo": "HIPOTESE"
+ },
+ "limites_extra": {
+  "nvidia/nemotron-3.5-lightning:free": {
+   "rpd": 50,
+   "origem": "MEDIDA (sonda2-receipt: /key free_model_daily_requests used 7, limit 50; RPM 20 = DA DOC openrouter.ai/docs)"
+  }
+ },
+ "falha_modelo": {
+  "nvidia/nemotron-3-ultra-550b-a55b": {
+   "cada_n": 8,
+   "origem": "MEDIDA (3 TimeoutError em 25 chamadas = 12%, session-route-aggregate)"
+  }
+ },
+ "agentes": {
+  "favor": {
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750,
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+    "chamadas_por_candidato": "HIPOTESE"
+   }
+  },
+  "contra": {
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750,
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+    "chamadas_por_candidato": "HIPOTESE"
+   }
+  },
+  "analyst_news": {
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750,
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+    "chamadas_por_candidato": "HIPOTESE"
+   }
+  },
+  "multiround_debate": {
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750,
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+    "chamadas_por_candidato": "HIPOTESE"
+   }
+  },
+  "risk_debate": {
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750,
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+    "chamadas_por_candidato": "HIPOTESE"
+   }
+  },
+  "synthesis": {
+   "rotas": [
+    "openai/gpt-oss-120b",
+    "openai/gpt-oss-20b",
+    "qwen/qwen3.8-27b"
+   ],
+   "tokens_por_chamada": 750,
+   "chamadas_por_candidato": 1,
+   "origem": {
+    "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+    "chamadas_por_candidato": "HIPOTESE"
+   }
+  }
+ },
+ "cenarios": [
+  {
+   "nome": "A so Groq, 96 ciclos, 3 cand",
+   "candidatos_por_ciclo": 3
+  },
+  {
+   "nome": "B so Groq, 96 ciclos, 8 cand"
+  },
+  {
+   "nome": "C so Groq, 8 cand, top-2 (ODT_LLM_TOP_N=2, hipotese)",
+   "top_n": 2
+  },
+  {
+   "nome": "D reserva Ultra/Gemini/OpenRouter, 8 cand, top-2",
+   "top_n": 2,
+   "agentes": {
+    "favor": {
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "gemini-3.1-flash-lite"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    },
+    "contra": {
+     "rotas": [
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "gemini-3.1-flash-lite",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    },
+    "analyst_news": {
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    },
+    "multiround_debate": {
+     "rotas": [
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    },
+    "risk_debate": {
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    },
+    "synthesis": {
+     "rotas": [
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "gemini-3.1-flash-lite",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    }
+   }
+  },
+  {
+   "nome": "E D + cache 30% + noticias 15 min (hipoteses)",
+   "top_n": 2,
+   "agentes": {
+    "favor": {
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "gemini-3.1-flash-lite"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    },
+    "contra": {
+     "rotas": [
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "gemini-3.1-flash-lite",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    },
+    "analyst_news": {
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "openai/gpt-oss-20b",
+      "qwen/qwen3.8-27b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     },
+     "compartilhada_min": 15
+    },
+    "multiround_debate": {
+     "rotas": [
+      "nvidia/nemotron-3.5-lightning:free",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    },
+    "risk_debate": {
+     "rotas": [
+      "openai/gpt-oss-120b",
+      "nvidia/nemotron-3-ultra-550b-a55b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    },
+    "synthesis": {
+     "rotas": [
+      "nvidia/nemotron-3-ultra-550b-a55b",
+      "gemini-3.1-flash-lite",
+      "openai/gpt-oss-120b"
+     ],
+     "tokens_por_chamada": 750,
+     "chamadas_por_candidato": 1,
+     "origem": {
+      "tokens_por_chamada": "MEDIDA (so o prompt de 1638 chars da sonda; producao pode diferir)",
+      "chamadas_por_candidato": "HIPOTESE"
+     }
+    }
+   },
+   "cache_fracao_poupada": 0.3
+  }
+ ]
+}

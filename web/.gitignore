@@ -1,0 +1,7 @@
+.vercel
+.env*
+# v22x36d: gerado no prebuild (SHA visivel no painel)
+lib/versao.ts
+
+# build de export local (screenshots/testes)
+out/

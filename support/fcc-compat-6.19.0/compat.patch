@@ -1,0 +1,82 @@
+--- a/api/handlers/chat.py
++++ b/api/handlers/chat.py
+@@ -1,6 +1,7 @@
+ """Chat Completions JSON and SSE through the shared execution and delivery owners."""
+ 
+ from collections.abc import Mapping
++import simplejson
+ 
+ from fastapi.responses import JSONResponse, Response
+ 
+@@ -34,6 +35,13 @@
+ )
+ 
+ 
++class DecimalJSONResponse(JSONResponse):
++    """Serialize SSE-decoded decimals without a lossy float conversion."""
++    def render(self, content: object) -> bytes:
++        return simplejson.dumps(content, use_decimal=True, ensure_ascii=False,
++                                allow_nan=False, separators=(",", ":")).encode("utf-8")
++
++
+ class ChatHandler:
+     def __init__(
+         self,
+@@ -87,7 +95,7 @@
+                         consume(frame)
+                 for frame in decoder.finish_frames():
+                     consume(frame)
+-                return JSONResponse(content=aggregate.result())
++                return DecimalJSONResponse(content=aggregate.result())
+             finally:
+                 await response.aclose()
+         except (Exception, BaseExceptionGroup) as error:
+--- a/core/chat_completions/response.py
++++ b/core/chat_completions/response.py
+@@ -121,6 +121,8 @@
+         self.model = model
+         self.expected_choices = choices
+         self.finished_choices: set[int] = set()
++        self.finish_reasons: dict[int, str] = {}
++        self.native_finish_reasons: dict[int, object] = {}
+         self.completed = False
+ 
+     @property
+@@ -136,16 +138,37 @@
+             )
+         result = deepcopy(payload)
+         result["model"] = self.model
++        kept_choices = []
+         for choice in result.get("choices", []):
+             index = choice.get("index")
+             if not isinstance(index, int) or not 0 <= index < self.expected_choices:
+                 raise chat_failure("Native Chat returned an unexpected choice index")
+             if index in self.finished_choices:
++                delta = choice.get("delta") or {}
++                usage_footer = (
++                    self.model.startswith(("kilo/", "cloudflare/"))
++                    and isinstance(result.get("usage"), dict)
++                    and choice.get("finish_reason") == self.finish_reasons.get(index)
++                    and set(choice) <= {"index", "delta", "finish_reason", "logprobs", "native_finish_reason"}
++                    and choice.get("native_finish_reason") == self.native_finish_reasons.get(index)
++                    and choice.get("native_finish_reason") == self.native_finish_reasons.get(index)
++                    and not choice.get("logprobs")
++                    and isinstance(delta, dict)
++                    and set(delta) <= {"role", "content"}
++                    and delta.get("role") in (None, "assistant")
++                    and delta.get("content") in (None, "")
++                )
++                if usage_footer:
++                    continue
+                 raise chat_failure(
+                     "Native Chat emitted a choice after its finish_reason"
+                 )
+             if choice.get("finish_reason") is not None:
+                 self.finished_choices.add(index)
++                self.finish_reasons[index] = choice["finish_reason"]
++                self.native_finish_reasons[index] = choice.get("native_finish_reason")
++            kept_choices.append(choice)
++        result["choices"] = kept_choices
+         return chat_frame(result)
+ 
+     def finish(self) -> list[str]:

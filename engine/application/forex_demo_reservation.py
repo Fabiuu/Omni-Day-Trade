@@ -1,0 +1,84 @@
+"""Default-OFF local intent reservation rehearsal, not an execution bridge.
+
+Reuses atomic Forex controls. No buy, dispatch, scheduler or authority grant.
+Input provider must recover current source observations, not copied old receipts.
+"""
+import json
+from decimal import Decimal
+from engine.application.forex_decision_evidence import bind_decision_evidence
+from engine.data.deriv_demo_readonly import DemoReadOnlySession
+from engine.risk.manager import RiskManager
+
+
+class ReservationPreparationError(ValueError):
+    pass
+
+
+async def prepare_demo_reservation(*,enabled=False,conn=None,quote_port=None,risk=None,
+        evidence_provider=None,local_key=None,session_start_ms=None,control_session_id=None,
+        min_payout_total=Decimal('1.75'),persistent_risk=False,extra_symbols=None,
+        forex_symbols=None):
+    base=dict(environment='demo',execution_allowed=False,purchase_allowed=False,orders_sent=0)
+    if type(enabled) is not bool:
+        raise ReservationPreparationError('strict_boolean_required')
+    if not enabled:
+        return dict(base,status='disabled')
+    if type(persistent_risk) is not bool:
+        raise ReservationPreparationError('strict_persistent_risk_flag_required')
+    if persistent_risk and (session_start_ms is not None or control_session_id is not None):
+        raise ReservationPreparationError('persistent_risk_rejects_caller_window')
+    if (type(quote_port) is not DemoReadOnlySession or type(risk) is not RiskManager
+            or not callable(evidence_provider) or type(local_key) is not bytes or len(local_key)<16):
+        raise ReservationPreparationError('verified_local_reservation_dependencies_required')
+    if type(min_payout_total) is not Decimal or not min_payout_total.is_finite() or not 1<=min_payout_total<=100:
+        raise ReservationPreparationError('configured_payout_minimum_required')
+    # Opt-in Driver v15 (ensaios em sintetico 24/7): extra_symbols ADITIVO,
+    # propagado ao risk context e a reserva; default None = forex-only.
+    if not (extra_symbols is None or (type(extra_symbols) is frozenset
+            and all(type(s) is str for s in extra_symbols))):
+        raise ReservationPreparationError('invalid_extra_symbols')
+    # v22x37b (decisão registrada): forex_symbols ADITIVO sobre o
+    # namespace frx (universo de 25); default None = 3 majors legado.
+    if not (forex_symbols is None or (type(forex_symbols) is frozenset
+            and all(type(s) is str and s.startswith('frx')
+                    for s in forex_symbols))):
+        raise ReservationPreparationError('invalid_forex_symbols')
+    def bind():
+        args=evidence_provider()
+        if type(args) is not dict or 'conn' in args:
+            raise ReservationPreparationError('current_evidence_provider_required')
+        return bind_decision_evidence(conn=conn,extra_symbols=extra_symbols,
+                                      forex_symbols=forex_symbols,**args)
+    before=bind()
+    handle=await quote_port._prepare_reservation_quote(symbol=before.symbol,direction=before.direction)
+    after=bind()
+    if (before.decision_id,before.signal_id,before.decision_digest,before.entry_ms)!=(
+            after.decision_id,after.signal_id,after.decision_digest,after.entry_ms):
+        raise ReservationPreparationError('binding_changed_during_quote')
+    row=tuple(json.loads(after.canonical_json)['persisted_row'])
+    _ctx_box={}
+    def reserve(pid,scopes):
+        # No await between final session check and this atomic local reservation.
+        context=None
+        start=session_start_ms;sid=control_session_id
+        if persistent_risk:
+            from engine.risk.forex_persistent_session import load_or_create_risk_context
+            context=load_or_create_risk_context(conn,pair_scopes=scopes,now_ms=after.checked_ms,
+                extra_symbols=extra_symbols,forex_symbols=forex_symbols)
+            start=context.session_start_ms;sid=context.control_session_id
+            _ctx_box['context']=context
+        extra={'expected_risk_context':context} if context is not None else {}
+        return risk.reserve_forex_intent(conn,pair_scopes=scopes,session_start_ms=start,
+            day_start_ms=after.checked_ms//86400000*86400000,symbol=after.symbol,
+            decision_id=after.decision_id,proposal_id=pid,created_ms=after.checked_ms,
+            control_session_id=sid,expected_decision_row=row,extra_symbols=extra_symbols,
+            forex_symbols=forex_symbols,**extra)
+    quote_port._consume_reservation_quote(handle,symbol=after.symbol,direction=after.direction,
+        local_key=local_key,reserve=reserve,min_payout_total=min_payout_total)
+    # v22x36f (DRY 1149): o risk context DA RESERVA volta no resultado
+    # (chave aditiva; None sem persistent_risk) para o dispatch da borda
+    # NAO recarregar DDL/PRAGMA dentro da janela de frescor de 2s da
+    # intent - corrida da virada 11:59:59-12:00 (fresh_exact_intent).
+    return dict(base,status='local_intent_reserved_no_dispatch',decision_id=after.decision_id,
+        evidence_digest=after.evidence_digest,needs_dispatch_and_reconciliation=True,
+        risk_context=_ctx_box.get('context'))

@@ -1,0 +1,147 @@
+{
+  "started_at": "2026-11-07T19:48:06.612750+00:00",
+  "endpoint": "wss://api.derivws.com/trading/v1/options/ws/public",
+  "connections_attempted": 1,
+  "subscription_requests": 1,
+  "pings": 19,
+  "forget_attempts": 1,
+  "frames": 320,
+  "received_bytes": 88227,
+  "ticks": 301,
+  "closed_candles": [
+    {
+      "epoch": 1794080940,
+      "open": 542.72,
+      "high": 543.48,
+      "low": 542.5,
+      "close": 542.92,
+      "symbol": "R_100",
+      "granularity_s": 60,
+      "source": "current_public_tick_aggregate",
+      "broker_settlement_verified": false
+    },
+    {
+      "epoch": 1794081000,
+      "open": 542.91,
+      "high": 543.8,
+      "low": 542.42,
+      "close": 542.74,
+      "symbol": "R_100",
+      "granularity_s": 60,
+      "source": "current_public_tick_aggregate",
+      "broker_settlement_verified": false
+    },
+    {
+      "epoch": 1794081060,
+      "open": 542.98,
+      "high": 543.62,
+      "low": 542.79,
+      "close": 543.16,
+      "symbol": "R_100",
+      "granularity_s": 60,
+      "source": "current_public_tick_aggregate",
+      "broker_settlement_verified": false
+    },
+    {
+      "epoch": 1794081120,
+      "open": 543.07,
+      "high": 543.28,
+      "low": 541.96,
+      "close": 541.96,
+      "symbol": "R_100",
+      "granularity_s": 60,
+      "source": "current_public_tick_aggregate",
+      "broker_settlement_verified": false
+    },
+    {
+      "epoch": 1794081180,
+      "open": 541.99,
+      "high": 542.79,
+      "low": 541.74,
+      "close": 542.5,
+      "symbol": "R_100",
+      "granularity_s": 60,
+      "source": "current_public_tick_aggregate",
+      "broker_settlement_verified": false
+    },
+    {
+      "epoch": 1794081240,
+      "open": 542.33,
+      "high": 543.34,
+      "low": 542.1,
+      "close": 543.34,
+      "symbol": "R_100",
+      "granularity_s": 60,
+      "source": "current_public_tick_aggregate",
+      "broker_settlement_verified": false
+    },
+    {
+      "epoch": 1794081300,
+      "open": 543.38,
+      "high": 544.1,
+      "low": 542.91,
+      "close": 543.06,
+      "symbol": "R_100",
+      "granularity_s": 60,
+      "source": "current_public_tick_aggregate",
+      "broker_settlement_verified": false
+    },
+    {
+      "epoch": 1794081360,
+      "open": 543.05,
+      "high": 543.62,
+      "low": 542.36,
+      "close": 542.61,
+      "symbol": "R_100",
+      "granularity_s": 60,
+      "source": "current_public_tick_aggregate",
+      "broker_settlement_verified": false
+    },
+    {
+      "epoch": 1794081420,
+      "open": 542.76,
+      "high": 543.44,
+      "low": 542.46,
+      "close": 542.46,
+      "symbol": "R_100",
+      "granularity_s": 60,
+      "source": "current_public_tick_aggregate",
+      "broker_settlement_verified": false
+    }
+  ],
+  "source": "current_public_tick_aggregate",
+  "broker_settlement_verified": false,
+  "connected_at": "2026-11-07T19:48:06.950242+00:00",
+  "first_tick_at": "2026-11-07T19:48:07.039690+00:00",
+  "tick_fields": [
+    "ask",
+    "bid",
+    "epoch",
+    "id",
+    "pip_size",
+    "quote",
+    "symbol"
+  ],
+  "response_fields": [
+    "echo_req",
+    "msg_type",
+    "req_id",
+    "subscription",
+    "tick"
+  ],
+  "first_tick": {
+    "epoch": 1794080886,
+    "symbol": "R_100",
+    "quote": 543.76
+  },
+  "stop_reason": "pilot_duration_complete",
+  "forget_ack": true,
+  "ended_at": "2026-11-07T19:58:06.763437+00:00",
+  "elapsed_seconds": 600.151,
+  "rss_peak_kib": 29184,
+  "tick_ring_count": 301,
+  "closed_ring_count": 9,
+  "last_tick_epoch": 1794081486,
+  "open_candle_not_flushed": true,
+  "active": false
+}

@@ -1,0 +1,129 @@
+"""saldo.json do runner (opt-in ODT_SALDO_JSON, DEMO, USD, so leitura).
+
+Grava o saldo DEMO que o runner JA conhece, sem request extra:
+  boot   : retorno do session.balance() (leitura) apos a sessao verificada;
+  BUY    : balance_after do recibo;
+  settle : saldo anterior + sell_price do contrato liquidado.
+Escrita atomica. Falha nunca derruba o runner: conta em _FALHAS.
+O relay le com le_saldo(): saldo mais velho que max_idade_s = None
+("sem dado"), nunca valor velho como atual.
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import time
+from decimal import Decimal
+from pathlib import Path
+
+from engine.ops.linkguard import is_link
+
+NOME = 'saldo.json'
+MAX_IDADE_S = 600
+_FALHAS = {'grava': 0, 'le': 0}
+
+
+def _num(v):
+    if isinstance(v, bool):
+        return None
+    try:
+        x = float(Decimal(str(v)))
+    except Exception:
+        return None
+    if not math.isfinite(x) or x < 0 or x > 1e9:
+        return None
+    return x
+
+
+def _grava(work_root, saldo, fonte, agora):
+    root = Path(work_root)
+    alvo = root / NOME
+    try:
+        if is_link(root) or is_link(alvo):
+            _FALHAS['grava'] += 1
+            return False
+        dados = {'saldo_demo': round(saldo, 2),
+                 'ts_epoch': int(agora if agora is not None else time.time()),
+                 'fonte': fonte, 'environment': 'demo', 'currency': 'USD'}
+        tmp = root / (NOME + '.tmp')
+        tmp.write_text(json.dumps(dados), encoding='utf-8')
+        os.replace(tmp, alvo)
+        return True
+    except OSError:
+        _FALHAS['grava'] += 1
+        return False
+
+
+def grava_boot(work_root, retorno, *, environment, agora=None):
+    """retorno = dict de session.balance() (balance, currency)."""
+    if environment != 'demo' or type(retorno) is not dict:
+        return False
+    if retorno.get('currency') != 'USD':
+        return False
+    v = _num(retorno.get('balance'))
+    if v is None:
+        return False
+    return _grava(work_root, v, 'balance_boot', agora)
+
+
+def grava_recibo(work_root, raw_recibo, *, agora=None):
+    """raw_recibo = JSON do recibo do BUY (campo buy.balance_after).
+    So atualiza se ja existe base DEMO/USD (boot gravou)."""
+    if _le_base(work_root) is None:
+        return False
+    try:
+        d = json.loads(raw_recibo) if not isinstance(
+            raw_recibo, dict) else raw_recibo
+        v = _num(d['buy']['balance_after'])
+    except (ValueError, KeyError, TypeError):
+        return False
+    if v is None:
+        return False
+    return _grava(work_root, v, 'buy_balance_after', agora)
+
+
+def aplica_settle(work_root, sell_price, *, agora=None):
+    base = _le_base(work_root)
+    sp = _num(sell_price)
+    if base is None or sp is None:
+        return False
+    return _grava(work_root, base['saldo_demo'] + sp, 'settle', agora)
+
+
+def _le_base(work_root):
+    alvo = Path(work_root) / NOME
+    try:
+        if is_link(alvo):
+            return None
+        d = json.loads(alvo.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if (type(d) is not dict or d.get('environment') != 'demo'
+            or d.get('currency') != 'USD'
+            or _num(d.get('saldo_demo')) is None
+            or type(d.get('ts_epoch')) is not int):
+        return None
+    return d
+
+
+def le_saldo(work_root, *, agora=None, max_idade_s=MAX_IDADE_S):
+    """(saldo, ts_epoch) ou None (ausente, invalido, velho ou futuro)."""
+    d = _le_base(work_root)
+    if d is None:
+        return None
+    t = float(agora if agora is not None else time.time())
+    idade = t - d['ts_epoch']
+    if idade > max_idade_s or idade < -60:
+        return None
+    return float(d['saldo_demo']), d['ts_epoch']
+
+
+def ultimo_saldo(work_root):
+    """(saldo, ts_epoch) do ultimo saldo.json valido (DEMO/USD), SEM limite
+    de idade. So exibicao: quem usa deve mostrar o horario (ODT_SALDO_ULTIMO).
+    Ausente/invalido/futuro = None (nunca inventa)."""
+    d = _le_base(work_root)
+    if d is None or d['ts_epoch'] > time.time() + 60:
+        return None
+    return float(d['saldo_demo']), d['ts_epoch']

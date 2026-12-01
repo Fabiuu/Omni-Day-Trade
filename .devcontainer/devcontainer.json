@@ -1,0 +1,29 @@
+{
+  "name": "omnidayt-codex",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12"
+    },
+    "ghcr.io/devcontainers/features/sshd:1": {
+      "version": "latest"
+    }
+  },
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "8gb",
+    "storage": "32gb"
+  },
+  "postCreateCommand": "bash ops/bootstrap-codex.sh",
+  "customizations": {
+    "codespaces": {
+      "openFiles": [
+        "docs/references/bootstrap-codex.md"
+      ]
+    }
+  },
+  "postStartCommand": "bash ops/watchdog.sh || true"
+}

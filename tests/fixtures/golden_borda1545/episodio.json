@@ -1,0 +1,12 @@
+{
+ "borda_epoch": 1796064300,
+ "direction": "PUT",
+ "payout": 1.9,
+ "ask_price": 1.0,
+ "stake": 1.0,
+ "contract_id": 22361801119,
+ "proposal_id": "d4193052-068e-4a5a-9d99-ac78c909591d",
+ "desempate": "confianca",
+ "quorum": "nao",
+ "fonte": "golden_pack_borda1545-c4d096a3.zip (Driver, PC HOST-LOCAL, build hotfix 4, sha256 8dd29ac6a18809f2db83435b209a031b44d60419311c34fb751a10c770c97204)"
+}

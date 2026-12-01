@@ -1,0 +1,3 @@
+# nome/aridade | motivo (obrigatorio). Nao "consertar" sem decisão registrada.
+pairs/1 | engine/ops/coleta_publica_deriv.py e porte byte-fiel do coletor reviewed-v10 com hash pinado (engine/ops/coleta_publica_pins.json); unificar com deriv_demo_common mudaria o hash e a prova do Driver
+is_link/1 (copia inline em scripts/host_supervise.py:executable_allowed) | o script roda FORA do pacote (junto de safe_runtime/trainer, ausentes do repo) e a funcao e carregada isolada pelo teste antigo; nao pode importar engine.ops.linkguard. Paridade provada em tests/test_host_is_link_paridade.py (arquivo, symlink, junction, erro de leitura fail-closed).

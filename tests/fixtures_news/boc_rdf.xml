@@ -1,0 +1,153 @@
+<?xml version="1.0"?><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:cb="http://www.cbwiki.net/wiki/index.php/Specification_1.2/" xmlns:georss="http://www.georss.org/georss" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.w3.org/1999/02/22-rdf-syntax-ns# rdf.xsd">
+<channel rdf:about="https://www.bankofcanada.ca/content_type/press-releases/feed/">
+    <title>Press Releases - Bank of Canada</title>
+    <link>https://www.bankofcanada.ca/rss-feeds/</link>
+    <description>Bank of Canada RSS Feeds</description>
+    <items>
+        <rdf:Seq>
+                        <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/11/bank-of-canada-governor-tiff-macklem-to-step-down-in-june-2027/"/>
+                            <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/11/joint-statement-of-the-government-of-canada-and-the-bank-of-canada-on-the-renewal-of-the-monetary-policy-framework-2026/"/>
+                            <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/10/fad-press-release-2026-10-28/"/>
+                            <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/09/bank-canada-board-launches-process-fill-external-deputy-governor-position/"/>
+                            <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/09/bank-canada-unveils-new-vertical-20-bank-note/"/>
+                            <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/09/fad-press-release-2026-09-02/"/>
+                            <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/07/g7-2026-cross-border-coordination-exercise-cbce/"/>
+                            <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/07/bank-canada-publishes-2027-schedule-policy-interest-rate-announcements-other-major-publications/"/>
+                            <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/07/fad-press-release-2026-07-15/"/>
+                            <rdf:li rdf:resource="https://www.bankofcanada.ca/2026/06/bank-canada-publishes-report-monetary-policy-framework-consultations/"/>
+                    </rdf:Seq>
+    </items>
+    <dc:language>en</dc:language>
+    <dc:date>2026-11-26T21:04:40+00:00</dc:date>
+</channel>
+<item rdf:about="https://www.bankofcanada.ca/2026/11/bank-of-canada-governor-tiff-macklem-to-step-down-in-june-2027/">
+    <title>Bank of Canada Governor Tiff Macklem to step down in June 2027</title>
+    <link>https://www.bankofcanada.ca/2026/11/bank-of-canada-governor-tiff-macklem-to-step-down-in-june-2027/</link>
+    <description>The Board of Directors of the Bank of Canada announced today that Governor Tiff Macklem has informed them that he will not seek a second term as Governor when his seven-year term expires on June&amp;nbsp;2, 2027.</description>
+    <dc:date>2026-11-16T10:00:04+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>Bank of Canada Governor Tiff Macklem to step down in June 2027</cb:simpleTitle>
+            <cb:occurrenceDate>2026-11-16</cb:occurrenceDate>
+        </cb:news>
+</item>
+<item rdf:about="https://www.bankofcanada.ca/2026/11/joint-statement-of-the-government-of-canada-and-the-bank-of-canada-on-the-renewal-of-the-monetary-policy-framework-2026/">
+    <title>Joint Statement of the Government of Canada and the Bank of Canada on the Renewal of the Monetary Policy Framework</title>
+    <link>https://www.bankofcanada.ca/2026/11/joint-statement-of-the-government-of-canada-and-the-bank-of-canada-on-the-renewal-of-the-monetary-policy-framework-2026/</link>
+    <description>The Government and the Bank agree that monetary policy must work to promote the economic and financial well-being of Canadians. We also agree that the best way monetary policy can do this is by keeping inflation low, stable and predictable, thereby protecting Canadians from large increases in the cost of living.</description>
+    <dc:date>2026-11-05T16:00:19+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>Joint Statement of the Government of Canada and the Bank of Canada on the Renewal of the Monetary Policy Framework</cb:simpleTitle>
+            <cb:occurrenceDate>2026-11-05</cb:occurrenceDate>
+        </cb:news>
+</item>
+<item rdf:about="https://www.bankofcanada.ca/2026/10/fad-press-release-2026-10-28/">
+    <title>Bank of Canada raises the policy rate by 25 basis points to 2½%</title>
+    <link>https://www.bankofcanada.ca/2026/10/fad-press-release-2026-10-28/</link>
+    <description>The Bank of Canada today increased its target for the overnight rate by 25 basis points to 2.5%, with the Bank Rate at 2.75% and the deposit rate at 2.45%.</description>
+    <dc:date>2026-10-28T09:47:20+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>Bank of Canada raises the policy rate by 25 basis points to 2½%</cb:simpleTitle>
+            <cb:occurrenceDate>2026-10-28</cb:occurrenceDate>
+        </cb:news>
+</item>
+<item rdf:about="https://www.bankofcanada.ca/2026/09/bank-canada-board-launches-process-fill-external-deputy-governor-position/">
+    <title>Bank of Canada Board launches process to fill external Deputy Governor position</title>
+    <link>https://www.bankofcanada.ca/2026/09/bank-canada-board-launches-process-fill-external-deputy-governor-position/</link>
+    <description>The Board of Directors of the Bank of Canada has initiated a recruitment process to fill the external Deputy Governor position left vacant by the appointment of Nicolas Vincent as a full-time Deputy Governor.</description>
+    <dc:date>2026-09-10T11:00:09+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>Bank of Canada Board launches process to fill external Deputy Governor position</cb:simpleTitle>
+            <cb:occurrenceDate>2026-09-10</cb:occurrenceDate>
+        </cb:news>
+</item>
+<item rdf:about="https://www.bankofcanada.ca/2026/09/bank-canada-unveils-new-vertical-20-bank-note/">
+    <title>Bank of Canada unveils new vertical $20 bank note</title>
+    <link>https://www.bankofcanada.ca/2026/09/bank-canada-unveils-new-vertical-20-bank-note/</link>
+    <description>Her Excellency the Right Honourable Louise Arbour, Governor General of Canada, and the Honourable Wayne Long, Secretary of State (Canada Revenue Agency and Financial Institutions), joined Bank of Canada Governor Tiff Macklem today at an event to unveil Canada’s new vertical $20 bank note featuring a portrait of His Majesty King Charles III.</description>
+    <dc:date>2026-09-03T13:20:16+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>Bank of Canada unveils new vertical $20 bank note</cb:simpleTitle>
+            <cb:occurrenceDate>2026-09-03</cb:occurrenceDate>
+        </cb:news>
+</item>
+<item rdf:about="https://www.bankofcanada.ca/2026/09/fad-press-release-2026-09-02/">
+    <title>Bank of Canada maintains the policy rate at 2¼%</title>
+    <link>https://www.bankofcanada.ca/2026/09/fad-press-release-2026-09-02/</link>
+    <description>The Bank of Canada today held its target for the overnight rate at 2.25%, with the Bank Rate at 2.5% and the deposit rate at 2.20%.</description>
+    <dc:date>2026-09-02T09:47:53+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>Bank of Canada maintains the policy rate at 2¼%</cb:simpleTitle>
+            <cb:occurrenceDate>2026-09-02</cb:occurrenceDate>
+        </cb:news>
+</item>
+<item rdf:about="https://www.bankofcanada.ca/2026/07/g7-2026-cross-border-coordination-exercise-cbce/">
+    <title>G7 2026 Cross-Border Coordination Exercise (CBCE)</title>
+    <link>https://www.bankofcanada.ca/2026/07/g7-2026-cross-border-coordination-exercise-cbce/</link>
+    <description>The G7 Cyber Expert Group (CEG) successfully concluded its 2026 Cross-border coordination exercise (CBCE) on May 18, 2026. This exercise demonstrates the Group’s ongoing commitment to strengthening cyber resilience across the G7 financial sector.</description>
+    <dc:date>2026-07-31T09:30:53+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>G7 2026 Cross-Border Coordination Exercise (CBCE)</cb:simpleTitle>
+            <cb:occurrenceDate>2026-07-31</cb:occurrenceDate>
+        </cb:news>
+</item>
+<item rdf:about="https://www.bankofcanada.ca/2026/07/bank-canada-publishes-2027-schedule-policy-interest-rate-announcements-other-major-publications/">
+    <title>Bank of Canada publishes its 2027 schedule for policy interest rate announcements and other major publications</title>
+    <link>https://www.bankofcanada.ca/2026/07/bank-canada-publishes-2027-schedule-policy-interest-rate-announcements-other-major-publications/</link>
+    <description>The Bank of Canada today published its 2027 schedule for policy interest rate announcements and the release of the quarterly Monetary Policy Report.</description>
+    <dc:date>2026-07-27T10:00:38+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>Bank of Canada publishes its 2027 schedule for policy interest rate announcements and other major publications</cb:simpleTitle>
+            <cb:occurrenceDate>2026-07-27</cb:occurrenceDate>
+        </cb:news>
+</item>
+<item rdf:about="https://www.bankofcanada.ca/2026/07/fad-press-release-2026-07-15/">
+    <title>Bank of Canada maintains the policy rate at 2¼%</title>
+    <link>https://www.bankofcanada.ca/2026/07/fad-press-release-2026-07-15/</link>
+    <description>The Bank of Canada today held its target for the overnight rate at 2.25%, with the Bank Rate at 2.5% and the deposit rate at 2.20%.</description>
+    <dc:date>2026-07-15T09:47:46+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>Bank of Canada maintains the policy rate at 2¼%</cb:simpleTitle>
+            <cb:occurrenceDate>2026-07-15</cb:occurrenceDate>
+        </cb:news>
+</item>
+<item rdf:about="https://www.bankofcanada.ca/2026/06/bank-canada-publishes-report-monetary-policy-framework-consultations/">
+    <title>Bank of Canada publishes report on  monetary policy framework consultations</title>
+    <link>https://www.bankofcanada.ca/2026/06/bank-canada-publishes-report-monetary-policy-framework-consultations/</link>
+    <description>The Bank of Canada today published a report summarizing the feedback it received from stakeholders and the Canadian public during consultations on its monetary policy framework.</description>
+    <dc:date>2026-06-25T15:00:55+00:00</dc:date>
+    <dc:language>en</dc:language>
+
+        <cb:news rdf:parseType="Resource">
+            <rdf:type rdf:resource="http://www.cbwiki.net/wiki/index.php/RSS-CB_1.2_RDF_Schema#Announcement"/>
+            <cb:simpleTitle>Bank of Canada publishes report on  monetary policy framework consultations</cb:simpleTitle>
+            <cb:occurrenceDate>2026-06-25</cb:occurrenceDate>
+        </cb:news>
+</item>
+</rdf:RDF>

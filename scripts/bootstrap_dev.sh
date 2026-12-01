@@ -1,0 +1,56 @@
+#!/bin/sh
+# v22x36g (decisão registrada): recria o ambiente de dev local NUM comando:
+# clone da branch task/, CPython 3.13 (via uv), venv com as deps do
+# repo + pytest-timeout, e o binario do gitleaks.
+# SEM segredo aqui: a credencial do GitHub vem do GIT_ASKPASS ja
+# configurado pelo operador (token fica no cofre, nunca neste script).
+# Uso: scripts/bootstrap_dev.sh [dir_clone] [branch]
+#   Env opcionais: VENV_DIR (default /tmp/venv313), GITLEAKS_BIN
+#   (default /tmp/gitleaks), UV_DIR (default $HOME/.local/bin).
+set -eu
+
+DIR="${1:-/tmp/omni-v22x36}"
+BRANCH="${2:-task/wip-v22x36b}"
+VENV="${VENV_DIR:-/tmp/venv313}"
+GLEAKS="${GITLEAKS_BIN:-/tmp/gitleaks}"
+UV_DIR="${UV_DIR:-$HOME/.local/bin}"
+
+# 1) clone + branch (idempotente)
+if [ ! -d "$DIR/.git" ]; then
+  git clone "https://github.com/Fabiuu/Omni-Day-Trade.git" "$DIR"
+fi
+cd "$DIR"
+git fetch --all --prune
+git checkout "$BRANCH"
+git pull --ff-only origin "$BRANCH"
+
+# 2) uv + CPython 3.13 (websockets 17.4 / pandas-ta exigem >= 3.12;
+#    o python3 do sistema pode ser mais velho e nao serve)
+if [ ! -x "$UV_DIR/uv" ]; then
+  curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$UV_DIR" sh
+fi
+"$UV_DIR/uv" python install 3.13
+if [ ! -x "$VENV/bin/python" ]; then
+  "$UV_DIR/uv" venv "$VENV" --python 3.13 --seed
+fi
+
+# 3) deps. A ordem importa: o pin do aceite1 vem depois do requirements
+#    principal (o conflito idna do ccxt fica so como aviso); o dev vem
+#    por ultimo. pytest-timeout e exigido pelo conftest (timeout_method)
+#    mas nao esta pinado nos requirements.
+"$VENV/bin/pip" install -q -r requirements.txt
+"$VENV/bin/pip" install -q -r requirements-aceite1.txt
+"$VENV/bin/pip" install -q -r requirements-dev.txt pytest-timeout
+
+# 4) gitleaks (binario unico em /tmp)
+if [ ! -x "$GLEAKS" ]; then
+  mkdir -p "$(dirname "$GLEAKS")"
+  curl -sL -o /tmp/gitleaks-bin.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz"
+  tar -xzf /tmp/gitleaks-bin.tar.gz -C "$(dirname "$GLEAKS")" gitleaks
+  chmod +x "$GLEAKS"
+  rm -f /tmp/gitleaks-bin.tar.gz
+fi
+
+echo "bootstrap OK: dir=$DIR branch=$BRANCH venv=$VENV gitleaks=$GLEAKS"
+"$VENV/bin/python" --version
+"$GLEAKS" version

@@ -1,0 +1,1730 @@
+"""v22x4 (decisão registrada aprovado (a); 02:20:42 projeto Supabase NOVO,
+free sa-east-1, so para o Omni Day Trade): relay do painel Vercel.
+
+PC OUTBOUND ONLY (nada de porta aberta no Windows): o runner empurra
+status (resumo do ciclo, votos, erros/tracebacks REDIGIDOS) na tabela
+odt_status e faz POLLING da tabela odt_commands; cada comando chega
+ASSINADO (HMAC-SHA256 sobre ts.nonce.kind.payload canonico) e so e
+executado com assinatura valida, janela de 300s e nonce inedito
+(persistidos em relay-nonces.json do work_root). Comandos v1: 'stop'
+(grava STOP_DONO persistente - a MESMA sentinela do botao PARAR
+TUDO, so o dono remove) e 'resume' (remove STOP_DONO).
+
+DEFAULT OFF: sem ODT_RELAY_ENABLED=1 o modulo nem abre socket.
+Segredos NUNCA no Git: SUPABASE_URL, SUPABASE_RELAY_KEY (service
+role) e ODT_RELAY_HMAC_SECRET vem de env/Credential Manager (o dono
+provisiona de manha). Zero deps novas: REST puro via httpx.
+Falha de rede/relay NUNCA derruba o ciclo: o loop absorve e segue.
+"""
+from __future__ import annotations
+
+from contextlib import closing
+import asyncio
+import hashlib
+import hmac
+import json
+import os
+import re
+import time
+from pathlib import Path
+
+from engine.ops.linkguard import is_link
+
+from engine.storage.forex_operation_store import listar_json_ops
+from engine.storage.forex_operation_json import (_FOREX_SYMBOLS,
+                                                 normalize_operation)
+
+JANELA_COMANDO_S = 300
+# v22x37zd: ativar REAL por comando assinado vale so 120 s.
+JANELA_REAL_S = 120
+REAL_CONFIRMACAO = 'LIGAR REAL'
+NONCES_MAX = 200
+TEXTO_MAX = 500
+TABELA_STATUS = 'odt_status'
+TABELA_COMANDOS = 'odt_commands'
+
+_RE_SEGREDO = re.compile(
+    r'(sk-[A-Za-z0-9_\-]{8,}|eyJ[A-Za-z0-9_\-\.]{20,}|'
+    r'Bearer\s+\S+|apikey["\s:=]+\S+)', re.IGNORECASE)
+
+
+def sanitizar_erro(texto):
+    """Redige padroes de chave/token e corta em TEXTO_MAX chars."""
+    if type(texto) is not str:
+        texto = repr(texto)
+    limpo = _RE_SEGREDO.sub('***', texto).replace('\n', ' ').replace('\r', ' ')
+    return limpo[:TEXTO_MAX]
+
+
+def sanitizar_votos(votos):
+    """v22x19 (Driver 08:06 achado 3): redige segredos nas STRINGS sem
+    truncar a ESTRUTURA do JSON (o corte de 500c antes do json.loads
+    quebrava o parse e derrubava a linha inteira de votos)."""
+    if type(votos) is not dict:
+        return {}
+    limpo = {}
+    for k, v in votos.items():
+        chave = str(k)
+        if type(v) is dict:
+            limpo[chave] = sanitizar_votos(v)
+        elif type(v) is str:
+            limpo[chave] = _RE_SEGREDO.sub('***', v)[:TEXTO_MAX]
+        elif type(v) in (int, float, bool) or v is None:
+            limpo[chave] = v
+        else:
+            limpo[chave] = sanitizar_erro(repr(v))
+    return limpo
+
+
+def _canonico(payload):
+    return json.dumps(payload if payload is not None else {},
+                      ensure_ascii=True, allow_nan=False,
+                      sort_keys=True, separators=(',', ':'))
+
+
+def assinar_comando(segredo, ts, nonce, kind, payload):
+    """HMAC-SHA256 hex sobre '<ts>.<nonce>.<kind>.<payload canonico>'."""
+    if type(segredo) is not str or not segredo:
+        raise ValueError('segredo do relay ausente')
+    msg = (str(int(ts)) + '.' + str(nonce) + '.' + str(kind)
+           + '.' + _canonico(payload))
+    return hmac.new(segredo.encode('utf-8'), msg.encode('utf-8'),
+                    hashlib.sha256).hexdigest()
+
+
+def verificar_comando(segredo, row, *, agora=None, janela_s=JANELA_COMANDO_S,
+                      nonces_vistos=()):
+    """Valida assinatura + janela + nonce inedito. True = executavel."""
+    if agora is None:
+        agora = time.time
+    if type(row) is not dict:
+        return False
+    try:
+        ts = int(row.get('ts'))
+        nonce = str(row.get('nonce'))
+        kind = str(row.get('kind'))
+        sig = str(row.get('sig'))
+    except (TypeError, ValueError):
+        return False
+    # v22x36f (registroitem 1): set_stake = valor da entrada
+    # pelo painel (DEMO muda direto; REAL segue so por clique humano).
+    # v22x37zd: real_ativar / real_desativar (REAL pelo site).
+    # v22x37ze: pause/unpause entram na lista (antes o site os enfileirava
+    # mas o PC os descartava aqui; executar_comando ja os tratava).
+    if kind not in ('stop', 'resume', 'pause', 'unpause', 'set_stake',
+                    'real_ativar', 'real_desativar',
+                    'backtest') or not nonce or not sig:
+        return False
+    if kind == 'real_ativar':
+        janela_s = min(float(janela_s), JANELA_REAL_S)
+    if abs(float(agora()) - ts) > float(janela_s):
+        return False
+    if nonce in set(nonces_vistos):
+        return False
+    esperado = assinar_comando(segredo, ts, nonce, kind,
+                               row.get('payload'))
+    return hmac.compare_digest(sig, esperado)
+
+
+def carregar_nonces(work_root):
+    try:
+        dados = json.loads((Path(work_root) / 'relay-nonces.json')
+                           .read_text(encoding='utf-8'))
+        if type(dados) is list:
+            return [str(n) for n in dados][-NONCES_MAX:]
+    except (OSError, ValueError):
+        pass
+    return []
+
+
+def gravar_nonces(work_root, nonces):
+    destino = Path(work_root) / 'relay-nonces.json'
+    tmp = destino.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(list(nonces)[-NONCES_MAX:],
+                              ensure_ascii=True), encoding='utf-8')
+    tmp.replace(destino)
+
+
+def _pin_do_cofre():
+    """PIN (loginid da conta REAL) SO do cofre DPAPI do PC. Sem cofre,
+    sem PIN ou erro = None (fail-closed). Nunca loga o valor."""
+    try:
+        import os
+        from engine.ops.secret_store import SecretStore
+        base = os.environ.get('OMNI_SECRET_DIR') or os.path.join(
+            os.environ.get('LOCALAPPDATA') or os.path.expanduser('~'),
+            'OmniDayT', 'secrets')
+        valor = SecretStore(base).load('real_pin')
+        return valor.strip() if type(valor) is str and valor.strip() else None
+    except Exception:
+        return None
+
+
+def _num_real(v):
+    if type(v) is not str or re.fullmatch(
+            r'[0-9]{1,6}(\.[0-9]{1,2})?', v) is None:
+        return None
+    n = float(v)
+    return n if n > 0 else None
+
+
+def _inicia_backtest(work_root, payload):
+    """Botao 'Rodar backtest' (item 6). Processo separado e leve, so
+    leitura do runner; escreve so em work/backtest/. payload:
+    {'grafico': '0'|'1'} (string; grafico desligado por padrao)."""
+    import subprocess
+    import sys
+    from engine.backtest import job
+    g = payload.get('grafico') if type(payload) is dict else None
+    if g not in ('0', '1', None):
+        return 'backtest_recusado_formato'
+    if job.rodando(work_root):
+        return 'backtest_ja_rodando'
+    kw = {}
+    if os.name == 'nt':
+        si = subprocess.STARTUPINFO()
+        si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+        si.wShowWindow = 0
+        kw = dict(creationflags=(subprocess.CREATE_NO_WINDOW
+                                 | 0x00004000), startupinfo=si)
+    cmd = [sys.executable, '-m', 'engine.backtest.job', str(work_root)]
+    if g == '1':
+        cmd.append('--grafico')
+    job.grava_estado(work_root, {'estado': 'rodando', 'feito': 0,
+                                 'total': len(job.PARES_25), 'par': None,
+                                 'fase': 'inicio', 'grafico': g == '1',
+                                 'iniciado': int(time.time()),
+                                 'atualizado': int(time.time())})
+    try:
+        subprocess.Popen(cmd, cwd=str(Path(__file__).resolve().parents[2]),
+                         stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, **kw)
+    except OSError:
+        job.grava_estado(work_root, {'estado': 'erro', 'erro': 'spawn',
+                                     'atualizado': int(time.time())})
+        return 'backtest_falhou_spawn'
+    return 'backtest_iniciado'
+
+
+def _backtest_bloco(work_root):
+    """Estado do backtest para o painel (progresso e, pronto, a tabela)."""
+    try:
+        from engine.backtest import job
+        e = job.le_estado(work_root)
+        if e is None:
+            return None
+        if e.get('estado') == 'rodando' and not job.rodando(work_root):
+            e = dict(e, estado='erro', erro='travado')
+        return json.loads(json.dumps(e, allow_nan=False))
+    except Exception:
+        return None
+
+
+def executar_comando(work_root, kind, payload=None, *, pin_loader=None):
+    """stop grava STOP_DONO persistente. v22x19 (Driver 08:06 achado 5
+    + sentinela sagrada): resume NUNCA remove STOP_DONO por fila
+    externa - so o dono cria/remove. O ack registra a recusa."""
+    from engine.application.forex_demo_stop_server import _gravar_stop_file
+    stop_file = Path(work_root) / 'STOP_DONO'
+    if kind == 'stop':
+        _gravar_stop_file(stop_file)
+        return 'stopped'
+    if kind == 'resume':
+        return 'resume_recusado_somente_dono'
+    # v22x37zd (decisão registrada): REAL pelo site. O comando traz so
+    # intencao + confirmacao dupla + stake + limite; o PIN NUNCA
+    # trafega (vem do cofre do PC). Qualquer falha = nao ativa.
+    if kind == 'real_desativar':
+        from engine.ops import real_config
+        real_config.desativar(work_root)
+        return 'real_desativado'
+    if kind == 'real_ativar':
+        from engine.ops import real_config
+        p = payload if type(payload) is dict else {}
+        if (p.get('confirmacao_1') != REAL_CONFIRMACAO
+                or p.get('confirmacao_2') != REAL_CONFIRMACAO
+                or type(p.get('intencao_ts')) is not int):
+            return 'real_recusado_sem_confirmacao_dupla'
+        stake = _num_real(p.get('stake_usd'))
+        limite = _num_real(p.get('limite_usd'))
+        if stake is None or limite is None:
+            return 'real_recusado_parametros'
+        pin = (pin_loader or _pin_do_cofre)()
+        if not pin:
+            return 'real_recusado_sem_pin_no_cofre'
+        try:
+            real_config.ativar(stake, limite, pin, root=work_root)
+            if not real_config.registrar_clique(work_root):
+                real_config.desativar(work_root)
+                return 'real_recusado_sem_sessao'
+        except real_config.AtivacaoRecusada:
+            return 'real_recusado_parametros'
+        return 'real_ativado'
+    if kind == 'backtest':
+        return _inicia_backtest(work_root, payload)
+    # v22x36d (decisão registrada): pausa NORMAL separada da emergencia.
+    # STOP_DONO segue sagrado (so o dono cria/remove); PAUSA_NORMAL e
+    # criada/removida pela fila assinada e so trava NOVAS entradas.
+    if kind == 'pause':
+        (Path(work_root) / 'PAUSA_NORMAL').write_text(
+            'relay\n', encoding='utf-8')
+        return 'paused'
+    if kind == 'unpause':
+        try:
+            (Path(work_root) / 'PAUSA_NORMAL').unlink()
+        except FileNotFoundError:
+            pass
+        return 'resumed'
+    if kind == 'set_stake':
+        # v22x36f: grava o stake PENDENTE (shape validado aqui; o
+        # min/max real quem valida e a Deriv via proposal de leitura no
+        # stake_watch do runner, que promove ou reverte). Comando
+        # assinado (HMAC cobre o payload), entao o valor e autenticado.
+        valor = None
+        if type(payload) is dict:
+            valor = payload.get('stake_usd')
+        if type(valor) is not str or re.fullmatch(
+                r'[0-9]{1,6}(\.[0-9]{1,2})?', valor) is None:
+            return 'set_stake_recusado_formato'
+        from decimal import Decimal, InvalidOperation
+        try:
+            numero = Decimal(valor)
+        except InvalidOperation:
+            return 'set_stake_recusado_formato'
+        if not numero.is_finite() or numero <= 0:
+            return 'set_stake_recusado_formato'
+        cfg_path = Path(work_root) / 'odt-config.json'
+        cfg = {}
+        try:
+            atual = json.loads(cfg_path.read_text(encoding='utf-8'))
+            if type(atual) is dict:
+                cfg = atual
+        except (OSError, ValueError):
+            pass
+        cfg['stake_usd_pendente'] = valor
+        tmp = cfg_path.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps(cfg, allow_nan=False, sort_keys=True),
+                       encoding='utf-8')
+        tmp.replace(cfg_path)
+        return 'set_stake_pendente'
+    raise ValueError('comando desconhecido')
+
+
+def _ler_jsonl(root, nome, max_linhas):
+    try:
+        return (Path(root) / nome).read_text(
+            encoding='utf-8', errors='replace').splitlines()[-max_linhas:]
+    except OSError:
+        return []
+
+
+def _valida_decisao(d):
+    """v22x36d (decisão registrada): uma entrada do Diario ao vivo a partir de
+    uma linha de ciclo REAL (horario, par, acao CALL/PUT/recusa e
+    motivo, recusas incluidas). ts_epoch int obrigatorio - linha sem
+    horario gravado fica de fora, NUNCA estimado."""
+    if type(d) is not dict:
+        return None
+    ts = d.get('ts_epoch')
+    if type(ts) is not int or isinstance(ts, bool) or ts <= 0:
+        return None
+    symbol = d.get('symbol')
+    if type(symbol) is not str or not symbol:
+        return None
+    approved = d.get('approved')
+    direction = d.get('direction')
+    if approved is True and direction in ('CALL', 'PUT'):
+        acao = direction
+    elif approved is False:
+        acao = 'recusa'
+    else:
+        return None
+    motivo = None
+    for chave in ('gate_reason', 'result'):
+        v = d.get(chave)
+        if type(v) is str and v:
+            motivo = sanitizar_erro(v)[:120]
+            break
+    # Rotulo do fallback (decisão registrada): o motivo mostra o
+    # GATILHO (timer E-8s / fila esgotada); a marca de quorum forcado
+    # segue como sufixo separado so quando o quorum foi forcado de
+    # verdade. Sem gatilho registrado = texto legado 'FALLBACK_FORCADO'.
+    gatilho = d.get('fallback_gatilho')
+    if motivo == 'FALLBACK_FORCADO' and gatilho in (
+            'timer_e8', 'fila_esgotada'):
+        motivo = ('timer E-8s' if gatilho == 'timer_e8'
+                  else 'fila esgotada') + ' (DEMO)'
+    if approved is True:
+        if d.get('quorum_forcado') == 'sim':
+            motivo = ((motivo + ' ; ') if motivo else '') + \
+                'quorum forcado (DEMO)'
+        if d.get('payout_abaixo_piso') == 'sim':
+            motivo = ((motivo + ' ; ') if motivo else '') + \
+                'payout abaixo do piso (DEMO)'
+    return {'ts': ts, 'symbol': symbol, 'acao': acao, 'motivo': motivo}
+
+
+_DESEMP_CACHE = {}
+
+
+def _conta_fallback(componente, exc=None):
+    """Conta um fallback silencioso em /saude (saude_fontes.fallback). Nunca levanta."""
+    try:
+        from engine.data import saude_fontes as _sf
+        _sf.fallback(componente, exc)
+    except Exception:
+        return None
+
+
+_ACERTO_CACHE = {}
+
+
+def _acerto_cache(db_path, agora):
+    # A5 (dono, 1o update): medidor de acerto direcional do painel,
+    # SOMENTE LEITURA (sqlite mode=ro), cache de 60 s como _desempenho_cache.
+    # Reusa scripts/acerto_direcional.py (pacote7) sem mover codigo (C5).
+    # db_path None/ausente = None (a UI nao mostra); falha = None com
+    # fallback contado, nunca derruba o status.
+    chave = str(db_path)
+    ant = _ACERTO_CACHE.get(chave)
+    if ant is not None and 0 <= agora - ant[0] < 60:
+        return ant[1]
+    out = None
+    try:
+        if db_path:
+            from scripts.acerto_direcional import (
+                AVISO, _ro, avalia, carrega_sinais, relatorio,
+                relatorio_sombras)
+            conn = _ro(str(db_path))
+            try:
+                itens = avalia(conn, carrega_sinais(conn))
+                sombras = relatorio_sombras(conn)
+            finally:
+                conn.close()
+            rel = relatorio(itens)
+            out = {'total': rel['total'], 'aviso': AVISO,
+                   'por_motivo_sombra_3b': sombras}
+            out = json.loads(json.dumps(out, allow_nan=False))
+    except Exception as _e:
+        _conta_fallback('acerto_direcional', _e)
+        out = None
+    _ACERTO_CACHE[chave] = (agora, out)
+    return out
+
+
+def _desempenho_cache(work_root, agora):
+    chave = str(work_root)
+    ant = _DESEMP_CACHE.get(chave)
+    if ant is not None and 0 <= agora - ant[0] < 60:
+        return ant[1]
+    try:
+        from engine import reporting_desempenho as rd
+        leg = Path(work_root) / 'legado' / 'ops'
+        r = rd.resumo(Path(work_root) / 'ops',
+                      leg if leg.is_dir() else None)
+        cu = r['curva']
+        out = {'por_conta': r['por_conta'],
+               'curva': {'janela': cu['janela'], 'total': cu['total'],
+                         'breakeven': cu['breakeven'],
+                         'pontos': [round(p['acerto'], 4)
+                                    for p in cu['pontos'][-60:]]},
+               'calibracao': [{'faixa': list(b['faixa']), 'n': b['n'],
+                               'conf_media': b['conf_media'],
+                               'acerto': b['acerto']}
+                              for b in r['calibracao']],
+               'placar_real': r['placar_real'],
+               'alerta_queda': {'alerta': r['alerta_queda']['alerta'],
+                                'motivo': r['alerta_queda']['motivo']}}
+        out = json.loads(json.dumps(out, allow_nan=False))
+    except Exception as _e:
+        _conta_fallback('desempenho', _e)
+        out = None
+    _DESEMP_CACHE[chave] = (agora, out)
+    return out
+
+
+def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
+    """Resumo do estado p/ o painel (decisão registrada): heartbeat
+    (ts_epoch), par e agentes (votos) da ultima borda, saldo DEMO
+    (quando o runner grava saldo.json), STOP_DONO e as caudas
+    redigidas. NUNCA chave, prompt nem corpo cru."""
+    if utc is None:
+        utc = time.time
+    # work_root pode chegar como str (env do painel); os blocos abaixo usam
+    # work_root / 'x' e falhavam em silencio (aprendizado/pesos = None).
+    work_root = Path(work_root)
+    root = Path(work_root)
+    linhas = [sanitizar_erro(ln)
+              for ln in _ler_jsonl(root, 'cycle-log.jsonl', max_linhas)]
+    erros = [sanitizar_erro(ln)
+             for ln in _ler_jsonl(root, 'invalid-responses.jsonl',
+                                  max_linhas)]
+    par = None
+    agentes = {}
+    motivos = {}
+    warming_up = {}
+    tokei = None
+    atlas = None
+    # v22x23 (Driver 09:29): sem break precoce - a ultima linha de
+    # dispatch nao carrega votes e zerava agentes={}. par vem da linha
+    # mais nova com symbol; agentes da mais nova COM votos reais.
+    for ln in reversed(_ler_jsonl(root, 'cycle-log.jsonl', 20)):
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        if type(d) is not dict or 'symbol' not in d:
+            continue
+        if par is None:
+            par = d.get('symbol')
+        v = d.get('votes')
+        if type(v) is dict and v:
+            agentes = {str(k): (vv.get('action') if type(vv) is dict
+                                else None) for k, vv in v.items()}
+            # v22x36f (fila Driver item 3): motivo (reason_code) por
+            # voto, chave ADITIVA - o mapa 'agentes' legado segue
+            # byte-identico; so entram codigos curtos sanitizados
+            # (NUNCA rationale/texto cru do modelo).
+            motivos = {}
+            for k, vv in v.items():
+                if type(vv) is not dict:
+                    continue
+                rc = vv.get('reason_code')
+                if type(rc) is str and rc:
+                    motivos[str(k)] = sanitizar_erro(rc)[:64]
+            # v22x36b (decisão registrada item 6): a leitura do gate Tokei
+            # vem da MESMA linha dos votos (campo proprio, nao voto).
+            tokei = _valida_tokei(d.get('tokei'))
+            # update1 (passo 3, Quadro 30/11): telemetria Atlas da
+            # MESMA linha dos votos (ajuste pos-direcao registrado
+            # pelo journal); ausente/invalida = None (aguardando).
+            atlas = _valida_atlas(d.get('atlas'), d.get('ts_epoch'))
+            # Pacote 6: campo ADITIVO warming_up {par: 'n/50'} (so existe na
+            # linha com ODT_WARMING_UP_ESTADO=1); so formato curto valido.
+            _wu = d.get('warming_up')
+            if type(_wu) is dict:
+                warming_up = {str(k)[:32]: v for k, v in _wu.items()
+                              if type(v) is str
+                              and re.fullmatch(r'\d{1,3}/\d{1,3}', v)}
+            break
+    saldo = None
+    saldo_json = None
+    if os.environ.get('ODT_SALDO_JSON') == '1':
+        # pacote 7: saldo.json do runner com ts_epoch; velho (> 10 min)
+        # = sem dado. A precedencia contra o recibo do BUY e abaixo.
+        from engine.ops.saldo_json import le_saldo
+        saldo_json = le_saldo(root, agora=utc())
+        if saldo_json is None and os.environ.get('ODT_SALDO_ULTIMO') == '1':
+            # pacote 7 (decisao do usuario 30/11): velho = mostra o ULTIMO
+            # saldo conhecido COM o horario; sem dado so se nunca houve
+            from engine.ops.saldo_json import ultimo_saldo
+            saldo_json = ultimo_saldo(root)
+    else:
+        try:
+            d = json.loads((root / 'saldo.json').read_text(encoding='utf-8'))
+            if type(d) is dict and type(d.get('saldo_demo')) in (int, float):
+                saldo = d['saldo_demo']
+        except (OSError, ValueError):
+            pass
+    # v22x24 (decisão registrada): o estado observavel vem do
+    # state.json que o LAUNCHER grava (atomico, a cada poucos
+    # segundos); o runner fica INTOCADO. Arquivo ausente/velho =
+    # sem_dado; as sentinelas tem prioridade e NUNCA sao lidas do
+    # arquivo (STOP_DONO so o dono cria/remove).
+    from engine.storage.halt_status import halt_reason
+    halt_code = halt_reason(root)
+    halt = (root / 'HALT_SISTEMA').exists()
+    stop = (root / 'STOP_DONO').exists()
+    arq = _estado_runner_json(work_root, utc=utc)
+    if halt:
+        estado_robo = 'halt'
+    elif stop:
+        estado_robo = 'pausado'
+    elif arq is not None and arq.get('status') in ('operando', 'pausado'):
+        estado_robo = arq['status']
+    else:
+        estado_robo = 'sem_dado'
+    conta = (arq.get('conta') if (arq is not None
+                                  and arq.get('conta') == 'DEMO') else None)
+    candles = _valida_candles(arq.get('candles') if arq else None)
+    stats_dia = _valida_stats_dia(arq.get('stats_dia') if arq else None)
+    stats_dia_real = _valida_stats_dia(
+        arq.get('stats_dia_real') if arq else None)
+    aberto_real = None
+    if arq is not None and type(arq.get('contrato_aberto_real')) is dict:
+        _cr = arq['contrato_aberto_real']
+        if (type(_cr.get('contract_id')) is int
+                and _cr.get('direction') in ('CALL', 'PUT')):
+            aberto_real = _cr
+    aberto = None
+    if arq is not None and type(arq.get('contrato_aberto')) is dict:
+        cand = arq['contrato_aberto']
+        if (type(cand.get('contract_id')) is int
+                and cand.get('direction') in ('CALL', 'PUT')):
+            aberto = cand
+    # v22x36d (decisão registrada): Diario ao vivo - ultimas 8 decisoes reais
+    # (entradas CALL/PUT e recusas) com horario gravado na linha.
+    decisoes = []
+    for ln in reversed(_ler_jsonl(root, 'cycle-log.jsonl', 40)):
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        dec = _valida_decisao(d)
+        if dec is not None:
+            decisoes.append(dec)
+        if len(decisoes) >= 8:
+            break
+    # v22x36f (registroitem 1): valor da entrada configurado
+    # (ativo + pendente de validacao pela Deriv), lido do odt-config.json
+    # que o runner grava; ausente = '1' (default legado).
+    stake_usd = '1'
+    stake_pendente = None
+    try:
+        cfg = json.loads((root / 'odt-config.json').read_text(
+            encoding='utf-8'))
+        if type(cfg) is dict:
+            if (type(cfg.get('stake_usd')) is str and re.fullmatch(
+                    r'[0-9]{1,6}(\.[0-9]{1,2})?', cfg['stake_usd'])):
+                stake_usd = cfg['stake_usd']
+            if (type(cfg.get('stake_usd_pendente')) is str and re.fullmatch(
+                    r'[0-9]{1,6}(\.[0-9]{1,2})?', cfg['stake_usd_pendente'])):
+                stake_pendente = cfg['stake_usd_pendente']
+    except (OSError, ValueError):
+        pass
+    ultimo = _ultimo_buy(work_root)
+    # v22x29 (decisão registrada): sem saldo.json, o saldo DEMO vem do
+    # balance_after do recibo do ultimo BUY (fonte real, mesma leitura).
+    if saldo_json is not None:
+        _pt = (ultimo or {}).get('purchase_time') if type(ultimo) is dict else None
+        if type(_pt) is not int or saldo_json[1] >= _pt:
+            saldo = saldo_json[0]
+    saldo_ts = saldo_json[1] if (saldo_json is not None
+                                 and saldo == saldo_json[0]) else None
+    if saldo is None and type(ultimo) is dict:
+        v = ultimo.get('balance_after')
+        if type(v) in (int, float) and not isinstance(v, bool):
+            saldo = float(v)
+    # v22x36f (decisão registrada, aprovado 12:40): peso aprendido por agente
+    # (Beta encolhido, piso 0.5/teto 1.5) mostrado no painel; so com
+    # aprendizado LIGADO (mesma flag do runner). Ausente = None (a UI
+    # nao mostra peso, nunca inventa).
+    agentes_pesos = None
+    if os.environ.get('ODT_APRENDIZADO_LLM') == '1':
+        try:
+            from engine.data.agent_learning import learned_weights
+            from engine.agents.directional_contract import AGENT_IDS
+            pesos = learned_weights(work_root / 'agents-memory', AGENT_IDS)
+            agentes_pesos = {
+                a: round(info['weight'], 4)
+                for a, info in pesos.items()
+                if info['hits'] + info['misses'] > 0} or None
+        except Exception:
+            agentes_pesos = None
+    # v22x36f painel 'o que aprendeu' (decisão registrada, fila 13:48):
+    # bloco SOMENTE LEITURA com os pesos aprendidos por indicador
+    # (Beta encolhido), os priors do estudo de base M15 na hora GMT
+    # atual por par e os fatores de vol do ranking por par. So com
+    # ODT_APRENDIZADO_NUMERICO=1; qualquer falha = None (chave some,
+    # a UI nunca inventa). So numeros; NUNCA texto de modelo.
+    aprendizado = None
+    if os.environ.get('ODT_APRENDIZADO_NUMERICO') == '1':
+        try:
+            from engine.data.numeric_learning import (
+                pesos_features_tecnicas)
+            from engine.data.base_study import priors_da_base
+            from engine.data.forex_pair_ranking import fator_vol_ranking
+            feats = {f: round(info['weight'], 4)
+                     for f, info in pesos_features_tecnicas(
+                         work_root / 'agents-memory').items()
+                     if info['hits'] + info['misses'] > 0}
+            hora = (int(utc()) // 3600) % 24
+            priors = {}
+            pasta_b = Path(work_root) / 'base-study'
+            if pasta_b.is_dir():
+                for arq in sorted(pasta_b.glob('*.json')):
+                    try:
+                        doc = json.loads(arq.read_text(encoding='utf-8'))
+                        estudo = {}
+                        for chave, cel in (doc.get('study') or {}).items():
+                            h_s, nome = str(chave).split('|', 1)
+                            if (type(cel) is dict
+                                    and type(cel.get('rate')) is float):
+                                estudo[(int(h_s), nome)] = cel
+                        p = priors_da_base(estudo, hora)
+                        if p:
+                            priors[arq.stem] = {
+                                k: round(v, 4) for k, v in p.items()}
+                    except Exception:
+                        continue
+            vols = {}
+            pasta_h = Path(work_root) / 'azathoth-hist'
+            if pasta_h.is_dir():
+                for arq in sorted(pasta_h.glob('*.json')):
+                    try:
+                        doc = json.loads(arq.read_text(encoding='utf-8'))
+                        closes = [float(pr[1])
+                                  for pr in (doc.get('candles') or [])
+                                  if type(pr) is list and len(pr) == 2
+                                  and type(pr[1]) in (int, float)
+                                  and not isinstance(pr[1], bool)
+                                  and pr[1] > 0]
+                        if len(closes) >= 31:
+                            r = [c / q - 1.0 for c, q in
+                                 zip(closes[1:], closes[:-1])]
+                            f = fator_vol_ranking(r)
+                            if f < 1.0:
+                                vols[arq.stem] = round(f, 4)
+                    except Exception:
+                        continue
+            bloco = {}
+            if feats:
+                bloco['features'] = feats
+            if priors:
+                bloco['priors_base'] = priors
+            if vols:
+                bloco['vol_fatores'] = vols
+            if os.environ.get('ODT_ANTI_OVERFIT') == '1':
+                # registro somente leitura de cada encolhimento do
+                # anti_overfit (feature, w antes/depois, z); lista vazia
+                # = agiu em nada (visivel no soak).
+                try:
+                    from engine.application.forex_demo_anti_overfitting import (
+                        encolhimentos)
+                    from engine.data.numeric_learning import feature_hit_stats
+                    _pw = pesos_features_tecnicas(work_root / 'agents-memory')
+                    bloco['anti_overfit'] = {'encolhidos': encolhimentos(
+                        _pw, feature_hit_stats(
+                            work_root / 'agents-memory', ultimas_n=50))}
+                except Exception as _e:
+                    _conta_fallback('anti_overfit', _e)
+            aprendizado = bloco or None
+        except Exception as _e:
+            _conta_fallback('aprendizado', _e)
+            aprendizado = None
+    # item 5 (decisão registrada): desempenho DEMO+REAL (curva 50 ops, calibracao,
+    # placar X/200, alerta de queda). SOMENTE LEITURA, so numeros, com cache
+    # de 60 s (le os espelhos JSON); falha = None (a UI nao mostra).
+    desempenho = _desempenho_cache(work_root, int(utc()))
+    _rl = False
+    try:
+        _d = json.loads((root / 'real-leitura.json').read_text(
+            encoding='utf-8'))
+        _rl = type(_d) is dict and _d.get('real_somente_leitura') is True
+    except (OSError, ValueError):
+        _rl = False
+    _status = {'ts_epoch': int(utc()),
+            'real_somente_leitura': _rl,
+            'aprendizado': aprendizado,
+            'desempenho': desempenho,
+            'backtest': _backtest_bloco(root),
+            'par': par,
+            'saldo_demo': saldo,
+            'stop_dono': stop,
+            'estado_robo': estado_robo,
+            'halt_reason': halt_code,
+            'conta': conta,
+            'conta_demo_autenticada': True if ultimo else None,
+            'contrato_aberto': aberto,
+            'candles': candles,
+            'stats_dia': stats_dia,
+            'stats_dia_real': stats_dia_real,
+            'contrato_aberto_real': aberto_real,
+            'ultimo_buy': ultimo,
+            'agentes': agentes,
+            'agentes_motivos': motivos,
+            'agentes_pesos': agentes_pesos,
+            'tokei': tokei,
+            # update1 (passo 3): chave ADITIVA; None = a UI mostra
+            # 'aguardando', NUNCA inventa ajuste.
+            'atlas': atlas,
+            # update1 (passo 3, Quadro 30/11 linha 25): chave ADITIVA;
+            # None = a UI mostra 'aguardando', NUNCA inventa estado.
+            'saude_fontes': _valida_saude_fontes(work_root),
+            'decisoes': decisoes,
+            'stake_usd': stake_usd,
+            'stake_usd_pendente': stake_pendente,
+            'cycle_log_tail': linhas,
+            'erros_recentes': erros,
+            # A5 (dono, 1o update): chave ADITIVA; None quando o relay
+            # nao recebe db_path (instalado antigo) ou a leitura falha -
+            # a UI nao mostra a secao, nunca inventa numero.
+            'acerto_direcional': _acerto_cache(db_path, int(utc()))}
+    if warming_up:
+        _status['warming_up'] = warming_up
+    if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:
+        _status['saldo_demo_ts'] = int(saldo_ts)
+    return _status
+
+
+def _valida_saude_fontes(work_root):
+    """update1 (passo 3, Quadro 30/11 linha 25): estado + timestamp por
+    fonte de dados, sanitizado. Le saude_fontes.avalia (estado/idade/erro)
+    + ultimo_ok_de (epoch do ultimo OK). Chave ADITIVA; None = a UI mostra
+    'aguardando', NUNCA inventa estado. Fonte sem registro fica
+    SEM_REGISTRO com ultimo_ok None - ausencia de campo NUNCA vira
+    viva/caida. Nunca levanta."""
+    try:
+        from engine.data import saude_fontes as _sf
+        est = _sf.avalia(work_root, _sf.FONTES_PAINEL)
+        if type(est) is not dict or not est:
+            return None
+        ts_ok = _sf.ultimo_ok_de(work_root, _sf.FONTES_PAINEL)
+        # Documento de saude inexistente/vazio (tudo SEM_REGISTRO e sem
+        # timestamp) = sem telemetria: None ('aguardando'), NUNCA um
+        # quadro inteiro de SEM_REGISTRO fingindo leitura real.
+        if all((type(it) is not dict or it.get('estado') == 'SEM_REGISTRO')
+               for it in est.values()) and not any(ts_ok.values()):
+            return None
+    except Exception:
+        return None
+    estados = ('OK', 'ATENCAO', 'FALHA', 'SEM_REGISTRO')
+    out = {}
+    for f in _sf.FONTES_PAINEL:
+        it = est.get(f)
+        if type(it) is not dict:
+            continue
+        e = it.get('estado')
+        if e not in estados:
+            continue
+        idade = it.get('idade_s')
+        erro = it.get('erro')
+        ts = (ts_ok or {}).get(f)
+        out[str(f)] = {
+            'estado': e,
+            'idade_s': (round(float(idade), 1)
+                        if type(idade) in (int, float)
+                        and not isinstance(idade, bool) else None),
+            'erro': (sanitizar_erro(erro)[:64]
+                     if type(erro) is str and erro else None),
+            'ultimo_ok': (int(ts)
+                          if type(ts) in (int, float)
+                          and not isinstance(ts, bool) and ts > 0 else None),
+        }
+    return out or None
+
+
+def _valida_atlas(valor, ts_linha=None):
+    """update1 (passo 3, Quadro 30/11): telemetria Atlas do ciclo,
+    sanitizada (so os campos do painel + ts_epoch da linha do
+    cycle-log). Ausente/invalida = None (a UI mostra 'aguardando',
+    NUNCA inventa estado). NUNCA rationale/texto cru do modelo."""
+    if type(valor) is not dict:
+        return None
+    adj = valor.get('adjustment')
+    conf = valor.get('adjusted_confidence')
+    motivo = valor.get('reason')
+    return {
+        'available': valor.get('available') is True,
+        'adjustment': (adj if type(adj) in (int, float)
+                       and not isinstance(adj, bool) else None),
+        'adjusted_confidence': (conf if type(conf) in (int, float)
+                                and not isinstance(conf, bool) else None),
+        'reason': (sanitizar_erro(motivo)[:64]
+                   if type(motivo) is str and motivo else None),
+        'calibrated': valor.get('calibrated') is True,
+        'ts_epoch': (int(ts_linha)
+                     if type(ts_linha) in (int, float)
+                     and not isinstance(ts_linha, bool) else None),
+    }
+
+
+def _valida_tokei(valor):
+    """v22x36b (decisão registrada item 6): leitura do gate Tokei do ciclo,
+    sanitizada (so os campos do painel). Ausente/invalida = None (a UI
+    mostra 'aguardando leitura', NUNCA inventa estado)."""
+    if type(valor) is not dict:
+        return None
+    block = valor.get('block_new_entries')
+    if type(block) is not bool:
+        return None
+    out = {'block_new_entries': block,
+           'reason_code': (valor.get('reason_code')
+                           if type(valor.get('reason_code')) is str
+                           else None),
+           'enabled': (valor.get('enabled')
+                       if type(valor.get('enabled')) is bool else None)}
+    # v22x36d (decisão registrada): previsao de retorno do bloqueio quando o
+    # ciclo publica (ausente = painel mostra so o motivo, nunca chuta).
+    until = valor.get('until_epoch')
+    if type(until) is int and not isinstance(until, bool) and until > 0:
+        out['until_epoch'] = until
+    return out
+
+
+def _estado_runner_json(work_root, *, utc, frescor_s=90):
+    """v22x24 (decisão registrada): le o state.json do launcher. Frescor
+    obrigatorio: ts_epoch fora da janela (ou leitura/schema invalido)
+    = None -> sem_dado, NUNCA estado inventado."""
+    try:
+        d = json.loads((Path(work_root) / 'state.json').read_text(
+            encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if type(d) is not dict or d.get('schema_version') != 1:
+        return None
+    ts = d.get('ts_epoch')
+    agora = int(utc())
+    if (type(ts) is not int or ts <= 0 or agora - ts > frescor_s
+            or ts - agora > 30):
+        return None
+    return d
+
+
+def _valida_candles(valor, *, max_linhas=120, max_simbolos=8):
+    """v22x26: shape estrito do estado do launcher; qualquer desvio =
+    None (o painel mostra 'sem dado', NUNCA desenha dado invalido)."""
+    import math as _m
+    if type(valor) is not dict or len(valor) > max_simbolos:
+        return None
+    out = {}
+    for symbol, linhas in valor.items():
+        if type(symbol) is not str or not 1 <= len(symbol) <= 32:
+            return None
+        if type(linhas) is not list or len(linhas) > max_linhas:
+            return None
+        ok = []
+        for ln in linhas:
+            if type(ln) is not list or len(ln) != 5:
+                return None
+            e, o, h, l, c = ln
+            if type(e) is not int or e <= 0:
+                return None
+            if any(type(v) is not float or not _m.isfinite(v)
+                   for v in (o, h, l, c)):
+                return None
+            ok.append([e, o, h, l, c])
+        out[symbol] = ok
+    return out
+
+
+def _valida_stats_dia(valor):
+    """v22x26: stats do dia; campos numericos reais, limites None enquanto
+    nao houver fonte real."""
+    import math as _m
+    if type(valor) is not dict:
+        return None
+    resultado = valor.get('resultado_dia')
+    trades = valor.get('trades_dia')
+    if (type(resultado) not in (int, float) or isinstance(resultado, bool)
+            or not _m.isfinite(resultado)):
+        return None
+    if type(trades) is not int or trades < 0:
+        return None
+    out = {'resultado_dia': float(resultado), 'trades_dia': trades}
+    for chave in ('limite_diario', 'parada_automatica'):
+        v = valor.get(chave)
+        out[chave] = (float(v) if (type(v) in (int, float)
+                                   and not isinstance(v, bool)
+                                   and _m.isfinite(v)) else None)
+    # v22x36b (decisão registrada): placar WIN/LOSS - ADITIVO; so entra
+    # quando o launcher publica (state.json antigo segue intacto)
+    for chave in ('wins_dia', 'losses_dia', 'wins_total', 'losses_total'):
+        v = valor.get(chave)
+        if type(v) is int and not isinstance(v, bool) and v >= 0:
+            out[chave] = v
+    return out
+
+
+def _contratos_abertos(work_root, *, db_path=None, limite=2, filtrar_conta=True):
+    """v22x36zj (decisão registrada): ate `limite` contratos DEMO abertos
+    (bought/bought_unrecorded), mais recentes primeiro - o painel
+    mostra os 2 em voo do perfil 96/dia em vez de omitir o mais
+    antigo. ADITIVO: _contrato_aberto segue intacto. Mesma leitura
+    ro do ledger + recibo real; contrato sem recibo valido e
+    omitido da lista (NUNCA inventado). Falha de leitura = []."""
+    import sqlite3
+    from urllib.parse import quote
+    if db_path is None:
+        return []
+    db = Path(db_path).absolute()
+    if not db.is_file() or is_link(db):
+        return []
+    try:
+        with closing(sqlite3.connect('file:' + quote(str(db), safe='/') + '?mode=ro',
+                             uri=True, timeout=0.5)) as conn:
+            conn.execute('PRAGMA query_only=ON')
+            rows = conn.execute(
+                "SELECT i.contract_id,s.symbol,d.direction,s.epoch "
+                "FROM order_intents i JOIN decisions d ON d.id=i.decision_id "
+                "JOIN signals s ON s.id=d.signal_id "
+                "WHERE i.state IN ('bought_unrecorded','bought') "
+                + ("AND d.conta='DEMO' AND s.conta='DEMO' "
+                   if filtrar_conta else "")
+                + "ORDER BY i.created_ms DESC LIMIT ?",
+                (int(limite),)).fetchall()
+    except sqlite3.Error:
+        return []
+    saida = []
+    for cid, symbol, direction, epoch in rows:
+        if type(cid) is not int or direction not in ('CALL', 'PUT'):
+            continue
+        buy = _buy_por_contrato(work_root, cid)
+        if not buy:
+            continue
+        saida.append(dict(contract_id=cid, symbol=symbol,
+                          direction=direction, decided_at=epoch, **buy))
+    return saida
+
+
+def _contrato_aberto(work_root, *, db_path=None, filtrar_conta=True):
+    """Receipt + read-only execution ledger, never a hypothetical pending row."""
+    import sqlite3
+    from urllib.parse import quote
+    if db_path is None:
+        return None
+    db = Path(db_path).absolute()
+    if not db.is_file() or is_link(db):
+        return None
+    try:
+        with closing(sqlite3.connect('file:' + quote(str(db), safe='/') + '?mode=ro',
+                             uri=True, timeout=0.5)) as conn:
+            conn.execute('PRAGMA query_only=ON')
+            rows = conn.execute(
+                "SELECT i.contract_id,s.symbol,d.direction,s.epoch "
+                "FROM order_intents i JOIN decisions d ON d.id=i.decision_id "
+                "JOIN signals s ON s.id=d.signal_id "
+                "WHERE i.state IN ('bought_unrecorded','bought') "
+                + ("AND d.conta='DEMO' AND s.conta='DEMO' "
+                   if filtrar_conta else "")
+                + "ORDER BY i.created_ms DESC LIMIT 1").fetchall()
+    except sqlite3.Error:
+        return None
+    if not rows:
+        return None
+    cid, symbol, direction, epoch = rows[0]
+    if type(cid) is not int or direction not in ('CALL', 'PUT'):
+        return None
+    buy = _buy_por_contrato(work_root, cid)
+    if not buy:
+        return None
+    return dict(contract_id=cid, symbol=symbol, direction=direction,
+                decided_at=epoch, **buy)
+
+
+def _buy_por_contrato(work_root, cid):
+    """v22x23: recibo REAL do buy para o heartbeat (stake, payout e,
+    quando o recibo traz, vencimento). Mesma fonte de
+    _recibo_por_contrato; chaves ausentes NUNCA sao inventadas."""
+    import math as _m
+    root = Path(work_root) / 'evidence'
+    try:
+        arquivos = sorted(root.glob('evidence-*.json'))
+    except OSError:
+        return None
+    for arq in arquivos:
+        try:
+            if is_link(root) or is_link(arq):
+                continue
+            data = arq.read_bytes()
+            if len(data) > 1048576:
+                continue
+            d = json.loads(data)
+        except (OSError, ValueError):
+            continue
+        if type(d) is not dict:
+            continue
+        buy = (d.get('receipt') or {}).get('buy') if type(d.get('receipt')) is dict else None
+        if type(buy) is not dict or buy.get('contract_id') != cid:
+            continue
+        out = {}
+        # v22x29 (decisão registrada): balance_after = saldo DEMO real do
+        # recibo (fonte aprovada do Saldo Atual do painel).
+        for chave, rotulo in (('buy_price', 'stake'), ('payout', 'payout'),
+                              ('balance_after', 'balance_after')):
+            v = buy.get(chave)
+            if (type(v) in (int, float) and not isinstance(v, bool)
+                    and _m.isfinite(v)):
+                out[rotulo] = float(v)
+        for chave in ('expiry_time', 'date_expiry'):
+            v = buy.get(chave)
+            if type(v) is int and v > 0:
+                out['vencimento'] = v
+                break
+        if 'vencimento' not in out:
+            code = buy.get('shortcode')
+            if type(code) is str:
+                m = re.fullmatch(r'(CALL|PUT)_([A-Z0-9]+)_[0-9.]+_(\d+)_(\d+)_S[^_]+_\d+', code)
+                if m and int(m.group(4)) > int(m.group(3)):
+                    out['vencimento'] = int(m.group(4))
+        return out or None
+    return None
+
+
+def _ultimo_buy(work_root):
+    """v22x23 (decisão registrada): ultimo BUY real = recibo com maior
+    purchase_time em evidence/evidence-*.json. Sem recibo = None."""
+    root = Path(work_root) / 'evidence'
+    try:
+        arquivos = sorted(root.glob('evidence-*.json'))
+    except OSError:
+        return None
+    melhor = None
+    for arq in arquivos:
+        try:
+            if is_link(root) or is_link(arq):
+                continue
+            data = arq.read_bytes()
+            if len(data) > 1048576:
+                continue
+            d = json.loads(data)
+        except (OSError, ValueError):
+            continue
+        if type(d) is not dict:
+            continue
+        buy = (d.get('receipt') or {}).get('buy') if type(d.get('receipt')) is dict else None
+        if type(buy) is not dict or type(buy.get('contract_id')) is not int:
+            continue
+        ts = buy.get('purchase_time')
+        ts = ts if type(ts) is int else 0
+        if melhor is None or ts > melhor[0]:
+            melhor = (ts, int(buy['contract_id']))
+    if melhor is None:
+        return None
+    ts, cid = melhor
+    out = {'contract_id': cid}
+    if ts:
+        out['purchase_time'] = ts
+    buy = _buy_por_contrato(work_root, cid)
+    if buy:
+        out.update(buy)
+    return out
+
+
+def _estado_path(work_root):
+    return Path(work_root) / 'relay-state.json'
+
+
+def carregar_offsets(work_root):
+    try:
+        d = json.loads(_estado_path(work_root).read_text(
+            encoding='utf-8'))
+        if type(d) is dict:
+            out = {'cycle': int(d.get('cycle', 0)),
+                   'erros': int(d.get('erros', 0))}
+            for chave in ('trades_keys', 'resultados_keys', 'financeiro_keys'):
+                if type(d.get(chave)) is list:
+                    out[chave] = [str(x) for x in d[chave]]
+            if type(d.get('trades_pendentes')) is dict:
+                out['trades_pendentes'] = {
+                    str(k): v for k, v in d['trades_pendentes'].items()
+                    if type(v) is dict}
+            return out
+    except (OSError, ValueError, TypeError):
+        pass
+    return {'cycle': 0, 'erros': 0}
+
+
+def gravar_offsets(work_root, offsets):
+    destino = _estado_path(work_root)
+    tmp = destino.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(offsets, ensure_ascii=True),
+                   encoding='utf-8')
+    tmp.replace(destino)
+
+
+def _novas_linhas(root, nome, offset):
+    try:
+        linhas = (Path(root) / nome).read_text(
+            encoding='utf-8', errors='replace').splitlines()
+    except OSError:
+        return [], offset
+    if offset > len(linhas):
+        offset = 0  # arquivo rotacionado/truncado: recomeca
+    return linhas[offset:], len(linhas)
+
+
+def drenar_trades(work_root, offsets, *, agora=None):
+    """UMA linha odt_trades por ENTRADA real (gate dispatch_validated).
+    v22x19 (Driver 08:06 achado 2): antes TODA linha approved=true
+    virava trade (decisao repetida em log de payout/resumo/dispatch).
+    Agora: so gate_reason='dispatch_validated' com cycle_id; dedup por
+    chave persistida (offsets['trades_keys']); votos da linha de votos
+    IMEDIATAMENTE anterior do MESMO run_id+symbol (ordem real do log,
+    nunca sintetizados); contract_id/resultado chegam via
+    drenar_resultados."""
+    if agora is None:
+        agora = time.time
+    linhas, novo = _novas_linhas(Path(work_root), 'cycle-log.jsonl',
+                                 offsets['cycle'])
+    enviados = set(offsets.get('trades_keys') or [])
+    pendentes = dict(offsets.get('trades_pendentes') or {})
+    votos_por_par = {}
+    out = []
+    for ln in linhas:
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        if type(d) is not dict or d.get('approved') is not True:
+            continue
+        par = (str(d.get('run_id') or ''), str(d.get('symbol') or ''))
+        votos = d.get('votes')
+        if type(votos) is dict and votos:
+            votos_por_par[par] = votos
+            sig = d.get('signal')
+            if type(sig) is dict and type(sig.get('epoch')) in (int, float):
+                pendentes[str(d.get('cycle_id') or
+                               ('pend:' + par[0] + ':' + par[1]))] = {
+                    'signal_epoch': sig.get('epoch'), 'symbol': par[1]}
+        if d.get('gate_reason') != 'dispatch_validated':
+            continue
+        ciclo = str(d.get('cycle_id') or '')
+        if not ciclo:
+            continue
+        chave = 'cycle:' + ciclo
+        if chave in enviados:
+            continue
+        enviados.add(chave)
+        info = pendentes.setdefault(ciclo, {'signal_epoch': None,
+                                            'symbol': par[1]})
+        if info.get('signal_epoch') is None:
+            # v22x20 (paridade com o log REAL 08:10): a linha de votos
+            # nao carrega cycle_id - o epoch do sinal vem da entrada
+            # pend: do MESMO run_id+symbol (ordem real do log), que e
+            # absorvida pelo ciclo despachado.
+            anterior = pendentes.pop('pend:' + par[0] + ':' + par[1], None)
+            if type(anterior) is dict:
+                info['signal_epoch'] = anterior.get('signal_epoch')
+        out.append({'ts_epoch': int(agora()),
+                    'cycle_id': ciclo,
+                    'contract_id': None,
+                    'symbol': par[1] or '?',
+                    'direction': str(d.get('direction') or '?'),
+                    'payout': (float(d['payout'])
+                               if type(d.get('payout')) in (int, float)
+                               else None),
+                    'quorum': ('nao'
+                               if d.get('quorum_forcado') == 'sim'
+                               else 'sim'),
+                    'desempate': d.get('desempate'),
+                    'payout_abaixo_piso': d.get('payout_abaixo_piso'),
+                    'votos': sanitizar_votos(votos_por_par.get(par) or {}),
+                    'resultado': None})
+    offsets['cycle'] = novo
+    offsets['trades_keys'] = sorted(enviados)[-500:]
+    offsets['trades_pendentes'] = dict(list(pendentes.items())[-500:])
+    return out
+
+
+def drenar_resultados(work_root, offsets, *, agora=None):
+    """v22x20 (Driver: paridade com o runner real; o v22x19 procurava
+    ops/op:*.json com campo contract_id, forma que o runner NUNCA
+    gravou): o espelho mora em ops/DEMO/<sha256('op:<cid>')>.json
+    (save_operation), com operation_id 'op:<cid>' e SEM contract_id
+    explicito. Validacao = a MESMA do escritor (normalize_operation);
+    cid sai do operation_id; resultado real so quando LIQUIDADO
+    (result win/loss/neutral com profit); casado com a entrada
+    pendente por (symbol, signal_epoch == decided_at). NUNCA
+    inventado: so PATCH quando o arquivo prova o resultado.
+    Retorna patches para o loop aplicar em odt_trades
+    (cycle_id=eq.<ciclo>)."""
+    if agora is None:
+        agora = time.time
+    pendentes = dict(offsets.get('trades_pendentes') or {})
+    if not pendentes:
+        return []
+    enviados = set(offsets.get('resultados_keys') or [])
+    root = Path(work_root) / 'ops' / 'DEMO'
+    try:
+        arquivos = sorted(listar_json_ops(root))
+    except OSError:
+        return []
+    extras = frozenset(s for s in
+                       (info.get('symbol') for info in pendentes.values())
+                       if type(s) is str and s not in _FOREX_SYMBOLS)
+    patches = []
+    for arq in arquivos:
+        chave = arq.stem
+        if (chave in enviados
+                or re.fullmatch(r'[0-9a-f]{64}', chave) is None):
+            continue
+        try:
+            if is_link(root) or is_link(arq):
+                continue
+            data = arq.read_bytes()
+            if len(data) > 32768:
+                continue
+            d = normalize_operation(json.loads(data), extra_symbols=extras)
+        except (OSError, ValueError):
+            continue
+        m = re.fullmatch(r'op:(\d{1,19})', str(d.get('operation_id')))
+        if (m is None or d.get('conta') != 'DEMO'
+                or d.get('result') not in ('win', 'loss', 'neutral')
+                or d.get('profit') is None
+                or type(d.get('decided_at')) not in (int, float)):
+            continue
+        cid = int(m.group(1))
+        for ciclo, info in list(pendentes.items()):
+            sig = info.get('signal_epoch')
+            if (info.get('symbol') == d.get('symbol')
+                    and type(sig) in (int, float)
+                    and int(sig) == int(d.get('decided_at'))):
+                patch = {'cycle_id': ciclo,
+                         'contract_id': cid,
+                         'resultado': str(d['result'])}
+                # v22x36d (decisão registrada): lucro REAL da liquidacao (do
+                # espelho normalizado) p/ a curva do saldo do painel.
+                prof = d.get('profit')
+                if (type(prof) in (int, float)
+                        and not isinstance(prof, bool)):
+                    patch['profit'] = float(prof)
+                patches.append(patch)
+                enviados.add(chave)
+                pendentes.pop(ciclo, None)
+                break
+    offsets['resultados_keys'] = sorted(enviados)[-500:]
+    offsets['trades_pendentes'] = dict(list(pendentes.items())[-500:])
+    return patches
+
+
+def _recibo_por_contrato(work_root, cid):
+    """v22x22 (decisão registrada): stake/payout REAIS do recibo do buy
+    (evidence/evidence-*.json gravado pelo runner no dispatch).
+    NUNCA inventa: recibo ausente, campo ausente ou nao numerico =
+    None (a linha segue sem o campo)."""
+    import math as _m
+    root = Path(work_root) / 'evidence'
+    try:
+        arquivos = sorted(root.glob('evidence-*.json'))
+    except OSError:
+        return None
+    for arq in arquivos:
+        try:
+            if is_link(root) or is_link(arq):
+                continue
+            data = arq.read_bytes()
+            if len(data) > 1048576:
+                continue
+            d = json.loads(data)
+        except (OSError, ValueError):
+            continue
+        if type(d) is not dict:
+            continue
+        buy = (d.get('receipt') or {}).get('buy') if type(d.get('receipt')) is dict else None
+        if type(buy) is not dict or buy.get('contract_id') != cid:
+            continue
+        out = {}
+        stake = buy.get('buy_price')
+        payout = buy.get('payout')
+        if type(stake) in (int, float) and not isinstance(stake, bool) and _m.isfinite(stake):
+            out['stake'] = float(stake)
+        if type(payout) in (int, float) and not isinstance(payout, bool) and _m.isfinite(payout):
+            out['payout'] = float(payout)
+        return out or None
+    return None
+
+
+def drenar_financeiro_trades(work_root, offsets):
+    """v22x22 (decisão registrada): preenche stake/payout em odt_trades
+    com os valores REAIS do recibo do buy, para contratos LIQUIDADOS
+    do espelho ops/ (contract_id ja patchado pelo drenar_resultados).
+    Idempotente por contract_id (offsets['financeiro_keys']); PATCH
+    por contract_id=eq cobre linhas antigas ja enviadas sem os campos
+    (ex.: o primeiro trade, 21551855399)."""
+    enviados = set(offsets.get('financeiro_keys') or [])
+    root = Path(work_root) / 'ops' / 'DEMO'
+    try:
+        arquivos = sorted(listar_json_ops(root))
+    except OSError:
+        return []
+    extras = frozenset()
+    patches = []
+    for arq in arquivos:
+        chave = arq.stem
+        if re.fullmatch(r'[0-9a-f]{64}', chave) is None:
+            continue
+        try:
+            if is_link(root) or is_link(arq):
+                continue
+            data = arq.read_bytes()
+            if len(data) > 32768:
+                continue
+            d = normalize_operation(json.loads(data), extra_symbols=extras or None)
+        except (OSError, ValueError):
+            continue
+        m = re.fullmatch(r'op:(\d{1,19})', str(d.get('operation_id')))
+        if (m is None or d.get('conta') != 'DEMO'
+                or d.get('result') not in ('win', 'loss', 'neutral')):
+            continue
+        cid = int(m.group(1))
+        if str(cid) in enviados:
+            continue
+        rec = _recibo_por_contrato(work_root, cid)
+        if not rec:
+            continue
+        patch = {'contract_id': cid}
+        patch.update(rec)
+        patches.append(patch)
+        enviados.add(str(cid))
+    offsets['financeiro_keys'] = sorted(enviados)[-500:]
+    return patches
+
+
+
+def ler_trades_espelho(work_root, *, limit=50):
+    """v22x36b (Driver 15:35, bloco 2): leitura LOCAL do espelho real
+    ops/DEMO/ para a rota /api/forex/relay/trades da FastAPI estatica
+    - o painel do PC le o que o PC ja tem, sem Supabase e SEM tocar o
+    engine em execucao. Mesma disciplina do drenar_financeiro_trades:
+    sem symlink, cap de tamanho, normalize_operation, conta DEMO e
+    resultado real. Shape = linha odt_trades (contract_id, cycle_id,
+    symbol, direction, resultado, stake, payout, ts_epoch); lucro NAO
+    sai daqui (regra do relay). Ordenado do mais novo p/ o mais antigo.
+    Espelho ausente/ilegivel = [] (a rota devolve lista vazia, nunca
+    trade inventado)."""
+    if type(limit) is not int or isinstance(limit, bool) or limit < 1:
+        limit = 50
+    limit = min(limit, 200)
+    root = Path(work_root) / 'ops' / 'DEMO'
+    try:
+        if is_link(root):
+            return []
+        arquivos = sorted(listar_json_ops(root))
+    except OSError:
+        return []
+    extras = frozenset()
+    rows = []
+    for arq in arquivos:
+        if re.fullmatch(r'[0-9a-f]{64}', arq.stem) is None:
+            continue
+        try:
+            if is_link(arq):
+                continue
+            data = arq.read_bytes()
+            if len(data) > 32768:
+                continue
+            d = normalize_operation(json.loads(data),
+                                    extra_symbols=extras or None)
+        except (OSError, ValueError):
+            continue
+        m = re.fullmatch(r'op:(\d{1,19})', str(d.get('operation_id')))
+        if (m is None or d.get('conta') != 'DEMO'
+                or d.get('result') not in ('win', 'loss', 'neutral')):
+            continue
+        cid = int(m.group(1))
+        row = {'contract_id': cid,
+               'cycle_id': '',
+               'symbol': d.get('symbol'),
+               'direction': d.get('direction'),
+               'resultado': d.get('result'),
+               'ts_epoch': d.get('decided_at')}
+        rec = _recibo_por_contrato(work_root, cid)
+        if rec:
+            row.update(rec)
+        rows.append(row)
+    rows.sort(key=lambda r: (r['ts_epoch'] or 0, r['contract_id']),
+              reverse=True)
+    return rows[:limit]
+
+
+def ler_historico_espelho(work_root, *, limit=50):
+    """v22x351 (Driver 23/11, prova em 3102): historico local a partir
+    do ESPELHO real ops/DEMO/ - usado quando o work_root nao tem o
+    forex_demo.sqlite legado (host_database_required). Mesmo shape de
+    read_forex_demo_state (schema_version/conta/pending/operations/
+    limit/truncated), mas source='local_mirror_history' e restored=
+    False: o painel mostra o historico real das operacoes DEMO do PC
+    e a origem fica honesta. Operacoes = os dicts normalizados
+    (normalize_operation), do mais novo p/ o mais antigo, ate limit
+    (<=100 como o leitor do DB). Espelho ausente = lista vazia (a UI
+    mostra 'sem operacoes', nunca 503 falso)."""
+    if type(limit) is not int or isinstance(limit, bool) \
+            or not 1 <= limit <= 100:
+        limit = 50
+    root = Path(work_root) / 'ops' / 'DEMO'
+    try:
+        if is_link(root):
+            arquivos = []
+        else:
+            arquivos = sorted(listar_json_ops(root))
+    except OSError:
+        arquivos = []
+    ops = []
+    total = 0
+    for arq in arquivos:
+        if re.fullmatch(r'[0-9a-f]{64}', arq.stem) is None:
+            continue
+        try:
+            if is_link(arq):
+                continue
+            data = arq.read_bytes()
+            if len(data) > 32768:
+                continue
+            d = normalize_operation(json.loads(data))
+        except (OSError, ValueError):
+            continue
+        if d.get('conta') != 'DEMO':
+            continue
+        total += 1
+        ops.append(d)
+    ops.sort(key=lambda d: (d.get('decided_at') or 0,
+                            str(d.get('operation_id'))), reverse=True)
+    return dict(schema_version=1, conta='DEMO', restored=False,
+                live=False, read_only=True, execution_allowed=False,
+                source='local_mirror_history',
+                pending_count=0, settlement_event_count=total,
+                pending=[], operations=ops[:limit], limit=limit,
+                truncated=total > limit)
+
+
+def drenar_erros(work_root, offsets, *, agora=None):
+    """Linhas NOVAS de invalid-responses -> odt_erros (corpo ja
+    sanitizado pelo sink v22j; REDIGIMOS de novo na borda)."""
+    if agora is None:
+        agora = time.time
+    linhas, novo = _novas_linhas(Path(work_root),
+                                 'invalid-responses.jsonl',
+                                 offsets['erros'])
+    out = []
+    for ln in linhas:
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            continue
+        if type(d) is not dict:
+            continue
+        ts = d.get('ts')
+        try:
+            from datetime import datetime
+            epoch = int(datetime.fromisoformat(str(ts)).timestamp())
+        except (ValueError, OverflowError):
+            epoch = int(agora())
+        out.append({'ts_epoch': epoch,
+                    'papel': str(d.get('role') or ''),
+                    'modelo': str(d.get('model') or ''),
+                    'corpo': sanitizar_erro(str(d.get('body') or ''))})
+    offsets['erros'] = novo
+    return out
+
+
+def _vault_getter():
+    """Leitura do Credential Manager do Windows (servico ODT_CFG_RELAY,
+    usuarios supabase_url/supabase_key/hmac_secret - mesma convencao do
+    runner). Fora do Windows/sem keyring: None. NUNCA loga segredo."""
+    try:
+        from keyring.backends.Windows import WinVaultKeyring
+        kr = WinVaultKeyring()
+    except Exception:
+        return None
+
+    def ler(usuario):
+        try:
+            segredo = kr.get_password('ODT_CFG_RELAY', usuario)
+            return segredo.strip() if type(segredo) is str else None
+        except Exception:
+            return None
+    return ler
+
+
+def relay_configurado(env=None, vault=None):
+    """Default OFF: so com ODT_RELAY_ENABLED=1 E as 3 envs presentes.
+    v22x19 (Driver 08:06 achado 1 + decisão registrada): env ausente e
+    completada do Credential Manager (ODT_CFG_RELAY); segredos nunca
+    em log/Git."""
+    if env is None:
+        import os
+        env = os.environ
+    if env.get('ODT_RELAY_ENABLED') != '1':
+        return None
+    url = (env.get('SUPABASE_URL') or '').strip().rstrip('/')
+    key = (env.get('SUPABASE_RELAY_KEY') or '').strip()
+    segredo = (env.get('ODT_RELAY_HMAC_SECRET') or '').strip()
+    if not (url and key and segredo):
+        if vault is None:
+            vault = _vault_getter()
+        if vault is not None:
+            url = url or (vault('supabase_url') or '').rstrip('/')
+            key = key or (vault('supabase_key') or '')
+            segredo = segredo or (vault('hmac_secret') or '')
+    if not (url and key and segredo):
+        return None
+    return {'url': url, 'key': key, 'segredo': segredo}
+
+
+_FALHAS_RELAY = {'http_corpo': 0}
+
+
+class RelayHttpError(RuntimeError):
+    """HTTP 4xx/5xx do relay (pacote7): mantem a mensagem legada
+    'relay_http_<N>' e carrega status, tabela e o codigo/mensagem do
+    PostgREST (ex.: PGRST204 + coluna). So code e message: NUNCA o payload,
+    os details nem os headers."""
+
+    def __init__(self, texto, status, tabela, codigo='', detalhe=''):
+        super().__init__(texto)
+        self.relay_status = status
+        self.relay_tabela = tabela
+        self.relay_codigo = codigo
+        self.relay_detalhe = detalhe
+
+
+def _http_erro(resp, tabela, texto):
+    codigo = ''
+    detalhe = ''
+    try:
+        corpo = resp.json()
+        if type(corpo) is dict:
+            if type(corpo.get('code')) is str:
+                codigo = corpo['code'][:20]
+            if type(corpo.get('message')) is str:
+                detalhe = corpo['message'][:160]
+    except Exception:
+        _FALHAS_RELAY['http_corpo'] += 1
+    return RelayHttpError(texto + str(resp.status_code), resp.status_code,
+                          str(tabela)[:40], codigo, detalhe)
+
+
+async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
+                     sleep=None, agora=None, http_factory=None,
+                     db_path=None):
+    """Loop do relay: empurra status e processa comandos assinados.
+    Qualquer falha vira no-op (o ciclo de trading NUNCA depende do
+    relay). http_factory injetavel p/ testes (sem rede)."""
+    if sleep is None:
+        sleep = asyncio.sleep
+    if agora is None:
+        agora = time.time
+    cfg = relay_configurado(env)
+    if cfg is None:
+        return 'disabled'
+    if http_factory is None:
+        import httpx
+        http_factory = httpx.AsyncClient
+    headers = {'apikey': cfg['key'],
+               'Authorization': 'Bearer ' + cfg['key'],
+               'Content-Type': 'application/json',
+               'Prefer': 'return=minimal'}
+    nonces = carregar_nonces(work_root)
+    offsets = carregar_offsets(work_root)
+    base = cfg['url'] + '/rest/v1/'
+    async def _post_ok(url, row):
+        # v22x19 (Driver 08:06 achado 4): push so conta como aceito com
+        # HTTP 2xx - sem verificacao o painel exibia estado nao gravado.
+        resp = await client.post(url, headers=headers, json=row)
+        if resp.status_code not in (200, 201):
+            raise _http_erro(resp, url.rsplit('/', 1)[-1].split('?')[0],
+                             'relay_http_')
+        return resp
+
+    async with http_factory(timeout=10.0) as client:
+        while not stop_flag.get('stop'):
+            try:
+                status = montar_status(work_root, utc=agora,
+                                       db_path=db_path)
+                await _post_ok(base + TABELA_STATUS, status)
+                # Heartbeat VERIFICAVEL: rele a linha mais nova e
+                # confere o ts_epoch enviado (prova de push aceito).
+                hb = await client.get(
+                    base + TABELA_STATUS
+                    + '?select=ts_epoch&order=id.desc&limit=1',
+                    headers=headers)
+                if hb.status_code != 200:
+                    raise _http_erro(hb, TABELA_STATUS,
+                                     'relay_heartbeat_http_')
+                corpo = hb.json()
+                if (type(corpo) is not list or not corpo
+                        or corpo[0].get('ts_epoch')
+                        != status['ts_epoch']):
+                    raise RuntimeError('relay_heartbeat_nao_confirmado')
+                # decisão registrada: trades e erros REDIGIDOS em tabelas
+                # proprias. v22x19: offsets so avancam/gravam com TODOS
+                # os posts 2xx (falha no meio = reenvio do lote, nunca
+                # perda); dedup por chave persistida nos trades.
+                for tabela, linhas in (('odt_trades',
+                                        drenar_trades(work_root,
+                                                      offsets,
+                                                      agora=agora)),
+                                       ('odt_erros',
+                                        drenar_erros(work_root,
+                                                     offsets,
+                                                     agora=agora))):
+                    for row in linhas:
+                        await _post_ok(base + tabela, row)
+                    if linhas:
+                        gravar_offsets(work_root, offsets)
+                # v22x19: contract_id + resultado REAL pos-liquidacao.
+                for patch in drenar_resultados(work_root, offsets,
+                                               agora=agora):
+                    corpo = {'contract_id': patch['contract_id'],
+                             'resultado': patch['resultado']}
+                    # v22x36d: coluna profit e ADITIVA na base; se ainda
+                    # nao existe (PGRST204), refaz sem ela e lembra nos
+                    # offsets - o heartbeat NUNCA quebra por isso.
+                    if ('profit' in patch
+                            and not offsets.get('profit_sem_coluna')):
+                        corpo['profit'] = patch['profit']
+                    resp = await client.patch(
+                        base + 'odt_trades?cycle_id=eq.'
+                        + str(patch['cycle_id']),
+                        headers=headers,
+                        json=corpo)
+                    if (resp.status_code == 400 and 'profit' in corpo
+                            and 'PGRST204' in resp.text):
+                        offsets['profit_sem_coluna'] = True
+                        corpo.pop('profit')
+                        resp = await client.patch(
+                            base + 'odt_trades?cycle_id=eq.'
+                            + str(patch['cycle_id']),
+                            headers=headers,
+                            json=corpo)
+                    if resp.status_code not in (200, 204):
+                        raise _http_erro(resp, 'odt_trades', 'relay_http_')
+                # v22x22 (decisão registrada): stake/payout REAIS do
+                # recibo do buy (upsert logico por contract_id;
+                # cobre a linha ja enviada sem os campos).
+                for patch in drenar_financeiro_trades(work_root, offsets):
+                    corpo = {k: v for k, v in patch.items()
+                             if k != 'contract_id'}
+                    if not corpo:
+                        continue
+                    resp = await client.patch(
+                        base + 'odt_trades?contract_id=eq.'
+                        + str(patch['contract_id']),
+                        headers=headers, json=corpo)
+                    if resp.status_code not in (200, 204):
+                        raise _http_erro(resp, 'odt_trades', 'relay_http_')
+                else:
+                    gravar_offsets(work_root, offsets)
+                resp = await client.get(
+                    base + TABELA_COMANDOS + '?ack=eq.false&order=ts.asc',
+                    headers=headers)
+                if resp.status_code != 200:
+                    raise _http_erro(resp, TABELA_COMANDOS, 'relay_http_')
+                linhas = resp.json()
+                if type(linhas) is list:
+                    for row in linhas:
+                        if not verificar_comando(
+                                cfg['segredo'], row, agora=agora,
+                                nonces_vistos=nonces):
+                            continue
+                        resultado = executar_comando(
+                            work_root, row['kind'], row.get('payload'))
+                        nonces.append(str(row['nonce']))
+                        gravar_nonces(work_root, nonces)
+                        await client.patch(
+                            base + TABELA_COMANDOS + '?id=eq.'
+                            + str(row.get('id')),
+                            headers=headers,
+                            json={'ack': True,
+                                  'ack_result': resultado})
+            except Exception as exc:
+                # NUNCA derruba o ciclo; so registra o tipo (sem segredo).
+                print(json.dumps({'relay_erro': type(exc).__name__},
+                                 allow_nan=False, sort_keys=True))
+                from engine.ops.erros_log import relay_falhou
+                relay_falhou(work_root, exc, agora=agora)
+            else:
+                from engine.ops.erros_log import relay_ok
+                relay_ok()
+            await sleep(interval_s)
+    return 'stopped'
+
+
+__all__ = ['assinar_comando', 'verificar_comando', 'sanitizar_erro',
+           'drenar_financeiro_trades', '_recibo_por_contrato',
+           'montar_status', 'executar_comando', 'relay_configurado',
+           'relay_loop', 'carregar_nonces', 'gravar_nonces',
+           'carregar_offsets', 'gravar_offsets', 'drenar_trades',
+           'drenar_erros', 'JANELA_COMANDO_S']

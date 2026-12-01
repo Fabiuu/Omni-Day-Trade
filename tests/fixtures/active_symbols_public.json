@@ -1,0 +1,39 @@
+{
+  "echo_req": {
+    "active_symbols": "brief",
+    "product_type": "basic",
+    "req_id": 1
+  },
+  "msg_type": "active_symbols",
+  "req_id": 1,
+  "active_symbols": [
+    {
+      "symbol": "R_100",
+      "display_name": "Volatility 100 Index",
+      "market": "synthetic_index",
+      "exchange_is_open": 1,
+      "is_trading_suspended": 0
+    },
+    {
+      "symbol": "frxEURUSD",
+      "display_name": "EUR/USD",
+      "market": "forex",
+      "exchange_is_open": 1,
+      "is_trading_suspended": 0
+    },
+    {
+      "symbol": "R_50",
+      "display_name": "Volatility 50 Index",
+      "market": "synthetic_index",
+      "exchange_is_open": 1,
+      "is_trading_suspended": 0
+    },
+    {
+      "symbol": "frxGBPUSD",
+      "display_name": "GBP/USD",
+      "market": "forex",
+      "exchange_is_open": 1,
+      "is_trading_suspended": 0
+    }
+  ]
+}

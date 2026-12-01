@@ -1,0 +1,13 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Deriv public trading_times response (envelope; symbol entries verified structurally in code)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["trading_times", "msg_type", "req_id", "echo_req"],
+  "properties": {
+    "trading_times": {"type": "object", "required": ["markets"], "properties": {"markets": {"type": "array"}}},
+    "msg_type": {"type": "string", "const": "trading_times"},
+    "req_id": {"type": "integer", "const": 3},
+    "echo_req": {"type": "object"}
+  }
+}

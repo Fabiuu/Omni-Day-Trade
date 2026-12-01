@@ -1,0 +1,146 @@
+"""Trava de modulos (regra fixa 27/11): mapa + alcance + duplicata.
+
+Falha (rc 1) se: (1) modulo engine/*.py fora de docs/MAPA_MODULOS.md; (2)
+linha do mapa sem arquivo; (3) modulo SEM import alcancavel a partir dos
+pontos de entrada e fora de docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt.
+Avisa (nao falha): funcao de nivel de modulo com mesmo nome e mesma
+quantidade de argumentos em modulos diferentes. So leitura (AST)."""
+from __future__ import annotations
+
+import ast
+import re
+import sys
+from pathlib import Path
+
+RAIZES = ('scripts/aceite_1_live_demo.py', 'scripts/launcher_demo_continuo.py',
+          'scripts/news_runtime_service.py')
+MAPA = 'docs/MAPA_MODULOS.md'
+CONHECIDOS = 'docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt'
+_IGNORA_DUP = frozenset(('main', 'run', 'parse', 'validate', 'load', 'save'))
+
+
+def modulos(root):
+    root = Path(root)
+    out = {}
+    for p in sorted((root / 'engine').rglob('*.py')):
+        if '__pycache__' in p.parts or p.name == '__init__.py':
+            continue
+        out[p.relative_to(root).as_posix()] = p
+    return out
+
+
+def _nome(rel):
+    return rel[:-3].replace('/', '.')
+
+
+def _imports(path, pkg):
+    try:
+        tree = ast.parse(path.read_text(encoding='utf-8'))
+    except (SyntaxError, OSError, UnicodeDecodeError):
+        return set()
+    achados = set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            achados.update(a.name for a in n.names)
+        elif isinstance(n, ast.ImportFrom):
+            base = n.module or ''
+            if n.level:
+                partes = pkg.split('.')
+                partes = partes[:len(partes) - (n.level - 1)]
+                base = '.'.join(partes + ([n.module] if n.module else []))
+            achados.add(base)
+            achados.update(base + '.' + a.name for a in n.names)
+    return achados
+
+
+def alcancaveis(root):
+    root = Path(root)
+    mods = {_nome(r): r for r in modulos(root)}
+    vistos, fila = set(), []
+    for r in RAIZES:
+        p = root / r
+        if p.is_file():
+            fila.append((p, 'scripts'))
+    while fila:
+        p, pkg = fila.pop()
+        for nome in _imports(p, pkg):
+            partes = nome.split('.')
+            for i in range(1, len(partes) + 1):
+                cand = '.'.join(partes[:i])
+                if cand in mods and cand not in vistos:
+                    vistos.add(cand)
+                    fila.append((root / mods[cand], cand.rpartition('.')[0]))
+    return {mods[n] for n in vistos}
+
+
+def mapa_modulos(root):
+    arq = Path(root) / MAPA
+    if not arq.is_file():
+        return set()
+    return set(re.findall(r'^- `(engine/[^`]+\.py)`', arq.read_text(encoding='utf-8'),
+                          flags=re.M))
+
+
+def conhecidos(root):
+    arq = Path(root) / CONHECIDOS
+    if not arq.is_file():
+        return set()
+    return {l.strip() for l in arq.read_text(encoding='utf-8').splitlines()
+            if l.strip() and not l.startswith('#')}
+
+
+def duplicatas_justificadas(root):
+    """docs/DUPLICATAS_JUSTIFICADAS.txt: 'nome/aridade | motivo' por linha
+    (motivo obrigatorio). Duplicata listada aqui nao gera aviso."""
+    out = {}
+    try:
+        linhas = (Path(root) / 'docs' / 'DUPLICATAS_JUSTIFICADAS.txt').read_text(encoding='utf-8').splitlines()
+    except OSError:
+        return out
+    for ln in linhas:
+        ln = ln.strip()
+        if not ln or ln.startswith('#') or '|' not in ln:
+            continue
+        chave, motivo = (x.strip() for x in ln.split('|', 1))
+        if chave and motivo:
+            out[chave] = motivo
+    return out
+
+
+def duplicadas(root):
+    vistos = {}
+    for rel, p in modulos(root).items():
+        try:
+            tree = ast.parse(p.read_text(encoding='utf-8'))
+        except (SyntaxError, OSError, UnicodeDecodeError):
+            continue
+        for n in tree.body:
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) \
+                    and not n.name.startswith('_') and n.name not in _IGNORA_DUP:
+                vistos.setdefault((n.name, len(n.args.args)), []).append(rel)
+    return {k: v for k, v in vistos.items() if len(v) > 1}
+
+
+def checa(root='.'):
+    todos = set(modulos(root))
+    mapa = mapa_modulos(root)
+    alc = alcancaveis(root)
+    erros = []
+    erros += ['fora do mapa: ' + m for m in sorted(todos - mapa)]
+    erros += ['mapa sem arquivo: ' + m for m in sorted(mapa - todos)]
+    novos = todos - alc - conhecidos(root)
+    erros += ['sem import alcancavel e nao conhecido: ' + m for m in sorted(novos)]
+    just = duplicatas_justificadas(root)
+    avisos = ['funcao duplicada %s/%d em %s' % (k[0], k[1], ', '.join(v))
+              for k, v in sorted(duplicadas(root).items())
+              if '%s/%d' % (k[0], k[1]) not in just]
+    return erros, avisos
+
+
+if __name__ == '__main__':
+    erros, avisos = checa(sys.argv[1] if len(sys.argv) > 1 else '.')
+    for a in avisos[:50]:
+        print('AVISO', a)
+    for e in erros:
+        print('ERRO', e)
+    sys.exit(1 if erros else 0)
