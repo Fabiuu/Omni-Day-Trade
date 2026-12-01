@@ -1,5 +1,6 @@
 import asyncio
 import sqlite3
+import json
 import sys
 import types
 
@@ -360,10 +361,52 @@ def test_adopt_terminal_status_releases(tmp_path):
     key = pending_intents(conn)[0]["idempotency_key"]
     resolve_intent_adopt(ex._ic(), key, contract_id=777, buy_price=10.0,
                          epoch_open=1_800_000_000, duration_s=300, status="lost",
-                         evidence=EV)
+                         evidence=EV, settle_profit="-1.0")
     assert states(conn) == ["settled"]
     ex.client.buy_mode = "ok"
     assert run(ex.execute(new_decision(conn, 2))).contract_id == 777  # escopo liberado
+
+
+def test_adopt_terminal_grava_resultado_lucro_e_placar(tmp_path):
+    ex, dec, conn = make(tmp_path, "raise_after")
+    with pytest.raises(RuntimeError):
+        run(ex.execute(dec))
+    key = pending_intents(conn)[0]["idempotency_key"]
+    resolve_intent_adopt(ex._ic(), key, contract_id=777, buy_price=10.0,
+                         epoch_open=1_800_000_000, duration_s=300, status="won",
+                         evidence=EV, settle_profit="0.88")
+    row = conn.execute("SELECT state, settle_profit, settle_status, settle_epoch,"
+                       " settle_digest FROM order_intents").fetchone()
+    assert row[0] == "settled" and row[1] == "0.88" and row[2] == "won"
+    assert row[3] == 1_800_000_000 + 300 and row[4]
+    jr = conn.execute("SELECT payload FROM journal WHERE kind='result'").fetchall()
+    assert len(jr) == 1
+    p = json.loads(jr[0][0])
+    assert p["contract_id"] == 777 and p["won"] is True and p["profit"] == "0.88"
+    assert p["source"] == "operator_adopt" and p["verified"] is False
+    assert p["settle_epoch"] == 1_800_000_000 + 300
+    es = p.get("evaluation_scope")
+    assert es is None or (es["environment"] == "demo" and es["duration_s"] == 300)
+
+
+def test_adopt_terminal_exige_lucro_e_open_recusa(tmp_path):
+    ex, dec, conn = make(tmp_path, "raise_after")
+    with pytest.raises(RuntimeError):
+        run(ex.execute(dec))
+    key = pending_intents(conn)[0]["idempotency_key"]
+    base = dict(contract_id=777, buy_price=10.0, epoch_open=1_800_000_000,
+                duration_s=300, evidence=EV)
+    for bad in (dict(base, status="won"),
+                dict(base, status="lost", settle_profit=None),
+                dict(base, status="won", settle_profit="abc"),
+                dict(base, status="won", settle_profit=float("inf")),
+                dict(base, status="won", settle_profit=True),
+                dict(base, status="open", settle_profit="0.88"),
+                dict(base, status="open", settle_epoch=123)):
+        with pytest.raises(ValueError):
+            resolve_intent_adopt(ex._ic(), key, **bad)
+    assert count(conn, "SELECT count(*) FROM orders") == 0
+    assert count(conn, "SELECT count(*) FROM journal WHERE kind='result'") == 0
 
 
 def test_pending_intents_never_commits_callers_work(tmp_path):
@@ -642,11 +685,15 @@ def test_operator_closed_intent_has_no_broker_evidence_so_wait_result_conflicts(
         run(ex.execute(dec))
     key = pending_intents(conn)[0]["idempotency_key"]
     resolve_intent_adopt(ex._ic(), key, contract_id=777, buy_price=10.0,
-                         epoch_open=1_800_000_000, duration_s=300, status="won", evidence=EV)
+                         epoch_open=1_800_000_000, duration_s=300, status="won", evidence=EV,
+                         settle_profit="0.88")
     from engine.models import Order
     with pytest.raises(SettlementConflict):
         run(ex.wait_result(Order(dec, 777, 10.0, 1_800_000_000, 300)))
-    assert count(conn, "SELECT count(*) FROM journal WHERE kind='result'") == 0
+    # o unico journal 'result' e o da adocao (source=operator_adopt); o
+    # wait_result conflitante NAO escreveu nada por cima da evidencia do operador
+    jr = conn.execute("SELECT payload FROM journal WHERE kind='result'").fetchall()
+    assert len(jr) == 1 and json.loads(jr[0][0])["source"] == "operator_adopt"
 
 
 def test_intent_conn_must_point_to_same_database(tmp_path):

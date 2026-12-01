@@ -304,19 +304,62 @@ def resolve_intent_no_buy(ic, key: str, *, evidence: str) -> None:
                  {"key": key, "operator_evidence": ev, "verified": False})
 
 
+def _adopt_evaluation_scope(ic, decision_id, duration_s):
+    """Escopo de avaliação da adoção admin, montado SÓ de dados do banco
+    (decisions->signals). Sem a linha da decisão: None (o payload sai sem o
+    escopo e os placares com escopo pulam o contrato - fail-closed, nada
+    fabricado)."""
+    row = ic.execute(
+        "SELECT s.symbol FROM decisions d JOIN signals s ON s.id = d.signal_id"
+        " WHERE d.id = ?", (decision_id,)).fetchone()
+    if row is None or not row[0]:
+        return None
+    symbol = row[0]
+    return {"broker": "deriv",
+            "asset_class": "forex" if symbol.startswith("frx") else "synthetic_index",
+            "product": "options", "contract_family": "rise_fall",
+            "environment": "demo", "symbol": symbol,
+            "duration_s": int(duration_s)}
+
+
 def resolve_intent_adopt(ic, key: str, *, contract_id: int, buy_price: float,
                          epoch_open: int, duration_s: int, status: str = "open",
-                         evidence: str) -> None:
+                         evidence: str, settle_profit=None,
+                         settle_epoch=None) -> None:
     """ADMIN/humano: adota um contrato que o chamador afirma ter reconciliado.
     Insere orders + atualiza intenção + journal numa transação. Se a intenção
     já guarda um contract_id (bought_unrecorded), o informado TEM de ser o
-    mesmo. status terminal fecha a intenção; 'open' mantém ativa."""
+    mesmo. status terminal fecha a intenção; 'open' mantém ativa.
+    Status terminal EXIGE settle_profit (lucro real informado pelo operador,
+    nunca fabricado nem 0 por omissão) e grava
+    settle_profit/settle_epoch/settle_digest na intenção + o journal 'result'
+    (mesma forma do caminho normal) que alimenta o placar - sem eles a adoção
+    fechava a intenção sem resultado e o voto do trade ficava fora da janela
+    do scoreboard (ressalva registrada na ocorrência de 01/12). 'open' não
+    aceita settle_profit/settle_epoch."""
     ev = _evidence(evidence)
     if not (_pos_int(contract_id) and _pos_int(epoch_open)
             and _pos_int(duration_s, 86400) and status in ORDER_STATUSES
             and type(buy_price) in (int, float) and math.isfinite(buy_price)
             and buy_price > 0):
         raise ValueError("dados do contrato inválidos")
+    terminal = status in ("won", "lost", "sold")
+    profit_d = None
+    if terminal:
+        if settle_profit is None or type(settle_profit) is bool:
+            raise ValueError("settle_profit obrigatório para status terminal")
+        try:
+            profit_d = Decimal(str(settle_profit))
+        except (InvalidOperation, ValueError):
+            raise ValueError("settle_profit inválido") from None
+        if not profit_d.is_finite() or abs(profit_d) > MAX_ABS_PROFIT:
+            raise ValueError("settle_profit fora da faixa")
+        if settle_epoch is None:
+            settle_epoch = epoch_open + duration_s
+        if not _pos_int(settle_epoch):
+            raise ValueError("settle_epoch inválido")
+    elif settle_profit is not None or settle_epoch is not None:
+        raise ValueError("status 'open' não aceita settle_profit/settle_epoch")
     with _tx(ic):
         row = ic.execute(
             "SELECT decision_id, contract_id FROM order_intents"
@@ -340,9 +383,29 @@ def resolve_intent_adopt(ic, key: str, *, contract_id: int, buy_price: float,
                    ("bought" if status == "open" else "settled",
                     contract_id, cur.lastrowid,
                     None if status == "open" else status, key))
+        if terminal:
+            profit_str = format(profit_d.normalize(), "f")
+            digest = hashlib.sha256(
+                ("operator_adopt|%s|%s|%s|%s|%s"
+                 % (key, contract_id, status, profit_str, settle_epoch)).encode()
+            ).hexdigest()
+            ic.execute("UPDATE order_intents SET settle_profit = ?,"
+                       " settle_epoch = ?, settle_digest = ?"
+                       " WHERE idempotency_key = ?",
+                       (profit_str, settle_epoch, digest, key))
         _journal(ic, "intent_adopted", {"key": key, "contract_id": contract_id,
                                         "status": status, "operator_evidence": ev,
                                         "verified": False})
+        if terminal:
+            payload = {"key": key, "contract_id": contract_id,
+                       "won": status == "won", "status": status,
+                       "profit": profit_str, "settle_epoch": settle_epoch,
+                       "settle_digest": digest, "source": "operator_adopt",
+                       "operator_evidence": ev, "verified": False}
+            escopo = _adopt_evaluation_scope(ic, row[0], duration_s)
+            if escopo is not None:
+                payload["evaluation_scope"] = escopo
+            _journal(ic, "result", payload)
 
 
 class Executor:
