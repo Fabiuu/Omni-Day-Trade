@@ -126,6 +126,15 @@ jobs:
                 try { $resp=Invoke-WebRequest -Uri $alvo -UseBasicParsing -TimeoutSec 5; Write-Output ("probe " + $alvo + " -> " + $resp.StatusCode); if($resp.StatusCode -eq 200){ $ok=$true; break } } catch { Write-Output ("probe " + $alvo + " -> " + $_.Exception.Message) }
               }
             }
+            if($ok){
+              # /health 200 prova processo+rotas vivas; /saude DEVE dar 503
+              # com o motivo esperado (sem dados de ensaio no dry) - um 503
+              # por outro motivo nao pode passar despercebido (ordem 00:31).
+              $rs=Invoke-WebRequest -Uri 'http://127.0.0.1:3100/saude' -UseBasicParsing -TimeoutSec 10 -SkipHttpErrorCheck
+              if($rs.StatusCode -ne 503){ throw ('saude status inesperado: ' + $rs.StatusCode + ' body: ' + $rs.Content) }
+              if($rs.Content -notmatch 'Saude nao configurada'){ throw ('saude 503 sem o motivo esperado: ' + $rs.Content) }
+              Write-Output 'SAUDE_503_OK: 503 com motivo esperado (sem dados de ensaio no dry)'
+            }
             if(-not $ok){
               Write-Output '--- ultima sonda verbosa (curl.exe -v, 10s) ---'
               curl.exe -v --max-time 10 http://127.0.0.1:3100/saude 2>&1 | Select-Object -First 40
