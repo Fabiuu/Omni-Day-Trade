@@ -1,0 +1,49 @@
+name: constraints-windows
+"on":
+  pull_request:
+    paths:
+      - 'constraints.txt'
+      - 'requirements*.txt'
+      - 'installer/build_payload.ps1'
+      - '.github/workflows/constraints-windows.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  grafo:
+    name: constraints no Windows (py3.13, pip check)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: instala os dois requirements com constraints (mesma chamada do build_payload.ps1)
+        run: python -m pip install --no-warn-script-location -c constraints.txt -r requirements.txt -r requirements-aceite1.txt
+      - name: pip check
+        run: python -m pip check
+      - name: freeze real do runner x constraints.txt
+        shell: python
+        run: |
+          import re, subprocess, sys
+          norm = lambda n: re.sub(r'[-_.]+', '-', n).lower()
+          cons = {}
+          for l in open('constraints.txt', encoding='utf-8'):
+              m = re.match(r'^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)', l.split('#', 1)[0].strip())
+              if m: cons[norm(m.group(1))] = m.group(2)
+          out = subprocess.run([sys.executable, '-m', 'pip', 'freeze', '--all'], capture_output=True, text=True, check=True).stdout
+          real = {}
+          for l in out.splitlines():
+              m = re.match(r'^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)$', l.strip())
+              if m: real[norm(m.group(1))] = m.group(2)
+          ferramentas = {'pip', 'setuptools', 'wheel'}
+          dif = {n: (cons[n], real[n]) for n in cons if n in real and cons[n] != real[n]}
+          fora = sorted(n for n in real if n not in cons and n not in ferramentas)
+          nao_inst = sorted(n for n in cons if n not in real)
+          print('instalados:', len(real), '| constraints:', len(cons))
+          print('versao diferente (constraint, real):', dif)
+          print('instalado fora do constraints:', fora)
+          print('no constraints e nao instalado no Windows (ok se so de outra plataforma):', nao_inst)
+          if dif or fora:
+              sys.exit(1)
