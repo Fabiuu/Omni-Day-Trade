@@ -80,3 +80,9 @@ Antes do instalador final (tudo offline/replay, nada em sombra no PC):
 - (k) retreino em blocos cronologicos.
 Fora por agora: regime, visao de grafico, simulador fiel, RL.
 Wiring, runner e contrato: diff ao dono antes do merge.
+
+## Esclarecimentos do dono (02/12 11:09 e 11:09:46 EST) e correcao do (c) (11:10 EST)
+- "Fora por agora" = so as NOVAS ideias da pesquisa: detector de regime separado, leitura visual por imagem, simulador fiel, RL. Itens 14 e 17 das melhorias e o ODT_GRAFICO ja ligado continuam valendo.
+- #7 (collector_health) esta feito; a copia duplicada sendo mesclada e limpeza, nota.
+- (c), causa: no build instalado (356cad03) a flag ODT_MEMORIA_CONSOLIDADA nao esta no launcher instalado nem no ambiente (busca na arvore da PC, somente leitura); no repo ela liga no perfil (launcher L511) e a agregacao funciona (consolidado_diario devolve 30/11 e 01/12 sobre os registros reais). Falta provar a gravacao por teste com a flag ligada (tests/test_falha_memoria.py, PR #121) e o retorno ao prompt.
+- (c), helper unico: log de erro com motivo + contador por writer + alerta quando sobe; sem HALT em memoria/licao (HALT so onde ja e regra: ordem/receipt). Inclui scoreboard (3 pontos de linha corrompida). PR #121; diff ao dono antes do merge (toca caminho de decisao).
