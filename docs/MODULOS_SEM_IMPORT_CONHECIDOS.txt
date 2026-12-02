@@ -1,4 +1,3 @@
-
 # Modulos engine sem import alcancavel CONHECIDOS (lista de partida da trava).
 # Remover da lista ao ligar, migrar ou excluir o modulo (no mesmo commit).
 # SECAO 1
@@ -157,9 +156,11 @@ engine/signals/volume_profile.py
 engine/signals/vwap.py
 engine/stats/history.py
 engine/storage/continuo_status.py
+engine/storage/flags_episodio.py
 engine/storage/forex_demo_state.py
 engine/storage/forex_shadow_json_export.py
 engine/storage/forex_status.py
+engine/storage/medidor_acerto.py
 engine/ui/homologacao.py
 engine/ui/protocol.py
 engine/ui/ws_adapter.py

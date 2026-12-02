@@ -359,6 +359,8 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 
 - `engine/storage/continuo_status.py` [sem-import]: Leitor SOMENTE-LEITURA dos registros REAIS do runner continuo {classe A, reclassificado 28/11: alcancavel de engine/api/painel_readonly.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
 - `engine/storage/db.py`: Acesso ao SQLite. Completo: helpers prontos para todas as camadas.
+- `engine/storage/flags_episodio.py` [sem-import]: Framework de flags ODT_FLAG por episodio, SOMENTE LEITURA; flags so registram por episodio, nao mudam comportamento ainda (fase 0). {so testes importam; liga quando o dono escolher o consumidor}
+- `engine/storage/medidor_acerto.py` [sem-import]: Medidor de acerto sinal x resultado, SOMENTE LEITURA do omni.db (fase 0). {alcancavel de engine/api/continuo_readonly.py (rota /continuo/medidor-acerto) quando a API sobe; sem raiz de script}
 - `engine/storage/forex_agent_settlement_json.py`: Per-agent settlement memory mirror; never fabricates votes or outcomes.
 - `engine/storage/forex_demo_memory_json.py`: Snapshot JSON atomico da memoria DEMO (recusas e stats do supervisor); espelho local, nao substitui ledger nem autoriza ordens.
 - `engine/storage/forex_demo_state.py` [sem-import]: Read-only restored DEMO host history, not live broker state or prompt memory. {bloco2 classe E, proposta 28/11: historico DEMO restaurado, readonly; ferramenta}
