@@ -165,9 +165,46 @@ def test_invalid_payload(schema_name, schema):
 
 
 # Testes adicionais para verificar que os schemas existem
+def _arquivos_schema_rastreados():
+    """Arquivos *.schema.json de engine/data/schemas que o git rastreia (fonte da verdade)."""
+    import subprocess
+    out = subprocess.run(["git", "ls-files", "engine/data/schemas"], capture_output=True,
+                         text=True, check=True).stdout.split()
+    return sorted(Path(x).name for x in out if x.endswith(".schema.json"))
+
+
+def _confere_schemas(carregados, arquivos):
+    """Devolve a lista de problemas (vazia = ok). Funcao pura, testada com mutantes."""
+    erros = []
+    nomes = [a[:-len(".schema.json")] for a in arquivos]
+    if len(set(nomes)) != len(nomes):
+        erros.append("nomes de arquivo duplicados")
+    if set(carregados) != set(nomes):
+        erros.append("carregados != rastreados: %s" % sorted(set(carregados) ^ set(nomes)))
+    for nome, sch in carregados.items():
+        try:
+            jsonschema.Draft7Validator.check_schema(sch)
+        except jsonschema.SchemaError as e:
+            erros.append("%s: schema invalido: %s" % (nome, e.message))
+    return erros
+
+
 def test_schemas_loaded():
-    """Verifica que todos os schemas foram carregados."""
-    assert len(schemas) == 20, f"Esperado 20 schemas, encontrado {len(schemas)}"
+    """Todo schema rastreado carrega, nomes unicos, e todo schema e Draft7 valido.
+    (A contagem fixa 20 era constante velha: o diretorio sempre teve 19.)"""
+    arquivos = _arquivos_schema_rastreados()
+    assert arquivos, "nenhum schema rastreado"
+    assert _confere_schemas(schemas, arquivos) == []
+
+
+def test_confere_schemas_mutantes():
+    arquivos = _arquivos_schema_rastreados()
+    assert _confere_schemas(schemas, arquivos + ["extra.schema.json"]) != []   # arquivo sem carregar
+    assert _confere_schemas(schemas, arquivos[1:]) != []                       # schema sem arquivo rastreado
+    assert _confere_schemas(schemas, arquivos + [arquivos[0]]) != []           # nome duplicado
+    ruim = dict(schemas)
+    ruim["x"] = {"type": 12345}
+    assert _confere_schemas(ruim, arquivos + ["x.schema.json"]) != []          # schema invalido
 
 
 def test_each_schema_has_required_fields():
