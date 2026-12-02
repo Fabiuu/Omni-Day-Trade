@@ -85,3 +85,64 @@ def test_filters_binario_usa_total():
         break_even_win_rate(0.85)
     assert min_acceptable_payout() == pytest.approx(1.0 / 0.58)
     assert math.isinf(min_acceptable_payout(margin=0.6))
+
+
+def test_lucro_vitoria_helper():
+    from engine.storage.medidor_estatistica import lucro_vitoria
+    assert lucro_vitoria(1.0, 1.85) == pytest.approx(0.85)
+    assert lucro_vitoria(2.0, 1.8) == pytest.approx(1.6)
+    with pytest.raises(ValueError):
+        lucro_vitoria(1.0, 0.85)  # taxa rejeitada
+
+
+def test_backtest_m15_pnl_congelado_identico():
+    # regressão (regra do dono 12:49): o MESMO backtest fixo (dados
+    # congelados) dá o MESMO P&L e win rate de antes da troca taxa->TOTAL
+    from test_v22x37zx_backtest_m15 import _velas
+    from engine.backtest import backtest_m15 as bt
+    ops = bt.simula_par('frxEURUSD', _velas(), payout=1.85, stake=1.0)
+    liq = [o for o in ops if o['result'] in ('win', 'loss')]
+    assert liq, 'fixture congelada sem operações liquidadas'
+    wins = 0
+    for o in liq:
+        esperado = 0.85 if o['result'] == 'win' else -1.0
+        assert o['pnl'] == pytest.approx(esperado)
+        wins += int(o['result'] == 'win')
+    agg = bt._agrega(ops)
+    assert agg['acerto'] == pytest.approx(wins / len(liq))
+    assert agg['breakeven'] == pytest.approx(1.0 / 1.85)
+    assert agg['pnl'] == pytest.approx(wins * 0.85 - (len(liq) - wins))
+
+
+@pytest.mark.asyncio
+async def test_gate_corta_antes_do_breakeven_sem_payout_provider(tmp_path):
+    # payout_provider ausente -> payout 0.0 -> gate :1243 veta e faz
+    # continue ANTES do break_even_win_rate: sem votos, sem excecao
+    # (prova de que :1662 não é alcançável com payout inválido)
+    from test_37_painel_orquestrador_stop import setup_db, FakeAgent
+    from test_10_orquestrador import CANDLE_NOW
+    from engine.orchestrator import Orchestrator
+    from engine.models import Mode
+    conn = setup_db(str(tmp_path / 'db.sqlite'))
+    orch = Orchestrator(Mode.OBSERVE, clock=CANDLE_NOW, conn=conn,
+                        symbols=['R_100'], agents=[FakeAgent()])
+    await orch.run_cycle()
+    votes = conn.execute(
+        "SELECT COUNT(*) FROM votes WHERE agent_name NOT LIKE 'shadow:%'"
+    ).fetchone()[0]
+    assert votes == 0
+
+
+def test_numeric_approval_payout_invalido_sem_excecao(tmp_path):
+    # guarda defensiva: payout inválido -> sem aprovação, sem exceção
+    from test_37_painel_orquestrador_stop import setup_db
+    from test_10_orquestrador import CANDLE_NOW
+    from engine.orchestrator import Orchestrator
+    from engine.models import Direction, Mode, Regime, SignalSet
+    conn = setup_db(str(tmp_path / 'db.sqlite'))
+    orch = Orchestrator(Mode.OBSERVE, clock=CANDLE_NOW, conn=conn,
+                        symbols=['R_100'], agents=[])
+    sig = SignalSet(symbol='R_100', epoch=1, indicators={'rsi': 50.0},
+                    regime=Regime.TREND)
+    assert orch._numeric_approval(sig, Direction.CALL, 0.0) is False
+    assert orch._numeric_approval(sig, Direction.CALL, 0.9) is False

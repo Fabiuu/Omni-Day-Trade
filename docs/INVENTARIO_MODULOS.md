@@ -48,8 +48,8 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/backtest/capture_confidence.py | 256 | ativo via script | importado por scripts/validate_capture.py | 1 | 1 | 1 |
 | engine/backtest/collector_sqlite_harness.py | 49 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
 | engine/backtest/paper_rise_fall.py | 116 | faltando ligacao | so testes importam | 0 | 2 | 2 |
-| engine/backtest/runner.py | 160 | faltando ligacao | importado fora da lista por engine/backtest/__init__.py | 3 | 1 | 3 |
-| engine/backtest/team_comparison.py | 399 | ferramenta | entrada propria | 0 | 2 | 2 |
+| engine/backtest/runner.py | 162 | faltando ligacao | importado fora da lista por engine/backtest/__init__.py | 3 | 1 | 3 |
+| engine/backtest/team_comparison.py | 400 | ferramenta | entrada propria | 0 | 2 | 2 |
 | engine/bridge/agent_view.py | 114 | faltando ligacao | so outros sem-import importam: engine/bridge/panel_display_age.py, engine/bridge/panel_snapshot.py | 2 | 4 | 1 |
 | engine/bridge/authenticated_ingress.py | 123 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/bridge/deadline_transport.py | 218 | faltando ligacao | so testes importam | 0 | 1 | 2 |

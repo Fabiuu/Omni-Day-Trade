@@ -48,7 +48,7 @@ def prefixo_cache():
     entre chamadas (sem data, id ou epoch)? E quanto do user e comum entre
     pares diferentes? A ordem das mensagens e system, depois user (llm.py)."""
     import re
-    c1 = {'symbol': 'frxAUDCAD', 'direction': 'CALL', 'payout': 0.85,
+    c1 = {'symbol': 'frxAUDCAD', 'direction': 'CALL', 'payout': 1.85,
           'duration_s': 900, 'regime': 'a', 'indicators': {'rsi': 51.2}}
     c2 = {'symbol': 'frxEURUSD', 'direction': 'PUT', 'payout': 0.8,
           'duration_s': 900, 'regime': 'b', 'indicators': {'rsi': 40.1}}

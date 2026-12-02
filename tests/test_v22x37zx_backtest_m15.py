@@ -33,7 +33,7 @@ def test_lado_maioria_e_desempates():
 
 
 def test_simula_entrada_na_abertura_e_pnl():
-    ops = bt.simula_par('frxEURUSD', _velas(), payout=0.8, stake=2.0)
+    ops = bt.simula_par('frxEURUSD', _velas(), payout=1.8, stake=2.0)
     assert len(ops) > 100
     v = _velas()
     por_epoch = {c.epoch: c for c in v}
@@ -58,7 +58,7 @@ def test_poucas_velas_e_buraco():
 def test_relatorio_breakeven_por_par_hora_direcao(tmp_path):
     cands = {'frxEURUSD': _velas(), 'frxAUDCAD': _velas(seed=9, sym='frxAUDCAD'),
              'frxVAZIO': _velas(10, sym='frxVAZIO')}
-    r = bt.roda(cands, payouts={'frxEURUSD': 0.9})
+    r = bt.roda(cands, payouts={'frxEURUSD': 1.9})
     assert set(r['par']) == {'frxEURUSD', 'frxAUDCAD'}
     assert r['pares_sem_dados'] == ['frxVAZIO']
     assert abs(r['par']['frxEURUSD']['breakeven'] - 1 / 1.9) < 1e-9

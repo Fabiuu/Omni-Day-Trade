@@ -92,6 +92,14 @@ class PaperCycle:
             raise ValueError("duration_s fora dos limites")
         if not isfinite(payout) or not (0 < payout <= 5.0):
             raise ValueError("payout real obrigatório e plausível")
+        if payout <= 1.0:
+            # taxa (ex.: 0.95) NAO e aceita: convencao unica e payout
+            # TOTAL; erro logado, nunca conversao silenciosa
+            # (decisao do dono 2026-12-02 12:49)
+            import logging
+            logging.getLogger('odt.cadeia').error(
+                'paper_cycle_payout_taxa_rejeitada payout=%r', payout)
+            raise ValueError("payout deve ser TOTAL (>1), taxa rejeitada")
         if self.conn.execute("SELECT COUNT(*) FROM paper_positions").fetchone()[0] >= MAX_POSITIONS:
             raise RuntimeError("limite de posições paper atingido")
         try:

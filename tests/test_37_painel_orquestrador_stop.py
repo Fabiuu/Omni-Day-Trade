@@ -88,7 +88,7 @@ async def test_orchestrator_respects_stop_flag_active_phase(temp_db):
         clock=CANDLE_NOW, conn=temp_db,
         symbols=["R_100"],
         agents=[FakeAgent()],
-        payout_provider=lambda symbol: 0.9,
+        payout_provider=lambda symbol: 1.9,
     )
 
     await orchestrator.run_cycle()
@@ -125,7 +125,7 @@ async def test_orchestrator_shadow_votes_when_stopped(temp_db):
         clock=CANDLE_NOW, conn=temp_db,
         symbols=["R_100"],
         agents=[shadow_agent],
-        payout_provider=lambda symbol: 0.9,
+        payout_provider=lambda symbol: 1.9,
     )
 
     await orchestrator.run_cycle()
@@ -156,7 +156,7 @@ async def test_orchestrator_resumes_with_running_flag(temp_db):
         clock=CANDLE_NOW, conn=temp_db,
         symbols=["R_100"],
         agents=[FakeAgent()],
-        payout_provider=lambda symbol: 0.9,
+        payout_provider=lambda symbol: 1.9,
     )
 
     await orchestrator.run_cycle()

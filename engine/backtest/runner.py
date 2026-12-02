@@ -1,6 +1,8 @@
 """Backtest OHLC com atraso de execução e custos simulados."""
 from __future__ import annotations
 
+from engine.storage.medidor_estatistica import breakeven
+
 import math
 from contextlib import closing
 import random
@@ -49,7 +51,7 @@ class BacktestRunner:
         rate = wins / trades if trades else 0.0
         low, high = cls._wilson(wins, trades)
         return SimResult(trades, wins, rate, low, high, beats_random,
-                         rate > 1 / (1 + payout) if trades else False)
+                         rate > breakeven(payout) if trades else False)
 
     @staticmethod
     def _price_at(candle: Candle, epoch: float) -> float:

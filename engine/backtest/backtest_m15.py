@@ -13,7 +13,8 @@ FORA por desenho (escrito no relatorio): agentes LLM (custo e 429),
 Atlas (precisa dos feeds USD historicos, que o cache M15 nao tem) e
 TimeMachine. Nao toca motor, perfil nem memoria; NUNCA grava em
 agents-memory nem alimenta aprendizado. Empate de fecho = devolucao
-(fora da contagem). P&L: vitoria +stake*payout, derrota -stake.
+(fora da contagem). P&L: vitoria +stake*(payout_total-1) via helper
+lucro_vitoria, derrota -stake. payout = TOTAL (stake+lucro).
 """
 from __future__ import annotations
 
@@ -21,9 +22,10 @@ import json
 from pathlib import Path
 
 from engine.models import Candle
+from engine.storage.medidor_estatistica import breakeven, lucro_vitoria
 
 DURACAO_S = 900
-PAYOUT_PADRAO = 0.85
+PAYOUT_PADRAO = 1.85  # payout TOTAL (stake+lucro); equivale a taxa 0.85
 STAKE_PADRAO = 1.0
 FUSO_BRT_S = -3 * 3600
 AVISO = ('Backtest de sinais deterministicos sobre M15 em cache. Fora: '
@@ -115,7 +117,7 @@ def simula_par(symbol, candles, *, payout=PAYOUT_PADRAO,
         else:
             res = 'win' if (nxt.close > nxt.open) == (lado == 'CALL') \
                 else 'loss'
-        pnl = (stake * payout if res == 'win'
+        pnl = (lucro_vitoria(stake, payout) if res == 'win'
                else (-stake if res == 'loss' else 0.0))
         ops.append({'symbol': symbol, 'direction': lado, 'epoch': nxt.epoch,
                     'hora_brt': int(((nxt.epoch + FUSO_BRT_S) % 86400)
@@ -133,7 +135,7 @@ def _agrega(ops):
                 'acima': None}
     w = sum(1 for o in liq if o['result'] == 'win')
     pay = sum(o['payout'] for o in liq) / n
-    be = 1.0 / (1.0 + pay)
+    be = breakeven(pay)
     return {'n': n, 'acerto': w / n, 'breakeven': be,
             'pnl': sum(o['pnl'] for o in liq), 'acima': (w / n) > be}
 
