@@ -364,6 +364,11 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/storage/flags_episodio.py` [sem-import]: Framework de flags ODT_FLAG por episodio, SOMENTE LEITURA; flags so registram por episodio, nao mudam comportamento ainda (fase 0). {so testes importam; liga quando o dono escolher o consumidor}
 - `engine/storage/migracoes.py`: Runner de migracao do omni.db por PRAGMA user_version (#96): aditivo, backup + transacao, fail-closed se versao maior; chamado por engine/storage/db.py connect().
 - `engine/storage/medidor_acerto.py` [sem-import]: Medidor de acerto sinal x resultado, SOMENTE LEITURA do omni.db (fase 0). {alcancavel de engine/api/continuo_readonly.py (rota /continuo/medidor-acerto) quando a API sobe; sem raiz de script}
+- `engine/storage/carimbo_flags.py` [sem-import]: (a) carimbo das FLAGS_VALIDAS por episodio a partir do env; fail-closed em flag desconhecida/valor invalido; sem wiring. {F2; so testes importam}
+- `engine/storage/medidor_estatistica.py` [sem-import]: Estatistica pura do medidor: breakeven(payout)=1/(1+payout), intervalo de Wilson, payout observado. {F2 (i); so testes importam}
+- `engine/storage/medidor_flags.py` [sem-import]: (F2) medidor por flag, SOMENTE LEITURA; junta order_intents a episodio_flags; falha aberta, nunca levanta. {so testes importam}
+- `engine/storage/raiox_operacao.py` [sem-import]: (g)+(h) raio-x imutavel por operacao (hash sha256 canonico), versao por operacao e verificador (campo ausente, dado futuro, payout divergente, duplicada). {F2; so testes importam}
+- `engine/storage/relatorio_breakeven.py` [sem-import]: (i) relatorio acerto vs breakeven 1/(1+payout) com IC de Wilson; vereditos acima/abaixo/inconclusivo/amostra_curta/sem_payout; SOMENTE LEITURA. {F2; so testes importam}
 - `engine/storage/forex_agent_settlement_json.py`: Per-agent settlement memory mirror; never fabricates votes or outcomes.
 - `engine/storage/forex_demo_memory_json.py`: Snapshot JSON atomico da memoria DEMO (recusas e stats do supervisor); espelho local, nao substitui ledger nem autoriza ordens.
 - `engine/storage/forex_demo_state.py` [sem-import]: Read-only restored DEMO host history, not live broker state or prompt memory. {bloco2 classe E, proposta 28/11: historico DEMO restaurado, readonly; ferramenta}
