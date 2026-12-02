@@ -1,5 +1,5 @@
 ﻿# PROPOSTA PARA REVISAO DO DRIVER - NAO EXECUTAR SEM ACEITE.
-# v9 (Driver 02:34 + dicas decisão registrada):
+# v9 (Driver 02:34 + dicas decisao registrada):
 #  - Update-Tree com RootId ORIGINAL e identidade IMUTAVEL por (PID,Created):
 #    PID reutilizado nao re-ancora, nao sobrescreve registro nem agrega
 #    filhos de outra raiz (estranho e logado e ignorado);
@@ -15,7 +15,7 @@
 #    estado por execucao PARCIAL (TreeHistory + logs exec_NNN; pasta por
 #    run_id fica para evolucao futura). Testes: test_supervisao_v9.ps1
 #    (18 provas funcionais pwsh reais, tabela de processos simulada).
-# v10 (decisão registrada): estado por run_id POR CICLO - SUPERSEDED: semantica
+# v10 (decisao registrada): estado por run_id POR CICLO - SUPERSEDED: semantica
 # errada (Driver 02:41). DB/work NOVOS a cada ciclo RESETAM risco/streak/
 # ops a cada trade e NAO provam 2h da MESMA sessao.
 # v11 (correcao de semantica, Driver 02:41): ESTADO POR SESSAO (trial_id).
@@ -74,14 +74,14 @@ function Quote-Arg([string]$a) {
 # identidades (PID+CreationDate+path+parent) de TODOS os processos do
 # ensaio, atualizadas a cada poll - se a raiz morrer sozinha, os filhos
 # conhecidos NAO ficam orfaos invisiveis.
-# v22x4 hotfix 9b (decisão registrada): marcador de versao - o launcher
+# v22x4 hotfix 9b (decisao registrada): marcador de versao - o launcher
 # (supervisor_producao.ps1) so extrai as funcoes com ele presente.
 $SupervisaoVersao = 'v22x4-9b'
 $script:KnownTree = @{}   # pid -> @{Created=datetime; Path=string; Parent=int}
 $script:TreeHistory = @{} # exec N -> arvore arquivada (historico por execucao)
-$script:PidsFile = $null  # v22x4 9b (decisão registrada): jsonl do exec com TODOS os PIDs que o supervisor criou/registrou
+$script:PidsFile = $null  # v22x4 9b (decisao registrada): jsonl do exec com TODOS os PIDs que o supervisor criou/registrou
 function Register-ExecPid([int]$Pid_, [datetime]$Created, [string]$Path, [int]$ParentPid, [string]$Origem) {
-  # v22x4 hotfix 9b (decisão registrada): todo PID rastreado vai para o
+  # v22x4 hotfix 9b (decisao registrada): todo PID rastreado vai para o
   # arquivo do exec (append) - o arquivo e a prova duravel do escopo
   # de kill ("so PID/arvore que ele mesmo criou"). Falha de escrita
   # NUNCA derruba o supervisor.
@@ -96,7 +96,7 @@ function Register-ExecPid([int]$Pid_, [datetime]$Created, [string]$Path, [int]$P
   }
 }
 function Test-PidRegistrado([int]$Pid_) {
-  # v22x4 hotfix 9b (decisão registrada): kill SOMENTE de PID gravado no
+  # v22x4 hotfix 9b (decisao registrada): kill SOMENTE de PID gravado no
   # arquivo do exec corrente. Arquivo ausente/ilegivel = NAO mata
   # (fail-closed); PID de exec antigo ou alheio NUNCA entra.
   if ($null -eq $script:PidsFile -or -not (Test-Path $script:PidsFile)) { return $false }
@@ -122,7 +122,7 @@ function Get-ProcIdentity([int]$TargetPid) {
             Path = $row.ExecutablePath }
 }
 # Comparacao de identidade normalizada a MICROSEGUNDO dos dois lados
-# (decisão registrada, somando o reforco de ms das 04:17): trunca ticks a 10
+# (decisao registrada, somando o reforco de ms das 04:17): trunca ticks a 10
 # (1 us) antes de comparar. Mata a divergencia 100ns-vs-us (real: 600ns,
 # Driver 04:14) e continua REJEITANDO PID reutilizado (nunca cai no mesmo
 # us, muito menos no mesmo ms). SEM tolerancia larga.
@@ -141,7 +141,7 @@ function Read-SharedLines([string]$Path, [switch]$Live) {
   if (-not [IO.File]::Exists($Path)) { return @() }
   $fs = $null
   try {
-    # FileShare.ReadWrite|Delete (decisão registrada): le com o emissor
+    # FileShare.ReadWrite|Delete (decisao registrada): le com o emissor
     # mantendo o arquivo aberto e tolera rename/delete do arquivo vivo.
     $fs = [IO.FileStream]::new($Path, [IO.FileMode]::Open,
           [IO.FileAccess]::Read,
@@ -174,7 +174,7 @@ function Read-SharedText([string]$Path) {
 #    registrado em log e ignorado - filhos de estranho NAO entram na arvore;
 #  - filhos so entram com pai JA registrado nesta execucao (sem agregar
 #    filhos de outra raiz).
-# Metricas RAM/CPU SEMPRE em arquivo (decisão registrada): CSV incremental
+# Metricas RAM/CPU SEMPRE em arquivo (decisao registrada): CSV incremental
 # supervisor-metrics.csv no OutDir da sessao - nunca so em memoria/tela
 # (a corrida 04:31 perdeu as metricas por ficarem so em memoria; o
 # Driver nao inventa dados). Falha de escrita = loga e segue (auxiliar).
@@ -213,10 +213,10 @@ function Write-SupMetrics([string]$OutDir, [string]$Tag, [int[]]$Pids) {
     }
     $ts = [int][DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
     $lines = @()
-    # decisão registrada: SEMPRE InvariantCulture (ponto decimal) + separador
+    # decisao registrada: SEMPRE InvariantCulture (ponto decimal) + separador
     # fixo ','; cultura pt-BR quebrava colunas (achado registro:31).
     $inv = [CultureInfo]::InvariantCulture
-    # v22q (decisão registrada): alem das linhas por PID, uma linha tree_total
+    # v22q (decisao registrada): alem das linhas por PID, uma linha tree_total
     # SOMANDO ws/cpu de toda a arvore do runner (o python filho e seus
     # descendentes) - medir so o processo-pai incompleta a performance.
     $sumWs = 0.0; $sumCpu = 0.0; $nRunner = 0
@@ -277,7 +277,7 @@ function Update-Tree([int]$RootPid, [datetime]$RootCreated) {
         $queue.Enqueue($pr.ProcessId)
         continue
       }
-      # v22x4 hotfix 9b (decisão registrada; incidente Driver 03:18):
+      # v22x4 hotfix 9b (decisao registrada; incidente Driver 03:18):
       # filho MAIS VELHO que o pai registrado = estranho sob PID
       # reutilizado - NUNCA entra na arvore nem vira alvo de kill
       # (mesmo criterio do Get-TreePids, linha ~153).
@@ -442,7 +442,7 @@ while ($sw.Elapsed.TotalSeconds -lt $windowS) {
     '--service', $Service, '--username', $Username, '--pin', $pinPlain,
     '--llm-service', $LlmService, '--llm-username', $LlmUsername
   ) | ForEach-Object { Quote-Arg $_ }) -join ' '
-  # v22x4 hotfix 9b (decisão registrada): escopo de kill DESTE exec
+  # v22x4 hotfix 9b (decisao registrada): escopo de kill DESTE exec
   # gravado em arquivo (jsonl) antes do arranque - o supervisor so
   # mata PID que ele mesmo criou/registrou aqui; NUNCA por nome nem
   # por arvore de outro exec (NewsRuntime 8740/paineis ficam fora).

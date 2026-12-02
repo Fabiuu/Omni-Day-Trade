@@ -1,4 +1,4 @@
-﻿# v22m2f2 (decisão registrada + contrato de preflight do Driver).
+﻿# v22m2f2 (decisao registrada + contrato de preflight do Driver).
 # Preflight ANTES de qualquer janela: valida o pacote SEM fallback.
 # 1) MANIFEST.commit: regex exata de 40 hex minusculas e IGUAL a -CodeHash.
 # 2) Guard de caminho do zip: nome NAO pode comecar com / ou letra de

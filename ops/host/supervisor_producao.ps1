@@ -1,5 +1,5 @@
 ﻿# PROPOSTA PARA REVISAO DO DRIVER - NAO EXECUTAR SEM ACEITE.
-# supervisor_producao.ps1 v1 (Driver 02:40 + decisão registrada): supervisor de
+# supervisor_producao.ps1 v1 (Driver 02:40 + decisao registrada): supervisor de
 # PRODUCAO (DEMO-only, REAL nunca) para o runner aceite_1_live_demo.py.
 # NAO e um script de ensaio: e o supervisor que a operacao usaria; o
 # controlador do ENSAIO 3 (controlador_ensaio3.ps1) roda ESTE MESMO
@@ -45,7 +45,7 @@
 # desvio; producao mantem a sessao viva ate STOP, relancando em falha
 # fatal com a escada, sem janela fixa e sem os gates de aceite (status
 # JSON/pendencias ficam a cargo dos ensaios e da operacao assistida).
-# v2 (Driver 03:11 + decisão registrada): limite GLOBAL de relancamentos por
+# v2 (Driver 03:11 + decisao registrada): limite GLOBAL de relancamentos por
 # sessao (-MaxRelaunchesGlobal; saidas limpas NAO o zeram) + limite por
 # JANELA deslizante (-MaxRelaunchesPerWindow/-RelaunchWindowSeconds,
 # padrao 3 em 600s - vale para a PRODUCAO; no ensaio 3 o limite total 1+1
@@ -62,7 +62,7 @@
 # dava continue antes dos gates - compl. 2); -RunnerExtraArgs opt-in
 # (padrao @() = linha de comando do build aprovado INTACTA; o ensaio 3
 # usa para ligar --feed-tick-log da emenda v13).
-# v4 (registro:59 + Driver 03:36 #1/#3 + decisão registrada): run_id POR
+# v4 (registro:59 + Driver 03:36 #1/#3 + decisao registrada): run_id POR
 # TENTATIVA via env ODT_RUN_ID (o runner grava na linha FEED_TICK e o
 # gatilho filtra por ele; env removida apos o lancamento);
 # Confirm-RunnerAlive BOUNDED (raiz com identidade + filho presente)
@@ -99,7 +99,7 @@ param(
   # O controlador monta o proprio $cfg (sem esta chave): la o gate liga por env
   # ODT_EXIGIR_GATE_NOVA_TENTATIVA=1 no processo do controlador.
   [switch]$ExigirGateNovaTentativa,
-  # v22x4 (decisão registrada): perfil DEMO 96 LIGADO por padrao na
+  # v22x4 (decisao registrada): perfil DEMO 96 LIGADO por padrao na
   # producao (fail-closed: so age com conta DEMO provada em runtime;
   # em REAL ou sem prova a flag e ignorada). Ensaios passam o seu.
   [string[]]$RunnerExtraArgs = @('--perfil-demo-96'),
@@ -126,7 +126,7 @@ function Quote-Arg([string]$a) {
 # extracao com marcadores (Update-Tree, Get-Survivors, Stop-Tree,
 # Close-ExecTree, New-TrialDir, New-AttemptDir): UMA fonte de verdade.
 $_src = Get-Content -Encoding UTF8 -Raw $SupervisaoScript
-# v22x4 hotfix 9b (decisão registrada): o launcher chama o supervisor
+# v22x4 hotfix 9b (decisao registrada): o launcher chama o supervisor
 # NOVO por caminho ABSOLUTO (PSScriptRoot) e VERSIONADO - sem o
 # marcador da versao revisada o arranque falha fechado (NUNCA extrai
 # de copia velha/estranha).
@@ -139,7 +139,7 @@ if ($_s -lt 0 -or $_e -lt 0 -or $_e -le $_s) {
   throw "bloco de funcoes nao encontrado em $SupervisaoScript"
 }
 Invoke-Expression $_src.Substring($_s, $_e - $_s)
-# v22x4 hotfix 9b (decisão registrada): escopo de kill DESTE supervisor
+# v22x4 hotfix 9b (decisao registrada): escopo de kill DESTE supervisor
 # em arquivo proprio - Register-ExecPid/Test-PidRegistrado vem do
 # bloco extraido e SEM PidsFile os kills ficam TODOS bloqueados
 # (fail-closed por desenho).
@@ -165,7 +165,7 @@ function Start-RunnerProc([string]$FilePath, [string]$ArgLine,
   $h = $p.Handle
   return $p
 }
-# Drain comprovado por JSON (Driver 03:11, achado 4 + decisão registrada):
+# Drain comprovado por JSON (Driver 03:11, achado 4 + decisao registrada):
 # TODA linha JSON final de status do runner carrega a chave
 # startup_drain (lista de {contract_id, result}; vazia = sem contratos
 # abertos). A tentativa relancada precisa provar o drain: log ausente,
@@ -237,7 +237,7 @@ function Read-GateNovaTentativa([string]$Path, [int]$MaxIdadeSeg = 900) {
 function Write-SupervisorAlert([hashtable]$Trial, [string]$Msg) {
   Log "SUPERVISOR_ALERTA: $Msg"
   "SUPERVISOR_ALERTA: $Msg" | Set-Content (Join-Path $Trial.TrialDir 'ALERT.txt')
-  # v22x3 (decisão registrada): parada automatica do sistema = HALT_SISTEMA
+  # v22x3 (decisao registrada): parada automatica do sistema = HALT_SISTEMA
   # com motivo (Driver pode limpar apos diagnosticar). NUNCA escreve a
   # sentinela sagrada STOP/STOP_DONO (so dono).
   $halt = Join-Path $Trial.WorkRoot 'HALT_SISTEMA'
@@ -251,7 +251,7 @@ function Test-ParadaSolicitada([string]$StopPath, [string]$Stopo donoPath, [stri
   if (Test-Path $HaltPath) { return 'HALT_SISTEMA' }
   return $null
 }
-# Confirmacao BOUNDED de arranque (Driver 03:35 #2 + decisão registrada):
+# Confirmacao BOUNDED de arranque (Driver 03:35 #2 + decisao registrada):
 # Start-Process devolve no fork do LAUNCHER - o pythonw do venv e so
 # launcher e quem roda/emite e o FILHO base (probe Driver 9200/1904).
 # Espera ate ChildConfirmSeconds (padrao 15) passos de 1s: devolve a hora
@@ -333,7 +333,7 @@ function Build-RunnerArgv([hashtable]$Cfg, [string]$Runner, $Trial,
     $extraArgs = $Cfg.RunnerExtraArgsByAttempt[$Attempt]
   }
   if ($null -ne $extraArgs) { $argv += @($extraArgs) }
-  # v22m2f2 (decisão registrada item 2, ADITIVO): chave opcional
+  # v22m2f2 (decisao registrada item 2, ADITIVO): chave opcional
   # FeedReconnectMaxTotalS (int OU float, > 0). Ausente = argv
   # byte-identico (o default 120s fica no runner). Invalido = erro
   # nomeando o campo. Formatacao invariante (nunca vira '120,5').
@@ -345,7 +345,7 @@ function Build-RunnerArgv([hashtable]$Cfg, [string]$Runner, $Trial,
     $frStr = ([double]$fr).ToString([Globalization.CultureInfo]::InvariantCulture)
     $argv += @('--feed-reconnect-max-total-s', $frStr)
   }
-  # v22n f9j (decisão registrada + 06:40:41): persistencia JSON dos ciclos
+  # v22n f9j (decisao registrada + 06:40:41): persistencia JSON dos ciclos
   # do painel LIGADA POR PADRAO no app final (requisito do teste 4 e da
   # memoria; escrita atomica tmp+rename + debounce no runner, leve de
   # CPU). PersistPanelJsonOff=$true desliga (testes que nao precisam).
@@ -374,7 +374,7 @@ function Build-RunnerArgv([hashtable]$Cfg, [string]$Runner, $Trial,
                 # v22x4 (gate registrado): STOP_DONO
                 # checado pelo watchdog antes de CADA launch/relaunch.
                 '--stop-dono-file', (Join-Path $Trial.WorkRoot 'STOP_DONO'),
-                # v22x3 (decisão registrada): HALT_SISTEMA tambem barra
+                # v22x3 (decisao registrada): HALT_SISTEMA tambem barra
                 # launch/relaunch (parada automatica com motivo; o
                 # Driver pode limpar apos diagnosticar).
                 '--halt-file', (Join-Path $Trial.WorkRoot 'HALT_SISTEMA'),
@@ -388,7 +388,7 @@ function Build-RunnerArgv([hashtable]$Cfg, [string]$Runner, $Trial,
 }
 
 function Invoke-SupervisorProducao([hashtable]$Cfg) {
-  # v22x36o (decisão registrada item 1): ao reiniciar o app/PC o REAL volta
+  # v22x36o (decisao registrada item 1): ao reiniciar o app/PC o REAL volta
   # DESLIGADO (a DEMO sobe sozinha; religar o REAL e so por clique do
   # o dono na tela local). Fail-closed: se o desligamento nao confirmar
   # (exit != 0), o boot aborta - nunca sobe com estado REAL duvidoso.
@@ -427,7 +427,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
       return 1
     }
   }
-  # v22x3 (decisão registrada): STOP/STOP_DONO = sentinela sagrada do
+  # v22x3 (decisao registrada): STOP/STOP_DONO = sentinela sagrada do
   # PARAR TUDO (so o dono cria/remove); HALT_SISTEMA = parada
   # automatica do sistema com motivo (o Driver pode limpar apos
   # diagnosticar). Os tres barram launch/relaunch.
@@ -444,7 +444,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
   $attempt = 0
   $totalRelaunches = 0   # relancamentos TOTAIS da sessao (limpa NAO zera)
   $relaunchTimes = @()   # epoch (Now-Seconds) de cada relancamento (janela)
-  # v22x4 (decisão registrada): pool LLM free multi-provedor por padrao -
+  # v22x4 (decisao registrada): pool LLM free multi-provedor por padrao -
   # um provedor fora/429 nunca mais derruba a coleta (failover no
   # _FailoverLlmClient). So define o que AINDA nao estiver no ambiente
   # (Driver pode sobrepor). Chaves: Credential Manager, servico
@@ -453,7 +453,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
   # Pool verificado (agente de browser + smoke Windows 01:51):
   # groq-1 200 ok; openrouter-1 401 (chave nova a caminho - rota sem
   # chave valida e PULADA, nao derruba); gemini-1 503 transitorio.
-  if (-not $env:AI_PROVIDERS_CHAIN) { $env:AI_PROVIDERS_CHAIN = 'groq,nvidia,gemini,openrouter' }  # decisão registrada: Groq 1a (NVIDIA instavel; 30 RPM/1000 RPD; TPM/TPD vigiados no llm_routes)
+  if (-not $env:AI_PROVIDERS_CHAIN) { $env:AI_PROVIDERS_CHAIN = 'groq,nvidia,gemini,openrouter' }  # decisao registrada: Groq 1a (NVIDIA instavel; 30 RPM/1000 RPD; TPM/TPD vigiados no llm_routes)
   if (-not $env:AI_LLM_USERNAMES_GROQ) { $env:AI_LLM_USERNAMES_GROQ = 'groq-1' }
   if (-not $env:AI_MODELS_GROQ) { $env:AI_MODELS_GROQ = 'openai/gpt-oss-120b,openai/gpt-oss-20b' }
   if (-not $env:AI_LLM_USERNAMES_GEMINI) { $env:AI_LLM_USERNAMES_GEMINI = 'gemini-1,gemini-2' }  # 2 chaves Omni (pool 02:01)
@@ -490,7 +490,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
     $att = New-AttemptDir $trial $attempt
     $argv = Build-RunnerArgv $Cfg $runner $trial $att $attempt
     $argLine = ($argv | ForEach-Object { Quote-Arg $_ }) -join ' '
-    # run_id por TENTATIVA via variavel de ambiente (decisão registrada): o
+    # run_id por TENTATIVA via variavel de ambiente (decisao registrada): o
     # runner grava na linha FEED_TICK e o gatilho filtra por ele - funciona
     # com launcher, filho ou relancamento.
     $runId = ("{0}-a{1:000}" -f $trial.TrialId, $attempt)
@@ -514,7 +514,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
       $childId = @{ Pid = $p.Id; Created = [datetime]::MinValue; Path = '' }
     }
     # t_relancamento/lancamento: DEPOIS do processo (e do filho, quando o
-    # pythonw do venv e so launcher) confirmado VIVO (decisão registrada).
+    # pythonw do venv e so launcher) confirmado VIVO (decisao registrada).
     $launchedAt = Confirm-RunnerAlive $childId $Cfg
     Log ("tentativa {0} iniciada: pid={1} criado={2:o} path={3} relancamento={4} run_id={5} vivo_confirmado={6:o}" -f
          $attempt, $childId.Pid, $childId.Created, $childId.Path, $wasRelaunch, $runId, $launchedAt)
@@ -625,7 +625,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
       Log 'STOP honrado: fim limpo SEM retentar'
       return 0
     }
-    # v22x3 (decisão registrada): rc 8 = no_signal_documented, fim de janela
+    # v22x3 (decisao registrada): rc 8 = no_signal_documented, fim de janela
     # AUDITADO sem sinal: benigno, conta como saida limpa e o loop abre
     # nova janela (gates de relancamento seguem valendo).
     $cleanExit = ($null -ne $p.ExitCode -and ($p.ExitCode -eq 0 -or $p.ExitCode -eq 8))
