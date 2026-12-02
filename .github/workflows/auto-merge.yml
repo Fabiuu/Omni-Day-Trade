@@ -1,7 +1,12 @@
 name: auto-merge
-# Auto-merge (squash) SOMENTE para PRs do Dependabot:
-# o auto-merge disparou sozinho 3x em PRs humanos (#81, #83, #84) antes da
-# revisao manual. O ruleset main-gate continua sendo o portao.
+# Auto-merge (squash) SOMENTE para PRs do Dependabot E somente updates
+# semver-minor/patch do ecossistema npm no diretorio /web:
+# - o auto-merge disparou sozinho 3x em PRs humanos (#81, #83, #84) antes da
+#   revisao manual;
+# - todo major (react 19, next 16, typescript 7 etc.) e TODO pip ficam
+#   manuais, com OK do dono; majors entram depois como fatia propria,
+#   testados contra a interface nova da #11.
+# O ruleset main-gate continua sendo o portao.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
@@ -17,7 +22,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: enable auto-merge
+      - name: fetch dependabot metadata
+        id: metadata
+        # v2
+        uses: dependabot/fetch-metadata@21025c705c08248db411dc16f3619e6b5f9ea21a
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: enable auto-merge (npm /web, minor/patch apenas)
+        if: >-
+          (steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-patch') &&
+          steps.metadata.outputs.package-ecosystem == 'npm' &&
+          startsWith(steps.metadata.outputs.directory, '/web')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
