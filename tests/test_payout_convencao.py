@@ -1,7 +1,7 @@
-"""payout-convencao (decisao Fabin 2026-12-02 12:36): convencao UNICA de
-payout TOTAL (stake+lucro; decisions.payout e total, confirmado no banco
-real) nos tres pontos que assumiam taxa: raiden_guard_vol, knowledge/
-prompt do LLM e portas binarias legadas (filters/orchestrator)."""
+"""payout-convencao: convencao UNICA de payout TOTAL (stake+lucro;
+decisions.payout e total, confirmado no banco real) nos tres pontos que
+assumiam taxa: raiden_guard_vol, knowledge/prompt do LLM e portas
+binarias legadas (filters/orchestrator). Ver docs da convencao."""
 import math
 
 import pytest
