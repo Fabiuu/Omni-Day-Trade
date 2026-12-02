@@ -305,7 +305,7 @@ def test_export_votes_jsonl_por_ciclo(tmp_path):
     _export_votes_jsonl(tmp_path, 'EURUSD:100:160', collected,
                         agents=[_Ag()], utc=lambda: 1760000000.0)
     dia = '2025-10-09'  # epoch 1760000000 UTC
-    arq = tmp_path / ('votes-%s.jsonl' % dia)
+    arq = tmp_path / ('votes-utc-%s.jsonl' % dia)
     linhas = arq.read_text().splitlines()
     assert len(linhas) == 1
     l = json.loads(linhas[0])
@@ -320,7 +320,7 @@ def test_export_votes_jsonl_por_ciclo(tmp_path):
     _export_votes_jsonl(tmp_path, 'EURUSD:300:360', collected,
                         agents=[_Ag()], utc=lambda: 1760086401.0)
     assert len(arq.read_text().splitlines()) == 2
-    assert (tmp_path / 'votes-2025-10-10.jsonl').exists()
+    assert (tmp_path / 'votes-utc-2025-10-10.jsonl').exists()
     # entrada vazia/quebrada = no-op (fail-closed)
     _export_votes_jsonl(tmp_path, 'x', None)
     _export_votes_jsonl(tmp_path / 'sem-dir', 'x', collected)

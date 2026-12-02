@@ -78,7 +78,7 @@ def test_export_grava_regime_e_indicadores(tmp_path):
                           'regime': 'trend_up'}}
     aceite._export_votes_jsonl(tmp_path, CYCLE_ID, collected,
                                contexts=contexts, utc=lambda: DECIDED_AT)
-    linha = json.loads((tmp_path / 'votes-2026-11-23.jsonl')
+    linha = json.loads((tmp_path / 'votes-utc-2026-11-23.jsonl')
                        .read_text(encoding='utf-8').splitlines()[0])
     assert linha['regime'] == 'trend_up'
     assert linha['indicators'] == {'adx': 31.5, 'rsi_14': 62.0}
@@ -88,7 +88,7 @@ def test_export_grava_regime_e_indicadores(tmp_path):
     aceite._export_votes_jsonl(tmp2, CYCLE_ID, collected,
                                contexts={'favor': {}},
                                utc=lambda: DECIDED_AT)
-    linha2 = json.loads((tmp2 / 'votes-2026-11-23.jsonl')
+    linha2 = json.loads((tmp2 / 'votes-utc-2026-11-23.jsonl')
                         .read_text(encoding='utf-8').splitlines()[0])
     assert 'regime' not in linha2 and 'indicators' not in linha2
 
