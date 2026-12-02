@@ -277,9 +277,9 @@ def test_no_power_loss_claim_in_module_docs():
 
 
 def test_acl_command_shape_and_username_validation():
-    cmd = d.acl_command("C:\\bk", "o dono")
+    cmd = d.acl_command("C:\\bk", "o_dono")
     assert cmd == ["icacls", "C:\\bk", "/inheritance:r", "/grant:r",
-                   "o dono:(OI)(CI)F"]
+                   "o_dono:(OI)(CI)F"]
     for bad in ("", "a b", "x;calc", "a/b", "x" * 65, None, "a\"b"):
         with pytest.raises(ValueError):
             d.acl_command("C:\\bk", bad)
@@ -287,13 +287,13 @@ def test_acl_command_shape_and_username_validation():
 
 def test_apply_acl_noop_off_windows_and_failclosed_on_error():
     ran = []
-    assert d.apply_windows_acl("p", "o dono", runner=lambda *a, **k: ran.append(1),
+    assert d.apply_windows_acl("p", "o_dono", runner=lambda *a, **k: ran.append(1),
                                is_windows=False) is False and ran == []
 
     class R:
         returncode = 5
     with pytest.raises(RuntimeError):
-        d.apply_windows_acl("p", "o dono", runner=lambda *a, **k: R(),
+        d.apply_windows_acl("p", "o_dono", runner=lambda *a, **k: R(),
                             is_windows=True)
 
     seen = {}
@@ -304,7 +304,7 @@ def test_apply_acl_noop_off_windows_and_failclosed_on_error():
     def runner(cmd, **kw):
         seen.update(cmd=cmd, kw=kw)
         return OK()
-    assert d.apply_windows_acl("p", "o dono", runner=runner, is_windows=True)
+    assert d.apply_windows_acl("p", "o_dono", runner=runner, is_windows=True)
     assert seen["kw"]["shell"] is False and seen["kw"]["timeout"] == 30
 
 
