@@ -26,4 +26,4 @@ jobs:
         name: pre_pr.sh (falha cedo; mesma checagem que o Driver roda local)
         run: bash scripts/pre_pr.sh origin/${{ github.base_ref }}
       - if: github.actor == 'dependabot[bot]'
-        run: echo 'pre-pr: PR do Dependabot, pre_pr.sh nao se aplica (skip por actor)'
+        run: echo 'pre-pr PR do Dependabot - pre_pr.sh nao se aplica (skip por actor)'
