@@ -32,13 +32,14 @@ TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
 cmp -s "$TMP" docs/INVENTARIO_MODULOS.md || falha "docs/INVENTARIO_MODULOS.md difere da geracao (rode scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.md)"
 bash scripts/checa_flags_tabela.sh >/dev/null 2>&1 || falha "docs/FLAGS_OPT_IN.md difere da geracao (scripts/checa_flags_tabela.sh)"
 
-# 5) testes de docs/inventario INTEIROS (cada um inteiro, nao so regeneracao)
+# 5) testes de docs/inventario + manifesto de guardas (test_guardas_lista_completa: teste novo com 'guarda' no nome tem de entrar em tests/guardas.txt) INTEIROS (cada um inteiro, nao so regeneracao)
 TESTES_DOCS=(
   tests/test_inventario_modulos.py
   tests/test_revisao_modulos_cobre_inventario.py
   tests/test_flags_opt_in_tabela.py
   tests/test_modulos_legado_parados.py
   tests/test_v22x37zz32_checa_modulos.py
+  tests/test_guardas_lista_completa.py
 )
 "$PY" -m pytest -q -p no:cacheprovider "${TESTES_DOCS[@]}" || falha "testes de docs/inventario falharam"
 

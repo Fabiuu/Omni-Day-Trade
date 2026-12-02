@@ -15,3 +15,4 @@ def test_pre_pr_lista_todos_os_testes_de_docs_inventario():
     faltando = [n for n in achados if f'tests/{n}' not in script]
     assert not faltando, f'pre_pr.sh nao roda: {faltando}'
     assert 'test_revisao_modulos_cobre_inventario.py' in script
+    assert 'tests/test_guardas_lista_completa.py' in script
