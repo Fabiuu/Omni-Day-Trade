@@ -62,6 +62,24 @@ if mode=='late':
 '''
 
 
+def _encerra(proc,timeout):
+    """Espera o processo filho terminar; em estouro mata, le tudo e falha com returncode/stdout/stderr."""
+    try:return proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        proc.kill();out,err=proc.communicate()
+        raise AssertionError(('processo nao terminou',proc.returncode,out,err))
+
+
+def _espera_go(proc,path,timeout=30):
+    end=time.monotonic()+timeout
+    while not path.exists():
+        if proc.poll() is not None or time.monotonic()>=end:
+            if proc.poll() is None:proc.kill()
+            out,err=proc.communicate()
+            raise AssertionError(('GO ausente',path.name,proc.returncode,out,err))
+        time.sleep(.025)
+
+
 def load_child():return runpy.run_path(str(CHILD),run_name='child_under_test')
 def load_cli():return runpy.run_path(str(CLI),run_name='cli_under_test')
 def fake_owner(tmp_path,mode='ok',**kw):
@@ -549,12 +567,13 @@ raise SystemExit(ns['main'](['--root',str(root),'--fetch-public-catalog-once'],_
         root=tmp_path/str(expected)
         proc=subprocess.Popen([sys.executable,'-B','-c',code,str(CLI),str(fake),str(root)],stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)
         try:
-            end=time.monotonic()+5
-            while not (root/'parent-go.json').exists() and proc.poll() is None and time.monotonic()<end:time.sleep(.025)
-            assert (root/'parent-go.json').exists() # proves handlers installed plus child ready/GO
+            # GO so existe com handlers instalados e filho READY: unica espera por arquivo
+            # (sinal antes disso mataria o processo com o handler padrao). Teto folgado de
+            # runner carregado; em falha mostra returncode/stdout/stderr do processo.
+            _espera_go(proc,root/'parent-go.json')
             proc.send_signal(number)
-            out,err=proc.communicate(timeout=8)
-            assert proc.returncode==expected and out=='' and err=='CATALOG_PROCESS_FAILED\n'
+            out,err=_encerra(proc,30)
+            assert proc.returncode==expected and out=='' and err=='CATALOG_PROCESS_FAILED\n',(proc.returncode,out,err)
             assert not (root/'acquisition-summary.json').exists()
         finally:
             if proc.poll() is None:proc.kill();proc.wait(5)
@@ -592,13 +611,13 @@ def test_child_ready_module_and_clock_proof_before_any_go(tmp_path):
     env=p.child_environment(root)
     proc=subprocess.Popen([sys.executable,'-I','-B',str(CHILD),str(root)],env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE)
     try:
-        end=time.monotonic()+3
-        while not (root/'child-ready.json').exists() and proc.poll() is None and time.monotonic()<end:time.sleep(.025)
+        # STOP publicado de saida: o filho escreve READY, ve o STOP e sai (3). Espera pelo
+        # PROCESSO (communicate) e so depois confere o arquivo; sem poll de arquivo.
+        p._publish(root/'parent-stop.json',dict(version=p.VERSION,session=context['session'],reason='ERROR'),256,staged=False)
+        out,err=_encerra(proc,30)
+        assert proc.returncode==3 and out==err==b'' and not (root/'catalog-response.bin').exists(),(proc.returncode,out,err)
         ready=json.loads((root/'child-ready.json').read_text())
         assert ready['session']==context['session'] and ready['epoch']==context['epoch'] and type(ready['child_us']) is int
-        p._publish(root/'parent-stop.json',dict(version=p.VERSION,session=context['session'],reason='ERROR'),256,staged=False)
-        out,err=proc.communicate(timeout=5)
-        assert proc.returncode==3 and out==err==b'' and not (root/'catalog-response.bin').exists()
     finally:
         if proc.poll() is None:proc.kill();proc.wait(5)
 
