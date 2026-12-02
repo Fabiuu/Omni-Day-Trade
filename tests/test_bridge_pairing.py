@@ -33,7 +33,7 @@ def db_ok(main_db):
     return main_db
 
 
-def _seed_pendente(database_path, device="pc", owner="o dono", key=KEY,
+def _seed_pendente(database_path, device="pc", owner="o-dono", key=KEY,
                    ceremony=CID, created=1000):
     """SEAM DE TESTE declarada: unica forma de criar PENDENTE nesta
     fase (nao existe na API do store nem na CLI)."""
@@ -69,11 +69,11 @@ def test_fingerprint_vetor_fixo():
 
 
 def test_envelope_vetor_e_estrito():
-    e1 = pairing.make_envelope("o dono", "pc", KEY, CID, 1000)
-    assert e1 == pairing.make_envelope("o dono", "pc", KEY, CID, 1000)
+    e1 = pairing.make_envelope("o-dono", "pc", KEY, CID, 1000)
+    assert e1 == pairing.make_envelope("o-dono", "pc", KEY, CID, 1000)
     esperado = ('{"alg":"HMAC-SHA256","ceremony_id":"%s","created_ms":'
                 '1000,"device":"pc","fingerprint":"%s","key_bytes":32,'
-                '"key_hex":"%s","owner":"o dono",'
+                '"key_hex":"%s","owner":"o-dono",'
                 '"v":"omnidayt.bridge.pairing.v2"}'
                 % (CID, FP_HEX, KEY.hex()))
     assert e1 == esperado  # vetor de canonicalizacao byte a byte
@@ -104,8 +104,8 @@ def test_envelope_vetor_e_estrito():
 
 
 def test_envelope_chave_duplicada_recusada():
-    e1 = pairing.make_envelope("o dono", "pc", KEY, CID, 1000)
-    dup = e1[:-1] + ',"owner":"o dono"}'
+    e1 = pairing.make_envelope("o-dono", "pc", KEY, CID, 1000)
+    dup = e1[:-1] + ',"owner":"o-dono"}'
     with pytest.raises(PairingError):
         pairing.validar_envelope(dup)
 
@@ -132,14 +132,14 @@ def test_db_corrompido_recusa(main_db):
 
 def test_reserva_sem_segredo_e_reuso_proibido(db_ok):
     store = PairingStore(db_ok)
-    rec = store.iniciar("o dono", "pc", 1000)
+    rec = store.iniciar("o-dono", "pc", 1000)
     assert rec["state"] == "RESERVA"
     assert store.conferir("pc")["fingerprint"] is None
     with pytest.raises(PairingError):
-        store.iniciar("o dono", "pc", 2000)
+        store.iniciar("o-dono", "pc", 2000)
     store.revogar("pc", "pc", 3000)
     with pytest.raises(PairingError):
-        store.iniciar("o dono", "pc", 4000)
+        store.iniciar("o-dono", "pc", 4000)
     store.close()
     import base64
     import glob
@@ -159,7 +159,7 @@ def test_revogar_tabela_explicita(db_ok):
     assert r["state"] == "INEXISTENTE"
     assert store.conferir("nada") is None
     # confirmacao errada: nenhuma alteracao
-    store.iniciar("o dono", "pc", 1000)
+    store.iniciar("o-dono", "pc", 1000)
     with pytest.raises(PairingError):
         store.revogar("pc", "errado", 1500)
     assert store.conferir("pc")["state"] == "RESERVA"
@@ -192,22 +192,22 @@ def test_revogar_pendente_vai_a_revogado(db_ok):
 def test_conferir_vinculo_relatorio(db_ok):
     _seed_pendente(db_ok)
     store = PairingStore(db_ok)
-    ok = store.conferir_vinculo("pc", "o dono", CID, KEY)
+    ok = store.conferir_vinculo("pc", "o-dono", CID, KEY)
     assert ok["corresponde"] is True and ok["divergencias"] == []
     assert ok["state"] == "PENDENTE"
     # cada divergencia reportada por nome
     assert store.conferir_vinculo("pc", "outro", CID, KEY)[
         "divergencias"] == ["owner"]
-    assert store.conferir_vinculo("pc", "o dono", CID2, KEY)[
+    assert store.conferir_vinculo("pc", "o-dono", CID2, KEY)[
         "divergencias"] == ["ceremony_id"]
-    assert store.conferir_vinculo("pc", "o dono", CID,
+    assert store.conferir_vinculo("pc", "o-dono", CID,
                                   bytes(range(1, 33)))[
         "divergencias"] == ["fingerprint"]
-    assert store.conferir_vinculo("nix", "o dono", CID, KEY)[
+    assert store.conferir_vinculo("nix", "o-dono", CID, KEY)[
         "divergencias"] == ["device"]
     # entrada malformada = PairingError
     with pytest.raises(PairingError):
-        store.conferir_vinculo("pc", "o dono", CID, None)
+        store.conferir_vinculo("pc", "o-dono", CID, None)
     # o relatorio NAO promove estado
     assert store.conferir("pc")["state"] == "PENDENTE"
     store.close()
@@ -217,25 +217,25 @@ def test_verificar_habilitacao_sempre_recusa(db_ok):
     _seed_pendente(db_ok)
     store = PairingStore(db_ok)
     for tentativa in (
-            ("pc", "o dono", CID, KEY),          # tudo correspondente
-            ("pc", "o dono", CID, bytes(32))):
+            ("pc", "o-dono", CID, KEY),          # tudo correspondente
+            ("pc", "o-dono", CID, bytes(32))):
         with pytest.raises(PairingError):
             store.verificar_habilitacao(*tentativa)
-    store.iniciar("o dono", "reserva1", 1000)
+    store.iniciar("o-dono", "reserva1", 1000)
     with pytest.raises(PairingError):
-        store.verificar_habilitacao("reserva1", "o dono", CID, KEY)
+        store.verificar_habilitacao("reserva1", "o-dono", CID, KEY)
     store.revogar("reserva1", "reserva1", 2000)
     with pytest.raises(PairingError):
-        store.verificar_habilitacao("reserva1", "o dono", CID, KEY)
+        store.verificar_habilitacao("reserva1", "o-dono", CID, KEY)
     store.close()
 
 
 def test_concorrencia_sequencial_reuso_proibido(db_ok):
     s1 = PairingStore(db_ok)
     s2 = PairingStore(db_ok)
-    s1.iniciar("o dono", "pc", 1000)
+    s1.iniciar("o-dono", "pc", 1000)
     with pytest.raises(PairingError):
-        s2.iniciar("o dono", "pc", 1001)
+        s2.iniciar("o-dono", "pc", 1001)
     s1.close()
     s2.close()
 
@@ -266,7 +266,7 @@ def test_b1_cli_revogar_sem_confirmacao_recusa(tmp_path, monkeypatch):
     _settings_double(monkeypatch, main_db)
     assert pairing._main(["prog", "criar-db"]) == 0
     assert pairing._main(["prog", "iniciar", "--device", "pc1",
-                          "--owner", "o dono"],
+                          "--owner", "o-dono"],
                          _agora=lambda: 1000) == 0
     # EOF (operador nao digitou nada)
     rc = pairing._main(["prog", "revogar", "--device", "pc1"],
@@ -283,7 +283,7 @@ def test_b1_cli_revogar_confirmacao_errada_recusa(tmp_path,
     _settings_double(monkeypatch, main_db)
     pairing._main(["prog", "criar-db"])
     pairing._main(["prog", "iniciar", "--device", "pc1", "--owner",
-                   "o dono"], _agora=lambda: 1000)
+                   "o-dono"], _agora=lambda: 1000)
     rc = pairing._main(["prog", "revogar", "--device", "pc1"],
                        _stdin=io.StringIO("errado\n"),
                        _agora=lambda: 2000)
@@ -299,7 +299,7 @@ def test_b1_cli_revogar_confirmacao_correta_persiste(tmp_path,
     _settings_double(monkeypatch, main_db)
     pairing._main(["prog", "criar-db"])
     pairing._main(["prog", "iniciar", "--device", "pc1", "--owner",
-                   "o dono"], _agora=lambda: 1000)
+                   "o-dono"], _agora=lambda: 1000)
     rc = pairing._main(["prog", "revogar", "--device", "pc1"],
                        _stdin=io.StringIO("pc1\n"),
                        _agora=lambda: 2000)
@@ -316,15 +316,15 @@ def test_b2_newline_final_recusado_em_todos_os_campos(db_ok):
     store = PairingStore(db_ok)
     # owner/device com newline final (regex $ aceitava; fullmatch nao)
     with pytest.raises(PairingError):
-        store.iniciar("o dono\n", "pc", 1000)
+        store.iniciar("o-dono\n", "pc", 1000)
     with pytest.raises(PairingError):
-        store.iniciar("o dono", "pc\n", 1000)
+        store.iniciar("o-dono", "pc\n", 1000)
     with pytest.raises(PairingError):
-        pairing.make_envelope("o dono\n", "pc", KEY, CID, 1000)
+        pairing.make_envelope("o-dono\n", "pc", KEY, CID, 1000)
     # ceremony_id/key_hex/fingerprint com newline final
     with pytest.raises(PairingError):
-        store.iniciar("o dono", "pc", 1000, _ceremony=CID + "\n")
-    base = json.loads(pairing.make_envelope("o dono", "pc", KEY, CID,
+        store.iniciar("o-dono", "pc", 1000, _ceremony=CID + "\n")
+    base = json.loads(pairing.make_envelope("o-dono", "pc", KEY, CID,
                                             1000))
     with pytest.raises(PairingError):
         pairing.validar_envelope(
@@ -338,14 +338,14 @@ def test_b2_newline_final_recusado_em_todos_os_campos(db_ok):
     with pytest.raises(PairingError):
         store.iniciar("", "pc", 1000)
     with pytest.raises(PairingError):
-        store.iniciar("o dono", "pc", 1000, _ceremony=CID[:-1])
+        store.iniciar("o-dono", "pc", 1000, _ceremony=CID[:-1])
     store.close()
 
 
 # ---------- CAN-B3: key_bytes com tipo ESTRITO ----------
 
 def test_b3_key_bytes_tipo_estrito():
-    base = json.loads(pairing.make_envelope("o dono", "pc", KEY, CID,
+    base = json.loads(pairing.make_envelope("o-dono", "pc", KEY, CID,
                                             1000))
     for ruim in (32.0, True, "32", None, 31, 33):
         obj = dict(base, key_bytes=ruim)
@@ -357,9 +357,9 @@ def test_b3_key_bytes_tipo_estrito():
 
 def test_b4_ceremony_id_unica_sem_sobrescrever(db_ok):
     store = PairingStore(db_ok)
-    store.iniciar("o dono", "pc1", 1000, _ceremony=CID)
+    store.iniciar("o-dono", "pc1", 1000, _ceremony=CID)
     with pytest.raises(PairingError) as exc:
-        store.iniciar("o dono", "pc2", 1001, _ceremony=CID)
+        store.iniciar("o-dono", "pc2", 1001, _ceremony=CID)
     assert "ceremony_id" in str(exc.value)  # falha TIPADA
     rec = store.conferir("pc1")
     assert rec["state"] == "RESERVA" and rec["ceremony_id"] == CID
@@ -368,7 +368,7 @@ def test_b4_ceremony_id_unica_sem_sobrescrever(db_ok):
     # unicidade PERSISTENTE: sobrevive a reabertura
     store2 = PairingStore(db_ok)
     with pytest.raises(PairingError):
-        store2.iniciar("o dono", "pc3", 1002, _ceremony=CID)
+        store2.iniciar("o-dono", "pc3", 1002, _ceremony=CID)
     store2.close()
 
 
@@ -383,7 +383,7 @@ def test_b5_caminho_canonico_reabre_com_chars_especiais(tmp_path,
     main_db = str(raiz / "main.db")
     pairing.criar_db_pareamento(main_db)
     store = PairingStore(main_db)
-    store.iniciar("o dono", "pc", 1000)
+    store.iniciar("o-dono", "pc", 1000)
     store.close()
     store2 = PairingStore(main_db)  # REABRE no MESMO caminho
     assert store2.conferir("pc")["state"] == "RESERVA"
@@ -421,7 +421,7 @@ def _injeta(database_path, device, fingerprint, state, ceremony=CID,
     conn.execute(
         "INSERT INTO pairing (device, owner, fingerprint, state,"
         " ceremony_id, created_ms, revoked_ms) VALUES (?,?,?,?,?,"
-        "?,?)", (device, "o dono", fingerprint, state, ceremony,
+        "?,?)", (device, "o-dono", fingerprint, state, ceremony,
                  created, revoked))
     conn.commit()
     conn.close()
@@ -440,7 +440,7 @@ def test_b6_estado_invalido_recusado_na_leitura(db_ok):
     with pytest.raises(PairingError):
         store.conferir("pc")
     with pytest.raises(PairingError):
-        store.conferir_vinculo("pc", "o dono", CID, KEY)
+        store.conferir_vinculo("pc", "o-dono", CID, KEY)
     store.close()
 
 
@@ -481,8 +481,8 @@ def test_b6_reserva_nunca_corresponde_mesmo_injetando_fp(db_ok):
     # RESERVA legitima + conferencia com a chave: fingerprint NULL
     # NUNCA corresponde
     store = PairingStore(db_ok)
-    store.iniciar("o dono", "pc", 1000, _ceremony=CID)
-    r = store.conferir_vinculo("pc", "o dono", CID, KEY)
+    store.iniciar("o-dono", "pc", 1000, _ceremony=CID)
+    r = store.conferir_vinculo("pc", "o-dono", CID, KEY)
     assert r["corresponde"] is False
     assert r["divergencias"] == ["fingerprint"]
     store.close()
@@ -504,7 +504,7 @@ def test_concorrencia_real_threads_barreira(db_ok):
         try:
             barreira.wait(timeout=15)
             try:
-                store.iniciar("o dono", "pc", 1000 + i)
+                store.iniciar("o-dono", "pc", 1000 + i)
                 with lock:
                     resultados.append("ok")
             except PairingError:
@@ -550,7 +550,7 @@ def test_rollback_tentativa_nao_confirmada_reserva_reabertura_limpa(
         db_ok):
     store = PairingStore(db_ok, _fabrica_conn=_fabrica_recusa_commit)
     with pytest.raises(PairingError) as exc:
-        store.iniciar("o dono", "pc", 1000)
+        store.iniciar("o-dono", "pc", 1000)
     assert "OperationalError" in str(exc.value)
     assert isinstance(exc.value.__cause__, sqlite3.OperationalError)
     store.close()
@@ -561,7 +561,7 @@ def test_rollback_tentativa_nao_confirmada_reserva_reabertura_limpa(
 
 def test_rollback_tentativa_nao_confirmada_revogacao_preserva(db_ok):
     base = PairingStore(db_ok)
-    base.iniciar("o dono", "pc", 1000)
+    base.iniciar("o-dono", "pc", 1000)
     base.close()
     store = PairingStore(db_ok, _fabrica_conn=_fabrica_recusa_commit)
     with pytest.raises(PairingError):
@@ -589,7 +589,7 @@ def test_rollback_falho_preserva_causa(db_ok):
         return sqlite3.connect(*a, factory=_ConnRecusaAmbos, **kw)
     store = PairingStore(db_ok, _fabrica_conn=fabrica)
     with pytest.raises(PairingError) as exc:
-        store.iniciar("o dono", "pc", 1000)
+        store.iniciar("o-dono", "pc", 1000)
     msg = str(exc.value)
     assert "OperationalError" in msg  # causa do commit
     assert "rollback" in msg.lower()  # causa do rollback
@@ -635,12 +635,12 @@ def test_varredura_de_segredo_em_saidas(tmp_path, monkeypatch, capsys):
     main_db = str(tmp_path / "main.db")
     _settings_double(monkeypatch, main_db)
     # envelope contem key_hex POR DESENHO; nunca pode ir a tela/erro
-    env = pairing.make_envelope("o dono", "pc", KEY, CID, 1000)
+    env = pairing.make_envelope("o-dono", "pc", KEY, CID, 1000)
     assert KEY.hex() in env  # o material EXISTE (o teste nao e vacuo)
     # fluxos CLI completos
     pairing._main(["prog", "criar-db"])
     pairing._main(["prog", "iniciar", "--device", "pc", "--owner",
-                   "o dono"], _agora=lambda: 1000)
+                   "o-dono"], _agora=lambda: 1000)
     pairing._main(["prog", "conferir", "--device", "pc"])
     pairing._main(["prog", "revogar", "--device", "pc"],
                   _stdin=io.StringIO("errado\n"), _agora=lambda: 2000)
@@ -651,7 +651,7 @@ def test_varredura_de_segredo_em_saidas(tmp_path, monkeypatch, capsys):
             lambda: pairing.validar_envelope(
                 json.dumps(dict(json.loads(env), key_hex="zz"))),
             lambda: pairing._digest(KEY[:31]),
-            lambda: pairing.make_envelope("o dono", "pc", KEY[:31],
+            lambda: pairing.make_envelope("o-dono", "pc", KEY[:31],
                                           CID, 1000),
             lambda: pairing.generate_device_key(),
             lambda: pairing.formatar_fingerprint(KEY[:31])):
@@ -793,7 +793,7 @@ def test_v5_n3_tabela_ausente_recusado(tmp_path):
 
 def test_v5_n4_revogar_recusa_linha_violada_sem_mutacao(db_ok):
     store = PairingStore(db_ok)
-    store.iniciar("o dono", "pc", 1000)
+    store.iniciar("o-dono", "pc", 1000)
     # injecao direta na MESMA conexao (como o canario independente)
     store.conn.execute("UPDATE pairing SET state='INVALID'")
     store.conn.commit()
