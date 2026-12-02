@@ -145,6 +145,7 @@ async def test_runner_nao_envia_ordem_depois_da_borda(tmp_path, monkeypatch,
         linhas
 
 
+@pytest.mark.timeout(900)  # ordem 03:31:40: teto folgado ate o teste cair p/ segundos (fatia relogio fake)
 @pytest.mark.asyncio
 async def test_runner_r100_recusado_antes_do_dispatch(tmp_path, monkeypatch,
                                                       capsys):
