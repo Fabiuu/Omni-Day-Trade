@@ -52,10 +52,12 @@ def test_vidro_e_arte_com_valores_da_maquete():
     # (v3.css sobrescreve style.css: chars em altura fixa, topo negativo)
     assert 'blur(30px) saturate(170%) brightness(1.02)' in CSS
     assert 'rgba(8,10,28,.20)' in CSS
-    assert '.v7-art .art-left{left:0;top:-118px;height:580px' in CSS
-    assert 'height:560px;top:-60px' in CSS and 'mask-image:linear-gradient(180deg,#000 88%' in CSS
-    # ui4: composite da maquete (intersect/source-in), nao o add padrao
-    assert 'mask-composite:intersect' in CSS
+    # ordem explicita do dono (30/11): artes de personagens SAIRAM do
+    # fundo (.v7-art img/.art-left/.art-right e mascaras removidas, so o
+    # gradiente ficou). Guarda de regressao da REMOCAO:
+    assert '.v7-art .art-left' not in CSS
+    assert 'mask-composite' not in CSS
+    assert '.v7-art{' in CSS  # container do gradiente preservado
 
 
 def test_placar_quorum_real_e_trava_modificador():
@@ -75,7 +77,9 @@ def test_placar_quorum_real_e_trava_modificador():
 
 def test_itens_readonly_aprovados_15_15():
     # 2) robo: exibicao readonly, controle de escrita NAO implementado
-    assert 'ROBÔ · ' in TSX and 'execution_allowed' in TSX
+    # (o rotulo 'ROBÔ · ' mora no helper compartilhado frescor-painel)
+    FRESCOR = (RAIZ / 'web/lib/frescor-painel.ts').read_text(encoding='utf-8')
+    assert 'ROBÔ · ' in FRESCOR and 'execution_allowed' in TSX
     # botao ROBO segue readonly: titulo honesto, sem endpoint de escrita
     assert 'title="Estado real do motor."' in TSX
     # 1) deriv/token honesto: nao comprovado pelo journal readonly
@@ -102,7 +106,7 @@ def test_config_inicial_visual_puro():
         assert trecho in CONFIG, trecho
     extras = (RAIZ / 'web/app/config/config-extras.tsx').read_text(
         encoding='utf-8')
-    for trecho in ('Google', 'Drive', 'Chaves dos Agentes',
+    for trecho in ('Google', 'Drive', 'Chave Principal dos Agentes',
                    'Senha de Recuperação', 'WhatsApp',
                    'CBOE', 'Finalizar Configuração'):
         assert trecho in extras, trecho
