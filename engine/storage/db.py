@@ -15,12 +15,16 @@ def connect(db_path: str) -> sqlite3.Connection:
     """Abre (e se preciso cria) o banco aplicando o schema. Retorna a conexão."""
     path = Path(db_path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    existia = path.is_file() and path.stat().st_size > 0
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
     from engine.ops.cut_epoch import ensure_cut_epoch
     ensure_cut_epoch(conn)  # banco antigo: marca o legado ANTES do seed 0
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
-    migra_conta_v22n(conn)  # banco antigo: coluna conta + backfill DEMO
+    # Migracoes por PRAGMA user_version (#96): backup + transacao; fail-closed
+    # se o banco for de versao mais nova. Banco que ja existia ganha backup.
+    from engine.storage.migracoes import aplica_migracoes
+    aplica_migracoes(conn, str(path), backup=existia)
     return conn
 
 
@@ -29,6 +33,16 @@ def connect(db_path: str) -> sqlite3.Connection:
 TABELAS_CONTA = ('signals', 'votes', 'decisions')
 _CONTA_DDL = ("conta TEXT NOT NULL DEFAULT 'DEMO'"
              " CHECK (conta IN ('DEMO','REAL'))")  # decisão registrada
+
+
+def adiciona_conta_v22n(conn: sqlite3.Connection) -> None:
+    """Passo da migracao v1 SEM commit (a transacao e do runner)."""
+    for tabela in TABELAS_CONTA:
+        colunas = [r[1] for r in conn.execute(
+            'PRAGMA table_info(' + tabela + ')')]
+        if colunas and 'conta' not in colunas:
+            conn.execute('ALTER TABLE ' + tabela
+                         + ' ADD COLUMN ' + _CONTA_DDL)
 
 
 def migra_conta_v22n(conn: sqlite3.Connection) -> None:
@@ -40,12 +54,7 @@ def migra_conta_v22n(conn: sqlite3.Connection) -> None:
     por decisão registrada, com a emenda autorizada do teste antigo que lia
     o DEFAULT do PRAGMA como literal SQL (agora usa conta valida). Nunca remove nem
     renomeia coluna."""
-    for tabela in TABELAS_CONTA:
-        colunas = [r[1] for r in conn.execute(
-            'PRAGMA table_info(' + tabela + ')')]
-        if colunas and 'conta' not in colunas:
-            conn.execute('ALTER TABLE ' + tabela
-                         + ' ADD COLUMN ' + _CONTA_DDL)
+    adiciona_conta_v22n(conn)
     conn.commit()
 
 
