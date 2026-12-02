@@ -1,5 +1,4 @@
 import copy
-import sqlite3
 import pytest
 from engine.orchestrator import Orchestrator
 from engine.models import Vote

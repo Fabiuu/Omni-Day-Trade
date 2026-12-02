@@ -2,7 +2,6 @@
 o controlador cai no checker --post --dry, que audita e devolve rc 2. Falha
 real (ordem ou rc diferente de 2 com resolve falho) continua FAIL."""
 import importlib.util
-import json
 import re
 import sqlite3
 from pathlib import Path

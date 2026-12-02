@@ -1,4 +1,3 @@
-import hashlib
 import multiprocessing as mp
 import os
 from pathlib import Path
@@ -7,7 +6,7 @@ import stat
 from dataclasses import replace
 import pytest
 from engine.agents import fixture_archive as f, pipeline_trace as pt, directional_adapter as ad
-from test_pipeline_trace import receipt, context, attempted, opened, eco, inventory, base, event, ACCOUNT, START, END, EPOCH, READY, S, AGENT_IDS
+from test_pipeline_trace import receipt, context, attempted, opened, eco, base, event, ACCOUNT, START, END, EPOCH, READY
 
 UUID='9edb146b-cc12-443d-898a-937a048771af'
 def trace(ident='trace1',mode='empty',r=None,c=None):

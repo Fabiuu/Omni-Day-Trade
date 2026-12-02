@@ -1,4 +1,3 @@
-import json
 import pytest
 from engine.jobs.news_runtime import NewsRuntime
 RSS=b'<rss><channel><item><title>Official rate release</title><link>https://example.test/release</link><pubDate>Sat, 07 Nov 2026 12:00:00 GMT</pubDate></item></channel></rss>'

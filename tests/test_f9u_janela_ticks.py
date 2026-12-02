@@ -4,9 +4,7 @@
 # parametros pequenos (padrao dos testes de watchdog do v22m2f3).
 import asyncio
 import time
-import types
 
-import pytest
 
 import scripts.aceite_1_live_demo as runner
 

@@ -2,7 +2,6 @@
 ts_epoch no relay, saldo velho = sem dado. OFF = legado."""
 import json
 
-import pytest
 
 import scripts.aceite_1_live_demo as runner
 from engine.application import forex_demo_relay as relay

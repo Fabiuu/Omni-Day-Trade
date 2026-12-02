@@ -1,7 +1,6 @@
 """Corte da variante no ULTIMO guard da boundary (kernel, opt-in
 corte_ms) + resolucao da reserva sem compra, ponta a ponta com reserva
 real, boundary real e relogio falso. Sem corte_ms = legado."""
-import sqlite3
 
 import pytest
 

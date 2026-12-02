@@ -13,7 +13,6 @@ import urllib.request
 
 import pytest
 
-from engine.application import forex_demo_relay as relay
 from engine.application.forex_demo_relay import (
     _valida_tokei,
     executar_comando,

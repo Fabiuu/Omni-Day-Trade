@@ -6,7 +6,6 @@
 # observados (janela comeca no 1o tick; gap alem do watchdog recomeca;
 # sem ticks nunca zera). Reset por ticks: tests/test_f9u_janela_ticks.py.
 import asyncio
-import types
 
 import pytest
 

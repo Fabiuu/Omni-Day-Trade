@@ -6,7 +6,6 @@ import pytest
 from engine.models import Candle
 from engine.signals.hunter import (
     HUNTER_ENABLED,
-    HUNTER_PATTERNS,
     derive_reference_levels,
     record_hunter_observations,
     scan_symbol_hunter,

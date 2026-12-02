@@ -1,7 +1,7 @@
 import sqlite3
 from dataclasses import replace
 import pytest
-from engine.risk.forex_strict_database import provision_demo_risk_database,open_demo_risk_database,RiskProvisionReceipt
+from engine.risk.forex_strict_database import provision_demo_risk_database,open_demo_risk_database
 from engine.risk.forex_control import set_kill
 from test_forex_persistent_session import PAIRS,DAY
 

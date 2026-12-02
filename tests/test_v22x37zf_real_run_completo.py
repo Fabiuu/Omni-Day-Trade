@@ -7,7 +7,6 @@ com price = stake digitado. Sem clique: zero frame buy REAL (e, com a
 mock oferecendo so a conta REAL, zero frame algum)."""
 import json
 import sqlite3
-import tempfile
 import urllib.request
 from decimal import Decimal  # noqa: F401
 

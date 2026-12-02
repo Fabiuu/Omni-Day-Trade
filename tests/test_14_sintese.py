@@ -1,13 +1,11 @@
 import pytest
 
-from engine.agents.base import ShadowAgent
 from engine.agents.debaters import ContraAgent, FavorAgent
 from engine.agents.llm import FakeLlmClient
 from engine.agents.synthesis import SynthesisAgent
 from engine.agents.team import build_team
 from engine.models import Mode, Vote
 from engine.orchestrator import Orchestrator
-from engine.storage.db import connect
 from tests.test_10_orquestrador import setup_db
 
 

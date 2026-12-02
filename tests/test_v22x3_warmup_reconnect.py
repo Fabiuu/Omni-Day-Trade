@@ -1,8 +1,6 @@
 """v22x3 (decisão registrada): warmup incremental na reconexao e
 reconnect que prova volta de tick apos queda de socket no meio."""
-import asyncio
 import json
-from datetime import datetime, timezone
 
 import pytest
 

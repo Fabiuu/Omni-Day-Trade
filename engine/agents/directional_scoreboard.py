@@ -5,7 +5,6 @@ No runtime, persistence, order or account API is called by this module.
 from dataclasses import dataclass, field, replace
 from decimal import Decimal, Context, localcontext, ROUND_HALF_EVEN
 import hashlib
-import json
 import re
 from engine.agents.directional_contract import AGENT_IDS
 

@@ -19,7 +19,6 @@ dele; esta e a evidencia para decidir.
 from __future__ import annotations
 
 import argparse
-import ast
 import re
 import subprocess
 import sys

@@ -10,7 +10,6 @@ e2e pedido pelo o dono: payout 1,77 e 1,71 em DEMO 96 = BUY.
 import asyncio
 import json
 import sqlite3
-from decimal import Decimal
 
 import pytest
 from websockets.protocol import OPEN

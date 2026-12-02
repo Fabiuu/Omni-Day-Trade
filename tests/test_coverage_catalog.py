@@ -9,7 +9,6 @@ Sobre 9b4ea8c: budget por round/conta é do B (não tocado aqui).
 """
 
 import sqlite3
-from datetime import datetime, timezone
 
 import pytest
 

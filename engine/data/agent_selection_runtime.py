@@ -63,7 +63,6 @@ from engine.data.coverage_catalog import (
 )
 from engine.data.analysis_receipt import (
     NullReceiptHook,
-    ReceiptError,
     build_receipt,
     content_hash,
 )

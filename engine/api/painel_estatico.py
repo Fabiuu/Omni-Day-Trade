@@ -7,7 +7,6 @@ whitelist, codigos, corpos e headers (tests/test_painel_estatico.py).
 ADITIVO e por flag: nada registra sem add_painel_estatico(); o modo
 Node existente nao muda. Nada de remover tela ou feature.
 """
-import os
 import sqlite3
 import time
 import urllib.parse

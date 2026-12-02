@@ -14,7 +14,7 @@ Deltas em relacao ao original, todos aprovados (Driver 12:52/12:54):
 Nenhum segredo; safe_runtime/trainer seguem no host."""
 import os,sys,time,subprocess,json,argparse,hashlib,traceback
 from pathlib import Path
-import safe_runtime,trainer
+import safe_runtime
 BASE=safe_runtime.BASE
 STOP=BASE/'paper-v2_7b-supervisor.stop'
 LOGS=BASE/'paper-v2_7b-supervisor-logs'

@@ -12466,6 +12466,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   **_broker_stamps(view))
                         _marca_decisao_abortada(conn, did, _motivo)
                         _entries_puladas.add(entry_s)
+                        _sent = _parada_solicitada(work_root)
                         if _sent is not None:
                             outcome = 'stopped_by_owner'
                             return 'stop_borda'

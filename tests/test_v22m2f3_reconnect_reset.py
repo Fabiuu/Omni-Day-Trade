@@ -8,7 +8,6 @@ fail-closed), ate a exaustao dos 120s.
 """
 import asyncio
 import json
-from datetime import datetime, timezone
 
 import pytest
 

@@ -63,7 +63,6 @@ if _RAIZ not in sys.path:
 
 from engine.ops.demo_guard import assert_demo_loginid
 from engine.ops.linkguard import is_link
-from scripts.runner_watchdog import _tail_traceback
 
 JANELA_M15_S = 900
 STAKE_USD_FIXO = 1

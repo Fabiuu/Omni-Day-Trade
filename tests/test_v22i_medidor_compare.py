@@ -9,7 +9,6 @@ import subprocess
 import sys
 import types
 
-import pytest
 
 _SCRIPT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..',
                                        'scripts',

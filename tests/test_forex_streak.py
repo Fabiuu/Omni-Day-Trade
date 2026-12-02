@@ -4,9 +4,9 @@ import pytest
 from engine.risk.forex_streak import (
     record_settlement_in_tx,
     install_streak, record_settlement, read_streak,
-    VALID_SYMBOLS, DEFAULT_MAX_CONSECUTIVE, PAUSE_MS
+    VALID_SYMBOLS, PAUSE_MS
 )
-from engine.execution.executor import install_intent_schema, open_intent_conn
+from engine.execution.executor import install_intent_schema
 
 
 @pytest.fixture

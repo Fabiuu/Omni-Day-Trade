@@ -8,7 +8,6 @@ import os
 import time
 import asyncio
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 from engine.agents.decision_logger import DecisionLogger
@@ -17,7 +16,7 @@ from engine.agents.scoreboard import Scoreboard, EvaluationScope
 from engine.data.market_domain import MarketDomain, get_default_symbols, validate_symbol
 from engine.data.news import EconomicCalendar
 from engine.models import Candidate, Decision, Direction, Mode, Regime, SignalSet
-from engine.risk.manager import DayState, RiskManager
+from engine.risk.manager import DayState
 from engine.signals.filters import break_even_win_rate, passes_gates
 from engine.signals.indicators import compute_indicators, detect_regime
 from engine.signals.price_structure import analyze_price_structure, events_to_dashboard

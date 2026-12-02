@@ -16,7 +16,6 @@ O que cada teste prova:
   silenciosamente.
 """
 import hashlib
-import json
 import sqlite3
 import tempfile
 import time

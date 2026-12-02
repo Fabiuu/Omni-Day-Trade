@@ -158,7 +158,6 @@ def test_atlas_indices_default_byte_identico():
 
 
 def test_atlas_indices_soma_dentro_do_teto():
-    import math
     # USD alinha CALL (+0.05) e indices risk-on (score +1 = dolar
     # fraco; USD na base alinha PUT = -parte): soma parcial, teto ok
     r = atlas_context(enabled=True, usd_context=_usd(),

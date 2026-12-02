@@ -8,11 +8,8 @@ No network, no credentials, no orders, no PC access.
 """
 from __future__ import annotations
 
-import json
 import re
-from datetime import datetime, timezone, timedelta
-from decimal import Decimal
-from typing import Any
+from datetime import datetime, timezone
 
 import pytest
 
@@ -29,7 +26,6 @@ from engine.data.forex_sentiment import (
     FXNewsBiasQueryTracker,
     SYNTHETIC_SYMBOLS,
     EXPECTED_CURRENCIES,
-    VALID_FOREX_PAIRS,
     FXNB_MAX_AGE_HOURS,
     COT_MAX_AGE_DAYS,
 )

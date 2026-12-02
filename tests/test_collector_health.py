@@ -3,11 +3,10 @@ import datetime as dt
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
-import pytest
 
-from engine.collector_health import CollectorHealthMonitor, CollectorHealthConfig
+from engine.collector_health import CollectorHealthMonitor
 
 
 class TestCollectorHealth(unittest.TestCase):

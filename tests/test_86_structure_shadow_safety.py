@@ -11,7 +11,6 @@ Cobertura offline/sintética:
 from __future__ import annotations
 from test_10_orquestrador import CANDLE_NOW
 
-import asyncio
 import json
 import time
 import sqlite3
@@ -19,16 +18,12 @@ from unittest.mock import patch
 
 import pytest
 
-from engine.models import Candle, Vote, Direction, SignalSet, Candidate, Regime
+from engine.models import Candle, Vote, Regime
 from engine.signals.price_structure import (
     analyze_price_structure,
-    events_to_dashboard,
     price_structure_to_json,
-    SwingPivot,
-    FVG,
-    StructureBreak,
 )
-from engine.agents.confidence import compute_confidence, ConfidenceReport, log_confidence
+from engine.agents.confidence import compute_confidence, log_confidence
 from engine.data.market_domain import MarketDomain
 from engine.orchestrator import Orchestrator, Mode
 from engine.storage.db import connect

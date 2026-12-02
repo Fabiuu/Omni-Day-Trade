@@ -2,7 +2,6 @@ import ast
 from datetime import datetime,timezone
 import inspect
 import json
-from pathlib import Path
 import sqlite3
 import pytest
 from engine.jobs import forex_demo_host as host

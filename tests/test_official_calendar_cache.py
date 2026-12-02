@@ -2,8 +2,6 @@
 
 import asyncio
 import time
-from copy import deepcopy
-from typing import Callable, Awaitable
 
 import pytest
 

@@ -3,7 +3,6 @@ import json
 import sqlite3
 
 from engine.agents import memory_consolidation as _mc
-from engine.agents.memory_ledger import MemoryLedger
 from tests._legacy_bound import BoundLedger
 
 

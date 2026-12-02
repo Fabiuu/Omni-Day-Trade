@@ -10,8 +10,6 @@ Contains synthetic RSS/Atom feeds for testing:
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Any
 
 
 # ===================== RSS 2.0 Fixtures =====================

@@ -6,7 +6,6 @@ recusado antes de tocar, token so do cofre e nunca gravado.
 Nao provado aqui: parada limpa real, rename com arquivo aberto, smoke com o
 python embed, keyring real.
 """
-import hashlib
 import importlib.util
 import sys
 from pathlib import Path

@@ -317,7 +317,7 @@ async def test_log_da_lib_sem_traceback_nem_origin(tmp_path, caplog):
 
 
 def test_serve_provisao_arquivo_0600_sem_token_no_stdout_e_apagado(tmp_path):
-    import os, signal, stat, subprocess, sys, time
+    import os, signal, stat, subprocess, sys
     py = sys.executable
     # preserva o PYTHONPATH herdado (dependencias isoladas) e acrescenta o repo
     env = dict(os.environ)

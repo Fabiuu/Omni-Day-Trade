@@ -2,7 +2,6 @@
 com o clique registrado na sessao atual do launcher. Sem dinheiro, sem rede."""
 import json
 import types
-import pytest
 from engine.ops import real_config as rc
 from engine.ops.real_executor import RealExecutor
 import scripts.aceite_1_live_demo as ac

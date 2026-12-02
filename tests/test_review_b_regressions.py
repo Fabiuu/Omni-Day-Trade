@@ -1,8 +1,7 @@
 """Review regressions. All network/keys fake; no real provider calls."""
 import json, sqlite3, runpy
-from pathlib import Path
 import pytest
-from engine.ops.http_fetchers import CreditBudget, FetchError, make_fetcher, default_fetchers
+from engine.ops.http_fetchers import CreditBudget, FetchError, make_fetcher
 from engine.jobs.paper_calibration_cycle import calibration_from_memory
 from engine.bridge.pc_cloud_bridge import BridgeReceiver, LocalQueue
 from engine.jobs.metric_context_cycle import drain_metric_context

@@ -8,7 +8,6 @@ import pytest
 from engine.agents.timemachine import forex_monte_carlo_vote, MonteCarloAgent
 from engine.agents.base import NumericDirectionalAgent
 from engine.models import Candidate, Direction, SignalSet
-from types import SimpleNamespace
 
 
 def _make_candidate(direction: Direction) -> Candidate:

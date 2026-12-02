@@ -11,8 +11,6 @@ Fixtures cover (NO REAL DATA, offline XML only):
 - Feeds disabled by default (risk levels)
 """
 
-import asyncio
-import json
 import os
 import sqlite3
 import tempfile
@@ -40,7 +38,6 @@ from engine.data.rss_fixtures import (
     FEED_WITH_SPECIAL_CHARS,
     FEED_WITH_ISO_DATES,
     FEED_WITH_RELATIVE_LINKS,
-    MockAsyncClient,
     build_rss20_client,
     build_atom10_client,
     build_304_client,
@@ -58,7 +55,6 @@ from engine.data.rss_connector import (
     RssPoller,
     FeedConfig,
     RssEntry,
-    PollResult,
     FeedRisk,
     parse_rss_xml,
     init_rss_db,
@@ -70,10 +66,8 @@ from engine.data.rss_connector import (
     CONNECTOR_VERSION,
     PROVENANCE_PREFIX,
     RSS_POLL_INTERVAL_S,
-    MAX_FEED_SIZE,
     MAX_ENTRIES_PER_FEED,
     create_rss_poller,
-    RssFeedDisabledError,
     RssParseError,
     RssSizeError,
 )

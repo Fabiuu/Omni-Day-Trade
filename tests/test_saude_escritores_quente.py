@@ -3,7 +3,6 @@ periodica. Prova: gravacao no maximo 1x/min, excecao do escritor nao muda o
 resultado, fonte falhando aparece como ATENCAO/FALHA no painel."""
 import json
 import threading
-import time
 
 import pytest
 

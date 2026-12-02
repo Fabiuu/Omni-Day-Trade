@@ -180,8 +180,7 @@ def test_anchor_invalida_falha_fechada():
     client, team = _team()
     ctx = _contexts(team, 'frxEURUSD', news_packet=True)
     collected = _collect(team, ctx, clock=lambda: 100.0)
-    from engine.agents.directional_contract import (DirectionalContractError,
-                                                    build_directional_vote)
+    from engine.agents.directional_contract import (DirectionalContractError)
     for bad in ('100', 101.0):
         try:
             _envelope(collected, 'frxEURUSD', 100.0, anchor=bad)

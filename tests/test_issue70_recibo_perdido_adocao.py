@@ -6,7 +6,6 @@ mesmo simbolo na janela da intencao. O runner deve reconciliar read-only
 e ADOTAR o contrato (settle normal, sem HALT) em vez de cair em
 manual_review_unknown com o par travado.
 """
-import json
 import sqlite3
 import sys
 from pathlib import Path

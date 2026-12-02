@@ -1,9 +1,8 @@
 """Tests for Azathoth (forex_monte_carlo_vote) team opt-in."""
 import copy
 import pytest
-from engine.agents.base import NumericDirectionalAgent, DirectionalAgent, ShadowAgent
+from engine.agents.base import NumericDirectionalAgent
 from engine.agents.directional_contract import AGENT_IDS
-from engine.agents.knowledge import get_role_knowledge
 from engine.agents.llm import FakeLlmClient
 from engine.agents.team import build_team
 from engine.orchestrator import Orchestrator

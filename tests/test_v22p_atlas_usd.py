@@ -3,7 +3,6 @@ conexao ws falsa, sem rede."""
 import asyncio
 import json
 
-import pytest
 
 import scripts.aceite_1_live_demo as runner
 

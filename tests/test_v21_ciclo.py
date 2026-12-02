@@ -266,7 +266,6 @@ def test_agente_independente_ausente_nao_derruba_paralelos():
 def test_excecao_inesperada_de_agente_aborta_coleta_fail_closed():
     # Contrato fail-closed INTACTO: excecao NAO mapeada escapa da coleta
     # (o runner registra vote_collection_failed com diag estruturado).
-    import pytest
     client, team = _team()
     for agent in team:
         if agent.name == 'risk_debate':

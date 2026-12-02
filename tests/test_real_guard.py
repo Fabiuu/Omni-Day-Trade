@@ -1,7 +1,6 @@
 # v22x37 (decisão registrada): base segura do modo REAL - fail-closed, com mock.
 # NENHUM agente compra REAL sozinho: ativacao exige confirmacao dupla,
 # stake/limite digitados (sem default), PARAR TUDO cobre REAL.
-import json
 
 import pytest
 

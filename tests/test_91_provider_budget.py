@@ -1,7 +1,6 @@
 import multiprocessing as mp
 import sqlite3
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 import pytest
 from engine.data.provider_budget import ProviderBudget, ProviderBudgetError
 

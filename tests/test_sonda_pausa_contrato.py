@@ -2,7 +2,6 @@
 da sonda com contrato aberto. Ausente = identico ao 1cf8c26a."""
 import asyncio
 
-import pytest
 
 from tests.test_v22x37zz28i_sessao_propria import _Dedic, _Feed, _Sess
 import scripts.aceite_1_live_demo as m

@@ -20,7 +20,6 @@ import re
 import signal
 import sqlite3
 import sys
-import stat
 import tempfile
 from engine.storage.db import connect
 from engine.ui import ws_server as w

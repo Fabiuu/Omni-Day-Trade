@@ -5,7 +5,6 @@ feature com dedup por operacao, pesos Beta (neutro/piso/teto),
 confidence_ajustada (nunca zera voto, nunca muda direcao) e o wiring
 do runner (flag OFF = byte-identico; flag ON so modula confianca).
 """
-import os
 
 from engine.data.numeric_learning import (
     FEATURES_TECNICAS, confidence_ajustada, feature_hit_stats,

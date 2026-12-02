@@ -7,7 +7,7 @@ http_fetchers.default_fetchers.
 A fila local da ponte exige --key-file (0600, 32 bytes) — segredo fora de
 args/log. Teto de 2h por execução; erro de fonte latcha na fonte (sem loop
 apertado)."""
-import argparse, os, stat, sys, time
+import argparse, stat, sys, time
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from engine.bridge.pc_cloud_bridge import LocalQueue

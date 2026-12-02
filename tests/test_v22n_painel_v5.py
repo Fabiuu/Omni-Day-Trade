@@ -16,7 +16,6 @@ import socket
 import subprocess
 import urllib.request
 
-import pytest
 
 import engine.api.painel_readonly_main as prm
 from engine.storage.db import connect

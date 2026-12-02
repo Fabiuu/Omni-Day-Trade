@@ -1,5 +1,5 @@
 """Date+Time OHLC capture audit. Never guess market, timezone or final candle."""
-import collections,csv,hashlib,io,json,math
+import collections,csv,hashlib,io,math
 from datetime import datetime
 from engine.data.history_normalization import HistorySchema,normalize_csv,MAX_BYTES,MAX_ROWS
 

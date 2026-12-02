@@ -7,7 +7,7 @@ import json
 import os
 import time
 from collections import deque
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from typing import Protocol, Callable, Awaitable
 
 import httpx

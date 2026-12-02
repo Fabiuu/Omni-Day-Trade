@@ -1,5 +1,4 @@
-import importlib.util, os
-from pathlib import Path
+import importlib.util
 import pytest
 
 

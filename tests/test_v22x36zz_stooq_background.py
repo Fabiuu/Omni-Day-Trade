@@ -16,7 +16,6 @@ from pathlib import Path
 import pytest
 
 import engine.data.stooq_fng as stooq_fng
-import scripts.aceite_1_live_demo as a1
 from scripts.aceite_1_live_demo import (
     _fetch_nulo, _fetch_stooq_respeita_stop, _injeta_stooq_fng,
     _prep_cache_com_preco_teto, _risk_context_texto,

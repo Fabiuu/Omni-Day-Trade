@@ -13,14 +13,8 @@ Binding conflict request must otherwise be valid trace.
 If source gap/defect, preserve canary and report without editing production.
 """
 from copy import deepcopy
-from dataclasses import replace, FrozenInstanceError
-from decimal import Decimal, Context, localcontext, ROUND_HALF_EVEN
-import hashlib
-import json
-import os
-import re
+from decimal import Decimal
 import sqlite3
-import tempfile
 from pathlib import Path
 
 import pytest

@@ -4,13 +4,11 @@ import copy
 import json
 from pathlib import Path
 import tempfile
-import types
 import unittest
 from unittest.mock import patch
 import websockets
 from engine.data.deriv_client import PublicDerivClient, DerivError
 from engine.data.tick_recorder import TickRecorder, PUBLIC_COLLECTOR_KEY, PublicRetryBudgetError
-from engine.deriv.reconexao import ReconnectState
 from engine.storage import db
 from test_public_candidate import Socket
 

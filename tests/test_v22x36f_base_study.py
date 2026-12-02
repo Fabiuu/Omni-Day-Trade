@@ -1,5 +1,4 @@
 """Estudo de base M15 (decisão registrada): split 80/20, N>=30."""
-import math
 
 from engine.models import Candle
 from engine.data.base_study import (compute_base_study, priors_da_base,

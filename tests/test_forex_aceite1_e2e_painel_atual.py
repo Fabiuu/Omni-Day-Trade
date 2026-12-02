@@ -6,12 +6,10 @@ settlement -> memoria JSON -> recusas -> painel atual (ler_recusas). Cenario B: 
 no meio da cadeia interrompe sem gravar estado inconsistente.
 """
 import json
-import sqlite3
 from decimal import Decimal
 
 import pytest
 
-from engine.agents.forex_context_roles import tokei_context
 from engine.application.forex_decision_evidence import bind_decision_evidence
 from engine.application.forex_dedicated_demo_session import (
     DedicatedDemoPin,

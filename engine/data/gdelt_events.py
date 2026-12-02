@@ -7,11 +7,9 @@ GEO unavailability = PENDING, not dependency.
 API: http://data.gdeltproject.org/gdeltv2/lastupdate.txt
 Format: Events (CSV), GKG (CSV), mentions (CSV) - all in ZIP.
 """
-import asyncio
 import csv
 import hashlib
 import io
-import os
 from contextlib import closing
 import sqlite3
 import time

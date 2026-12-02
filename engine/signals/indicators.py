@@ -26,7 +26,6 @@ def compute_indicators(candles: list[Candle]) -> dict[str, float]:
         raise ValueError("poucos candles")
 
     import pandas as pd
-    import pandas_ta as ta
 
     ordered = sorted(candles, key=lambda candle: candle.epoch)
     frame = pd.DataFrame(

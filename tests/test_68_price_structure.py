@@ -3,9 +3,6 @@ from __future__ import annotations
 
 from engine.models import Candle
 from engine.signals.price_structure import (
-    SwingPivot,
-    FVG,
-    StructureBreak,
     detect_swing_pivots,
     detect_fvgs,
     detect_structure_breaks,

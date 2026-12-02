@@ -7,7 +7,6 @@ limitado a PRIOR_OPS), resumo injetado nas 5 LLMs de direcao so sob
 ODT_GRAFICO=1 (fora das source_keys: ausente = byte-identico).
 """
 import json
-import os
 import sys
 from pathlib import Path
 

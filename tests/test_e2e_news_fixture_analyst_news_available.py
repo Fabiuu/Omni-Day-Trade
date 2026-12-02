@@ -3,7 +3,6 @@ no layout padrao do servico irmao; com um DB de fixture fresco nesse
 caminho, a injecao do runner monta o pacote e o analyst_news vota
 'available' com nota (confianca). Sem o DB, vota missing."""
 import asyncio
-import os
 import sqlite3
 import subprocess
 from pathlib import Path

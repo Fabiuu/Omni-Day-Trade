@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import math
-import tempfile
 import time
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -34,7 +32,6 @@ from engine.relay.public_capture import (
     NetworkError,
     ALLOWED_SYMBOLS,
     MAX_COUNT_PER_SYMBOL,
-    GLOBAL_TIMEOUT_S,
     CaptureConfig,
     Provenance,
     get_candles_legacy_adapter,

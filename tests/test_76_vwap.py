@@ -10,7 +10,6 @@ from engine.signals.vwap import (
     CandleWithVolume,
     compute_vwap_intraday,
     compute_vwap_from_candles,
-    VWAPResult,
 )
 from engine.models import Candle
 

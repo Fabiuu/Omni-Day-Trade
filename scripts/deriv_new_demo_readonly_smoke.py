@@ -12,7 +12,7 @@ from pathlib import Path
 if __package__ in (None,''):
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 
-from engine.data.deriv_demo_readonly import DemoReadOnlySession,DemoReadOnlyError
+from engine.data.deriv_demo_readonly import DemoReadOnlySession
 
 
 async def smoke(*,token_provider,account_pin,log=None):

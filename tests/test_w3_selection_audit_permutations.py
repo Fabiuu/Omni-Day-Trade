@@ -11,7 +11,7 @@ import json
 import pytest
 
 from engine.data.w3_selection_audit import audit_selection
-from engine.data.w3_selector import SelectionError, select_instrument, APPROVED_SYMBOLS
+from engine.data.w3_selector import select_instrument, APPROVED_SYMBOLS
 
 
 def _digest_of(symbol: str) -> str:

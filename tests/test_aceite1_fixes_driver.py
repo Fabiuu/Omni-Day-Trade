@@ -1078,7 +1078,6 @@ def test_feed_smoke_mode_runs_without_accounts(tmp_path, capsys):
 
 def test_feed_smoke_mode_reports_sanitized_diag(tmp_path, capsys):
     """Pump morrendo no smoke: exit 6, diag sanitizado presente, sem URL."""
-    import time
 
     async def dying_pump(feeds, stop_flag, *, diag=None, **kw):
         diag.update(dict(exception='TimeoutError', phase='connect'))
@@ -1710,7 +1709,7 @@ from datetime import datetime, timezone
 
 import engine.storage.forex_demo_memory_json as memjson
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
-from engine.data.ff_calendar import FFCalendarRuntime, parse_ff_calendar
+from engine.data.ff_calendar import FFCalendarRuntime
 
 
 def test_replace_retries_then_succeeds(tmp_path, monkeypatch):
@@ -3152,7 +3151,7 @@ async def test_e2e_restart_bloqueia_enquanto_inconclusivo(tmp_path, monkeypatch,
 # seguintes alinhadas, ultima abertura 1795208040 (fechamento 20:55 UTC = fim
 # do pregão de sexta). h/l reconstruidos conservadoramente em torno dos o/c
 # capturados (o/c/epochs sao os valores reais observados).
-from datetime import datetime as _dt15, timezone as _tz15, timedelta as _td15
+from datetime import datetime as _dt15, timezone as _tz15
 
 _REAL_CLOSED_OC = [
     (1795207514, 1.09647, 1.09650),
@@ -3194,7 +3193,6 @@ def _feed_verified(status, symbol='frxEURUSD'):
 def test_v15_frame_real_mercado_fechado_linha_parcial_tolerada():
     """Frame real de mercado fechado: linha parcial desalinhada e pulada com
     recusa documentada; as 9 barras validas entram no batch; rx carimbado."""
-    from engine.data.forex_public_feed import ForexPublicFeed
     f = _feed_verified('closed')
     batch = f.ingest_candles(_real_closed_frame(), _REAL_RECEIVED)
     assert [c.epoch for c in batch.closed] == [e for e, _, _ in _REAL_CLOSED_OC[1:]]

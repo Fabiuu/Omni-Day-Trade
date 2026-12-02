@@ -2,11 +2,10 @@
 historico; so modula; OFF por padrao; registro de cada encolhimento."""
 import itertools
 
-import pytest
 
 from engine.application import forex_demo_anti_overfitting as ao
 from engine.data.numeric_learning import (
-    confidence_ajustada, feature_hit_stats, pesos_features_tecnicas)
+    confidence_ajustada, feature_hit_stats)
 from test_v22x36f_numeric_learning import _rec, _loja
 
 
