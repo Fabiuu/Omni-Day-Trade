@@ -81,19 +81,43 @@ async def test_estudo_base_recalculo_bloqueante_fora_do_loop(
     monkeypatch.setattr(a1, '_m15_coleta', fake_m15)
     import engine.data.base_study as bs
     chamadas = {'n': 0}
+    # Medida LOGICA (sem limite de wall-clock): o compute bloqueante so e
+    # liberado depois que o loop executou N batidas. Se o compute rodasse
+    # NO loop, o loop nao bateria e o compute expiraria sem batidas.
+    import threading
+    batidas = {'n': 0, 'no_compute': None}
+    liberado = threading.Event()
+    BATIDAS_ALVO = 5
 
     def compute_lento(velas):
         chamadas['n'] += 1
-        time.sleep(1.5)  # bloco sincrono estilo pandas_ta + loop iloc
+        chamadas['thread'] = threading.current_thread()
+        liberado.wait(timeout=30)  # bloco sincrono; loop precisa estar livre
+        batidas['no_compute'] = batidas['n']
         return {(3, 'rsi_extreme'): {'rate': 0.6, 'n': 40}}
 
     monkeypatch.setattr(bs, 'compute_base_study', compute_lento)
     slot = {}
-    lag, _ = await _mede_lag(_estudo_base_atualiza(
-        slot, 'frxEURUSD', tmp_path, monotonic=time.monotonic,
-        utc_fn=lambda: '2026-11-25T06:00:00'))
-    assert lag < LAG_LIMITE_S
+    parado = asyncio.Event()
+
+    async def beat():
+        while not parado.is_set():
+            await asyncio.sleep(0.01)
+            batidas['n'] += 1
+            if batidas['n'] >= BATIDAS_ALVO:
+                liberado.set()
+
+    task = asyncio.create_task(beat())
+    try:
+        await _estudo_base_atualiza(
+            slot, 'frxEURUSD', tmp_path, monotonic=time.monotonic,
+            utc_fn=lambda: '2026-11-25T06:00:00')
+    finally:
+        parado.set()
+        await task
     assert chamadas['n'] == 1
+    assert chamadas['thread'] is not threading.main_thread()
+    assert batidas['no_compute'] >= BATIDAS_ALVO
     assert slot.get('symbol') == 'frxEURUSD'
     doc = json.loads((tmp_path / 'base-study' / 'frxEURUSD.json')
                      .read_text(encoding='utf-8'))
