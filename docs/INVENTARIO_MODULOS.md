@@ -148,17 +148,17 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/signals/volume_profile.py | 155 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 2 | 3 |
 | engine/signals/vwap.py | 177 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/signals/volume_profile.py | 1 | 4 | 2 |
 | engine/stats/history.py | 84 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/storage/carimbo_flags.py | 30 | morto | ninguem importa, sem teste, sem citacao em ops/doc | 0 | 0 | 0 |
+| engine/storage/carimbo_flags.py | 30 | faltando ligacao | so testes importam | 0 | 1 | 0 |
 | engine/storage/continuo_status.py | 384 | faltando ligacao | so outros sem-import importam: engine/api/continuo_readonly.py, engine/api/painel_estatico.py | 2 | 5 | 2 |
 | engine/storage/criterio_desligar.py | 159 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/storage/flags_episodio.py | 165 | faltando ligacao | so testes importam | 0 | 2 | 3 |
+| engine/storage/flags_episodio.py | 165 | faltando ligacao | so outros sem-import importam: engine/storage/carimbo_flags.py | 1 | 2 | 3 |
 | engine/storage/forex_demo_state.py | 63 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 2 | 2 |
 | engine/storage/forex_shadow_json_export.py | 33 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 3 | 2 |
 | engine/storage/forex_status.py | 105 | faltando ligacao | so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 4 | 1 |
-| engine/storage/medidor_estatistica.py | 54 | morto | ninguem importa, sem teste, sem citacao em ops/doc | 0 | 0 | 0 |
-| engine/storage/medidor_flags.py | 92 | morto | ninguem importa, sem teste, sem citacao em ops/doc | 0 | 0 | 0 |
-| engine/storage/raiox_operacao.py | 86 | morto | ninguem importa, sem teste, sem citacao em ops/doc | 0 | 0 | 0 |
-| engine/storage/relatorio_breakeven.py | 81 | morto | ninguem importa, sem teste, sem citacao em ops/doc | 0 | 0 | 0 |
+| engine/storage/medidor_estatistica.py | 54 | faltando ligacao | so outros sem-import importam: engine/storage/medidor_flags.py, engine/storage/relatorio_breakeven.py | 2 | 1 | 0 |
+| engine/storage/medidor_flags.py | 92 | faltando ligacao | so testes importam | 0 | 1 | 0 |
+| engine/storage/raiox_operacao.py | 86 | faltando ligacao | so testes importam | 0 | 1 | 0 |
+| engine/storage/relatorio_breakeven.py | 81 | faltando ligacao | so testes importam | 0 | 1 | 0 |
 | engine/ui/homologacao.py | 241 | ferramenta | entrada propria | 0 | 1 | 1 |
 | engine/ui/protocol.py | 359 | incompleto | so outros sem-import importam: engine/ui/ws_adapter.py, engine/ui/ws_server.py | 2 | 5 | 1 |
 | engine/ui/ws_adapter.py | 39 | faltando ligacao | so testes importam | 0 | 1 | 1 |
@@ -174,10 +174,9 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 ## Contagem por classe mecanica
 
 - ativo via script: 33
-- faltando ligacao: 82
+- faltando ligacao: 87
 - ferramenta: 18
 - incompleto: 15
-- morto: 5
 
 ## Modulos alcancaveis (resumo)
 
