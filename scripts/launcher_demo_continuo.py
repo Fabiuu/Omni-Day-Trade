@@ -101,6 +101,10 @@ class ConfigContinuo:
     llm_service: str = ''
     llm_username: str = ''
     extra_args: tuple = ()
+    # issue 70 fatia 2b (criterio do dono): pares bloqueados por
+    # manual_review (intent unknown/uncertain) ficam FORA do universo do
+    # episodio (--excluir-symbols). Vazio = comportamento byte-identico.
+    excluir_pares: object = ()
     # v22x24 (Driver 09:43): troca versionada do launcher - sai limpo
     # DEPOIS do episodio corrente terminar, sem respawnar a borda.
     exit_after_current: bool = False
@@ -453,7 +457,11 @@ def argv_runner(cfg):
             '--perfil-demo-96',
             '--universo-forex-25',
             '--persist-panel-json',
-            str(Path(cfg.work_root) / 'painel-ciclos.json')]
+            str(Path(cfg.work_root) / 'painel-ciclos.json')] + (
+            # issue 70 fatia 2b (criterio do dono): pares bloqueados por
+            # manual_review fora do universo; vazio = byte-identico.
+            ['--excluir-symbols', ','.join(sorted(cfg.excluir_pares))]
+            if getattr(cfg, 'excluir_pares', None) else [])
 
 
 # ENV fixa do perfil (Driver 05:21): warmup/Atlas ligados, UTF-8, sem
@@ -863,7 +871,14 @@ def _audit_episodio_limpo(db_path, *, exige_db=False):
     bloqueiam. exige_db=True (prova terminal de rc 0/8): DB ausente
     ou sem as tabelas = NAO limpo (HALT). exige_db=False (boot,
     pre-episodio): ausente = limpo. Somente leitura (uri ro); erro
-    = NAO limpo."""
+    = NAO limpo.
+    issue 70 fatia 2b (criterio do dono): 'unknown'/'uncertain' NAO
+    sujam mais o audit - sao os marcadores PERSISTENTES do bloqueio
+    por par (recibo perdido sem achado; so saem por reconciliacao
+    provada, nunca por tempo). Um unknown NOVO nunca escapa: e pego
+    pelo rc 3 do proprio episodio e pela prova_terminal (intents do
+    episodio fora de estado terminal = HALT). bought_unrecorded SEGUE
+    sujando (dinheiro possivel = HALT)."""
     import contextlib
     import sqlite3
     if not db_path:
@@ -881,6 +896,7 @@ def _audit_episodio_limpo(db_path, *, exige_db=False):
             marks = ','.join('?' * len(_ESTADOS_INTENT_TERMINAIS))
             n = c.execute(
                 'SELECT count(*) FROM order_intents WHERE state NOT IN (%s)'
+                " AND state NOT IN ('unknown','uncertain')"
                 % marks, _ESTADOS_INTENT_TERMINAIS).fetchone()[0]
             if n:
                 return False
@@ -1117,6 +1133,61 @@ def perfil_feed(cfg):
     return {'feed_fallback_par': '--feed-fallback-par' in av,
             'universo_forex_25': '--universo-forex-25' in av,
             'llm_model_arg': mod}
+
+
+def _simbolo_do_scope(scope):
+    # Simbolo de um escopo 'conta:<classe>:<simbolo>'; None se a forma
+    # nao e reconhecida (fail-closed: o chamador NAO bloqueia nada e
+    # mantem o HALT - nunca exclui nem libera por engano).
+    if type(scope) is not str:
+        return None
+    for sep in (':forex:', ':synthetic_index:'):
+        head, found, tail = scope.partition(sep)
+        if found and head and tail:
+            return tail
+    return None
+
+
+def _pares_bloqueados_manual_review(db_path):
+    """issue 70 fatia 2b (criterio do dono): (pares, tem_bought_unrecorded,
+    erro) somente-leitura.
+    pares = simbolos com intent pendente 'unknown'/'uncertain' - o
+    bloqueio por par PERSISTENTE (recibo perdido sem achado). O
+    desbloqueio e SO por reconciliacao provada (o intent sai desse
+    estado), NUNCA por tempo. bought_unrecorded (qualquer um) = dinheiro
+    possivel: NAO e par bloqueado, e HALT (o chamador mantem o caminho
+    de hoje). DB/tabela ausente = sem bloqueados (primeiro boot); escopo
+    ilegivel ou falha de leitura = erro (fail-closed: o chamador NAO
+    spawna e NAO libera o rc 3)."""
+    import contextlib
+    import sqlite3
+    vazio = (frozenset(), False, False)
+    if not db_path:
+        return vazio
+    p = Path(db_path)
+    if not p.exists():
+        return vazio
+    try:
+        with contextlib.closing(sqlite3.connect(
+                'file:%s?mode=ro' % p, uri=True)) as c:
+            tabelas = {r[0] for r in c.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'order_intents' not in tabelas:
+                return vazio
+            tem_bu = c.execute(
+                "SELECT count(*) FROM order_intents"
+                " WHERE state='bought_unrecorded'").fetchone()[0] > 0
+            pares = set()
+            for (scope,) in c.execute(
+                    "SELECT DISTINCT scope FROM order_intents"
+                    " WHERE state IN ('unknown','uncertain')"):
+                sym = _simbolo_do_scope(scope)
+                if sym is None:
+                    return (frozenset(), False, True)
+                pares.add(sym)
+        return (frozenset(pares), tem_bu, False)
+    except Exception:
+        return (frozenset(), False, True)
 
 
 def _registra(cfg, evento):
@@ -1986,6 +2057,49 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                                 'borda_alvo': alvo,
                                 'corte_epoch': int(corte)})
                 return 'corte_variante', []
+            # issue 70 fatia 2b (criterio do dono): par com intent
+            # unknown/uncertain (manual_review) fica FORA do universo do
+            # episodio - o bloqueio vem do DB (verdade) e so sai por
+            # reconciliacao provada, NUNCA por tempo. Falha de leitura =
+            # HALT (fail-closed: sem prova do conjunto bloqueado, nao
+            # spawna). 3+ pares bloqueados = HALT geral (limite do dono).
+            # bought_unrecorded NUNCA vira exclusao: os gates existentes
+            # (audit/reconcilia) o tratam como HALT.
+            _bl_pares, _bl_bu, _bl_erro = _pares_bloqueados_manual_review(
+                cfg.db_path)
+            if _bl_erro:
+                return _halt(cfg, 'pares_bloqueados_leitura_falhou',
+                             'episodio=%d' % episodio)
+            if len(_bl_pares) >= 3:
+                return _halt(cfg, 'pares_bloqueados_limite',
+                             ','.join(sorted(_bl_pares)))
+            _hoje_sp = time.strftime('%Y-%m-%d',
+                                     time.localtime(agora()))
+            _bd = estado.get('bloqueios_dia')
+            if (type(_bd) is not dict or _bd.get('dia') != _hoje_sp
+                    or type(_bd.get('pares')) is not dict):
+                _bd = {'dia': _hoje_sp, 'pares': {}, 'pendentes': []}
+            # Contagem diaria por par (limite do dono: 2x no dia = HALT):
+            # par NOVO no conjunto pendente = 1 bloqueio observado; par
+            # reconciliado some do conjunto e, se bloquear de novo no
+            # dia, conta a 2a vez. Observacao nos spawns (cada episodio).
+            _ant_sp = set(_bd.get('pendentes') or ())
+            _mudou_sp = False
+            for _sym_sp in sorted(_bl_pares):
+                if _sym_sp not in _ant_sp:
+                    _bd['pares'][_sym_sp] = int(
+                        _bd['pares'].get(_sym_sp, 0)) + 1
+                    _mudou_sp = True
+            _bd['pendentes'] = sorted(_bl_pares)
+            estado['bloqueios_dia'] = _bd
+            # So grava quando uma contagem real aconteceu: halt antes do
+            # episodio NAO pode criar arquivo de estado (invariante dos
+            # testes de prova terminal: borda so avanca com terminal).
+            if _mudou_sp:
+                _grava_estado(cfg, estado)
+            if any(int(_n_sp) >= 2 for _n_sp in _bd['pares'].values()):
+                return _halt(cfg, 'par_bloqueado_2x_dia',
+                             json.dumps(_bd['pares'], sort_keys=True))
             _registra(cfg, {'evento': 'spawn', 'episodio': episodio,
                             'borda_alvo': alvo})
             t_spawn = agora()
@@ -2013,6 +2127,9 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                     agora,
                     posicoes=lambda _t=t_spawn: prazos_posicoes_abertas(
                         cfg.db_path, _t))
+            if _bl_pares:
+                _cfg_ep = replace(_cfg_ep,
+                                  excluir_pares=frozenset(_bl_pares))
             try:
                 resultado = spawn(_cfg_ep, alvo)
             finally:
@@ -2081,6 +2198,27 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                 dormir(1)
                 continue
             if rc is None or (rc < 128 and rc not in _RC_CRASH_RELIAVEL):
+                # issue 70 fatia 2b (criterio do dono): rc 3
+                # (manual_review_unknown) com intents unknown/uncertain
+                # pendentes = recibo perdido sem achado -> bloqueia SO O
+                # PAR, o sistema segue (a borda NUNCA respawna). Limites
+                # do dono: 3+ pares bloqueados ou o MESMO par 2x no dia
+                # = HALT geral; desbloqueio so por reconciliacao provada.
+                # bought_unrecorded, leitura falha ou DB SEM pendente
+                # (divergencia sem par a bloquear) = HALT como hoje.
+                if rc == 3:
+                    _p3, _bu3, _erro3 = _pares_bloqueados_manual_review(
+                        cfg.db_path)
+                    if not _erro3 and not _bu3 and _p3:
+                        _registra(cfg, {
+                            'evento': 'par_bloqueado_manual_review',
+                            'episodio': episodio, 'borda_alvo': alvo,
+                            'returncode': rc, 'pares': sorted(_p3)})
+                        piso = alvo + cfg.janela_s
+                        quedas = []
+                        terminou_episodio = True
+                        dormir(1)
+                        continue
                 # Denylist de seguranca (2/3/5), rc DESCONHECIDO ou spawn
                 # falho (None): PARA e escala - erro de seguranca NUNCA
                 # relanca (Driver 00:07).

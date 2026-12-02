@@ -21,6 +21,7 @@ from scripts.launcher_demo_continuo import argv_runner  # noqa: E402
 from scripts.runner_watchdog import _intents_pendentes  # noqa: E402
 from test_launcher_demo_continuo import (  # noqa: E402
     Relogio, _cfg, _loop, _para_apos)
+from scripts.launcher_demo_continuo import sentinela_presente  # noqa: E402
 
 CONTA = 'VRTC123456'  # forma valida de loginid demo (NUNCA conta real)
 
@@ -29,6 +30,7 @@ def _mkdb(path, rows):
     """order_intents minima: (idempotency_key, scope, state, contract_id,
     created_ms)."""
     conn = sqlite3.connect(str(path))
+    conn.execute('DROP TABLE IF EXISTS order_intents')
     conn.execute('CREATE TABLE order_intents('
                  'idempotency_key TEXT, scope TEXT, state TEXT,'
                  ' contract_id INTEGER, created_ms INTEGER)')
@@ -70,9 +72,17 @@ class SpawnRc:
 
 def test_rc3_unknown_bloqueia_so_o_par(tmp_path):
     cfg = _cfg(tmp_path)
-    _mkdb(tmp_path / 'db.sqlite', [('frxGBPNZD', 'unknown', None)])
+    _mkdb(tmp_path / 'db.sqlite', [])
+
+    def bloqueia_durante_episodio(n):
+        if n == 1:
+            # O recibo se perde DURANTE o episodio 1 (a intent fica
+            # unknown): o rc 3 bloqueia so o par a partir do proximo.
+            _mkdb(tmp_path / 'db.sqlite',
+                  [('frxGBPNZD', 'unknown', None)])
+
     relogio = Relogio(1000000.0)
-    spawn = SpawnRc(relogio, [3, 0])
+    spawn = SpawnRc(relogio, [3, 0], gancho=bloqueia_durante_episodio)
     d, motivo = _loop(cfg, relogio, spawn,
                       sentinela=_para_apos(2, spawn,
                                            Path(cfg.work_root)))
@@ -127,23 +137,34 @@ def test_mesmo_par_2x_no_dia_vira_halt_geral(tmp_path):
     db = tmp_path / 'db.sqlite'
     _mkdb(db, [('frxGBPNZD', 'unknown', None)])
 
-    def reconcilia_e_rebloqueia(n):
-        if n != 1:
-            return
-        # O dono reconcilia (o intent sai de unknown) e o par bloqueia
-        # de novo no MESMO dia: 2a vez = HALT geral (limite do dono).
-        conn = sqlite3.connect(str(db))
-        conn.execute("DELETE FROM order_intents WHERE state='unknown'")
-        conn.execute('INSERT INTO order_intents VALUES(?,?,?,?,?)',
-                     ('k9', '%s:forex:frxGBPNZD' % CONTA, 'unknown', None,
-                      1000001))
-        conn.commit()
-        conn.close()
-
     relogio = Relogio(1000000.0)
-    spawn = SpawnRc(relogio, [3, 3], gancho=reconcilia_e_rebloqueia)
-    d, motivo = _loop(cfg, relogio, spawn,
-                      sentinela=_para_apos(9, spawn, Path(cfg.work_root)))
+
+    def rebloqueia(n):
+        # O par bloqueia DE NOVO no MESMO dia durante o episodio 2
+        # (depois de reconciliado): a 2a contagem acontece no refresh do
+        # spawn 3 e vira HALT geral (limite do dono).
+        if n == 2:
+            conn = sqlite3.connect(str(db))
+            conn.execute('INSERT INTO order_intents VALUES(?,?,?,?,?)',
+                         ('k9', '%s:forex:frxGBPNZD' % CONTA, 'unknown',
+                          None, 1000001))
+            conn.commit()
+            conn.close()
+
+    spawn = SpawnRc(relogio, [3, 3], gancho=rebloqueia)
+
+    def sentinela_reconcilia(_w):
+        # O dono reconcilia (o intent sai de unknown) entre os episodios
+        # 1 e 2; a saida do bloqueio e observada no refresh do spawn 2.
+        if len(spawn.chamadas) == 1:
+            conn = sqlite3.connect(str(db))
+            conn.execute("DELETE FROM order_intents"
+                         " WHERE state='unknown'")
+            conn.commit()
+            conn.close()
+        return sentinela_presente(str(Path(cfg.work_root)))
+
+    d, motivo = _loop(cfg, relogio, spawn, sentinela=sentinela_reconcilia)
     assert (d, motivo) == ('halt', 'par_bloqueado_2x_dia'), (d, motivo)
 
 
@@ -208,10 +229,13 @@ def test_runner_symbols_sem_flag_byte_identico():
     assert len(runner._runner_symbols(args)) == 25
 
 
-def test_watchdog_unknown_nao_bloqueia_relaunch(tmp_path):
+def test_watchdog_unknown_uncertain_bloqueiam_relaunch(tmp_path):
+    # Fail-closed preservado (suite v22w): unknown/uncertain pendentes
+    # bloqueiam o relaunch no watchdog (rc 3); o launcher entao bloqueia
+    # SO o par. O comportamento antigo NAO muda aqui.
     _mkdb(tmp_path / 'db.sqlite', [('frxGBPNZD', 'unknown', None),
                                    ('frxEURCAD', 'uncertain', None)])
-    assert _intents_pendentes(str(tmp_path / 'db.sqlite')) is False
+    assert _intents_pendentes(str(tmp_path / 'db.sqlite')) is True
 
 
 def test_watchdog_bought_unrecorded_bloqueia_relaunch(tmp_path):

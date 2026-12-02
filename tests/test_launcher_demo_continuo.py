@@ -585,11 +585,20 @@ def test_audit_allowlist_so_estados_terminais_liberam(tmp_path):
     # Driver 05:31 (9d3 ponto 3): audit por ALLOWLIST - so estados
     # terminais conhecidos liberam; qualquer outro (inclusive
     # 'uncertain' e estados futuros desconhecidos) = NAO limpo.
+    # issue 70 fatia 2b (criterio do dono): 'unknown'/'uncertain' sao
+    # os marcadores do bloqueio POR PAR - o audit os trata como limpos
+    # e o launcher exclui o par do universo (nao derruba o sistema).
+    # 'intent' em aberto, 'bought_unrecorded' e estados desconhecidos
+    # SEGUEM sujando (HALT).
     from scripts.launcher_demo_continuo import _audit_episodio_limpo
-    for est in ('intent', 'unknown', 'bought_unrecorded', 'bought',
-                'uncertain', 'estado_futuro_qualquer'):
+    for est in ('intent', 'bought_unrecorded', 'bought',
+                'estado_futuro_qualquer'):
         db = _db_com_intents(tmp_path, ['settled', est])
         assert _audit_episodio_limpo(str(db)) is False, est
+        db.unlink()
+    for est in ('unknown', 'uncertain'):
+        db = _db_com_intents(tmp_path, ['settled', est])
+        assert _audit_episodio_limpo(str(db)) is True, est
         db.unlink()
     db = _db_com_intents(tmp_path, ['settled', 'resolved_no_buy',
                                     'no_signal'])

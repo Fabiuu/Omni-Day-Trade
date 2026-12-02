@@ -106,8 +106,8 @@ def _runner_symbols(args):
                 '--universo-forex-25 e --synthetic-r100 sao exclusivos')
         from engine.data.forex_universe_20261112 import (
             FOREX_UNIVERSE_20261112)
-        return sorted(FOREX_UNIVERSE_20261112)
-    if symbols:
+        out = sorted(FOREX_UNIVERSE_20261112)
+    elif symbols:
         if getattr(args, 'synthetic_r100', False):
             raise SystemExit('--symbols e --synthetic-r100 sao exclusivos')
         out = sorted({s.strip() for s in symbols.split(',') if s.strip()})
@@ -117,14 +117,42 @@ def _runner_symbols(args):
             raise SystemExit('simbolos desconhecidos: ' + ','.join(unknown))
         if not out:
             raise SystemExit('--symbols vazio')
-        return out
-    if getattr(args, 'synthetic_r100', False):
-        return sorted(SYNTHETIC_SYMBOLS)
-    return sorted(PAIRS)
+    elif getattr(args, 'synthetic_r100', False):
+        out = sorted(SYNTHETIC_SYMBOLS)
+    else:
+        out = sorted(PAIRS)
+    # issue 70 fatia 2b (criterio do dono): --excluir-symbols ADITIVO
+    # subtrai pares bloqueados (manual_review) do universo resolvido.
+    # Sem a flag: byte-identico. Simbolo fora do universo ou universo
+    # esvaziado = erro (fail-closed).
+    excluir = getattr(args, 'excluir_symbols', None)
+    if excluir:
+        exs = sorted({s.strip() for s in excluir.split(',') if s.strip()})
+        fora = [s for s in exs if s not in out]
+        if fora:
+            raise SystemExit('--excluir-symbols fora do universo: '
+                             + ','.join(fora))
+        out = [s for s in out if s not in exs]
+        if not out:
+            raise SystemExit('--excluir-symbols esvaziou o universo')
+    return out
 
 
 def _scope_ns(symbol):
     return ('synthetic_index' if symbol in SYNTHETIC_SYMBOLS else 'forex')
+
+def _simbolo_do_scope(scope):
+    # Simbolo de um escopo 'conta:<classe>:<simbolo>'; None se a forma
+    # nao e reconhecida (fail-closed: o chamador trata como ATIVO, nunca
+    # exclui por engano). Mesmo parse de _account_from_scope.
+    if type(scope) is not str:
+        return None
+    for sep in (':forex:', ':synthetic_index:'):
+        head, found, tail = scope.partition(sep)
+        if found and head and tail:
+            return tail
+    return None
+
 
 def _account_from_scope(scope):
     # Extrai a conta de um escopo 'conta:<classe>:<simbolo>' de forma
@@ -4405,7 +4433,8 @@ async def _session_reconnect(session, *, policy=None, max_attempts=3,
             await sleep(espera)
 
 
-async def _post_reconnect_gate(conn, session, *, diag=None):
+async def _post_reconnect_gate(conn, session, *, diag=None,
+                               simbolos_ativos=None):
     """v22m (decisão registrada): GATE de reconciliacao pos-reconnect.
     SEM ORDEM NOVA ate broker e memoria baterem:
     - portfolio SEMPRE (1 chamada barata): contrato aberto no broker
@@ -4425,11 +4454,29 @@ async def _post_reconnect_gate(conn, session, *, diag=None):
     E os gates de risco normais do ciclo; POC open NAO significa
     exposicao encerrada (contrato aberto CONTA como exposicao)."""
     try:
-        bloqueados = conn.execute(
-            "SELECT COUNT(*) FROM order_intents"
-            " WHERE state IN ('unknown','uncertain')"
-            " OR (state='bought_unrecorded' AND contract_id IS NULL)"
-            ).fetchone()[0]
+        if simbolos_ativos is None:
+            bloqueados = conn.execute(
+                "SELECT COUNT(*) FROM order_intents"
+                " WHERE state IN ('unknown','uncertain')"
+                " OR (state='bought_unrecorded' AND contract_id IS NULL)"
+                ).fetchone()[0]
+        else:
+            # issue 70 fatia 2b (criterio do dono): unknown/uncertain de
+            # par FORA do universo ativo = par ja bloqueado pelo launcher
+            # (segue bloqueado, NAO derruba o reconnect). Escopo ilegivel
+            # conta como ativo (fail-closed). bought_unrecorded SEM
+            # contract_id segue GLOBAL: dinheiro possivel, nunca excluido.
+            _ativos = frozenset(simbolos_ativos)
+            bloqueados = sum(
+                1 for (_sc,) in conn.execute(
+                    "SELECT scope FROM order_intents"
+                    " WHERE state IN ('unknown','uncertain')")
+                if (_simbolo_do_scope(_sc) is None
+                    or _simbolo_do_scope(_sc) in _ativos))
+            bloqueados += conn.execute(
+                "SELECT COUNT(*) FROM order_intents"
+                " WHERE state='bought_unrecorded' AND contract_id IS NULL"
+                ).fetchone()[0]
         if bloqueados:
             if diag is not None:
                 diag['gate_blocked_intents'] = bloqueados
@@ -5743,10 +5790,29 @@ async def _drain_unsettled_contracts(*, conn, session, ref, risk, work_root,
     # transacao do desfecho e o boot segue SEM derrubar o sistema. Prova
     # indisponivel ou com candidato = pendente (rc 3 / audit sujo -> HALT
     # fail-closed, como antes).
-    _orfa_min = conn.execute(
-        "SELECT MIN(created_ms) FROM order_intents"
+    # issue 70 fatia 2b (criterio do dono): orfa de par FORA do universo
+    # ativo (par bloqueado por manual_review, excluido pelo launcher via
+    # --excluir-symbols) NAO entra na janela da prova nem no desfecho:
+    # segue pendente (o bloqueio do par e exatamente isso) sem derrubar o
+    # boot nem poluir a prova das orfas ATIVAS. Escopo ilegivel = ativa
+    # (fail-closed, comportamento anterior).
+    _universo_o = frozenset(symbols or sorted(PAIRS))
+    _orfa_rows = conn.execute(
+        "SELECT idempotency_key,scope,created_ms FROM order_intents"
         " WHERE state IN ('intent','unknown')"
-        " AND contract_id IS NULL").fetchone()[0]
+        " AND contract_id IS NULL").fetchall()
+    _ativas_o = []
+    for _k_o, _sc_o, _cms_o in _orfa_rows:
+        _sym_o = _simbolo_do_scope(_sc_o)
+        if _sym_o is None or _sym_o in _universo_o:
+            _ativas_o.append((_k_o, _cms_o))
+        else:
+            out.append(dict(contract_id=None,
+                            result='par_excluido_bloqueado'))
+            log_cycle(gate_reason='startup_drain_orfa',
+                      result='par_excluido_bloqueado')
+    _chaves_o = {_k_o for _k_o, _cms_o in _ativas_o}
+    _orfa_min = min((_cms_o for _k_o, _cms_o in _ativas_o), default=None)
     if _orfa_min is not None:
         _prova_orfa = None
         try:
@@ -5771,7 +5837,7 @@ async def _drain_unsettled_contracts(*, conn, session, ref, risk, work_root,
         for _ro in _resolve_orfas_sem_ordem(
                 conn, now_ms=now_ms, prova=_prova_orfa,
                 pair_scopes=_scopes_o, extra_symbols=_ex_o,
-                forex_symbols=_fx_o):
+                forex_symbols=_fx_o, _chaves=_chaves_o):
             out.append(_ro)
             log_cycle(gate_reason='startup_drain_orfa', result=_ro['result'])
     return out
@@ -10243,6 +10309,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     # simbolos (csv). Exclusivo com --synthetic-r100; desconhecido = erro.
     parser.add_argument('--symbols', default=None)
     parser.add_argument('--universo-forex-25', action='store_true')
+    # issue 70 fatia 2b (criterio do dono): pares bloqueados por
+    # manual_review ficam FORA do universo (o launcher os exclui);
+    # desbloqueio so por reconciliacao provada, nunca por tempo.
+    parser.add_argument('--excluir-symbols', default=None)
     parser.add_argument('--feed-tick-log', action='store_true')
     # v22m (decisão registrada, fila do ensaio): reconexao EM PROCESSO do
     # feed publico (supervisor + ReconnectPolicy canonica, tentativas
@@ -11205,7 +11275,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # reconnect sobe a excecao original (fail-closed de hoje).
             await _session_reconnect(session, sleep=sleep)
             diag = {}
-            res = await _post_reconnect_gate(conn, session, diag=diag)
+            res = await _post_reconnect_gate(conn, session, diag=diag,
+                                               simbolos_ativos=symbols)
             if res != 'ok':
                 refusals.record(reason='reconnect_diverged')
                 log_cycle(approved=False,
