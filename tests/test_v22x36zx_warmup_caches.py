@@ -1,20 +1,18 @@
 """v22x36zx (decisão registrada): pre-aquecimento OBRIGATORIO dos caches
 diarios de aprendizado (base-study + azathoth-hist) no boot e na
 virada do dia GMT, tudo fora do event loop (compute em to_thread via
-v22x36zw). Criterio do dono: lag do event loop < 0,5s durante o
-warm-up."""
+v22x36zw). Criterio do dono: event loop responsivo durante o warm-up.
+Fixes #123 (ordem 15:00:42): prova LOGICA no lugar de cronometro -
+timing nao se resolve com tolerancia."""
 import asyncio
 import json
-import os
+import threading
 import time
 
 import pytest
 
 import scripts.aceite_1_live_demo as a1
 from scripts.aceite_1_live_demo import _caches_aprendizado_warmup
-
-# Runners de CI compartilham CPU e dão jitter; a tolerância vale SÓ no CI. Local segue estrito (0.5s).
-LAG_LIMITE_S = 0.75 if os.environ.get("CI") else 0.5
 
 
 @pytest.fixture(autouse=True)
@@ -23,29 +21,6 @@ def _executor_default(monkeypatch):
     processo) para enxergar o compute mockado. O caminho de processo
     real e coberto em test_v22x36zy_prep_deadline.py."""
     monkeypatch.setattr(a1, '_executor_compute', lambda: None)
-
-
-async def _mede_lag(coro):
-    """Roda `coro` medindo o maior intervalo entre beats de 50ms do
-    loop (stall = CPU/IO sincrono no loop)."""
-    gaps = []
-    parado = asyncio.Event()
-
-    async def beat():
-        t = time.monotonic()
-        while not parado.is_set():
-            await asyncio.sleep(0.05)
-            agora = time.monotonic()
-            gaps.append(agora - t)
-            t = agora
-
-    task = asyncio.create_task(beat())
-    try:
-        resultado = await coro
-    finally:
-        parado.set()
-        await task
-    return (max(gaps) if gaps else 0.0), resultado
 
 
 def _liga_flags(monkeypatch):
@@ -71,23 +46,53 @@ def _fakes_coleta(monkeypatch, chamadas):
 @pytest.mark.asyncio
 async def test_warmup_compute_bloqueante_fora_do_loop(
         tmp_path, monkeypatch):
-    """Warm-up de 3 pares com compute sincrono de 1,5s por par
-    (simulando pandas_ta) NAO trava o loop; caches gravados."""
+    """Fixes #123 (ordem 15:00:42): prova LOGICA, sem cronometro.
+    O compute (simulando pandas_ta) fica PRESO num threading.Event:
+    (1) ele roda em thread != da do loop (executor), e (2) ENQUANTO
+    ele bloqueia, o loop executa um tick completo (acorda do sleep,
+    marca a prova e so entao libera o compute). Se o compute rodasse
+    no loop, o tick nunca aconteceria e o teste travava/falhava.
+    Warm-up de 3 pares; caches gravados ao final."""
     _liga_flags(monkeypatch)
     chamadas = []
     _fakes_coleta(monkeypatch, chamadas)
     import engine.data.base_study as bs
 
-    def compute_lento(velas):
-        time.sleep(1.5)
+    loop_ident = threading.get_ident()
+    iniciado = threading.Event()
+    libera = threading.Event()
+    threads_compute = []
+    tick_com_compute_preso = []
+
+    def compute_travado(velas):
+        threads_compute.append(threading.get_ident())
+        if not iniciado.is_set():
+            iniciado.set()
+            # Teto de seguranca p/ NUNCA pendurar o CI; se estourar,
+            # o par fica frio e as provas de cache abaixo falham.
+            libera.wait(timeout=120)
         return {(3, 'rsi_extreme'): {'rate': 0.6, 'n': 40}}
 
-    monkeypatch.setattr(bs, 'compute_base_study', compute_lento)
+    monkeypatch.setattr(bs, 'compute_base_study', compute_travado)
     pares = ['frxEURUSD', 'frxAUDCAD', 'frxUSDJPY']
-    lag, _ = await _mede_lag(_caches_aprendizado_warmup(
-        tmp_path, pares, monotonic=time.monotonic,
-        utc_fn=lambda: '2026-11-25T09:00:00'))
-    assert lag < LAG_LIMITE_S
+
+    async def tick_do_loop():
+        # Espera o compute COMECAR (e ficar preso no Event)...
+        while not iniciado.is_set():
+            await asyncio.sleep(0.001)
+        # ...e so chega aqui se o loop respondeu ENQUANTO o compute
+        # bloqueava: ordem logica, nao tempo.
+        tick_com_compute_preso.append(True)
+        libera.set()
+
+    await asyncio.gather(
+        _caches_aprendizado_warmup(
+            tmp_path, pares, monotonic=time.monotonic,
+            utc_fn=lambda: '2026-11-25T09:00:00'),
+        tick_do_loop())
+    assert tick_com_compute_preso == [True]
+    assert threads_compute, 'compute nao rodou'
+    assert all(t != loop_ident for t in threads_compute)
     for par in pares:
         doc = json.loads((tmp_path / 'base-study' / (par + '.json'))
                          .read_text(encoding='utf-8'))
