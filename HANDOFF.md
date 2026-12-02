@@ -60,7 +60,7 @@ Leia /home/vscode/codex_task_fase0.txt para as REGRAS completas (heredoc, sem su
 ## Itens ordenados pelo dono em 02/12 (10:56 EST), posicao definida 10:59 e rotulos corrigidos 11:04 EST
 Cada item tem flag propria (default LIGADA, ODT_FLAG_*) e medidor. Tudo no repo, entra na fase A pelo instalador final; nada e aplicado na PC. Wiring, runner e contrato do voto: diff ao dono antes do merge. A fila atual segue sem interrupcao.
 - (a) carimbar as flags ativas no cycle-log: entra junto da F2 (base do medidor por flag).
-- (c) consolidado de memoria + log de hash/resumo do bloco de memoria e pre-treino injetado no prompt: trilha de correcoes ANTES da fase A (defeito; o log e como se prova que a memoria volta ao prompt). ODT_MEMORIA_CONSOLIDADA=1 mas a pasta consolidado nao existe com 539 registros. Achar a causa por traceback/log (hipotese a provar: a gravacao esta dentro de try que engole falha), corrigir, provar com teste.
+- (c) consolidado de memoria + log de hash/resumo do bloco de memoria e pre-treino injetado no prompt: trilha de correcoes ANTES da fase A (defeito; o log e como se prova que a memoria volta ao prompt). ODT_MEMORIA_CONSOLIDADA=1 mas a pasta consolidado nao existe com 539 registros. Achar a causa por traceback/log (hipotese a provar: a gravacao esta dentro de try que engole falha), corrigir, provar com teste. Escopo ampliado em 02/12 11:07:20 EST: trocar o 'engole Exception' por log de erro + contador visivel no painel/pulso, e varrer os outros writers de memoria/licao (except: pass / return {} / return 0); lista arquivo:linha vai ao dono ANTES de mexer.
 - (b) campo estruturado de evidencia e incerteza no voto: fase A.
 - (d) guia unico de opcoes binarias (regras, payout, ponto de equilibrio, velas, padroes, formulas/indicadores) no prompt de todos os agentes: fase A.
 - (e) Mamoru (risk_debate) le votos e justificativas dos outros antes de votar, sem veto e sem peso extra; autoridade segue no RiskManager (ordem de 27/11): fase A.
@@ -69,3 +69,14 @@ Cada item tem flag propria (default LIGADA, ODT_FLAG_*) e medidor. Tudo no repo,
 ## Decisoes do dono registradas (02/12)
 - F3: margem de 1 erro-padrao (decisao de 05:51 EST, delegada pelo dono).
 - Flags: se a gravacao de episodio_flags falha, a operacao NAO abre e o motivo e logado; o runner nao cai (decisao de 08:04 EST, delegada pelo dono).
+
+## Pesquisa de projetos abertos: itens (g)-(k) (decisao do dono, 02/12 11:07:49 EST)
+Junto da F2/medidor:
+- (g) raio-x imutavel por operacao (velas usadas, hora de corte, IDs/horarios de noticias, votos+razoes, payout cotado, resposta Deriv, resultado) + verificador de dado futuro, payout divergente e ordem duplicada.
+- (h) versao por operacao (flags, hash do prompt, pesos, code_hash).
+- (i) relatorio acerto vs break-even 1/(1+payout) por payout/par/hora, com intervalo de confianca.
+Antes do instalador final (tudo offline/replay, nada em sombra no PC):
+- (j) replay walk-forward sem vazamento (aprende so do passado, mede em janela futura nao vista, noticia com horario de disponibilidade).
+- (k) retreino em blocos cronologicos.
+Fora por agora: regime, visao de grafico, simulador fiel, RL.
+Wiring, runner e contrato: diff ao dono antes do merge.
