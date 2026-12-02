@@ -84,30 +84,37 @@ async def test_runner_real_dry_checker_aprova(tmp_path, monkeypatch, capsys):
     assert c.execute(
         'SELECT state,contract_id FROM order_intents').fetchall() == [
         ('resolved_no_buy', None)]
-    symbol = c.execute('SELECT symbol FROM signals').fetchone()[0]
     c.close()
     # atraso_s GRAVADO na linha dispatch_validated (furo 1 do Driver).
     disp = [json.loads(l) for l in
             (work / 'cycle-log.jsonl').read_text().splitlines()
             if json.loads(l).get('gate_reason') == 'dispatch_validated']
     assert len(disp) == 1 and type(disp[0].get('atraso_s')) in (int, float)
+    # O simbolo do ensaio e o do par DESPACHADO (a borda vota todos os
+    # pares da fila, entao ha varios sinais no banco - v22x37zz28t).
+    symbol = disp[0]['symbol']
     # Bloco separado de controles no export (furo 2 / decisão registrada).
+    # v22x37zz28t (votacao de TODOS os candidatos, decisão registrada):
+    # uma linha por par da fila, cada uma com seus votos + controles.
     votos_linha = [json.loads(l) for l in
                    next(work.glob('votes-*.jsonl')).read_text().splitlines()]
-    assert len(votos_linha) == 1
-    controles = votos_linha[0].get('controles')
-    assert type(controles) is dict
-    assert 'entry_timer' in controles and 'analyst_context_score' in controles
-    assert controles['entry_timer'].get('agent') == 'entry_timer'
-    assert 'entry_timer' not in votos_linha[0]['votes']
-    # t1e (registro:26 item 2, decisão registrada): o export carrega o
-    # valor APLICADO do Atlas - ajuste 0.0 com o motivo exato quando
-    # nao aplicavel (offline: sem dado USD), NUNCA o probe preparatorio
-    # (que nao tem adjustment/adjusted_confidence).
-    atlas_exp = controles['analyst_context_score']
-    assert atlas_exp.get('adjustment') == 0.0
-    assert atlas_exp.get('adjusted_confidence') is None
-    assert atlas_exp.get('reason') == 'usd_unavailable'
+    assert sorted(str(v.get('cycle_id')).split(':')[0]
+                  for v in votos_linha) == sorted(runner.PAIRS)
+    for vl in votos_linha:
+        controles = vl.get('controles')
+        assert type(controles) is dict
+        assert 'entry_timer' in controles \
+            and 'analyst_context_score' in controles
+        assert controles['entry_timer'].get('agent') == 'entry_timer'
+        assert 'entry_timer' not in vl['votes']
+        # t1e (registro:26 item 2, decisão registrada): o export carrega
+        # o valor APLICADO do Atlas - ajuste 0.0 com o motivo exato quando
+        # nao aplicavel (offline: sem dado USD), NUNCA o probe
+        # preparatorio (que nao tem adjustment/adjusted_confidence).
+        atlas_exp = controles['analyst_context_score']
+        assert atlas_exp.get('adjustment') == 0.0
+        assert atlas_exp.get('adjusted_confidence') is None
+        assert atlas_exp.get('reason') == 'usd_unavailable'
     # O checker aprova a saida REAL do runner.
     status, reasons = verifica_post(work, db, out, symbol=symbol, dry=True)
     assert status == 'dry_ok', (status, reasons)

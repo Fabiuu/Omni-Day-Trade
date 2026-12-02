@@ -247,7 +247,8 @@ def _audita_banco(db_path, motivos):
         conn.row_factory = sqlite3.Row
         return dict(
             aprovadas=conn.execute(
-                'SELECT id,signal_id,direction,duration_s,approved,stake,conta '
+                'SELECT id,signal_id,direction,duration_s,approved,stake,conta,'
+                'reasons '
                 'FROM decisions WHERE approved=1').fetchall(),
             ordens=conn.execute(
                 'SELECT id,decision_id,contract_id,status FROM orders').fetchall(),
@@ -737,18 +738,66 @@ def _verifica_dry(work_root, db_path, saida, st, *, symbol, pin):
     banco = _audita_banco(db_path, motivos)
     if banco is None:
         return 'failed', motivos
+    # Layout v22x37zz28t (troca de par com voto proprio): a borda vota
+    # TODOS os pares da fila. Contrato dry (decisão registrada 13:31:22):
+    # exatamente 1 aprovada por par da fila, nenhum par repetido, total
+    # <= tamanho da fila, todo cycle_id aprovado com votos, 0 BUY.
+    # Sombras 3B (medicao com 'sombra' nos motivos, stake 0) NAO sao
+    # entrada: ficam fora da contagem.
+    clog = _linhas_jsonl(Path(work_root) / 'cycle-log.jsonl')
+    coletas = [l for l in clog or []
+               if type(l) is dict
+               and l.get('gate_reason') == 'collect_window'
+               and type(l.get('symbol')) is str
+               and type(l.get('cycle_id')) is str]
+    fila_linhas = [l for l in clog or []
+                   if type(l) is dict
+                   and l.get('gate_reason') == 'fila_borda']
+    fila_n = (fila_linhas[-1].get('fila_n') if fila_linhas else None)
     aprovadas = banco['aprovadas']
-    if len(aprovadas) != 1:
-        motivos.append('decisoes_aprovadas_diferente_de_1')
-        dec = None
-    else:
-        dec = aprovadas[0]
-        if float(dec['stake']) != float(STAKE_ESPERADO):
+    reais = [d for d in aprovadas
+             if 'sombra' not in str(d['reasons'] or '')]
+    decs = []
+    pares_vistos = set()
+    for d in reais:
+        if float(d['stake']) != float(STAKE_ESPERADO):
             motivos.append('stake_decisao_diferente_de_1')
-        if dec['duration_s'] != DURACAO_ESPERADA_S:
+        if d['duration_s'] != DURACAO_ESPERADA_S:
             motivos.append('duracao_diferente_de_900')
-        if dec['conta'] != 'DEMO':
+        if d['conta'] != 'DEMO':
             motivos.append('decisao_conta_nao_demo')
+        sinal_d = banco['sinais'].get(d['signal_id'])
+        if sinal_d is None:
+            motivos.append('sinal_da_decisao_ausente')
+            continue
+        par_d = sinal_d['symbol']
+        if par_d in pares_vistos:
+            motivos.append('par_repetido_aprovado')
+        pares_vistos.add(par_d)
+        decs.append((d, sinal_d, par_d))
+    if not reais:
+        motivos.append('sem_decisao_aprovada')
+    if coletas:
+        fila_pares = {l['symbol'] for l in coletas}
+        for _, _, par_d in decs:
+            if par_d not in fila_pares:
+                motivos.append('par_aprovado_fora_da_fila')
+    if type(fila_n) is int and not isinstance(fila_n, bool) \
+            and len(decs) > fila_n:
+        motivos.append('aprovadas_acima_da_fila')
+    # A decisao DESPACHADA e a do par da linha dispatch_validated.
+    disp_linhas = [l for l in clog or []
+                   if type(l) is dict and l.get('approved') is True
+                   and l.get('gate_reason') == 'dispatch_validated']
+    par_disp = (disp_linhas[0].get('symbol')
+                if len(disp_linhas) == 1 else None)
+    dec = None
+    sinal = None
+    for d, sinal_d, par_d in decs:
+        if par_disp is not None and par_d == par_disp:
+            dec, sinal = d, sinal_d
+    if dec is None and decs:
+        dec, sinal = decs[0][0], decs[0][1]
     if banco['ordens']:
         motivos.append('dry_com_ordem')
     intents = banco['intents']
@@ -769,17 +818,41 @@ def _verifica_dry(work_root, db_path, saida, st, *, symbol, pin):
                 motivos.append('conta_despacho_diverge_do_pin')
     if banco['outbox']:
         motivos.append('outbox_com_contrato_estranho')
-    sinal = banco['sinais'].get(dec['signal_id']) if dec is not None else None
-    if dec is not None and sinal is None:
-        motivos.append('sinal_da_decisao_ausente')
-    clog = _linhas_jsonl(Path(work_root) / 'cycle-log.jsonl')
     ciclo_id = _verifica_ciclo(work_root, clog, dec, sinal, symbol, motivos)
+    ciclos_vistos = set()
     if ciclo_id is not None:
+        ciclos_vistos.add(ciclo_id)
         if not _ramo_cego_sem_votos(work_root, clog, dec, ciclo_id):
             _verifica_votos(Path(work_root), ciclo_id, motivos,
                             symbol=symbol)
     elif 'cycle_id_sem_votos' not in motivos:
         motivos.append('cycle_id_sem_votos')
+    # Todo par aprovado NAO despachado: a propria coleta dele na borda
+    # (collect_window) tem que ter linha de votos — senao
+    # 'cycle_id_sem_votos' (decisão registrada 13:31:22).
+    for d, sinal_d, par_d in decs:
+        if dec is not None and d['id'] == dec['id']:
+            continue
+        cand = None
+        for l in coletas:
+            if l['symbol'] != par_d:
+                continue
+            par = _parse_cycle_id(l['cycle_id'], par_d)
+            if par is None:
+                continue
+            _, borda_c = par
+            epoch_d = sinal_d['epoch']
+            if type(epoch_d) is int and borda_c - 30 <= epoch_d < borda_c:
+                cand = l['cycle_id']
+        if cand is None:
+            cand = [l['cycle_id'] for l in coletas
+                    if l['symbol'] == par_d]
+            cand = cand[0] if len(cand) == 1 else None
+        if cand is None or cand in ciclos_vistos:
+            motivos.append('cycle_id_sem_votos')
+            continue
+        ciclos_vistos.add(cand)
+        _verifica_votos(Path(work_root), cand, motivos, symbol=par_d)
     # NENHUM artefato de ordem: evidencia e espelho sao proibidos no dry.
     work_root = Path(work_root)
     ev_dir = work_root / 'evidence'

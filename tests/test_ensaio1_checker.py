@@ -716,6 +716,67 @@ def test_dry_verde(tmp_path):
     assert status == 'dry_ok' and motivos == []
 
 
+def _add_par_aprovado(db, work, *, symbol='frxEURUSD', com_coleta=True):
+    """Segundo par aprovado no dry (layout v22x37zz28t: a borda vota
+    TODOS os pares da fila, decisão registrada 13:31:22)."""
+    conn = sqlite3.connect(db)
+    conn.execute("INSERT INTO signals(symbol,epoch,regime,indicators) "
+                 "VALUES(?,?,'r','{}')", (symbol, EPOCH_SINAL,))
+    sid = conn.execute('SELECT max(id) FROM signals').fetchone()[0]
+    conn.execute(
+        'INSERT INTO decisions(signal_id,direction,payout,duration_s,'
+        "approved,stake,reasons,conta) VALUES(?,'CALL',1.75,900,1,1.0,"
+        "'[]','DEMO')", (sid,))
+    conn.commit()
+    conn.close()
+    if com_coleta:
+        with open(work / 'cycle-log.jsonl', 'a', encoding='utf-8') as fh:
+            fh.write(json.dumps(dict(
+                gate_reason='collect_window', symbol=symbol,
+                cycle_id='%s:%d:%d' % (symbol, BORDA - 60, BORDA))) + '\n')
+    return sid
+
+
+def _add_coleta(work, symbol):
+    with open(work / 'cycle-log.jsonl', 'a', encoding='utf-8') as fh:
+        fh.write(json.dumps(dict(
+            gate_reason='collect_window', symbol=symbol,
+            cycle_id='%s:%d:%d' % (symbol, BORDA - 60, BORDA))) + '\n')
+
+
+def test_dry_duas_aprovadas_mesmo_par_reprova(tmp_path):
+    # Negativo (decisão registrada 13:31:22): 2 aprovadas no MESMO par.
+    work, db, out = _fixture_subida(tmp_path, dry=True, n_decisoes=2,
+                                    n_ordens=0,
+                                    intent_state='resolved_no_buy',
+                                    espelho=False)
+    status, motivos = verifica_post(work, db, out, pin=PIN, dry=True)
+    assert status == 'failed' and 'par_repetido_aprovado' in motivos
+
+
+def test_dry_par_aprovado_fora_da_fila_reprova(tmp_path):
+    # Negativo (decisão registrada 13:31:22): par aprovado FORA da fila
+    # coletada na borda (collect_window so do R_100).
+    work, db, out = _fixture_subida(tmp_path, dry=True, n_ordens=0,
+                                    intent_state='resolved_no_buy',
+                                    espelho=False)
+    _add_coleta(work, 'R_100')
+    _add_par_aprovado(db, work, com_coleta=False)
+    status, motivos = verifica_post(work, db, out, pin=PIN, dry=True)
+    assert status == 'failed' and 'par_aprovado_fora_da_fila' in motivos
+
+
+def test_dry_ciclo_aprovado_sem_votos_reprova(tmp_path):
+    # Negativo (decisão registrada 13:31:22): par da fila aprovado cuja
+    # coleta NAO tem linha de votos no export.
+    work, db, out = _fixture_subida(tmp_path, dry=True, n_ordens=0,
+                                    intent_state='resolved_no_buy',
+                                    espelho=False)
+    _add_par_aprovado(db, work)
+    status, motivos = verifica_post(work, db, out, pin=PIN, dry=True)
+    assert status == 'failed' and 'cycle_id_sem_votos' in motivos
+
+
 def test_dry_com_ordem_reprova(tmp_path):
     work, db, out = _fixture_subida(tmp_path, dry=True, n_ordens=1,
                                     intent_state='resolved_no_buy',
