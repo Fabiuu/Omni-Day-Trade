@@ -10,7 +10,6 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 |---|---|---|---|---|
 | engine/storage/criterio_desligar.py | faltando ligacao | so testes importam | MANTER PREPARADO | fase 0 F3: criterio puro de desligar (decisao+aviso), sem wiring; liga na F4 com decisao do dono |
 | engine/storage/carimbo_flags.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (a): carimbo das flags por episodio, fail-closed; sem wiring; liga com decisao do dono |
-| engine/storage/medidor_estatistica.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (i): estatistica pura (breakeven, Wilson); sem IO; liga com o medidor |
 | engine/storage/medidor_flags.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2: medidor por flag, somente leitura; sem consumidor; liga com decisao do dono |
 | engine/storage/raiox_operacao.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (g)(h): raio-x imutavel + versao por operacao; sem wiring; liga com decisao do dono |
 | engine/storage/relatorio_breakeven.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (i): relatorio acerto vs breakeven, somente leitura; sem consumidor; liga com decisao do dono |
