@@ -792,7 +792,7 @@ def raiden_guard_vol(directory, *, regime_atual=None, atr_ratio_atual=None,
     medidor_estatistica, decisao 2026-12-02). Sem valor (ou invalido,
     inclusive taxa < 1) o fallback e o PISO forex_min_payout_total
     (1.75, o mais estrito, breakeven ~57%) - NUNCA a media - e o
-    fallback e logado (decisao do dono 12:43). O breakeven
+    fallback e logado (decisao registrada). O breakeven
     (1/payout_total) sai do helper unico medidor_estatistica.breakeven.
     Sem dados,
     fora da faixa ou leitura falha = NUNCA bloqueia (comportamento
@@ -809,7 +809,7 @@ def raiden_guard_vol(directory, *, regime_atual=None, atr_ratio_atual=None,
                breakeven_ref=None)
     # Piso da config (forex_min_payout_total = 1.75): sem payout real
     # o fallback e o MAIS ESTRITO (breakeven ~57%), nunca a media
-    # (decisao do dono 2026-12-02 12:43); o fallback e logado.
+    # (decisao registrada); o fallback e logado.
     try:
         from engine.config import Settings as _Settings
         piso = float(

@@ -95,7 +95,7 @@ class PaperCycle:
         if payout <= 1.0:
             # taxa (ex.: 0.95) NAO e aceita: convencao unica e payout
             # TOTAL; erro logado, nunca conversao silenciosa
-            # (decisao do dono 2026-12-02 12:49)
+            # (decisao registrada)
             import logging
             logging.getLogger('odt.cadeia').error(
                 'paper_cycle_payout_taxa_rejeitada payout=%r', payout)

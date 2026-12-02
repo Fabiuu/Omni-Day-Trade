@@ -21,7 +21,7 @@ def test_raiden_breakeven_usa_payout_total(tmp_path):
 
 
 def test_raiden_default_e_o_piso_nao_a_media(tmp_path, caplog):
-    # decisao do dono 12:43: fallback = piso 1.75 (mais estrito, ~57%),
+    # decisao registrada: fallback = piso 1.75 (mais estrito, ~57%),
     # nunca a media 1.85; e o fallback e logado
     import logging
     with caplog.at_level(logging.WARNING, logger='odt.cadeia'):

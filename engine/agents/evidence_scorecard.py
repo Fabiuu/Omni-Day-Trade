@@ -93,7 +93,7 @@ def _validate(d: ScoredDecision) -> None:
         raise ValueError("payout fora da faixa plausível")
     if d.payout <= 1.0:
         # taxa NAO e aceita: convencao unica payout TOTAL; erro logado
-        # (decisao do dono 2026-12-02 12:49)
+        # (decisao registrada)
         import logging
         logging.getLogger('odt.cadeia').error(
             'scorecard_payout_taxa_rejeitada payout=%r', d.payout)
