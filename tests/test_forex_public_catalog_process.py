@@ -85,6 +85,8 @@ def load_cli():return runpy.run_path(str(CLI),run_name='cli_under_test')
 def fake_owner(tmp_path,mode='ok',**kw):
     fake=tmp_path/'fake.py';fake.write_text(FAKE)
     root=p.new_root(str(tmp_path/'root'))
+    # janela de READY injetada: filho real em runner carregado nao pode estourar os 3s de producao
+    kw.setdefault('_startup',.1 if mode=='no-ready' else 30.0)
     owner=p.CatalogProcessOwner(root,_test_command=[sys.executable,'-I','-B',str(fake),str(root),mode],**kw)
     return owner
 
@@ -147,7 +149,6 @@ def test_real_child_env_gate_failure_diagnosed(tmp_path,monkeypatch):
 @pytest.mark.parametrize('mode',['hang','late','no-ready'])
 def test_real_owned_child_timeout_reaped_without_late_acceptance(tmp_path,monkeypatch,mode):
     monkeypatch.setattr(p,'BUDGET_US',100000)
-    if mode=='no-ready':monkeypatch.setattr(p,'STARTUP',.1)
     monkeypatch.setattr(p,'DRAIN',.1)
     owner=fake_owner(tmp_path,mode)
     try:

@@ -148,8 +148,11 @@ def child_environment(root):
 
 
 class CatalogProcessOwner:
-    def __init__(self, root, *, _popen=subprocess.Popen, _clock=_us, _test_command=None):
+    def __init__(self, root, *, _popen=subprocess.Popen, _clock=_us, _test_command=None,
+                 _startup=None):
         self.root = root
+        # janela de espera do READY do filho; None = STARTUP do modulo (3.0 em producao)
+        self._startup = _startup
         self.session = uuid.uuid4().hex
         self.epoch = uuid.uuid4().hex
         self.proc = None
@@ -236,7 +239,7 @@ class CatalogProcessOwner:
                 self._start_unconfirmed = True
                 self._retain()
                 _fail('CATALOG_PROCESS_START_UNCONFIRMED',self)
-            start_end = time.monotonic()+STARTUP
+            start_end = time.monotonic()+(STARTUP if self._startup is None else self._startup)
             ready_path = self.root/'child-ready.json'
             while not ready_path.exists():
                 reason = self._signal(flag)
