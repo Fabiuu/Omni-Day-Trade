@@ -1,5 +1,4 @@
 """Diagnósticos offline do primeiro uso: NUNCA promovem etapa a ok."""
-import pytest
 
 from engine.ops.backup import create_backup
 from engine.ops.secret_store import SecretStore

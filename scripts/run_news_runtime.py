@@ -1,5 +1,5 @@
 """Opt-in two-hour RSS service checkpoint, separate from the synthetic engine."""
-import argparse,asyncio,json,sys
+import argparse,asyncio,sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 from engine.jobs.news_runtime import NewsRuntime

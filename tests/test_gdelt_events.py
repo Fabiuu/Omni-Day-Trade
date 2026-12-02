@@ -1,19 +1,11 @@
 """Tests for GDELT Events/GKG client (engine.data.gdelt_events)."""
 
-import asyncio
-import csv
 import hashlib
-import io
 import sqlite3
-import tempfile
-import zipfile
 from pathlib import Path
 
 # Unified GDELT fixtures
 from tests.helpers.gdelt_fixtures import (
-    make_events_csv,
-    make_gkg_csv,
-    make_zip_file,
     make_events_zip_and_lastupdate,
     make_gkg_zip_and_lastupdate,
 )

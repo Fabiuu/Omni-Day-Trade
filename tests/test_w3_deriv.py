@@ -3,18 +3,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-import tempfile
 import time
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
 
 import pytest
 import pytest_asyncio
 import websockets
 
-from engine.data.deriv_client import PublicDerivClient, DerivError, PUBLIC_OPTIONS_WS
-from engine.data.current_public_stream import BoundedTickState, StreamStopped
-from engine.storage import db
+from engine.data.deriv_client import PublicDerivClient
 from engine.models import Tick, Candle
 
 

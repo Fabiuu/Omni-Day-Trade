@@ -1,5 +1,4 @@
 """Item 13a/b (decisão registrada): playbook M15 + checklist nos 6 LLMs, flag."""
-import pytest
 
 from engine.agents.knowledge import (FINGPT_NEWS_LINE, PLAYBOOK_M15,
                                      compose_directional_system)

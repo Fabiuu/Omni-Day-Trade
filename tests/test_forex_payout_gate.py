@@ -1,11 +1,9 @@
 """Tests for forex payout gate filter (PAYOUT_BELOW_MIN)."""
 import json
-import os
 from datetime import datetime, timezone
 from decimal import Decimal
 import pytest
 from test_forex_run_cycle_gate import enabled
-from test_directional_selection import S
 from engine.orchestrator import Orchestrator
 from engine.config import get_settings
 from engine.models import Mode

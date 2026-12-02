@@ -8,7 +8,6 @@ ordem. Offline, com relogio/sono injetados.
 import asyncio
 import json
 import os
-from pathlib import Path
 
 import pytest
 

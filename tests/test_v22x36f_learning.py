@@ -180,7 +180,6 @@ def test_sessao_gmt_faixas():
 
 
 def test_similar_ops_sessao_e_memoria_cruzada(tmp_path):
-    from engine.data.agent_learning import sessao_gmt
     base = 1800000000
     dia = base - (base % 86400)
     raiz = _loja(tmp_path, [

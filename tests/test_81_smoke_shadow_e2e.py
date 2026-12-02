@@ -17,13 +17,12 @@ import asyncio
 import json
 import sqlite3
 import tempfile
-from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
 
 from engine.api import main as api_main
-from engine.models import Candidate, Direction, Mode, Vote
+from engine.models import Mode, Vote
 from engine.orchestrator import Orchestrator
 from engine.storage.db import SCHEMA_PATH
 

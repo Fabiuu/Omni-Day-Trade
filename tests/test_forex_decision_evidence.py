@@ -1,7 +1,7 @@
 from dataclasses import FrozenInstanceError
 import json
 import pytest
-from engine.application.forex_decision_evidence import bind_decision_evidence,SourceStamp,EvidenceBindingError,VOTERS
+from engine.application.forex_decision_evidence import bind_decision_evidence,SourceStamp,VOTERS
 from test_forex_decision_quote import database
 from test_directional_selection import S,record
 from engine.data.ff_calendar import FF_CALENDAR_URL

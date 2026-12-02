@@ -11,7 +11,6 @@ import traceback
 sys.path.insert(0, '/workspaces/omni-t75')
 from engine.agents.confidence_validation import (
     validate_confidence,
-    validate_all_modes,
     format_validation_report,
     format_all_modes_report,
     CONFIDENCE_BANDS,

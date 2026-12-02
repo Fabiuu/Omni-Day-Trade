@@ -2,7 +2,6 @@
 salvar_chave nao_suportado. Offline. O contrato da G e DADO externo: aqui so valem os nomes de campo, nao as frases de autoridade."""
 import json
 import sqlite3
-import pytest
 from engine.ui import protocol as p
 from engine.ops.backup_retention import RETENTION_DAYS
 

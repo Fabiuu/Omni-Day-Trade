@@ -3,7 +3,6 @@
 # derruba o backup local. Testes com mock, sem rede real.
 import json
 
-import pytest
 
 from engine.ops import backup as _backup
 from engine.ops import backup_drive as _drive

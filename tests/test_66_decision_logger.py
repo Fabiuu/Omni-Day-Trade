@@ -7,8 +7,7 @@ from datetime import datetime, timezone, timedelta
 
 import pytest
 
-from types import MappingProxyType
-from engine.agents.decision_logger import DecisionLogger, FUNNEL_STAGES, DiaryEntry, DailyDiary, AgentPerformance, WeeklyReflection
+from engine.agents.decision_logger import DecisionLogger, FUNNEL_STAGES, DailyDiary, WeeklyReflection
 from engine.storage.db import connect
 
 

@@ -19,7 +19,6 @@ import json
 import sqlite3
 from engine.ops.cut_epoch import read_cut_signal_id
 from dataclasses import dataclass
-from typing import Optional
 
 
 # Faixas de confiança (inclusive no início, exclusivo no fim, exceto última)

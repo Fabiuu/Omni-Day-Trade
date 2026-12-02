@@ -18,9 +18,8 @@ import pytest
 
 from engine.collector_work import collector_work
 from engine.data.economic_calendar import EconomicCalendarCollector
-from engine.data.myfxbook_sentiment import MyfxbookSentimentCollector, MyfxbookContextSummary
-from engine.data.deriv_client import PublicDerivClient, DerivError
-from engine.storage import db
+from engine.data.myfxbook_sentiment import MyfxbookSentimentCollector
+from engine.data.deriv_client import PublicDerivClient
 from engine.models import Tick
 
 

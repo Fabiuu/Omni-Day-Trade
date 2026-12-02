@@ -8,10 +8,8 @@
 # REPROVA; 3) 7 votos + R -> PASSA; 4) 7 votos sem R (falha) -> PASSA;
 # 5) 8 votos sem abstencao -> PASSA; 6) 5 votos + R + 2 abst -> REPROVA;
 # 7) 4 votos + 3 abst -> REPROVA (com o quorum 7 antigo PASSAVA).
-import pytest
-from engine.agents import directional_selection as ds
 from engine.agents.directional_contract import AGENT_IDS
-from test_directional_selection import S, W, record
+from test_directional_selection import record
 from test_v22t_abstencao_quorum import _forex, _unav
 
 RAIDEN = 'analyst_volatility'

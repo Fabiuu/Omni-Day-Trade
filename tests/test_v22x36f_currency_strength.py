@@ -1,9 +1,7 @@
 """v22x36f item 7: Atlas forca por moeda (25 pares) - contexto puro +
 ajuste aditivo em pares sem USD; legado byte-identico sem o kwarg."""
-import math
 
-from engine.data.currency_strength import (MIN_PARES,
-                                           currency_strength_context)
+from engine.data.currency_strength import (currency_strength_context)
 from engine.agents.forex_context_roles import atlas_context
 
 E = 1800000000

@@ -5,7 +5,6 @@ import time
 
 import scripts.aceite_1_live_demo as runner
 from engine.data.forex_public_feed import ForexPublicFeed, PAIRS
-from engine.deriv.reconexao import ReconnectPolicy
 
 NOW = 1700000040
 
@@ -64,7 +63,6 @@ def test_ligado_corta_par_mudo_e_reconecta():
 
 
 def test_flag_default_off_e_validada():
-    import argparse
     src = open(runner.__file__, encoding='utf-8').read()
     assert "'--feed-par-stale-s', type=float, default=None" in src
     assert "par_stale_s=getattr(args, 'feed_par_stale_s', None)" in src

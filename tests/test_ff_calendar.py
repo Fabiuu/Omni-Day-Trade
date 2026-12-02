@@ -1,7 +1,7 @@
 import asyncio
 import json
 from copy import deepcopy
-from datetime import datetime, timezone
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest

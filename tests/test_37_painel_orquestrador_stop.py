@@ -9,7 +9,7 @@ import pytest
 
 from engine.orchestrator import Orchestrator
 from engine.models import Mode, Vote
-from engine.storage.db import connect, set_engine_state, get_engine_state
+from engine.storage.db import connect, set_engine_state
 from engine.api import main
 
 

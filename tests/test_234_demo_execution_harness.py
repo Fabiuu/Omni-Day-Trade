@@ -1,10 +1,9 @@
-import asyncio
 import json
 import tempfile
 import unittest
 from pathlib import Path
 from engine.jobs.demo_execution_harness import DemoExecutionHarness
-from engine.models import Candidate, Decision, Direction, Regime, SignalSet, Vote
+from engine.models import Candidate, Decision, Direction, Regime, SignalSet
 from engine.risk.manager import RiskLimits
 from engine.storage.db import connect
 from engine.ops.demo_guard import RealModeBlocked

@@ -1,5 +1,4 @@
 """Inert v2, no quorum/selection or trade execution policy."""
-import copy
 from dataclasses import FrozenInstanceError
 import pytest
 from engine.agents import directional_contract as d

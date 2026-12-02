@@ -3,7 +3,7 @@ import time
 import pytest
 
 from engine.storage import db
-from engine.jobs.retencao import cleanup_ticks, RetencaoResult
+from engine.jobs.retencao import cleanup_ticks
 
 
 @pytest.fixture

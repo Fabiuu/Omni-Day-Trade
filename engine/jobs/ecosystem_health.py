@@ -1,7 +1,7 @@
 """Local evidence-only readiness. No source calls, model starts or orders."""
 import json,math
 from pathlib import Path
-from datetime import datetime,timezone
+from datetime import datetime
 
 def _read(path):
     if path is None:return None,'not_configured'

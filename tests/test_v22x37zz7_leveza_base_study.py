@@ -1,10 +1,8 @@
 """Leveza do estudo base (assistente): sinais e estudo IDENTICOS ao
 codigo anterior; escrita atomica do cache; pool com 1 worker."""
-import json
 import os
 import random
 import sys
-import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))

@@ -2,7 +2,7 @@ import ast,inspect,sqlite3
 import pytest
 from engine.execution.executor import _tx,install_intent_schema
 from engine.risk.forex_control import install_control,read_control
-from engine.risk.forex_streak import install_streak,read_streak,PAUSE_MS
+from engine.risk.forex_streak import install_streak,read_streak
 from engine.risk.forex_settlement import observe_forex_settlement_in_tx as observe
 from test_forex_session_net_risk import risk
 from test_forex_intent_exposure import PAIRS

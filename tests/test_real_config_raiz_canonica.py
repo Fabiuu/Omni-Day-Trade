@@ -3,7 +3,6 @@ OMNI_REAL_CONFIG_ROOT, sem ela mas com ODT_WORK_ROOT (o proprio work_root (real.
 sem nada. LER sem raiz = REAL desligado; DESATIVAR/ATIVAR/nova_sessao levantam
 alto; PARAR TUDO mostra a falha (503), nunca 'falhou, segue'."""
 import json
-import os
 import urllib.error
 import urllib.request
 

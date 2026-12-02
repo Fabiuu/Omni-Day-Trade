@@ -11,8 +11,6 @@ import asyncio
 import math
 import time
 from datetime import datetime, timezone
-from typing import Literal
-from urllib.parse import urlencode
 
 
 # ===================== BCB SGS (Sistema Gerenciador de Séries Temporais) =====================

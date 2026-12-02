@@ -5,7 +5,6 @@ import asyncio
 import dataclasses
 import sqlite3
 import threading
-import time
 
 import pytest
 

@@ -1007,13 +1007,11 @@ class TestMaxAgeConfig:
 
 from engine.data.forex_proposal_transport import (
     ReadOnlyDemoProposalTransport,
-    TransportError,
     DomainError,
     RequestSummary,
     REQUIRED_ENDPOINT,
     ALLOWED_PAIRS,
     ALLOWED_SIDES,
-    MAX_REQUESTS,
 )
 
 
@@ -1198,8 +1196,7 @@ class TestTransportCallValid:
     @pytest.mark.asyncio
     async def test_freshness_end_to_end_with_adapter(self):
         """End-to-end: transport + real DerivForexProposal adapter produces valid quote."""
-        from engine.data.forex_proposal import DerivForexProposal, ProposalError
-        import time
+        from engine.data.forex_proposal import DerivForexProposal
 
         ws = FakeWS([make_proposal_response(1, "frxEURUSD", "CALL", "1.75")])
         transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')

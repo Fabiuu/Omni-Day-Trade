@@ -5,7 +5,6 @@
 import argparse
 import asyncio
 
-import pytest
 
 import scripts.aceite_1_live_demo as runner
 from engine.deriv.reconexao import ReconnectPolicy

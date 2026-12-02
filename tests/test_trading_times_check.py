@@ -2,7 +2,6 @@
 import asyncio
 import calendar
 import json
-import os
 
 import pytest
 

@@ -164,7 +164,6 @@ async def test_migracao_sem_env_nao_mexe(tmp_path,monkeypatch):
 @pytest.mark.asyncio
 async def test_upgrade_estado_70c9_real_e_idempotente(tmp_path,monkeypatch):
     # Formato do 70c9e20e: indisponivel+cache+resposta_headers, SEM cobertura.
-    import shutil
     p=tmp_path/'ff.json';_ff_cache(p,'AUD')
     monkeypatch.setenv('ODT_NEWS_FF_CACHE_PATH',str(p))
     new=_copia_status_preexistente(tmp_path,dict(http_status=403,resposta_headers={'server':'AkamaiGHost'}))

@@ -17,7 +17,7 @@ from engine.risk.manager import DayState, RiskLimits, discipline_reminder
 from engine.storage.db import connect, set_engine_state
 from engine.agents.scoreboard import Scoreboard, EvaluationScope
 from engine.models import Regime
-from engine.agents.confidence_validation import validate_all_modes, format_validation_report
+from engine.agents.confidence_validation import validate_all_modes
 from engine.reporting import build_period_report
 
 app = FastAPI(title="Omni Day Trade (demo)")

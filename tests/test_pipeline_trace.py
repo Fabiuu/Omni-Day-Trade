@@ -271,6 +271,7 @@ def test_unreviewed_terminal_status_cannot_open_barrier(status,finality):
     x=run(es,c);assert x.history[-3][2].reason=='ECONOMIC_CONFLICT' and x.history[-3][2].exposure=='SETTLEMENT_UNKNOWN';assert x.state.exposure=='SETTLEMENT_UNKNOWN' and x.state.reason=='RECONCILIATION_UNVERIFIED' and x.state.ledger==() and x.state.reconciliation_id is None and len(x.state.intents)==1
 
 def serial_fixture(count=2, corrected_first=False):
+    rep=None
     rs=[];bundles=[];terms=[];rows=[];accepts=[];gates=[];invs=[inventory()];recons=[];economics=[];es=[];last_hash=None
     for i in range(count):
         number=i+1;contract='contract'+str(number);decision='d'+str(number);phase='phase'+str(number);snap='snap'+str(number);offset=i*SERIAL_STEP

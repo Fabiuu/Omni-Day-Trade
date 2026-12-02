@@ -5,7 +5,6 @@ Referências RSI/ATR computadas por implementação independente inline (sem
 chamar o módulo). Mistura/continuidade não provada = erro, nunca concatenação.
 """
 
-import math
 
 import pytest
 

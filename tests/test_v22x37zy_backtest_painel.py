@@ -6,7 +6,6 @@ from pathlib import Path
 
 from engine.application import forex_demo_relay as relay
 from engine.backtest import job, payout_map
-from engine.models import Candle
 
 
 def _velas(sym, n=400, seed=1):

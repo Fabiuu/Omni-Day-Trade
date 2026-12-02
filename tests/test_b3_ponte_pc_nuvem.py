@@ -2,7 +2,6 @@
 tmp_path ou segredos reais. Cobre a revisão do dev (TTL, chave >=32, schema
 exato, fail-closed sem exceção, replay durável SQLite, fila com root imposto,
 symlink guard, ack atômico)."""
-import json
 import os
 import pytest
 from engine.bridge.pc_cloud_bridge import (

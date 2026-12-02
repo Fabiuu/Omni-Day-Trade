@@ -3,7 +3,6 @@ Prova so: handle criado pelo guard, BEGIN do guard, leitura estrita na mesma tra
 NAO prova autenticidade, ABA, nem responsividade do loop."""
 import asyncio
 import os
-import shutil
 import sqlite3
 import threading
 import time
@@ -13,7 +12,7 @@ import pytest
 from engine.execution import intent_guard as ig
 from engine.execution.buy_latch import install_latch
 from engine.execution.executor import install_intent_schema
-from engine.execution.intent_guard import GuardRefused, IntentDbGuard, read_cut_strict
+from engine.execution.intent_guard import GuardRefused, IntentDbGuard
 
 ID = "db-abc"
 

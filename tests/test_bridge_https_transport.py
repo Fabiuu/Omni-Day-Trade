@@ -3,7 +3,6 @@ PURO: sem rede real, opener fake injetado, stdlib apenas.
 Cobre: config validation, rotas fixas, assinatura HMAC, timeouts/caps,
 JSON estrito, erros de classe fixa (sem vazar segredos), verificação de fixture."""
 import hmac
-import json
 import time
 import urllib.error
 import urllib.request

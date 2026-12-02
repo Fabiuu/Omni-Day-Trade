@@ -1,6 +1,5 @@
 """PaperConfig 120 explícito (contract120): expiry exato, isolamento 60/120."""
 from datetime import datetime, timedelta, timezone
-from decimal import Decimal
 
 import pytest
 

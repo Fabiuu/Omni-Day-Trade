@@ -5,7 +5,6 @@ Cobre o mapa unico moeda -> banco central oficial (registry), o aceite
 Fumi (LocalSourceContext.forex_context) para as moedas dos 25 pares.
 """
 import sqlite3
-import time
 
 from engine.data.source_registry import (ALL_SOURCES, CURRENCY_SOURCES,
                                          currency_news_sources,
@@ -178,8 +177,7 @@ def test_eventos_ff_para_symbol_e_pacote(tmp_path, monkeypatch):
 def test_sentimento_myfxbook_no_pacote(tmp_path, monkeypatch):
     import sqlite3 as _sq
     import time as _t
-    from scripts.aceite_1_live_demo import (_injeta_noticias_forex,
-                                            _sentimento_myfxbook)
+    from scripts.aceite_1_live_demo import (_sentimento_myfxbook)
     db = tmp_path / 'news2.db'
     now = int(_t.time())
     with _sq.connect(str(db)) as c:

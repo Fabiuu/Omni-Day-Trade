@@ -2,7 +2,6 @@
 """Offline anti-overfitting validation; OFF by default; walk-forward with real payout; PBO and deflated Sharpe; seal 'not_trustworthy' on any doubt; authority always 'none'; no IO."""
 
 import math
-import itertools
 import re
 
 

@@ -8,8 +8,6 @@ Fix: a copia de controle e subconjunto do voto; quando o agente tem voto
 no ciclo, a copia de controle e pulada. Fail-closed NAO afrouxado:
 payload divergente na mesma identidade segue conflito.
 """
-import json
-from pathlib import Path
 
 import pytest
 

@@ -17,7 +17,7 @@ BUY; falha de leitura = indisponivel honesto, nunca inventa dado.
 import json
 import math
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import quote
 

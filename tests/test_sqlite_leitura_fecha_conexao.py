@@ -5,7 +5,6 @@ fica preso (WinError 32) e tmp/rmtree/rename falham. Use
 contextlib.closing(sqlite3.connect(...)). Escopo: engine/ e scripts/.
 """
 import ast
-import subprocess
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]

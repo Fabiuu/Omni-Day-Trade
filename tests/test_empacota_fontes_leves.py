@@ -39,7 +39,6 @@ def test_arvore_atual_passa_e_resume(base, tmp_path):
 def test_dependencia_nova_reprova(base, tmp_path):
     e = _copia(base, tmp_path)
     ponto = REPO / 'portable' / 'windows_manifest.py'
-    import importlib
     sys.path.insert(0, str(REPO))
     try:
         from portable import windows_manifest as m

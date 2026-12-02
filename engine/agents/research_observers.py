@@ -67,7 +67,6 @@ async def record_observations(conn, runner, frames):
     Each frame binds actual persisted baseline decision+signal IDs. Outcomes are
     not generated here and no claim of hit-rate/calibration is made.
     """
-    import json
     from engine.storage.db import log_journal
     for candidate,context,signal_id in frames[:MAX_FRAMES_PER_CYCLE]:
         row=conn.execute('SELECT id,approved,stake FROM decisions WHERE signal_id=? ORDER BY id DESC LIMIT 1',(signal_id,)).fetchone()

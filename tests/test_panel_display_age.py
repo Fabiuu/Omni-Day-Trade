@@ -1,5 +1,4 @@
 """Fixed offline clocks and facts only. No live freshness or UI proof."""
-import copy
 from decimal import localcontext
 import pytest
 from engine.bridge import agent_view as av, panel_snapshot as ps, panel_display_age as p

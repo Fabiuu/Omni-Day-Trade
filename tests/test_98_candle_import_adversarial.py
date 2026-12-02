@@ -3,12 +3,8 @@ from __future__ import annotations
 
 import csv
 import hashlib
-import io
 import json
-import os
 import sqlite3
-import stat
-import tempfile
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -20,11 +16,9 @@ from engine.data.candle_import import (
     load_candle_sqlite,
     MAX_ROWS,
     MAX_BYTES,
-    SYMBOLS,
     GRANULARITIES,
     COLUMNS,
 )
-from engine.models import Candle
 
 
 BASE_EPOCH = 1767225540

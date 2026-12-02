@@ -16,8 +16,6 @@ o backup; os testes simulam o cliente sem rede.
 """
 from __future__ import annotations
 
-import json
-import os
 from pathlib import Path
 
 # Escopo minimo: criar e ler so os arquivos que o app cria no Drive.

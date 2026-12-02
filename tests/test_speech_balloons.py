@@ -3,7 +3,6 @@
 Contrato da futura UI: texto verbatim do journal; ausência vira balão
 marcado, nunca fala inventada. Sem rede, sem IA.
 """
-import pytest
 
 from engine.agents.speech_balloons import (
     PLACEHOLDER_NO_RECORD,

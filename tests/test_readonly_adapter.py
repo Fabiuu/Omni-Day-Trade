@@ -210,7 +210,6 @@ def test_link_state_ficando_nao_clean_durante_o_await_rejeita_e_estavel_passa():
 
 
 def test_link_state_com_derivclient_real_em_loopback_reconexao_durante_read_rejeita():
-    import json
 
     import websockets
 

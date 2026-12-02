@@ -5,7 +5,7 @@ from engine.agents.synthesis import build_forex_specialist_packet as packet
 from engine.agents import synthesis
 from engine.agents.llm import FakeLlmClient
 from engine.agents.team import build_team
-from engine.agents.directional_contract import DirectionalContractError,AGENT_IDS
+from engine.agents.directional_contract import DirectionalContractError
 from test_forex_directional_contract import build
 from test_directional_contract import record
 

@@ -1,10 +1,9 @@
 from dataclasses import FrozenInstanceError
 from datetime import datetime
 import hashlib,json
-from types import SimpleNamespace
 import pytest
 from engine.data.forex_observed_calendar import ObservedCalendar
-from test_ff_calendar import Client,Clock,row
+from test_ff_calendar import Client,Clock
 
 
 def setup(ttl=3600):

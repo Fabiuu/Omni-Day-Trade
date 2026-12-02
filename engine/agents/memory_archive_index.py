@@ -29,7 +29,7 @@ import secrets
 import sqlite3
 from urllib.parse import quote
 
-from engine.agents.memory_capacity import (ArchiveIntegrityError, _ARCHIVE_DDL,
+from engine.agents.memory_capacity import (_ARCHIVE_DDL,
                                            _file_sha, _private_create, _publish)
 from engine.agents.memory_context import MemoryContextBuilder
 from engine.agents.memory_ledger import normalize_scope_key

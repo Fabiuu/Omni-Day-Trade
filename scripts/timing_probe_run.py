@@ -7,10 +7,7 @@ in the trading pipeline. It is strictly for demo/account-virtual use.
 
 import asyncio
 import json
-import math
-import time
 from collections import Counter
-from typing import Any
 
 
 async def run_probe(agent_clients, model, *, cycles, candle_s, collector, clock):
@@ -34,7 +31,6 @@ async def run_probe(agent_clients, model, *, cycles, candle_s, collector, clock)
     # Import inside function as required
     from scripts.forex_llm_timing_probe import summarize_latencies, timeout_policy
     from engine.agents.model_adapter import ModelAdapter
-    from engine.agents.llm import parse_directional_json
 
     # ---------- Argument validation ----------
     if not isinstance(cycles, int) or isinstance(cycles, bool) or not (1 <= cycles <= 10):

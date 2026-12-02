@@ -14,7 +14,6 @@ from dataclasses import replace
 
 from engine.signals.volume_profile import (
     VolumeProfileBin,
-    VolumeProfileResult,
     compute_volume_profile,
 )
 from engine.signals.vwap import CandleWithVolume

@@ -1,7 +1,6 @@
 """v22x4 (decisão registrada): rotacao do refusal log — sem ValueError no
 teto 4096, arquivos diarios com guarda de 30 dias, round-trip grande."""
 import json
-from pathlib import Path
 
 import pytest
 
@@ -66,7 +65,6 @@ async def test_runner_producao_liga_rotacao_diaria(tmp_path, monkeypatch,
                                                    capsys):
     """Caminho de producao (runner real no harness): o arquivo diario
     DEMO/dias/YYYY-MM-DD.json e gravado no work_root ao recusar."""
-    import tests.test_aceite1_live_dry_run as f
     from tests.test_v22x3_piso_demo import _roda
     from datetime import datetime, timezone
 

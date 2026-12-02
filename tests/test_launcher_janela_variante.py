@@ -4,7 +4,6 @@ spawna, o --max-minutes do episodio nunca passa do corte, contrato
 aberto alem de alvo+900+300 vira ANOMALIA visivel sem matar nada, e o
 perfil de feed (feed-fallback-par) e logado na partida."""
 import json
-import threading
 import time
 
 import pytest

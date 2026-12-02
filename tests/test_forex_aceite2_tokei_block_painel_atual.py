@@ -1,5 +1,5 @@
 '''Ensaio mock do aceite 2: noticia forte na janela bloqueia a entrada (Tokei), binder recusa fail-closed, zero frames de compra, recusa registrada na memoria e visivel no painel atual. Offline, sem rede.'''
-import json, pytest
+import pytest
 
 from test_forex_decision_evidence import fixture, NOW
 from engine.application.forex_decision_evidence import bind_decision_evidence, EvidenceBindingError

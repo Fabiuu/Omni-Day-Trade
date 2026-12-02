@@ -4,26 +4,21 @@ Offline, no pytest-asyncio; uses asyncio.run for async tests.
 """
 import asyncio
 import json
-import math
 import os
 import tempfile
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 # Import modules under test
 from scripts.forex_llm_timing_probe import (
-    TimingMetrics,
-    TimingReport,
     summarize_latencies,
     timeout_policy,
-    run_probe,
     save_report,
 )
 from scripts.timing_probe_run import run_probe as run_probe_impl
 from engine.agents.llm import parse_directional_json
-from engine.agents.model_adapter import ModelAdapter, ModelTimeout, ModelUnavailable
+from engine.agents.model_adapter import ModelUnavailable
 import json
 
 
@@ -615,8 +610,6 @@ class TestSaveReport:
     def test_no_import_side_effects(self):
         """Importing the module should not create files or modify state."""
         # This test passes if import doesn't raise or create files
-        import scripts.forex_llm_timing_probe
-        import scripts.timing_probe_run
         assert True  # If we get here, import succeeded without side effects
 
 

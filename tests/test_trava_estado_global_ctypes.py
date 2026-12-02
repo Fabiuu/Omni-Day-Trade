@@ -3,7 +3,6 @@ COMPARTILHADO sem restaurar (finally), nem os.environ sem restore, fora da
 lista permitida. Esse tipo de bug so aparece em ordem especifica de testes
 ou no Logon real (ex.: SetPriorityClass ArgumentError no launcher)."""
 import ast
-import subprocess
 from pathlib import Path
 
 RAIZ = Path(__file__).resolve().parents[1]

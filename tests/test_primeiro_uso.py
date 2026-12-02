@@ -2,7 +2,6 @@
 Windows) + SetupState com status honesto. Sem segredos reais: os testes
 usam uma proteção falsa injetada (XOR com byte fixo) só para exercitar o
 fluxo — produção recusa qualquer backend que não seja DPAPI."""
-import os
 import sys
 
 import pytest

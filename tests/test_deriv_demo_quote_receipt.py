@@ -1,4 +1,3 @@
-import asyncio
 import pytest
 from engine.data import deriv_demo_readonly as mod
 from test_deriv_new_demo_readonly import Harness

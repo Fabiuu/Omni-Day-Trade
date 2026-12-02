@@ -1,6 +1,5 @@
 # v22q2: bloqueios do gate do Driver (21:58/21:59) no commit 9e4a2180.
 # Arquivo NOVO (testes antigos byte-identicos).
-import asyncio
 import json
 import logging
 from pathlib import Path
@@ -190,7 +189,6 @@ def test_sem_env_legado_intacto(monkeypatch):
 
 # --- Driver gate f140fbf: medidor RSS Windows com assinaturas ctypes ---
 def _windll_fake(fail=False):
-    import ctypes
     calls = {}
 
     class _Func:

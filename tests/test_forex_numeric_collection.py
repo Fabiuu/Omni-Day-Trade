@@ -6,7 +6,7 @@ from engine.storage.db import connect
 from engine.orchestrator import Orchestrator
 from engine.agents.team import build_team
 from engine.agents.llm import FakeLlmClient
-from engine.agents.directional_contract import AGENT_IDS, DirectionalContractError
+from engine.agents.directional_contract import DirectionalContractError
 from test_directional_selection import S
 
 

@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from engine.ops.http_fetchers import (
-    CreditBudget, FetchError, default_fetchers, make_fetcher, urllib_transport)
+    CreditBudget, FetchError, make_fetcher, urllib_transport)
 
 ROOT = Path(__file__).resolve().parents[1]
 

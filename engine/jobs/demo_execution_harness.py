@@ -8,10 +8,9 @@ from __future__ import annotations
 import asyncio
 import json
 import math
-import sqlite3
 from engine.execution.executor import Executor, install_intent_schema, open_intent_conn, _db_path, scope_for
 from engine.models import Decision
-from engine.ops.demo_guard import RealModeBlocked, assert_demo_environment, assert_demo_loginid, demo_account_ref, guard_deriv_client
+from engine.ops.demo_guard import RealModeBlocked, assert_demo_environment, assert_demo_loginid, guard_deriv_client
 from engine.risk.manager import RiskManager, DayState
 from engine.storage.db import log_journal
 

@@ -278,7 +278,6 @@ class TestForexTechnicalVoteAdapter:
         """Parametrized CALL/PUT/TIE known vectors using NumericDirectionalAgent."""
         from engine.agents.analysts import forex_technical_vote, TechnicalAnalyst
         from engine.agents.base import NumericDirectionalAgent
-        from types import SimpleNamespace
 
         # Build indicators for each case
         if expected_direction == "CALL":

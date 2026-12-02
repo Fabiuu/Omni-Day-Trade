@@ -4,7 +4,6 @@ Varre o repositorio rastreado (git ls-files) fora de vendor/, CHANGELOG, PROGRES
 fixtures e binarios. Testes que afirmam AUSENCIA de cripto ficam na lista
 PERMITIDOS_TESTE (arquivo -> motivo)."""
 import re
-import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]

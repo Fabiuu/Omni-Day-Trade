@@ -3,7 +3,6 @@
 - Omni so binario: simbolos fora da lista sao cortados
 - Símbolos incompatíveis são cortados antes de indicadores
 """
-import pytest
 from engine.config import get_settings
 from engine.data.market_domain import MarketDomain, get_default_symbols, validate_symbol, filter_symbols
 from engine.signals.vwap import compute_vwap_intraday, CandleWithVolume

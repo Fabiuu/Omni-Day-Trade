@@ -4,7 +4,6 @@ contiguo). Offline: conexao ws falsa."""
 import asyncio
 import json
 
-import pytest
 
 import scripts.aceite_1_live_demo as runner
 from engine.data.forex_public_feed import ForexPublicFeed

@@ -58,7 +58,6 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
-import sys
 import time
 
 # Allowlist de crash recuperavel (Driver 00:07); sinais (>=128) sao

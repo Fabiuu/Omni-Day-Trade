@@ -6,7 +6,7 @@ No network, no credentials, no orders, no real CFTC data.
 from __future__ import annotations
 
 import pytest
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from engine.data.cftc_legacy_transform import (
     transform_legacy_to_normalized as _transform,
     roundtrip_validate,

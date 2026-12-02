@@ -18,7 +18,6 @@ from engine.data.agent_selection_runtime import (
     HostBudget,
     SelectionRuntimeError,
 )
-from engine.data import analysis_receipt as ar
 from engine.data.analysis_receipt import NullReceiptHook, ReceiptError, build_receipt
 
 T0_EPOCH = 1_762_608_000  # alinhado a 60s e a 300s
@@ -690,8 +689,6 @@ class TestSerializedBytesNaming:
 # progress_handler exclusivo, ticks globais, hook P1 transacional
 # ---------------------------------------------------------------------------
 
-import os as _os
-import tempfile as _tmp
 
 
 def _file_conn(tmp_path, rows):

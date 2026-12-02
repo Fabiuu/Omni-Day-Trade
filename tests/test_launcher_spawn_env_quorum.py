@@ -1,7 +1,6 @@
 """O perfil do launcher pede quorum 5/8: o spawn do episodio DEVE levar
 ODT_QUORUM_5DE8=1 no env do runner, mesmo se o ambiente do launcher
 nao tiver a env (nunca depende do processo pai)."""
-import pathlib
 
 from scripts.launcher_demo_continuo import _spawn_default
 from tests.test_launcher_demo_continuo import _cfg

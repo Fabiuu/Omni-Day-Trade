@@ -1,13 +1,10 @@
 """v22x37q: reprocess_memorias_settlement e o checker leem legado e o
 layout particionado ops/_dias/<dia>/<conta>/."""
 import shutil
-from pathlib import Path
 
 import pytest
 
 import scripts.reprocess_memorias_settlement as rep
-from engine.storage.forex_operation_store import OperationStore
-from engine.storage.forex_operation_json import load_operation
 from scripts.check_ensaio1_live_demo import verifica_post
 
 import test_reprocess_memorias_settlement as base

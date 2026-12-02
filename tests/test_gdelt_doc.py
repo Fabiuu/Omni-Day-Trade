@@ -1,11 +1,7 @@
 """Tests for GDELT DOC 2.0 client (engine.data.gdelt_doc)."""
 
-import asyncio
-import hashlib
 import json
 import sqlite3
-import tempfile
-import time
 from pathlib import Path
 
 # No pytest - using standalone runner

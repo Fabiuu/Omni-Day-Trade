@@ -1,5 +1,3 @@
-import csv,io
-from urllib.parse import urlsplit,parse_qs
 from engine.ops.http_fetchers import default_fetchers
 from engine.ops.coletor_fontes import collect,SRC_VIX
 from engine.bridge.pc_cloud_bridge import LocalQueue

@@ -9,7 +9,6 @@ import contextlib
 import logging
 from types import SimpleNamespace
 
-import pytest
 
 from scripts.aceite_1_live_demo import (
     _conta_pingpong_connection_class, _conta_tolerante_connection_class,

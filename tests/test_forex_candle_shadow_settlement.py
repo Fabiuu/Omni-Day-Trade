@@ -5,15 +5,10 @@ import pytest
 from engine.agents.forex_candle_shadow_settlement import (
     settle_candle_shadow,
     settle_candle_comparison,
-    MAX_CANDLES,
-    VALID_TIE_POLICIES,
 )
 from engine.agents.forex_shadow_baselines import (
     VALID_PAIRS,
     SCOPE_DURATION,
-    DEFAULT_SEED,
-    MAX_EPOCH,
-    MAX_SEED,
 )
 
 PAIRS = VALID_PAIRS

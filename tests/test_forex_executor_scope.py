@@ -1,5 +1,5 @@
 """FakeClient hook proof, not broker authorization or pair reservation wiring."""
-import builtins,json,sqlite3
+import builtins,json
 from unittest.mock import Mock
 import pytest
 from engine.execution import executor as mod

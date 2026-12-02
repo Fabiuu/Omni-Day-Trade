@@ -5,7 +5,6 @@ os.environ["ODT_HOME"] = "/tmp/r19/home2"
 sys.path.insert(0, "/tmp/r19/tree")
 from engine.bridge import contract as C
 from engine.bridge import pc_cloud_bridge as B
-from engine.bridge import odt_logger as L
 
 KEY = b"k" * 32
 NOW = int(time.time())

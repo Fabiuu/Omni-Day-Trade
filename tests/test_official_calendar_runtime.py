@@ -1,9 +1,7 @@
 """Tests for OfficialCalendarRuntime - fake async client, no HTTP."""
 
 import asyncio
-import time
 from pathlib import Path
-from typing import Callable, Awaitable
 
 import pytest
 import httpx

@@ -8,13 +8,11 @@ direction_fn chamada sem diag segue intacta. Testes antigos intocados.
 """
 import asyncio
 import json
-import math
 from datetime import datetime, timezone
 
-import pytest
 
 from engine.agents.base import NumericDirectionalAgent
-from engine.agents.analysts import forex_technical_vote, forex_technical_direction
+from engine.agents.analysts import forex_technical_vote
 from engine.agents.timemachine import forex_monte_carlo_vote
 from engine.models import Candidate, Direction, SignalSet, Regime
 from engine.data.forex_public_feed import ForexPublicFeed, PAIRS
@@ -250,7 +248,7 @@ def test_export_sem_diag_byte_identico_ao_contrato_v22j(tmp_path):
 # ---------- pre-carga 30+ no start E na reconexao ----------
 
 def _feed_com_historico(count=100):
-    from test_forex_observed_feed import tick, NOW
+    from test_forex_observed_feed import NOW
     feed = ForexPublicFeed(PAIRS[0], duration_s=2100, history_count=count)
     rows = []
     for i in range(count):

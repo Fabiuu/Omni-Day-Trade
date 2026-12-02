@@ -1,13 +1,9 @@
 """Teste básico do seletor wave3 (multi-ativo)."""
-import hashlib
-import json
-import math
 
 import pytest
 
 from engine.data.w3_selector import (
     SelectionError,
-    Wave3Selector,
     select_instrument,
 )
 
@@ -115,7 +111,7 @@ def test_selecao_com_simbolo_invalido_levanta_erro():
 ], ids=lambda x: x if isinstance(x, str) else str(x))
 def test_scores_contract(name, candidates, scores, expected_symbol, expected_reason):
     """Testa contrato de scores do select_instrument / Wave3Selector."""
-    from engine.data.w3_selector import SelectionError, select_instrument, Wave3Selector
+    from engine.data.w3_selector import SelectionError, select_instrument
 
     if expected_reason is not None:
         with pytest.raises(SelectionError) as exc:

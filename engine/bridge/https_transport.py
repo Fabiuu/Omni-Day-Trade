@@ -22,7 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from typing import Any, Callable, Optional
+from typing import Optional
 
 # Rotas permitidas (fixas, imutáveis)
 ALLOWED_PATHS = frozenset({"/api/pc/poll", "/api/pc/acks", "/api/pc/batch"})

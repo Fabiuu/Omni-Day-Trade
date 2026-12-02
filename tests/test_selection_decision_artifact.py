@@ -18,7 +18,6 @@ from engine.data.selection_decision_artifact import (
     compute_for_selection,
 )
 from engine.data.selection_indicators import (
-    INDICATOR_VERSION,
     compute_over_pages,
 )
 from engine.data.agent_selection_runtime import AgentSelectionRuntime

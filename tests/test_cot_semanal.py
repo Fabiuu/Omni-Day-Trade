@@ -1,6 +1,5 @@
 """COT semanal (CFTC Legacy Futures Only): parse, calendario x Last-Modified,
 validade 8 dias, 1 fetch/dia, saude 'cot', fail-closed. Sem rede."""
-import json
 from pathlib import Path
 
 import engine.data.cot_semanal as C
