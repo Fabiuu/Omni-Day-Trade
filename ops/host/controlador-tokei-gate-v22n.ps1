@@ -1,4 +1,4 @@
-﻿# controlador do ensaio 2 (gate Tokei, decisão registrada + Driver 00:43 +
+﻿# controlador do ensaio 2 (gate Tokei, decisao registrada + Driver 00:43 +
 # correcoes t2b do Driver). UM cenario por execucao, DOIS modos:
 #   ao_vivo:   runner real com --symbols frxEURUSD --tokei-fixture-json
 #              (fixture High na borda da janela LIDA DO CONFIG), STOP

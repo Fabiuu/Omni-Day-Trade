@@ -18,7 +18,7 @@ $principal=[Security.Principal.WindowsPrincipal]::new($identity)
 if($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'NONADMIN_REQUIRED'}
 if($TransientCutMilliseconds -lt 8000 -or $TransientCutMilliseconds -gt 15000){throw 'CUT_DURATION_NOT_REVIEWED'}
 $dummy=ConvertTo-SecureString 'UNUSED-DOT-SOURCE-ONLY' -AsPlainText -Force
-# EMENDA (Driver 19:53): o dot-source roda no escopo ATUAL — os defaults
+# EMENDA (Driver 19:53): o dot-source roda no escopo ATUAL - os defaults
 # do supervisor (RepoDir='C:\odt-aceite\build', CodeHash=381fa7a...)
 # sobrescreveriam os params do controlador. Passar os DOIS explicitamente
 # (RuntimeRoot/RpcDir nao sao params do supervisor e nao sofrem).
@@ -44,8 +44,8 @@ function Own-Rules(){
  return @($j.Out|Where-Object {$_ -match [regex]::Escape($script:Rule)})
 }
 function Remove-Own(){
- # v22m2f4 (decisão registrada): cleanup NUNCA interfere no runner.
- # Idempotente: checa ANTES — regra ja ausente (ttl do helper ganhou a
+ # v22m2f4 (decisao registrada): cleanup NUNCA interfere no runner.
+ # Idempotente: checa ANTES - regra ja ausente (ttl do helper ganhou a
  # corrida) conta como sucesso, sem nem tentar o delete. FALHA de
  # RPC/rede na checagem ou no delete vira warning no diag, nunca throw:
  # erro de cleanup so gera log; quem decide o resultado e a reconexao.
@@ -95,7 +95,7 @@ function Running-Hook($Ctx){
  $ticks=@($ticks|Where-Object {$members -contains [int]$_.pid})
  if($ticks.Count -eq 0){return}
  if(-not $script:Diag.cut){
-  # v22m2c (decisão registrada): o instante do corte segue os eventos CYCLE
+  # v22m2c (decisao registrada): o instante do corte segue os eventos CYCLE
   # do proprio runner (feed-ticks.jsonl): (a) BetweenCycles = corta so
   # DEPOIS de um cycle_done (fora da janela de coleta; caso principal,
   # mede <10s); (b) DuringCollection = corta DENTRO da coleta (ultimo
@@ -109,11 +109,11 @@ function Running-Hook($Ctx){
   if($CutTiming -eq 'BetweenCycles' -and $last.phase -ne 'cycle_done' -and $last.phase -ne 'waiting_next_edge'){return}
   if($CutTiming -eq 'DuringCollection' -and $last.phase -ne 'collect_start'){return}
   # Escopo do corte: SOMENTE IPs da Deriv (host resolvido NA HORA),
-  # JUNTO com program= do runtime exclusivo (nunca regra global — o
+  # JUNTO com program= do runtime exclusivo (nunca regra global - o
   # executor e o collector de producao ficam fora). Sem resolucao = sem
   # corte (fail-closed), nunca regra ampla.
   $ips=@()
-  # v22m2e (registro:30): resolver A E AAAA — a Deriv conecta via
+  # v22m2e (registro:30): resolver A E AAAA - a Deriv conecta via
   # IPv6 (Cloudflare 2606:4700::/32); filtrar so IPv4 derrubava o corte
   # (fail-closed segurou: nenhuma regra ampla foi criada).
   foreach($h in $FeedHosts){try{$ips+=@([System.Net.Dns]::GetHostAddresses($h)|Where-Object {$_.AddressFamily -eq 'InterNetwork' -or $_.AddressFamily -eq 'InterNetworkV6'}|ForEach-Object {$_.IPAddressToString})}catch{}}
@@ -125,7 +125,7 @@ function Running-Hook($Ctx){
   if($conns.Count -eq 0){return}
   if($CutTiming -eq 'DuringCollection'){
    # v22m2d (Driver 20:31): o ciclo cortado fica AMARRADO pelo entry_s
-   # do collect_start que armou o corte — a prova de descarte so vale
+   # do collect_start que armou o corte - a prova de descarte so vale
    # para ESSE ciclo (uma coleta que terminou antes da queda ser
    # percebida NAO conta).
    $script:Diag.cut_cycle_entry_s=$last.entry_s
@@ -137,7 +137,7 @@ function Running-Hook($Ctx){
   $script:CutClock=[Diagnostics.Stopwatch]::StartNew()
   # EMENDA (Driver 19:53 item 2): a janela de INSTALACAO e medida a parte
   # (cut_requested_* -> cut_installed_*); cut_epoch passa a ser o FIM do
-  # add das 3 regras — as medidas de recuperacao partem do corte REAL.
+  # add das 3 regras - as medidas de recuperacao partem do corte REAL.
   $script:Diag.cut_requested_at=(Get-Date -Format o)
   $script:Diag.cut_requested_epoch=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()/1000.0
   foreach($program in $programs){
@@ -146,13 +146,13 @@ function Running-Hook($Ctx){
    # sobreviver as 3 tentativas do pump (3x open_timeout 25s + backoffs
    # 1/2/4s ~= 82s) com margem; o watchdog padrao de 90s podia remover
    # o corte no meio do item 2 e falsear o resultado.
-   # v22m2f (decisão registrada): a exaustao do pump agora e por TEMPO
-   # TOTAL (default 120s) — o corte do Exhaustion precisa cobrir com
+   # v22m2f (decisao registrada): a exaustao do pump agora e por TEMPO
+   # TOTAL (default 120s) - o corte do Exhaustion precisa cobrir com
    # margem (180 -> 300).
    if($Mode -eq 'Exhaustion'){$addArgs+=('ttl=300')}
    # v22m2f (Driver 21:34 item 3): no InProcess a REMOCAO fica agendada
-   # no HELPER (ttl=9s ~= alvo 8,5s), independente do laço de supervisao
-   # — o watchdog OnAttemptRunning nao roda no backoff entre tentativas
+   # no HELPER (ttl=9s ~= alvo 8,5s), independente do laco de supervisao
+   # - o watchdog OnAttemptRunning nao roda no backoff entre tentativas
    # e atrasou a remocao para 15,8s na (a) 21:44. Os caminhos Remove-Own
    # do controlador seguem como rede extra (idempotentes).
    if($Mode -eq 'InProcess'){$addArgs+=('ttl=9')}
@@ -171,13 +171,13 @@ function Running-Hook($Ctx){
  if($Mode -eq 'Exhaustion' -and ($Ctx.Attempt -le 1 -or $null -eq $script:Diag.first_exit6)){return}
  if($Mode -eq 'InProcess'){
   # EMENDA (Driver 19:53 item 1): tick pos-corte sozinho NAO prova
-  # reconnect — exige FEED_RECONNECT CONNECTED com attempt>=2, mesmo
+  # reconnect - exige FEED_RECONNECT CONNECTED com attempt>=2, mesmo
   # run_id, PID da arvore do corte, emitido depois do corte INSTALADO
   # (cut_epoch = fim do add). Sem a prova: segue esperando.
   $recs=@(Read-SharedLines $path|ForEach-Object {try{$x=$_|ConvertFrom-Json;if($x.type -eq 'FEED_RECONNECT' -and $x.run_id -eq $Ctx.RunId -and $x.status -eq 'CONNECTED' -and [int]$x.attempt -ge 2 -and $members -contains [int]$x.pid -and [double]$x.emitted_epoch -gt [double]$script:Diag.cut_epoch){$x}}catch{}})
   if($recs.Count -eq 0){return}
   $script:Diag.reconnect_proof=$recs[0]
-  # v22m2c (decisão registrada): a prova de recuperacao exige CICLOS —
+  # v22m2c (decisao registrada): a prova de recuperacao exige CICLOS -
   # smoke >=2 bordas (entry_s distintos) e o ciclo SEGUINTE concluido
   # depois da remocao do corte (pos-reconexao). Na variacao (b)
   # DuringCollection exige tambem o ciclo cortado concluido SEM ordem
@@ -192,14 +192,14 @@ function Running-Hook($Ctx){
    # v22m2d (Driver 20:31): descarte = o cycle_done do PROPRIO ciclo
    # cortado (entry_s amarrado no armem), concluido DEPOIS do corte,
    # com outcome documentado; e o next_cycle tem entry_s DISTINTO.
-      # v22m2e (registro:30): outcome de DESCARTE — ciclo concluido
+      # v22m2e (registro:30): outcome de DESCARTE - ciclo concluido
    # com direcao (v20_smoke_no_order) NAO prova descarte.
    $desc=@($done|Where-Object {[double]$_.emitted_epoch -gt [double]$script:Diag.cut_epoch -and $_.entry_s -eq $script:Diag.cut_cycle_entry_s -and $null -ne $_.outcome -and $_.outcome -ne 'v20_smoke_no_order'})
-   # v22m2f5 (criterio do dev APROVADO peldecisão registrada: descarte
+   # v22m2f5 (criterio do dev APROVADO peldecisao registrada: descarte
    # documentado OU conclusao normal valem; condicao de integridade do
    # ciclo cortado coberta no feed/diag pelo v22m2f6):
    # com o reconnect em processo (a (a) provou ~3,2s) o ciclo cortado
-   # pode CONCLUIR NORMAL — o cycle_done com o MESMO entry_s do
+   # pode CONCLUIR NORMAL - o cycle_done com o MESMO entry_s do
    # collect_start que armou o corte tambem prova a (b); o outcome fica
    # registrado no diag (cut_cycle_completed=true).
    $comp=@($done|Where-Object {[double]$_.emitted_epoch -gt [double]$script:Diag.cut_epoch -and $_.entry_s -eq $script:Diag.cut_cycle_entry_s})
@@ -230,7 +230,7 @@ function End-Hook($Ctx){
 }
 $cfg=@{Pythonw=($RuntimeRoot+'\venv\Scripts\pythonw.exe');RepoDir=$RepoDir;StreamWrapper=(Join-Path $PSScriptRoot 'runner-wrapper-nonadmin.py');OutDir=$OutDir;MaxMinutes=40;CodeHash=$CodeHash;Service=$env:ODT_CFG_SERVICE;Username=$env:ODT_CFG_USERNAME;PinPlain=$env:ODT_CFG_PIN;LlmService=$env:ODT_CFG_LLM_SERVICE;LlmUsername=$env:ODT_CFG_LLM_USERNAME;StopGraceSeconds=20;MaxAttempts=1;MaxRelaunchesGlobal=1;MaxRelaunchesPerWindow=0;RelaunchWindowSeconds=600;BackoffSeconds=@(5);CleanPauseSeconds=0;OnAttemptRunning={param($ctx)Running-Hook $ctx};OnAttemptEnd={param($ctx)End-Hook $ctx};OnBeforeRelaunch=$null;RunnerExtraArgs=@('--feed-reconnect','on','--feed-tick-watchdog-s','10','--v20-smoke','--smoke-boundaries','2','--feed-tick-log','--export-votes-jsonl','--prompt-variant','anti_bias');ChildConfirmSeconds=2}
 $env:AI_PROVIDERS_CHAIN='nvidia,groq';$env:AI_LLM_USERNAMES_GROQ='groq-1';$env:AI_MODELS_GROQ='openai/gpt-oss-120b';$env:ODT_RPC_DIR=$RpcDir
-# v22m2f2 (decisão registrada + contrato de preflight do ):
+# v22m2f2 (decisao registrada + contrato de preflight do ):
 # roda a MESMA config com --validate-config-only ANTES do helper e do
 # supervisor (hidden, timeout 15s). Log mascarado: so status/fields,
 # nunca argv nem valores. rc != 0 -> NAO cria helper nem inicia nada.
@@ -257,7 +257,7 @@ try{
 }finally{
  if($script:Diag.cut -and -not $script:Diag.removed){Remove-Own}
  New-Item -ItemType File -Path (Join-Path $RpcDir 'STOP') -Force|Out-Null
- # EMENDA (decisão registrada): depois do STOP o helper roda o finally dele
+ # EMENDA (decisao registrada): depois do STOP o helper roda o finally dele
  # (cleanup das regras + remocao da tarefa agendada). Esperar e conferir
  # SEM admin (leitura): NENHUMA regra Omni (ODT_) ativa + marca de
  # tarefa removida no log do helper. Resultado vai para o relatorio.

@@ -262,3 +262,4 @@ tests/test_votos_log_real.py
 tests/test_warming_up_estado.py
 tests/test_wrappers_cmd_flags.py
 tests/test_pre_pr_cobre_guardas_docs.py
+tests/test_supervisor_stop_dono_pwsh.py

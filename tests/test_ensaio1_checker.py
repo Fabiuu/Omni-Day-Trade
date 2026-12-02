@@ -789,7 +789,12 @@ def test_runner_dry_dispatch_nunca_compra():
     i_disp = src.index('kernel.dispatch_once()')
     assert i_guard < i_disp
     trecho = src[i_guard:i_disp]
-    assert 'persist_demo_dry_no_buy(' in trecho and 'break' in trecho
+    # a saida do desvio e um `return 'stop_borda'` (antes era `break`); qualquer
+    # uma das duas sai ANTES de kernel.dispatch_once, mas exige uma saida explicita.
+    assert 'persist_demo_dry_no_buy(' in trecho
+    bloco = trecho[:trecho.index('evidence_dir = ')]  # o bloco do desvio, ate a 1a linha depois dele
+    assert 'persist_demo_dry_no_buy(' in bloco and "return 'stop_borda'" in bloco
+    assert "outcome = 'dry_dispatch_validated'" in trecho
     assert 'orders_sent = 1' not in trecho
     assert "'dry_dispatch_validated': 0" in src
 

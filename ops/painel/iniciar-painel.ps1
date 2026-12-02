@@ -1,5 +1,5 @@
 ﻿# Launcher do painel Omni Day Trade (PWA Next.js standalone).
-# decisão registrada: este launcher e o MESMO que o app final usa para
+# decisao registrada: este launcher e o MESMO que o app final usa para
 # abrir o painel - nao existe um launcher especial de teste. O ensaio
 # 5 apenas passa -ApiUrl apontando ao trial e registra os PIDs.
 #
@@ -26,7 +26,7 @@
 #    node e a API (Stop-Process somente nos PIDs que ele mesmo
 #    abriu, nunca por nome). NUNCA toca em outros processos.
 #
-# Modo de EXECUCAO (decisão registrada): PADRAO = somente leitura
+# Modo de EXECUCAO (decisao registrada): PADRAO = somente leitura
 # (OMNIDAYT_PAINEL_READONLY=1: consultas via proxy local e
 # controles gerais desabilitados no cliente). -ModoCompleto e
 # so para o app final do dono (start/stop e botao REAL ficam
@@ -45,14 +45,14 @@ param(
  [int]$DuracaoSegundos=0,
  [string]$NavegadorExe='',
  [string]$PerfilDir='',
- # f9o (decisão registrada): otimizacoes de RAM do navegador, SEM cortar
+ # f9o (decisao registrada): otimizacoes de RAM do navegador, SEM cortar
  # nada do painel. ADITIVO e OFF por padrao (o ensaio em curso mantem
  # o envelope); a medicao antes/depois do Driver liga esta chave.
  # --app na janela dedicada + perfil limpo, sem extensoes, sem
  # prefetch/rede de fundo e renderer-process-limit=1.
  [switch]$OtimizarNavegador,
- # f9w (decisão registrada): --disable-gpu no navegador do painel.
- # ATENCAO (decisão registrada): pode SUBIR a CPU do renderer -
+ # f9w (decisao registrada): --disable-gpu no navegador do painel.
+ # ATENCAO (decisao registrada): pode SUBIR a CPU do renderer -
  # medicao pos-teste-5 com RAM+CPU juntos; so adotar com saldo
  # liquido positivo. ADITIVO, OFF por padrao.
  [switch]$EdgeSemGpu,
@@ -63,7 +63,7 @@ param(
  [string]$PythonExe='',
  [switch]$ModoCompleto,
  [switch]$SemNavegador,
- # f9s (decisão registrada): com -EstaticoDir, NAO sobe node: a propria
+ # f9s (decisao registrada): com -EstaticoDir, NAO sobe node: a propria
  # FastAPI (ApiPorta) serve o export estatico do painel + as rotas
  # /api/* (paridade com os route.ts). Node (-83 MiB) e o conhost
  # dele (-12,5) saem da arvore. ADITIVO, OFF por padrao.
@@ -85,7 +85,7 @@ if($ApiPorta -gt 0){$ApiUrl=('http://127.0.0.1:{0}' -f $ApiPorta)}
 $env:OMNIDAYT_API_URL=$ApiUrl
 if($ModoCompleto){$env:OMNIDAYT_PAINEL_READONLY='0'}
 else{$env:OMNIDAYT_PAINEL_READONLY='1'}
-# v22x4 (decisão registrada): botao PARAR TUDO/RETOMAR funcional SO no
+# v22x4 (decisao registrada): botao PARAR TUDO/RETOMAR funcional SO no
 # modo completo - as rotas /api/forex/stop|resume (node) e a API
 # estatica falam com o stop server dedicado (modo ARQUIVO, porta
 # 8137, subido pelo supervisor) que grava/remove STOP_DONO
