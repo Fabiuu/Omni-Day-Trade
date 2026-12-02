@@ -321,6 +321,9 @@ async def _run_with_responder(tmp_path, monkeypatch, skip_buy):
                                      proposal=dict(id='p1', ask_price=1, payout=1.9))
                     else:
                         continue
+                    if reply is None:
+                        # recibo perdido: NENHUM frame sai para o runner
+                        continue
                     sp = ServerProtocol(state=OPEN)
                     sp.send_text(json.dumps(reply).encode())
                     for chunk in sp.data_to_send():
@@ -2729,7 +2732,8 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                        clock_start=1000770.0, fallback_base=None, bar_schedule=(),
                        contract_base=804, extra_argv=(), poc_overrides=None,
                        profit_all=False, stop_file_after_buy=False,
-                       seed_buys=None, stop_at_clock=None):
+                       seed_buys=None, stop_at_clock=None,
+                       perder_recibo=False):
     from websockets.server import ServerProtocol
     from websockets.protocol import OPEN
     ws_holder = {}
@@ -2826,9 +2830,26 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                         # (dispatch_refused) — como no broker real.
                         state['cid'] = contract_base + state['buy_count'] - 1
                         state.setdefault('buys', {})[state['cid']] = int(clock['t'])
-                        reply = dict(req_id=rid, msg_type='buy', echo_req=req,
-                                     buy=dict(contract_id=state['cid'],
-                                              buy_price=1))
+                        if perder_recibo:
+                            # issue 70: race da borda — a Deriv COMPROU (o
+                            # contrato existe no portfolio) mas o frame do
+                            # recibo se PERDEU e nunca chega ao runner.
+                            reply = None
+                        else:
+                            reply = dict(req_id=rid, msg_type='buy',
+                                         echo_req=req,
+                                         buy=dict(contract_id=state['cid'],
+                                                  buy_price=1))
+                    elif 'portfolio' in req:
+                        # Read-only do settle/adocao: contratos ABERTOS do
+                        # mapa de compras do broker fake.
+                        abertos = [dict(contract_id=c, symbol='frxEURUSD',
+                                        purchase_time=b, buy_price=1)
+                                   for c, b in sorted(
+                                       state.get('buys', {}).items())]
+                        reply = dict(req_id=rid, msg_type='portfolio',
+                                     echo_req=req,
+                                     portfolio=dict(contracts=abertos))
                     elif 'balance' in req:
                         reply = dict(req_id=rid, msg_type='balance', echo_req=req,
                                      balance=dict(balance=10000, currency='USD'))
@@ -2864,6 +2885,9 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                                          profit_table=dict(count=len(txs),
                                                            transactions=txs))
                     else:
+                        continue
+                    if reply is None:
+                        # recibo perdido: NENHUM frame sai para o runner
                         continue
                     sp = ServerProtocol(state=OPEN)
                     sp.send_text(json.dumps(reply).encode())
