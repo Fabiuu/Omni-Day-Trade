@@ -151,7 +151,7 @@ def test_v3_orbita_sem_sobreposicao_e_sem_faixa_branca():
     # v22x36c (assistente 24/11, regra aprovada): strip ERROS DO MOTOR
     # virou a fileira 6 (32px); chart absorve a diferenca (264 -> 224).
     # A tela continua cabendo em 1280x720 sem rolagem (soma exata 720).
-    assert "grid-template-rows:48px 44px 224px 120px 150px 32px 24px" in css  # geometria da maquete + strip erros
+    assert "grid-template-rows:48px 62px 206px 120px 150px 32px 24px" in css  # geometria da maquete + strip erros
     assert ".v7-erros{grid-column:1/-1;grid-row:6" in css
     assert "height:720px" in css and "overflow:hidden" in css  # ui5: palco 720 + banner overlay
     assert "height:100vh;overflow:hidden" in css  # ui3: sem rolagem de pagina

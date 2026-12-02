@@ -57,7 +57,12 @@ def test_run_backup_daily_registra_saude_e_status_sem_segredo(tmp_path):
     p = _daily(tmp_path, SENT, work)
     assert p.returncode == 0, p.stderr[-400:]
     r = SF.avalia(work, ('backup', 'backup_restauracao'))
-    assert r['backup']['estado'] == 'OK' and r['backup_restauracao']['estado'] == 'OK'
+    # backup local OK; sem token OAuth no ambiente de teste o envio ao
+    # Drive fica pendente: a fonte mostra ATENCAO com a CLASSE do erro
+    # (desenho aprovado - o backup local nao e afetado)
+    assert r['backup']['estado'] == 'ATENCAO'
+    assert r['backup']['erro'] == 'upload_drive:oauth_pendente'
+    assert r['backup_restauracao']['estado'] == 'OK'
     for f in work.rglob('*'):
         if f.is_file():
             assert SENT.encode() not in f.read_bytes()

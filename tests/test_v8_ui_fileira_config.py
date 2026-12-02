@@ -52,7 +52,8 @@ def test_vidro_e_arte_com_valores_da_maquete():
     # (v3.css sobrescreve style.css: chars em altura fixa, topo negativo)
     assert 'blur(30px) saturate(170%) brightness(1.02)' in CSS
     assert 'rgba(8,10,28,.20)' in CSS
-    # ordem explicita do dono (30/11): artes de personagens SAIRAM do
+    # ordem explicita do dono (30/11, commit d237de81 'remove artes de
+    # personagens anime do fundo'): artes de personagens SAIRAM do
     # fundo (.v7-art img/.art-left/.art-right e mascaras removidas, so o
     # gradiente ficou). Guarda de regressao da REMOCAO:
     assert '.v7-art .art-left' not in CSS
