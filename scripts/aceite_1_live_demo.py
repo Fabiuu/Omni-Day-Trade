@@ -138,6 +138,16 @@ def _runner_symbols(args):
     return out
 
 
+def _extra_syms_feed(symbols):
+    """extra_symbols do FEED: simbolos do ciclo fora da PAIRS do runner E
+    fora da PAIRS do feed. Pos-#71 o feed cobre os 25; extra so pode ter
+    simbolo que o feed NAO conhece (senao ForexPublicConfig recusa com
+    ValueError). Default PAIRS pura = frozenset() (efeito do None legado);
+    sintetico segue fora das duas e entra aqui no opt-in."""
+    from engine.data.forex_public_feed import PAIRS as _FEED_PAIRS
+    return frozenset(symbols) - PAIRS - frozenset(_FEED_PAIRS)
+
+
 def _scope_ns(symbol):
     return ('synthetic_index' if symbol in SYNTHETIC_SYMBOLS else 'forex')
 
@@ -10543,7 +10553,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     # v22x36k); o FEED precisa cobrir symbols\PAIRS (os 22 do universo 25;
     # vazio para PAIRS pura = mesmo efeito do None legado; sinteticos no
     # opt-in). Sem isso o ForexPublicConfig recusa os 22 com ValueError.
-    extra_syms_feed = frozenset(symbols) - PAIRS
+    # Pos-#71: a PAIRS do FEED cobre os 25; forex conhecido nao vira
+    # extra (helper _extra_syms_feed; default PAIRS pura = frozenset(),
+    # efeito do None legado).
+    extra_syms_feed = _extra_syms_feed(symbols)
     _forex_reserva = _forex_syms_reserva(args, symbols)
     if args.aceite2_tokei_scan:
         # Scan read-only do calendario real: SEM contas, SEM chaves, SEM ordens.
