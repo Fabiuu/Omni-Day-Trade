@@ -57,11 +57,11 @@ Leia /home/vscode/codex_task_fase0.txt para as REGRAS completas (heredoc, sem su
 ## Falta
 1. Fatia 2: PR draft + comentario na issue #63 (sem fechar).
 
-## Itens ordenados pelo dono em 02/12 (10:56 EST), na ordem de prioridade
-Cada item tem flag propria (default LIGADA, ODT_FLAG_*) e medidor. Tudo no repo, entra na fase A pelo instalador final; nada e aplicado na PC. Wiring, runner e contrato do voto: diff ao dono antes do merge.
-- (c) PRIORIDADE (falha real): ODT_MEMORIA_CONSOLIDADA=1 no launcher, mas work/agents-memory/consolidado nao e gravada (a pasta nao existe com 539 registros). Achar a causa pelo traceback/log, corrigir, provar com teste.
-- (a) carimbar as flags ativas (ex.: pre_treino, grafico) no cycle-log, para prova por ciclo.
-- (b) campo estruturado de evidencia e incerteza no voto de cada agente.
-- (d) registrar (hash/resumo) o bloco de memoria e de pre-treino injetado no prompt, para provar que a memoria volta para a decisao.
-- (e) Mamoru (risk_debate) le os votos e justificativas dos outros agentes antes de votar (estilo TradingAgents), sem veto e sem peso extra; a autoridade segue no RiskManager deterministico. Ordem de 27/11 que faltava.
-- (f) peso por agente E por par, nos limites ja decididos (nunca abaixo de metade nem acima do dobro). Ordem de 27/11 que faltava.
+## Itens ordenados pelo dono em 02/12 (10:56 EST) e posicao definida as 10:59 EST
+Cada item tem flag propria (default LIGADA, ODT_FLAG_*) e medidor. Tudo no repo, entra na fase A pelo instalador final; nada e aplicado na PC. Wiring, runner e contrato do voto: diff ao dono antes do merge. A fila atual segue sem interrupcao.
+- (a) carimbar as flags ativas no cycle-log: entra junto da F2 (base do medidor por flag).
+- (c) consolidado de memoria nao grava (ODT_MEMORIA_CONSOLIDADA=1 mas a pasta consolidado nao existe com 539 registros): defeito, entra na trilha de correcoes ANTES da fase A. Achar a causa pelo traceback/log, corrigir, provar com teste.
+- (b) campo estruturado de evidencia e incerteza no voto: fase A.
+- (d) registrar hash/resumo do bloco de memoria e pre-treino injetado no prompt: fase A.
+- (e) Mamoru (risk_debate) le votos e justificativas dos outros antes de votar, sem veto e sem peso extra; autoridade segue no RiskManager (ordem de 27/11): fase A.
+- (f) peso por agente E por par, entre metade e dobro (ordem de 27/11): fase A.
