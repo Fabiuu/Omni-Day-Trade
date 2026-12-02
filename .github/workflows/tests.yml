@@ -18,7 +18,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     env:
-      PYTEST_ADDOPTS: '-n auto --timeout=300 --timeout-method=thread'
+      PYTEST_ADDOPTS: '-n auto --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
