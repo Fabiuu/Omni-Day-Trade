@@ -13,6 +13,22 @@ from typing import Dict, List, Optional
 
 from engine.ops.linkguard import is_link
 
+# Tabela propria do medidor (nao faz parte do schema vivo do omni.db).
+# Fonte unica: usada na persistencia e nas fixtures de teste.
+MEDIDOR_ACERTOS_DDL = """CREATE TABLE IF NOT EXISTS medidor_acertos (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    par TEXT NOT NULL,
+    hora INTEGER NOT NULL,
+    direcao TEXT NOT NULL,
+    agente TEXT NOT NULL,
+    acertos INTEGER NOT NULL,
+    erros INTEGER NOT NULL,
+    ev_total REAL NOT NULL,
+    ev_agregado REAL NOT NULL,
+    episodio_id TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+)"""
+
 
 class MedidorAcerto:
     """Le e computa acerto por segmento com fail-closed."""
@@ -123,6 +139,8 @@ class MedidorAcerto:
             # Conexao de escrita para persistir os resultados
             conn = sqlite3.connect(str(self.db_path), timeout=2)
             conn.execute('PRAGMA journal_mode=WAL')
+            # Tabela propria do medidor (nao existe no schema vivo): cria se faltar
+            conn.execute(MEDIDOR_ACERTOS_DDL)
             
             # Computa segmentos
             segmentos = self.computa_segmentos(conn)

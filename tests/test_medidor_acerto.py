@@ -1,24 +1,29 @@
 """Testes do medidor de acerto (padrao dos tests existentes com DB fake)."""
 import sqlite3
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 from engine.storage.medidor_acerto import MedidorAcerto
 from engine.api.continuo_readonly import create_app
 
 
+SCHEMA_VIVO = Path(__file__).parent / 'fixtures' / 'omni_live_schema.sql'
+
+
 def _db_com_dados(tmp_path):
-    """Cria DB fake com dados de teste (schema real: order_intents -> decisions -> signals)."""
+    """Cria DB fake a partir do DDL VIVO do omni.db (tests/fixtures/omni_live_schema.sql).
+
+    Fixture nasce do schema real: se o medidor ler coluna/tabela que nao
+    existe no banco vivo, o teste quebra na hora (drift = falha alta).
+    """
     from datetime import datetime, timezone
+    from engine.storage.medidor_acerto import MEDIDOR_ACERTOS_DDL
     db = tmp_path / 'test.db'
     conn = sqlite3.connect(str(db))
     
-    # Cria schema basico (ticks e candles sao necessarios para o executor)
-    conn.execute('CREATE TABLE IF NOT EXISTS ticks (symbol TEXT NOT NULL, epoch INTEGER NOT NULL, quote REAL NOT NULL, pip_size REAL, received_ms INTEGER NOT NULL, PRIMARY KEY (symbol, epoch))')
-    conn.execute('CREATE TABLE IF NOT EXISTS candles (symbol TEXT NOT NULL, granularity_s INTEGER NOT NULL, epoch INTEGER NOT NULL, open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL, close REAL NOT NULL, PRIMARY KEY (symbol, granularity_s, epoch))')
-    conn.execute('CREATE TABLE IF NOT EXISTS signals (id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, epoch INTEGER NOT NULL, regime TEXT NOT NULL, indicators TEXT NOT NULL, conta TEXT NOT NULL DEFAULT \'DEMO\')')
-    conn.execute('CREATE TABLE IF NOT EXISTS decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, signal_id INTEGER NOT NULL, direction TEXT NOT NULL, payout REAL NOT NULL, duration_s INTEGER NOT NULL, approved INTEGER NOT NULL, stake REAL NOT NULL, reasons TEXT NOT NULL, conta TEXT NOT NULL DEFAULT \'DEMO\')')
-    conn.execute('CREATE TABLE IF NOT EXISTS order_intents (idempotency_key TEXT PRIMARY KEY, scope TEXT NOT NULL, decision_id INTEGER NOT NULL, proposal_id TEXT NOT NULL, ask_price REAL NOT NULL, created_ms INTEGER NOT NULL, state TEXT NOT NULL, settle_profit TEXT, settle_epoch INTEGER)')
-    conn.execute('CREATE TABLE IF NOT EXISTS medidor_acertos (id INTEGER PRIMARY KEY AUTOINCREMENT, par TEXT NOT NULL, hora INTEGER NOT NULL, direcao TEXT NOT NULL, agente TEXT NOT NULL, acertos INTEGER NOT NULL, erros INTEGER NOT NULL, ev_total REAL NOT NULL, ev_agregado REAL NOT NULL, episodio_id TEXT NOT NULL, created_at INTEGER NOT NULL)')
+    # Schema vivo (tabelas + triggers) + tabela propria do medidor
+    conn.executescript(SCHEMA_VIVO.read_text(encoding='utf-8'))
+    conn.execute(MEDIDOR_ACERTOS_DDL)
     
     # Dados de teste: wins e losses por diferentes segmentos (horas UTC reais)
     def _epoch(hora):
