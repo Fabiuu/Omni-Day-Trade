@@ -56,6 +56,17 @@ def create_app(*, database_path=None, host_root=None):
         except (sqlite3.Error, OSError, TypeError, KeyError):
             raise HTTPException(503, 'Ciclos do continuo indisponiveis') from None
 
+    @app.get('/continuo/pares-bloqueados')
+    def pares_bloqueados():
+        # issue 70 fatia 2b launcher (condicao do dono 20:32): quais
+        # pares estao FORA do universo, com motivo e hora do bloqueio.
+        try:
+            return _cont.read_pares_bloqueados(
+                _db(), work_root=_root(), now_epoch=time.time())
+        except (sqlite3.Error, OSError, TypeError, KeyError, ValueError):
+            raise HTTPException(
+                503, 'Pares bloqueados indisponiveis') from None
+
     @app.get('/continuo/decisoes')
     def decisoes(limit: int = 50):
         try:

@@ -106,8 +106,8 @@ def _runner_symbols(args):
                 '--universo-forex-25 e --synthetic-r100 sao exclusivos')
         from engine.data.forex_universe_20261112 import (
             FOREX_UNIVERSE_20261112)
-        return sorted(FOREX_UNIVERSE_20261112)
-    if symbols:
+        out = sorted(FOREX_UNIVERSE_20261112)
+    elif symbols:
         if getattr(args, 'synthetic_r100', False):
             raise SystemExit('--symbols e --synthetic-r100 sao exclusivos')
         out = sorted({s.strip() for s in symbols.split(',') if s.strip()})
@@ -117,14 +117,42 @@ def _runner_symbols(args):
             raise SystemExit('simbolos desconhecidos: ' + ','.join(unknown))
         if not out:
             raise SystemExit('--symbols vazio')
-        return out
-    if getattr(args, 'synthetic_r100', False):
-        return sorted(SYNTHETIC_SYMBOLS)
-    return sorted(PAIRS)
+    elif getattr(args, 'synthetic_r100', False):
+        out = sorted(SYNTHETIC_SYMBOLS)
+    else:
+        out = sorted(PAIRS)
+    # issue 70 fatia 2b (criterio do dono): --excluir-symbols ADITIVO
+    # subtrai pares bloqueados (manual_review) do universo resolvido.
+    # Sem a flag: byte-identico. Simbolo fora do universo ou universo
+    # esvaziado = erro (fail-closed).
+    excluir = getattr(args, 'excluir_symbols', None)
+    if excluir:
+        exs = sorted({s.strip() for s in excluir.split(',') if s.strip()})
+        fora = [s for s in exs if s not in out]
+        if fora:
+            raise SystemExit('--excluir-symbols fora do universo: '
+                             + ','.join(fora))
+        out = [s for s in out if s not in exs]
+        if not out:
+            raise SystemExit('--excluir-symbols esvaziou o universo')
+    return out
 
 
 def _scope_ns(symbol):
     return ('synthetic_index' if symbol in SYNTHETIC_SYMBOLS else 'forex')
+
+def _simbolo_do_scope(scope):
+    # Simbolo de um escopo 'conta:<classe>:<simbolo>'; None se a forma
+    # nao e reconhecida (fail-closed: o chamador trata como ATIVO, nunca
+    # exclui por engano). Mesmo parse de _account_from_scope.
+    if type(scope) is not str:
+        return None
+    for sep in (':forex:', ':synthetic_index:'):
+        head, found, tail = scope.partition(sep)
+        if found and head and tail:
+            return tail
+    return None
+
 
 def _account_from_scope(scope):
     # Extrai a conta de um escopo 'conta:<classe>:<simbolo>' de forma
@@ -4405,7 +4433,8 @@ async def _session_reconnect(session, *, policy=None, max_attempts=3,
             await sleep(espera)
 
 
-async def _post_reconnect_gate(conn, session, *, diag=None):
+async def _post_reconnect_gate(conn, session, *, diag=None,
+                               simbolos_ativos=None):
     """v22m (decisão registrada): GATE de reconciliacao pos-reconnect.
     SEM ORDEM NOVA ate broker e memoria baterem:
     - portfolio SEMPRE (1 chamada barata): contrato aberto no broker
@@ -4425,11 +4454,29 @@ async def _post_reconnect_gate(conn, session, *, diag=None):
     E os gates de risco normais do ciclo; POC open NAO significa
     exposicao encerrada (contrato aberto CONTA como exposicao)."""
     try:
-        bloqueados = conn.execute(
-            "SELECT COUNT(*) FROM order_intents"
-            " WHERE state IN ('unknown','uncertain')"
-            " OR (state='bought_unrecorded' AND contract_id IS NULL)"
-            ).fetchone()[0]
+        if simbolos_ativos is None:
+            bloqueados = conn.execute(
+                "SELECT COUNT(*) FROM order_intents"
+                " WHERE state IN ('unknown','uncertain')"
+                " OR (state='bought_unrecorded' AND contract_id IS NULL)"
+                ).fetchone()[0]
+        else:
+            # issue 70 fatia 2b (criterio do dono): unknown/uncertain de
+            # par FORA do universo ativo = par ja bloqueado pelo launcher
+            # (segue bloqueado, NAO derruba o reconnect). Escopo ilegivel
+            # conta como ativo (fail-closed). bought_unrecorded SEM
+            # contract_id segue GLOBAL: dinheiro possivel, nunca excluido.
+            _ativos = frozenset(simbolos_ativos)
+            bloqueados = sum(
+                1 for (_sc,) in conn.execute(
+                    "SELECT scope FROM order_intents"
+                    " WHERE state IN ('unknown','uncertain')")
+                if (_simbolo_do_scope(_sc) is None
+                    or _simbolo_do_scope(_sc) in _ativos))
+            bloqueados += conn.execute(
+                "SELECT COUNT(*) FROM order_intents"
+                " WHERE state='bought_unrecorded' AND contract_id IS NULL"
+                ).fetchone()[0]
         if bloqueados:
             if diag is not None:
                 diag['gate_blocked_intents'] = bloqueados
@@ -5390,7 +5437,11 @@ async def _reconcilia_unknowns_startup(*, conn, session, ref, now_ms,
 
 
 def _resolve_orfas_sem_ordem(conn, *, now_ms, prova, pair_scopes,
-                             extra_symbols=None, forex_symbols=None):
+                             extra_symbols=None, forex_symbols=None,
+                             _chaves=None):
+    # _chaves (issue 70 fatia 2b launcher): quando nao-None, so as orfas
+    # cujas idempotency_keys estao no conjunto sao consideradas (conjunto
+    # vazio = nenhuma). None = todas (comportamento anterior).
     """v22x37zz33 (issue 64, B5): intents orfas SEM ordem ('intent'/'unknown'
     com contract_id NULL) viram 'resolved_no_buy' SOMENTE com prova read-only
     de exposicao zerada na corretora (0 contratos em portfolio + 0 candidatos
@@ -5403,6 +5454,8 @@ def _resolve_orfas_sem_ordem(conn, *, now_ms, prova, pair_scopes,
         "SELECT idempotency_key,scope,decision_id,proposal_id,created_ms,state"
         " FROM order_intents WHERE state IN ('intent','unknown')"
         " AND contract_id IS NULL ORDER BY created_ms").fetchall()
+    if _chaves is not None:
+        rows = [r for r in rows if r[0] in _chaves]
     if not rows:
         return []
     if (type(prova) is not dict
@@ -5444,6 +5497,24 @@ def _resolve_orfas_sem_ordem(conn, *, now_ms, prova, pair_scopes,
             result = 'manual_review_unknown'
         out.append(dict(contract_id=None, result=result))
     return out
+
+
+# Desfechos INFORMATIVOS do drain de boot (issue 70 fatia 2b launcher):
+# par excluido do universo segue monitorado; estes resultados registram
+# o acompanhamento e NUNCA bloqueiam o boot (o bloqueio real do par e o
+# universo reduzido, decidido pelo launcher).
+_DRAIN_RESULTADOS_INFORMATIVOS = frozenset(
+    {'par_excluido_bloqueado', 'par_excluido_reconciliado'})
+
+
+def _drain_boot_bloqueado(drain_report):
+    """Boot segue BLOQUEADO por qualquer desfecho nao-settled do drain,
+    EXCETO os informativos de par excluido (issue 70 fatia 2b launcher,
+    condicao do dono 20:32: o bloqueio do par e o universo reduzido que
+    so impede ENTRADA nova — o boot e o monitoramento seguem)."""
+    return any(e['result'] != 'settled'
+               and e['result'] not in _DRAIN_RESULTADOS_INFORMATIVOS
+               for e in drain_report)
 
 
 async def _drain_unsettled_contracts(*, conn, session, ref, risk, work_root,
@@ -5743,37 +5814,81 @@ async def _drain_unsettled_contracts(*, conn, session, ref, risk, work_root,
     # transacao do desfecho e o boot segue SEM derrubar o sistema. Prova
     # indisponivel ou com candidato = pendente (rc 3 / audit sujo -> HALT
     # fail-closed, como antes).
-    _orfa_min = conn.execute(
-        "SELECT MIN(created_ms) FROM order_intents"
+    # issue 70 fatia 2b (criterio do dono): orfa de par FORA do universo
+    # ativo (par bloqueado por manual_review, excluido pelo launcher via
+    # --excluir-symbols) NAO entra na janela da prova nem no desfecho:
+    # segue pendente (o bloqueio do par e exatamente isso) sem derrubar o
+    # boot nem poluir a prova das orfas ATIVAS. Escopo ilegivel = ativa
+    # (fail-closed, comportamento anterior).
+    _universo_o = frozenset(symbols or sorted(PAIRS))
+    _orfa_rows = conn.execute(
+        "SELECT idempotency_key,scope,created_ms FROM order_intents"
         " WHERE state IN ('intent','unknown')"
-        " AND contract_id IS NULL").fetchone()[0]
-    if _orfa_min is not None:
-        _prova_orfa = None
+        " AND contract_id IS NULL").fetchall()
+    _ativas_o = []
+    _excluidas_o = []
+    for _k_o, _sc_o, _cms_o in _orfa_rows:
+        _sym_o = _simbolo_do_scope(_sc_o)
+        if _sym_o is None or _sym_o in _universo_o:
+            _ativas_o.append((_k_o, _cms_o))
+        else:
+            _excluidas_o.append((_k_o, _sym_o, _cms_o))
+    _fx_o = (frozenset(x for x in (symbols or ())
+                       if x.startswith('frx') and x not in PAIRS) or None)
+    _ex_o = (frozenset(x for x in (symbols or ())
+                       if x not in PAIRS and not x.startswith('frx'))
+             or None)
+    _scopes_o = {x: ref + ':' + _scope_ns(x) + ':' + x
+                 for x in sorted(set(symbols or sorted(PAIRS))
+                                 | {_s for _k, _s, _c in _excluidas_o})}
+
+    async def _prova_exposicao_zerada(_desde_ms):
         try:
             _raw_port, _rid_port = await session._portfolio_message()
             _raw_pt, _rid_pt = await session._profit_table_message(
-                date_from=int(_orfa_min // 1000) - 60)
-            _cp = len((json.loads(_raw_port).get('portfolio') or {})
-                      .get('contracts') or [])
-            _cpt = len((json.loads(_raw_pt).get('profit_table') or {})
-                       .get('transactions') or [])
-            _prova_orfa = dict(candidatos_portfolio=_cp,
-                               candidatos_profit_table=_cpt)
+                date_from=int(_desde_ms // 1000) - 60)
+            return dict(
+                candidatos_portfolio=len(
+                    (json.loads(_raw_port).get('portfolio') or {})
+                    .get('contracts') or []),
+                candidatos_profit_table=len(
+                    (json.loads(_raw_pt).get('profit_table') or {})
+                    .get('transactions') or []))
         except Exception:
-            _prova_orfa = None
-        _fx_o = (frozenset(x for x in (symbols or ())
-                           if x.startswith('frx') and x not in PAIRS) or None)
-        _ex_o = (frozenset(x for x in (symbols or ())
-                           if x not in PAIRS and not x.startswith('frx'))
-                 or None)
-        _scopes_o = {x: ref + ':' + _scope_ns(x) + ':' + x
-                     for x in (symbols or sorted(PAIRS))}
+            return None
+
+    _chaves_o = {_k_o for _k_o, _cms_o in _ativas_o}
+    _orfa_min = min((_cms_o for _k_o, _cms_o in _ativas_o), default=None)
+    if _orfa_min is not None:
+        _prova_orfa = await _prova_exposicao_zerada(_orfa_min)
         for _ro in _resolve_orfas_sem_ordem(
-                conn, now_ms=now_ms, prova=_prova_orfa,
+                conn, now_ms=now_ms(), prova=_prova_orfa,
                 pair_scopes=_scopes_o, extra_symbols=_ex_o,
-                forex_symbols=_fx_o):
+                forex_symbols=_fx_o, _chaves=_chaves_o):
             out.append(_ro)
             log_cycle(gate_reason='startup_drain_orfa', result=_ro['result'])
+    # issue 70 fatia 2b launcher (condicao do dono 20:32): par excluido
+    # SEGUE MONITORADO — a exclusao so bloqueia ENTRADA nova. A orfa do
+    # par bloqueado e reconciliada assim que a prova read-only de
+    # exposicao zerada a cobre (janela desde a orfa MAIS ANTIGA do DB,
+    # ativa ou nao): e a reconciliacao PROVADA que desbloqueia o par.
+    # Sem prova, segue pendente (bloqueado). O desfecho aqui e
+    # INFORMATIVO ('par_excluido_*'): NUNCA bloqueia o boot.
+    if _excluidas_o:
+        _orfa_min_x = min(_cms_o for _k_o, _sc_o, _cms_o in _orfa_rows)
+        _prova_x = await _prova_exposicao_zerada(_orfa_min_x)
+        _outs_x = _resolve_orfas_sem_ordem(
+            conn, now_ms=now_ms(), prova=_prova_x,
+            pair_scopes=_scopes_o, extra_symbols=_ex_o,
+            forex_symbols=_fx_o,
+            _chaves={_k_o for _k_o, _s_o, _c_o in _excluidas_o})
+        for (_k_x, _sym_x, _cms_x), _ro in zip(_excluidas_o, _outs_x):
+            _res_x = ('par_excluido_reconciliado'
+                      if _ro['result'] == 'settled'
+                      else 'par_excluido_bloqueado')
+            out.append(dict(contract_id=None, result=_res_x))
+            log_cycle(gate_reason='startup_drain_orfa', result=_res_x,
+                      symbol=_sym_x)
     return out
 
 
@@ -10243,6 +10358,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     # simbolos (csv). Exclusivo com --synthetic-r100; desconhecido = erro.
     parser.add_argument('--symbols', default=None)
     parser.add_argument('--universo-forex-25', action='store_true')
+    # issue 70 fatia 2b (criterio do dono): pares bloqueados por
+    # manual_review ficam FORA do universo (o launcher os exclui);
+    # desbloqueio so por reconciliacao provada, nunca por tempo.
+    parser.add_argument('--excluir-symbols', default=None)
     parser.add_argument('--feed-tick-log', action='store_true')
     # v22m (decisão registrada, fila do ensaio): reconexao EM PROCESSO do
     # feed publico (supervisor + ReconnectPolicy canonica, tentativas
@@ -11205,7 +11324,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # reconnect sobe a excecao original (fail-closed de hoje).
             await _session_reconnect(session, sleep=sleep)
             diag = {}
-            res = await _post_reconnect_gate(conn, session, diag=diag)
+            res = await _post_reconnect_gate(conn, session, diag=diag,
+                                               simbolos_ativos=symbols)
             if res != 'ok':
                 refusals.record(reason='reconnect_diverged')
                 log_cycle(approved=False,
@@ -11302,6 +11422,18 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 conn=conn, session=session, ref=ref, now_ms=now_ms,
                 symbols=symbols, log_cycle=log_cycle, sleep=sleep,
                 tarefas=_tarefas_unknown)
+        # issue 70 fatia 2b launcher (condicao do dono 20:32): exclusoes
+        # ativas visiveis no log de ciclo do boot (par + motivo + hora do
+        # proprio registro). So leitura do argv; o universo ja veio
+        # reduzido de _runner_symbols.
+        _excl_boot = sorted(
+            s.strip()
+            for s in (getattr(args, 'excluir_symbols', None) or '')
+            .split(',') if s.strip())
+        if _excl_boot:
+            log_cycle(gate_reason='par_bloqueado_manual_review',
+                      result='universo_reduzido',
+                      excluidos=sorted(_excl_boot))
         drain_report = await _drain_unsettled_contracts(
             conn=conn, session=session, ref=ref, risk=risk, work_root=work_root,
             utc=utc, now_ms=now_ms, sleep=sleep, stop_flag=stop_flag,
@@ -11326,7 +11458,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             await _cancela_tarefas(_tarefas_unknown)
             return (0 if all(e['result'] == 'settled' for e in drain_report)
                     else 3)
-        if any(e['result'] != 'settled' for e in drain_report):
+        if _drain_boot_bloqueado(drain_report):
             # Achado 3 do Driver na v13: manual_review_unknown e falhas
             # BLOQUEIAM novas analises/ordens (exit 3 / recusa do ciclo),
             # como diz o roteiro. Nada de LLM, proposta ou ordem ate um
