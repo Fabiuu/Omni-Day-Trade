@@ -418,3 +418,30 @@ def test_sem_db_path_comportamento_antigo_so_log(tmp_path, monkeypatch):
             monkeypatch.delenv(k)
     assert FlagsEpisodio(str(tmp_path)).valida_flags_episodio('ep-4')
     assert list(tmp_path.iterdir()) == []
+
+
+def test_caminho_0_para_2_direto_na_copia_do_schema_real_sem_perda_e_idempotente(tmp_path, monkeypatch):
+    """A PC vai de user_version 0 direto para 2 no instalador final (ordem 08:04:25)."""
+    from engine.storage.flags_episodio import FlagsEpisodio
+    for k in list(__import__('os').environ):
+        if k.startswith('ODT_FLAG_'):
+            monkeypatch.delenv(k)
+    db = tmp_path / 'omni.db'
+    _banco_vivo_com_dados(db)
+    assert _uv(db) == 0
+    antes_obj, antes_tab = _snapshot(db)
+    assert sum(len(v[1]) for v in antes_tab.values()) > 20  # com dados, nao vacuo
+    connect(str(db)).close()  # um unico connect(): 0 -> 2
+    assert _uv(db) == 2
+    depois_obj, depois_tab = _snapshot(db)
+    assert antes_obj <= depois_obj
+    assert {n for t, n in depois_obj - antes_obj if t == 'table'} == {'medidor_acertos', 'episodio_flags'}
+    for nome, par in antes_tab.items():
+        assert depois_tab[nome] == par, nome  # nada se perde, linha a linha
+    baks = sorted(p.name for p in (tmp_path / 'backups').glob('*.bak'))
+    assert len(baks) == 1 and baks[0].startswith('omni.db.v0-')  # um backup, da versao 0
+    snap = _snapshot(db)
+    connect(str(db)).close(); connect(str(db)).close()  # idempotente
+    assert _snapshot(db) == snap and _uv(db) == 2
+    assert sorted(p.name for p in (tmp_path / 'backups').glob('*.bak')) == baks
+    FlagsEpisodio(str(tmp_path), db_path=str(db)).valida_flags_episodio('ep-0-para-2')  # tabela utilizavel
