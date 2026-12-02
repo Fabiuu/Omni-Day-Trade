@@ -32,5 +32,5 @@ def test_constraints_concorda_com_todo_pin_dos_requirements():
 def test_build_payload_instala_os_dois_requirements_com_constraints():
     ps = (RAIZ / 'installer' / 'build_payload.ps1').read_text(encoding='utf-8')
     linha = next(x for x in ps.splitlines() if "'-m','pip','install'" in x and 'requirements.txt' in x)
-    assert "'-c',(Join-Path $RepoDir 'constraints.txt')" in linha
+    assert "'--constraint',(Join-Path $RepoDir 'constraints.txt')" in linha
     assert 'requirements-aceite1.txt' in linha
