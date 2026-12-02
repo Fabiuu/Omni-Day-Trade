@@ -42,10 +42,10 @@ TESTES_DOCS=(
 )
 "$PY" -m pytest -q -p no:cacheprovider "${TESTES_DOCS[@]}" || falha "testes de docs/inventario falharam"
 
-# 6) ruff nos .py alterados (se disponivel)
+# 6) ruff F821/F401 nos .py alterados (mesmo escopo do job f821-f401 do CI)
 if "$PY" -m ruff --version >/dev/null 2>&1; then
   mapfile -t PYS < <(git diff --name-only --diff-filter=d "$BASE"...HEAD | grep '\.py$')
-  [ "${#PYS[@]}" -eq 0 ] || "$PY" -m ruff check "${PYS[@]}" || falha "ruff"
+  [ "${#PYS[@]}" -eq 0 ] || "$PY" -m ruff check --select F821,F401 "${PYS[@]}" || falha "ruff"
 fi
 
 [ "$FALHAS" -eq 0 ] && echo "pre_pr: OK" && exit 0
