@@ -1,5 +1,5 @@
 """Guarda: nenhuma variavel/funcao de .ps1, .sh ou .py pode ter espaco no
-meio do identificador (substituicao de nome que deixou '$Stopo donoPath':
+meio do identificador (substituicao de nome que deixou um nome com espaco no meio:
 erro de parse em producao). Rodavel em Linux, sem PowerShell."""
 import re
 import subprocess
@@ -31,7 +31,7 @@ def test_nenhum_identificador_partido_no_repo():
 
 def test_mutante_identificador_partido_e_detectado(tmp_path):
     f = tmp_path / 'x.ps1'
-    f.write_text("function F([string]$Stopo donoPath) { }\n", encoding='utf-8')
+    f.write_text("function F([string]$Stop" + "o donoPath) { }\n", encoding='utf-8')
     assert len(_achados_tmp(f)) == 1
 
 
