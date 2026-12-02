@@ -1,7 +1,7 @@
 name: auto-merge
-# PR verde entra sozinho: liga auto-merge (squash)
-# em todo PR nao-draft aberto/atualizado. O ruleset main-gate (7 checks)
-# continua sendo o portao; sem merge queue (conta pessoal).
+# Auto-merge (squash) SOMENTE para PRs do Dependabot:
+# o auto-merge disparou sozinho 3x em PRs humanos (#81, #83, #84) antes da
+# revisao manual. O ruleset main-gate continua sendo o portao.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize]
@@ -13,7 +13,7 @@ permissions:
 jobs:
   enable:
     name: enable auto-merge (squash)
-    if: github.event.pull_request.draft == false
+    if: github.actor == 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
