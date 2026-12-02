@@ -8,6 +8,7 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 
 | Modulo | Classe mecanica | Evidencia | Decisao proposta | Porque |
 |---|---|---|---|---|
+| engine/storage/criterio_desligar.py | faltando ligacao | so testes importam | MANTER PREPARADO | fase 0 F3: criterio puro de desligar (decisao+aviso), sem wiring; liga na F4 com decisao do dono |
 | engine/storage/flags_episodio.py | incompleto | so testes importam | MANTER PREPARADO | fase 0: flags ODT_FLAG so registram por episodio; nao mudam comportamento; liga com decisao do dono |
 | engine/storage/medidor_acerto.py | faltando ligacao | so outros sem-import importam: engine/api/continuo_readonly. | ATIVO fora das 3 raizes | CONFIRMADO por leitura: importado por engine/api/continuo_readonly.py (rota /continuo/medidor-acerto), servido quando a API sobe; nao e import de script |
 | engine/agents/evidence_context.py | faltando ligacao | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
