@@ -2733,7 +2733,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                        contract_base=804, extra_argv=(), poc_overrides=None,
                        profit_all=False, stop_file_after_buy=False,
                        seed_buys=None, stop_at_clock=None,
-                       perder_recibo=False):
+                       perder_recibo=False, simbolo_portfolio=None):
     from websockets.server import ServerProtocol
     from websockets.protocol import OPEN
     ws_holder = {}
@@ -2842,8 +2842,15 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                                                   buy_price=1))
                     elif 'portfolio' in req:
                         # Read-only do settle/adocao: contratos ABERTOS do
-                        # mapa de compras do broker fake.
-                        abertos = [dict(contract_id=c, symbol='frxEURUSD',
+                        # mapa de compras do broker fake. O tipo vem da
+                        # proposta capturada (criterio de adocao: simbolo +
+                        # tipo + stake + janela); simbolo_portfolio troca o
+                        # par para o cenario "contrato de OUTRO par".
+                        abertos = [dict(contract_id=c,
+                                        symbol=(simbolo_portfolio
+                                                or 'frxEURUSD'),
+                                        contract_type=state.get(
+                                            'ct', 'CALL'),
                                         purchase_time=b, buy_price=1)
                                    for c, b in sorted(
                                        state.get('buys', {}).items())]
@@ -2854,6 +2861,8 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                         reply = dict(req_id=rid, msg_type='balance', echo_req=req,
                                      balance=dict(balance=10000, currency='USD'))
                     elif 'proposal' in req:
+                        state['ct'] = req.get('contract_type',
+                                              state.get('ct'))
                         reply = dict(req_id=rid, msg_type='proposal', echo_req=req,
                                      proposal=dict(id='p1', ask_price=1, payout=1.9))
                     elif 'profit_table' in req:

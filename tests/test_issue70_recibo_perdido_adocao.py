@@ -39,3 +39,27 @@ async def test_recibo_perdido_adota_contrato_da_janela(
     assert row == ('settled', 804), row
     clog = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
     assert 'recibo_perdido_adotado' in clog
+
+
+@pytest.mark.asyncio
+async def test_recibo_perdido_nao_adota_contrato_de_outro_par(
+        tmp_path, monkeypatch, capsys):
+    # Mesmo cenario (buy sai, recibo se perde), mas o UNICO contrato aberto
+    # no portfolio e de OUTRO par dentro da janela: NUNCA adotar (criterio
+    # do dono - contrato aberto a mao ou de outro ciclo). Fica o caminho
+    # atual: unknown persiste, so o par bloqueia, nunca reenvio.
+    E = 1000800
+    feeds = {s: _BatchFeed([E - 120], last_rx=E - 33) for s in runner.PAIRS}
+    code, buy_at, out = await _run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds=feeds,
+        rx_schedule=(E - 33, E - 3, E + 2, E + 32),
+        profit_mode='settled', perder_recibo=True,
+        simbolo_portfolio='frxGBPNZD')
+    assert len(buy_at) == 1, 'o buy SAIU (a Deriv comprou)'
+    clog = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
+    assert 'recibo_perdido_adotado' not in clog
+    assert 'recibo_perdido_sem_achado' in clog
+    conn = sqlite3.connect(str(tmp_path / 'a.sqlite'))
+    row = conn.execute('SELECT state, contract_id FROM order_intents').fetchone()
+    conn.close()
+    assert row == ('unknown', None), row

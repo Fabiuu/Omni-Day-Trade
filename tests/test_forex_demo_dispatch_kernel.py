@@ -217,3 +217,18 @@ async def test_adopt_reconciled_exige_dispatch_written(tmp_path):
     con,ctx,binding,ref,ws,boundary,args,kernel=await setup(tmp_path)
     with pytest.raises(ValueError,match='adopt_requires_written'):
         kernel.adopt_reconciled(contract_id=805,buy_price=Decimal('1'))
+
+
+async def test_adopt_reconciled_grava_preco_real_e_ask_separado(tmp_path):
+    # Criterio do dono (issue 70): o recibo grava o buy_price REAL lido do
+    # portfolio (verdade da Deriv); o ask da proposta fica em campo
+    # SEPARADO (proposal_ask) para auditoria.
+    from decimal import Decimal
+    con,ctx,binding,ref,ws,boundary,args,kernel=await setup(tmp_path)
+    await kernel.dispatch_once()
+    r=kernel.adopt_reconciled(contract_id=805,buy_price=Decimal('0.55'))
+    assert r['proposal_ask']==Decimal(1) and r['proposal_ask']!=Decimal('0.55')
+    assert kernel.contract_id==805
+    row=con.execute('SELECT stake FROM contract_stake WHERE contract_id=805').fetchone()
+    assert row is not None and Decimal(row[0])==Decimal('0.55'), row
+    con.close()
