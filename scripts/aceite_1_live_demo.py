@@ -52,7 +52,7 @@ from engine.application.forex_demo_owner_stop import create_demo_stop_command
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
 from engine.application.forex_decision_evidence import SourceStamp
 from engine.data.deriv_demo_write_boundary import StopWriteBoundary
-from engine.data.deriv_demo_reconciliation import DemoSettlementEvidence, parse_demo_profit_table, parse_demo_poc_settlement
+from engine.data.deriv_demo_reconciliation import DemoSettlementEvidence, achado_unico_na_janela, parse_demo_profit_table, parse_demo_poc_settlement
 from engine.application.forex_demo_dispatch_ledger import stake_kw
 from engine.risk.manager import RiskManager, RiskLimits
 from engine.risk.forex_persistent_session import load_or_create_risk_context
@@ -10650,6 +10650,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'fallback_tentado', 'recuperado_no_boot',
             'cob_borda_epoch', 'cob_elegiveis', 'cob_despachadas',
             'cob_pipe_cancelado',
+            # issue 70 fatia 2b (criterio do dono): resultado da
+            # reconciliacao do recibo perdido e o ask da proposta gravado
+            # a parte para auditoria (o recibo leva o buy_price REAL).
+            'achado', 'proposal_ask',
             'fila_suprimidas')}
         if (os.environ.get('ODT_RESUMO_FINAL') == '1'
                 and safe.get('symbol') and safe.get('gate_reason') != 'resumo_ciclo'):
@@ -12538,10 +12542,83 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                               'refused_pre_send'):
                             _marca_decisao_abortada(conn, did,
                                                     'dispatch_refused')
-                        outcome = 'stopped_by_owner' if stop_flag['stop'] else 'manual_review_unknown'
-                        _comprando = False  # v22x37b: fim do
-                        # tail de compra
-                        return 'stop_borda'
+                        # issue 70 fatia 2b (criterio do dono na issue):
+                        # recibo perdido com buy ESCRITO (state 'written') -
+                        # reconciliacao read-only LIMITADA antes de declarar
+                        # manual_review: sessao NOVA (a atual fica envenenada
+                        # pelo abort, mesmo padrao do settle v22x30) +
+                        # portfolio allowlisted; EXATAMENTE 1 contrato do
+                        # MESMO simbolo na janela da intencao => adota pelo
+                        # MESMO caminho do recibo e segue o settle normal.
+                        # 0 achados, ambiguidade ou qualquer falha: caminho
+                        # atual INTACTO (unknown persiste, so o par bloqueia,
+                        # NUNCA reenvio de buy, nunca rotulo no-buy).
+                        _adotado = False
+                        if dispatch_state == 'written' and not stop_flag['stop']:
+                            try:
+                                await _session_reconnect(session, sleep=sleep)
+                                ws, guard = session._verified_transport()
+                                session_guard = (
+                                    lambda account, sock=None, g=guard:
+                                    account == ref and g(account, sock))
+                                _p_raw, _p_rid =                                     await session._portfolio_message()
+                                _conhecidos = [r[0] for r in conn.execute(
+                                    'SELECT contract_id FROM order_intents'
+                                    ' WHERE contract_id IS NOT NULL')]
+                                _ach = achado_unico_na_janela(
+                                    _p_raw, portfolio_request_id=_p_rid,
+                                    reserved_ms=binding.created_ms,
+                                    observed_ms=now_ms(), symbol=symbol,
+                                    # Criterio do dono: simbolo + tipo de
+                                    # contrato + stake + janela - NUNCA
+                                    # adotar contrato aberto a mao ou de
+                                    # outro ciclo.
+                                    contract_type=direction,
+                                    expected_price=(
+                                        Decimal(1) if kernel._price == 1
+                                        else Decimal(repr(kernel._price))),
+                                    known_contract_ids=_conhecidos)
+                                if _ach.get('status') == 'achado':
+                                    _adop = kernel.adopt_reconciled(
+                                        contract_id=_ach['contract_id'],
+                                        buy_price=_ach['buy_price'])
+                                    log_cycle(
+                                        symbol=symbol, direction=direction,
+                                        approved=True,
+                                        gate_reason='recibo_perdido_adotado',
+                                        contract_id=_ach['contract_id'],
+                                        # Auditoria: o recibo grava o
+                                        # buy_price REAL do portfolio; o
+                                        # ask da proposta fica a parte.
+                                        proposal_ask=str(
+                                            _adop['proposal_ask']),
+                                        **_disp_diag)
+                                    _adotado = True
+                                else:
+                                    log_cycle(
+                                        symbol=symbol, direction=direction,
+                                        approved=True,
+                                        gate_reason=(
+                                            'recibo_perdido_sem_achado'),
+                                        achado=_ach.get('status'),
+                                        **_disp_diag)
+                            except Exception as _adop_exc:
+                                log_cycle(symbol=symbol, direction=direction,
+                                          approved=True,
+                                          gate_reason=(
+                                              'recibo_perdido_adocao_falhou'),
+                                          **_diag_exc(_adop_exc))
+                        if _adotado:
+                            _comprando = False
+                            # Sem return: cai no fluxo NORMAL pos-recibo
+                            # (settle inline/task abaixo), como se o recibo
+                            # tivesse chegado.
+                            pass
+                        else:
+                            outcome = 'stopped_by_owner' if stop_flag['stop'] else 'manual_review_unknown'
+                            _comprando = False  # v22x37b: fim do
+                            # tail de compra
+                            return 'stop_borda'
                     if _demo96_paralelo or _multi_3b: # 3B: settle em task separada por contrato (o dono/assistente)
                         # v22x36zj: a liquidacao vira task paralela e o ciclo
                         # SEGUE para a borda seguinte (96 buys/dia). O desfecho

@@ -1,15 +1,22 @@
 """issue 70: achado_unico_na_janela so devolve
-'achado' com EXATAMENTE 1 contrato aberto do MESMO simbolo na janela da
-reserva. 0 = 'nao_achado'; 2+ ou preco ilegivel = 'ambiguidade'; forma
-errada = 'resposta_invalida'. Nunca no-buy, nunca achado por suposicao."""
+'achado' com EXATAMENTE 1 contrato aberto casando simbolo + tipo de
+contrato + stake + janela da reserva (criterio do dono: NUNCA adotar
+contrato aberto a mao ou de outro ciclo). 0 = 'nao_achado'; 2+, preco
+ilegivel ou quase-candidato (mesmo simbolo e janela, tipo/stake
+divergente) = 'ambiguidade'; forma errada = 'resposta_invalida'.
+Nunca no-buy, nunca achado por suposicao."""
 import json
 from decimal import Decimal
+
+import pytest
 
 from engine.data.deriv_demo_reconciliation import achado_unico_na_janela
 from test_forex_decision_evidence import NOW
 
 OBS = NOW + 5000
 SYM = 'frxGBPNZD'
+CT = 'CALL'
+PRICE = Decimal('1.00')
 
 
 def _port(contracts, rid=11):
@@ -18,15 +25,18 @@ def _port(contracts, rid=11):
                            portfolio=dict(contracts=contracts)))
 
 
-def _contrato(cid, symbol=SYM, purchase_ms=NOW, buy_price='1.00'):
-    return dict(contract_id=cid, symbol=symbol,
+def _contrato(cid, symbol=SYM, purchase_ms=NOW, buy_price='1.00',
+              contract_type=CT):
+    return dict(contract_id=cid, symbol=symbol, contract_type=contract_type,
                 purchase_time=purchase_ms // 1000, buy_price=buy_price)
 
 
 def _acha(port, obs=OBS, known=(), reserved_ms=NOW, symbol=SYM):
     return achado_unico_na_janela(port, portfolio_request_id=11,
                                   reserved_ms=reserved_ms, observed_ms=obs,
-                                  symbol=symbol, known_contract_ids=known)
+                                  symbol=symbol, contract_type=CT,
+                                  expected_price=PRICE,
+                                  known_contract_ids=known)
 
 
 def test_um_contrato_do_simbolo_na_janela_e_achado():
@@ -90,3 +100,39 @@ def test_simbolo_invalido_levanta():
     import pytest
     with pytest.raises(ValueError):
         _acha(_port([]), symbol='')
+
+
+def test_tipo_de_contrato_divergente_e_ambiguidade_nunca_adota():
+    # Mesmo simbolo e janela, mas PUT quando a proposta era CALL: contrato
+    # aberto a mao ou de outro ciclo — NUNCA candidato (criterio do dono).
+    r = _acha(_port([_contrato(111, contract_type='PUT')]))
+    assert r['status'] == 'ambiguidade'
+
+
+def test_stake_divergente_e_ambiguidade_nunca_adota():
+    # Mesmo simbolo/tipo/janela, preco diferente do ask da proposta.
+    r = _acha(_port([_contrato(111, buy_price='0.55')]))
+    assert r['status'] == 'ambiguidade'
+
+
+def test_tipo_ilegivel_em_linha_da_janela_e_ambiguidade():
+    c = _contrato(111)
+    del c['contract_type']
+    r = _acha(_port([c]))
+    assert r['status'] == 'ambiguidade'
+
+
+def test_tipo_e_stake_exatos_seguem_achado():
+    r = achado_unico_na_janela(
+        _port([_contrato(333, contract_type='PUT', buy_price='0.55')]),
+        portfolio_request_id=11, reserved_ms=NOW, observed_ms=OBS,
+        symbol=SYM, contract_type='PUT', expected_price=Decimal('0.55'))
+    assert r['status'] == 'achado' and r['contract_id'] == 333
+    assert r['buy_price'] == Decimal('0.55')
+
+
+def test_criterios_tipo_e_stake_sao_obrigatorios():
+    with pytest.raises(TypeError):
+        achado_unico_na_janela(_port([]), portfolio_request_id=11,
+                               reserved_ms=NOW, observed_ms=OBS, symbol=SYM,
+                               known_contract_ids=())
