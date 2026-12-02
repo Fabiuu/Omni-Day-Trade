@@ -1,0 +1,31 @@
+name: probe-real-signals
+"on":
+  push:
+    branches: ['probe/real-signals-20x-*']
+permissions:
+  contents: read
+jobs:
+  rep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        job: [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
+      - name: 30 repeticoes do teste sob contencao de CPU (xdist -n auto + queimadores)
+        run: |
+          for b in 1 2 3 4; do (timeout 1200 python -c 'while 1: pass' &) ; done
+          pass=0; fail=0
+          for i in $(seq 1 30); do
+            if python -m pytest -q -p no:cacheprovider -n auto --dist=loadfile tests/test_forex_public_catalog_process.py -k "real_signals_harness_ready_go_cleanup or test_wait_call or test_signal_repetition" 2>&1 | tail -3 | tee /tmp/o.txt | grep -q passed; then pass=$((pass+1)); else fail=$((fail+1)); cat /tmp/o.txt; fi
+          done
+          echo "RESULT pass=$pass fail=$fail"
+          [ "$fail" = 0 ]
