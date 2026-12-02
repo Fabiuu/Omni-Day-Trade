@@ -161,12 +161,17 @@ class DemoDispatchKernel:
         if not self._attempted or not self._written:raise ValueError('adopt_requires_written')
         if self._receipt is not None:raise ValueError('dispatch_conflicting_buy_receipt')
         if type(buy_price) is not Decimal:raise ValueError('typed_price_required')
+        # Criterio do dono: o recibo grava o buy_price REAL lido do
+        # portfolio (verdade da Deriv); o ask da proposta fica em campo
+        # SEPARADO (proposal_ask) para auditoria.
+        ask=Decimal(1) if self._price==1 else Decimal(repr(self._price))
         receipt=DemoBuyReceipt(contract_id,_account_ref(self._binding.scope),self._rid,
-            Decimal(1) if self._price==1 else Decimal(repr(self._price)))
+            buy_price,proposal_ask=ask)
         persist_demo_buy_receipt(self._conn,binding=self._binding,context=self._context,receipt=receipt)
         self._receipt=receipt
         return dict(status='bought_unrecorded_awaiting_settlement',environment='demo',
-            retry_buy=False,execution_allowed=False,purchase_allowed=False,reconciled=True)
+            retry_buy=False,execution_allowed=False,purchase_allowed=False,reconciled=True,
+            proposal_ask=ask)
 
     def record_buy_receipt(self,raw):
         # Drain cancellation may leave a real frame. Permit saving a later exact

@@ -123,8 +123,6 @@ def test_tipo_ilegivel_em_linha_da_janela_e_ambiguidade():
 
 
 def test_tipo_e_stake_exatos_seguem_achado():
-    r = _acha(_port([_contrato(333, contract_type='PUT', buy_price='0.55')]),
-              )
     r = achado_unico_na_janela(
         _port([_contrato(333, contract_type='PUT', buy_price='0.55')]),
         portfolio_request_id=11, reserved_ms=NOW, observed_ms=OBS,

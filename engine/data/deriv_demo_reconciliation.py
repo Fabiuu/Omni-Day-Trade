@@ -16,6 +16,12 @@ class DemoBuyReceipt:
     account_ref: str=field(repr=False)
     request_id: int
     buy_price: Decimal=Decimal(1)
+    # issue 70 (criterio do dono): na adocao pos-recibo-perdido o recibo
+    # grava o buy_price REAL do portfolio e o ask da proposta fica AQUI,
+    # em campo separado, para auditoria. None no recibo do fluxo normal.
+    # compare=False: a chegada tardia do recibo real (parse, sem ask) nao
+    # pode virar conflito falso contra o recibo adotado.
+    proposal_ask: Decimal=field(default=None,compare=False)
 
 
 @dataclass(frozen=True)
@@ -181,22 +187,30 @@ def parse_demo_poc_settlement(raw,*,request_id,contract_id,account_ref,reserved_
 # estourada, feitas depois do prazo, sem NENHUM contrato candidato na janela
 # da reserva. Qualquer duvida = manual_review (nunca chute por preco/janela).
 def achado_unico_na_janela(portfolio_raw,*,portfolio_request_id,reserved_ms,observed_ms,
-                           symbol,known_contract_ids=()):
+                           symbol,contract_type,expected_price,known_contract_ids=()):
     """Espelho de prova_sem_compra para o caso ACHADO (issue 70, criterio do
-issue 70): o recibo do buy se perdeu (race da borda) e o portfolio
+    dono): o recibo do buy se perdeu (race da borda) e o portfolio
     read-only responde se a Deriv comprou. 'achado' SOMENTE com EXATAMENTE 1
-    contrato aberto do MESMO simbolo (campo symbol exato - linha sem symbol
-    legivel NUNCA e candidata) e purchase_time na janela
+    contrato aberto casando os QUATRO criterios (nunca adotar contrato
+    aberto a mao ou de outro ciclo): symbol exato (linha sem symbol legivel
+    NUNCA e candidata), contract_type exato, buy_price == expected_price
+    (stake; o ask da proposta) e purchase_time na janela
     [reserved_ms-10s, observed_ms+30s], contract_id fora de
-    known_contract_ids. 0 candidatos = 'nao_achado'; 2+ ou candidato com
-    preco ilegivel = 'ambiguidade' (nunca parecer vazio limpo); desvio de
-    forma = 'resposta_invalida'. profit_table NAO entra: sem campo de
-    simbolo, nao amarra o contrato a ESTA intent."""
+    known_contract_ids. 0 candidatos = 'nao_achado'; 2+, candidato com
+    preco ilegivel ou QUASE-candidato (mesmo simbolo e janela, tipo ou
+    stake divergente/ilegivel) = 'ambiguidade' (nunca parecer vazio limpo);
+    desvio de forma = 'resposta_invalida'. profit_table NAO entra: sem
+    campo de simbolo, nao amarra o contrato a ESTA intent."""
     import hashlib
     def falha(motivo,**extra):
         return dict(status=motivo,no_buy_proven=False,retry_buy=False,**extra)
     if type(symbol) is not str or not symbol:
         raise ValueError('invalid_symbol')
+    if type(contract_type) is not str or not contract_type:
+        raise ValueError('invalid_contract_type')
+    if (type(expected_price) is not Decimal or not expected_price.is_finite()
+            or expected_price<=0):
+        raise ValueError('invalid_expected_price')
     known=frozenset(known_contract_ids or ())
     lo,hi=(reserved_ms-10000)//1000,(observed_ms+30000)//1000
     try:
@@ -207,10 +221,12 @@ issue 70): o recibo do buy se perdeu (race da borda) e o portfolio
     if type(abertos) is not list or any(type(r) is not dict for r in abertos):
         return falha('resposta_invalida')
     ev=dict(reserved_ms=reserved_ms,observed_ms=observed_ms,janela_s=[lo,hi],symbol=symbol,
+        contract_type=contract_type,expected_price=str(expected_price),
         portfolio_contratos=len(abertos),
         portfolio_sha256=hashlib.sha256(portfolio_raw if type(portfolio_raw) is bytes else portfolio_raw.encode()).hexdigest())
     cands=[]
     ilegivel=False
+    quase=False
     for r in abertos:
         if r.get('symbol')!=symbol:continue
         cid=r.get('contract_id')
@@ -223,8 +239,14 @@ issue 70): o recibo do buy se perdeu (race da borda) e o portfolio
             ilegivel=True;continue
         if bp is None:
             ilegivel=True;continue
+        # Mesmo simbolo e janela, mas tipo ou stake divergente/ilegivel:
+        # contrato aberto a mao ou de outro ciclo - NUNCA candidato e o
+        # resultado NUNCA pode parecer 'vazio limpo' (ambiguidade).
+        ct=r.get('contract_type')
+        if type(ct) is not str or ct!=contract_type or bp!=expected_price:
+            quase=True;continue
         cands.append((cid,bp,pt))
-    if ilegivel or len(cands)>1:return falha('ambiguidade',evidence=ev)
+    if ilegivel or quase or len(cands)>1:return falha('ambiguidade',evidence=ev)
     if not cands:return falha('nao_achado',evidence=ev)
     cid,bp,pt=cands[0]
     return dict(status='achado',no_buy_proven=False,retry_buy=False,

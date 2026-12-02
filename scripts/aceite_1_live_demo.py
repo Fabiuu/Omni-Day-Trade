@@ -10650,6 +10650,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'fallback_tentado', 'recuperado_no_boot',
             'cob_borda_epoch', 'cob_elegiveis', 'cob_despachadas',
             'cob_pipe_cancelado',
+            # issue 70 fatia 2b (criterio do dono): resultado da
+            # reconciliacao do recibo perdido e o ask da proposta gravado
+            # a parte para auditoria (o recibo leva o buy_price REAL).
+            'achado', 'proposal_ask',
             'fila_suprimidas')}
         if (os.environ.get('ODT_RESUMO_FINAL') == '1'
                 and safe.get('symbol') and safe.get('gate_reason') != 'resumo_ciclo'):
@@ -12565,9 +12569,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     _p_raw, portfolio_request_id=_p_rid,
                                     reserved_ms=binding.created_ms,
                                     observed_ms=now_ms(), symbol=symbol,
+                                    # Criterio do dono: simbolo + tipo de
+                                    # contrato + stake + janela - NUNCA
+                                    # adotar contrato aberto a mao ou de
+                                    # outro ciclo.
+                                    contract_type=direction,
+                                    expected_price=(
+                                        Decimal(1) if kernel._price == 1
+                                        else Decimal(repr(kernel._price))),
                                     known_contract_ids=_conhecidos)
                                 if _ach.get('status') == 'achado':
-                                    kernel.adopt_reconciled(
+                                    _adop = kernel.adopt_reconciled(
                                         contract_id=_ach['contract_id'],
                                         buy_price=_ach['buy_price'])
                                     log_cycle(
@@ -12575,6 +12587,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         approved=True,
                                         gate_reason='recibo_perdido_adotado',
                                         contract_id=_ach['contract_id'],
+                                        # Auditoria: o recibo grava o
+                                        # buy_price REAL do portfolio; o
+                                        # ask da proposta fica a parte.
+                                        proposal_ask=str(
+                                            _adop['proposal_ask']),
                                         **_disp_diag)
                                     _adotado = True
                                 else:
