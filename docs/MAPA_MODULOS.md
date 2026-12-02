@@ -361,6 +361,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/storage/db.py`: Acesso ao SQLite. Completo: helpers prontos para todas as camadas.
 - `engine/storage/criterio_desligar.py` [sem-import]: Criterio PURO de desligamento de flag (fase 0, F3); sem wiring, sem DDL, sem IO; so padroniza decisao + aviso. {so testes importam; liga na F4 com decisao do dono}
 - `engine/storage/flags_episodio.py` [sem-import]: Framework de flags ODT_FLAG por episodio, SOMENTE LEITURA; flags so registram por episodio, nao mudam comportamento ainda (fase 0). {so testes importam; liga quando o dono escolher o consumidor}
+- `engine/storage/migracoes.py`: Runner de migracao do omni.db por PRAGMA user_version (#96): aditivo, backup + transacao, fail-closed se versao maior; chamado por engine/storage/db.py connect().
 - `engine/storage/medidor_acerto.py` [sem-import]: Medidor de acerto sinal x resultado, SOMENTE LEITURA do omni.db (fase 0). {alcancavel de engine/api/continuo_readonly.py (rota /continuo/medidor-acerto) quando a API sobe; sem raiz de script}
 - `engine/storage/forex_agent_settlement_json.py`: Per-agent settlement memory mirror; never fabricates votes or outcomes.
 - `engine/storage/forex_demo_memory_json.py`: Snapshot JSON atomico da memoria DEMO (recusas e stats do supervisor); espelho local, nao substitui ledger nem autoriza ordens.
