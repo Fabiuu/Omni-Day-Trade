@@ -115,6 +115,80 @@ class MedidorAcerto:
         
         return segmentos
     
+    def computar_acertos_episodio(self, episodio_id: str):
+        """Computa acertos para um episodio especifico e armazena na tabela medidor_acertos."""
+        try:
+            # Conexao de escrita para persistir os resultados
+            conn = sqlite3.connect(str(self.db_path), timeout=2)
+            conn.execute('PRAGMA journal_mode=WAL')
+            
+            # Computa segmentos
+            segmentos = self.computa_segmentos(conn)
+            
+            # Limpa dados antigos para este episodio
+            conn.execute('DELETE FROM medidor_acertos WHERE episodio_id = ?', (episodio_id,))
+            
+            # Insere novos dados agregados
+            for chave, dados in segmentos.items():
+                symbol, hora, direcao, agente = chave.split(':')
+                hora_int = int(hora)
+                
+                conn.execute('''
+                    INSERT INTO medidor_acertos 
+                    (par, hora, direcao, agente, acertos, erros, ev_total, ev_agregado, episodio_id, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (
+                    symbol, hora_int, direcao, agente,
+                    dados['wins'], dados['losses'], dados['ev'], dados['ev'],
+                    episodio_id, int(time.time() * 1000)
+                ))
+            
+            conn.commit()
+            conn.close()
+            
+        except (sqlite3.Error, OSError):
+            # Fail-closed: nao lanca excecao, apenas ignora
+            pass
+    
+    def obter_agregados_por_segmento(self, par: Optional[str] = None, hora: Optional[int] = None, direcao: Optional[str] = None):
+        """Obtem agregados por segmento, opcionalmente filtrados."""
+        try:
+            with self._ro() as conn:
+                query = 'SELECT par, hora, direcao, agente, acertos, erros, ev_total, ev_agregado FROM medidor_acertos WHERE 1=1'
+                params = []
+                
+                if par:
+                    query += ' AND par = ?'
+                    params.append(par)
+                if hora is not None:
+                    query += ' AND hora = ?'
+                    params.append(hora)
+                if direcao:
+                    query += ' AND direcao = ?'
+                    params.append(direcao)
+                
+                query += ' ORDER BY par, hora, direcao'
+                
+                rows = conn.execute(query, params).fetchall()
+                
+                resultados = []
+                for row in rows:
+                    resultados.append({
+                        'par': row[0],
+                        'hora': row[1],
+                        'direcao': row[2],
+                        'agente': row[3],
+                        'acertos': row[4],
+                        'erros': row[5],
+                        'ev_total': row[6],
+                        'ev_agregado': row[7]
+                    })
+                
+                return resultados
+                
+        except (sqlite3.Error, OSError):
+            return []
+    
     def ler_medidor(self) -> Dict:
         """Le estado atual do medidor (readonly)."""
         try:
@@ -151,4 +225,3 @@ def get_medidor(db_path: str) -> MedidorAcerto:
     if _medidor_cache is None:
         _medidor_cache = MedidorAcerto(db_path)
     return _medidor_cache
-
