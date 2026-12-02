@@ -244,9 +244,9 @@ function Write-SupervisorAlert([hashtable]$Trial, [string]$Msg) {
   (@{ts=(Get-Date -Format o);motivo=$Msg;origem='supervisor_producao'} |
     ConvertTo-Json -Compress) | Set-Content -Encoding UTF8 $halt
 }
-function Test-ParadaSolicitada([string]$StopPath, [string]$Stopo donoPath, [string]$HaltPath) {
+function Test-ParadaSolicitada([string]$StopPath, [string]$StopDonoPath, [string]$HaltPath) {
   # Devolve o nome do sentinela presente ou $null. Ordem: sagrada primeiro.
-  if (Test-Path $Stopo donoPath) { return 'STOP_DONO' }
+  if (Test-Path $StopDonoPath) { return 'STOP_DONO' }
   if (Test-Path $StopPath) { return 'STOP' }
   if (Test-Path $HaltPath) { return 'HALT_SISTEMA' }
   return $null
@@ -432,7 +432,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
   # automatica do sistema com motivo (o Driver pode limpar apos
   # diagnosticar). Os tres barram launch/relaunch.
   $stopPath = Join-Path $trial.WorkRoot 'STOP'
-  $stopo donoPath = Join-Path $trial.WorkRoot 'STOP_DONO'
+  $stopDonoPath = Join-Path $trial.WorkRoot 'STOP_DONO'
   $haltPath = Join-Path $trial.WorkRoot 'HALT_SISTEMA'
   Log ("sessao {0} dir={1} db={2} work={3} max_relancamentos={4} escada={5}" -f
        $trial.TrialId, $trial.TrialDir, $trial.DbPath, $trial.WorkRoot,
@@ -478,7 +478,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
   }
   try {
   while ($true) {
-    $parada = Test-ParadaSolicitada $stopPath $stopo donoPath $haltPath
+    $parada = Test-ParadaSolicitada $stopPath $stopDonoPath $haltPath
     if ($parada) {
       Log ($parada + ' presente antes de lancar: fim limpo SEM retentar')
       return 0
@@ -556,7 +556,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
           return 3
         }
       }
-      if (Test-ParadaSolicitada $stopPath $stopo donoPath $haltPath) {
+      if (Test-ParadaSolicitada $stopPath $stopDonoPath $haltPath) {
         $usedStop = $true
         Log 'STOP com runner vivo: aguardando encerramento gracioso'
         $graceEnd = $Cfg.StopGraceSeconds
@@ -641,7 +641,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
         return 3
       }
     }
-    $parada = Test-ParadaSolicitada $stopPath $stopo donoPath $haltPath
+    $parada = Test-ParadaSolicitada $stopPath $stopDonoPath $haltPath
     if ($parada) {
       Log ($parada + ' entre tentativas: fim limpo SEM retentar')
       return 0
@@ -703,7 +703,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
     }
     $totalRelaunches++
     $relaunchTimes += Now-Seconds
-    $parada = Test-ParadaSolicitada $stopPath $stopo donoPath $haltPath
+    $parada = Test-ParadaSolicitada $stopPath $stopDonoPath $haltPath
     if ($parada) {
       Log ($parada + ' durante pausa/backoff: fim limpo SEM retentar')
       return 0
