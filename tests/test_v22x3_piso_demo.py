@@ -194,15 +194,34 @@ async def test_perfil_demo_entra_abaixo_do_piso_marcado(tmp_path, monkeypatch,
         ['--dry-dispatch', '--perfil-demo-96'], 5)
     marcadas = [l for l in linhas
                 if l.get('payout_abaixo_piso') == 'sim']
-    assert len(marcadas) == 1, linhas
-    assert marcadas[0]['approved'] is True
-    mem = list((work / 'pair-memory').glob('pair-*.jsonl'))
+    # Layout atual (v22x37a, fallback E-8/fila_borda): o DEMO-96 entra em
+    # TODA borda da fila, um par por borda. Invariantes (Fabin 13:12:35):
+    # (1) exatamente 1 marcada por par da fila, nunca mais;
+    pares = sorted(runner.PAIRS)
+    assert sorted(m['symbol'] for m in marcadas) == pares, marcadas
+    # (2) cada uma aprovada e marcada pelo motivo payout_abaixo_piso;
+    assert all(m['approved'] is True for m in marcadas), marcadas
+    mem = sorted((work / 'pair-memory').glob('pair-*.jsonl'))
     assert mem, 'memoria do par nao gravada'
-    eventos = [json.loads(l) for l in mem[0].read_text().splitlines()]
+    eventos = [json.loads(l) for m in mem
+               for l in m.read_text().splitlines()]
     assert any(e['kind'] == 'decision'
                and e['payload'].get('payout_abaixo_piso') is True
                for e in eventos), eventos
-    # dry: NENHUM frame BUY no transporte
+    # (3) dry: NENHUM frame BUY no transporte
     c = sqlite3.connect(db)
+    assert c.execute('SELECT count(*) FROM orders').fetchone()[0] == 0
+    c.close()
+    # (4) caso negativo no mesmo teste (Fabin 13:12:35): perfil REAL
+    # (sem --perfil-demo-96), mesmo payout 1.69 abaixo do piso =>
+    # ZERO entradas (sem marcada, sem aprovado, sem ordem).
+    real_dir = tmp_path / 'real'
+    real_dir.mkdir()
+    code2, linhas2, work2, db2 = await _roda(
+        real_dir, monkeypatch, capsys, 1.69, ['--dry-dispatch'], 5)
+    assert not [l for l in linhas2
+                if l.get('payout_abaixo_piso') == 'sim'], linhas2
+    assert not [l for l in linhas2 if l.get('approved') is True], linhas2
+    c = sqlite3.connect(db2)
     assert c.execute('SELECT count(*) FROM orders').fetchone()[0] == 0
     c.close()
