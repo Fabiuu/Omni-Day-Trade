@@ -156,6 +156,7 @@ engine/signals/volume_profile.py
 engine/signals/vwap.py
 engine/stats/history.py
 engine/storage/continuo_status.py
+engine/storage/criterio_desligar.py
 engine/storage/flags_episodio.py
 engine/storage/forex_demo_state.py
 engine/storage/forex_shadow_json_export.py
