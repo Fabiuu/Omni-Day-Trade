@@ -1,5 +1,28 @@
 # HANDOFF fase 0 (medidor + flags) — uma fatia por sessao
 
+## Plano F1-F4 + criterio (ordem vigente, sem DDL temporario)
+
+Ordem de execucao: F3 -> #96 (migracao PRAGMA user_version) -> F1 -> F2 -> F4.
+
+- F3 (PR #99): criterio PURO de desligar em engine/storage/criterio_desligar.py.
+  Regra: amostra suficiente (n_ops >= 30 OU dias >= 3) E performance PIOR que o
+  baseline do MESMO segmento (par, horario) -> decisao 'desligar' + aviso pronto.
+  Metrica: EV medio (taxa de acerto quando EV ausente). Fail-closed: entrada
+  invalida levanta ValueError; sem baseline comparavel = amostra_insuficiente.
+- #96: runner de migracao com PRAGMA user_version (omni.db hoje NAO tem
+  user_version; connect() roda schema.sql + ensure_cut_epoch + migra_conta_v22n;
+  medidor_acertos e criada em runtime). Pre-requisito da #8 e do instalador final.
+- F1: tabela episodio_flags SOBRE a migracao (sem CREATE temporario adiantado).
+- F2: medidor segmentado tambem POR FLAG (consome episodio_flags).
+- F4: switching real (desliga a flag de fato) — SO com diff pro dono antes.
+- Fase A: so depois da F4 e da suite em 0 falhas.
+
+Criterio de desligar (texto vigente): (n_ops >= 30 ou dias >= 3) vs baseline do
+mesmo par/horario, performance pior -> desliga e avisa; religar so com OK do dono.
+
+## Historico de sessoes (antigo)
+
+
 Leia /home/vscode/codex_task_fase0.txt para as REGRAS completas (heredoc, sem subagentes, commit+push por grupo pequeno, zero PII, fail-closed, INVENTARIO no mesmo commit se o grafo mudar, suite full = Actions).
 
 ## Feito
