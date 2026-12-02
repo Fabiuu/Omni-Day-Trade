@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 112; no perfil: 33; com nota: 13.
+- flags lidas no codigo: 119; no perfil: 33; com nota: 13.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -44,6 +44,13 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_FASES_LOG | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_FEED_WARMUP | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 4 | (sem nota) | (sem nota) |
 | ODT_FILA_BORDA_RESUMIDA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
+| ODT_FLAG | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
+| ODT_FLAG_ | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
+| ODT_FLAG_ENABLE_ATLAS_ADJUSTMENT | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
+| ODT_FLAG_ENABLE_PROFIT_FLOOR | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
+| ODT_FLAG_ENABLE_QUORUM_CHECK | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
+| ODT_FLAG_ENABLE_RISK_MANAGEMENT | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
+| ODT_FLAG_ENABLE_TOKEI_GATE | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
 | ODT_FOREX_NEWS_DB | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 14 | (sem nota) | (sem nota) |
 | ODT_FOREX_NEWS_STATUS | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 7 | (sem nota) | (sem nota) |
 | ODT_FOREX_SO_8_DIRECAO | `1` | engine/agents/directional_selection.py, scripts/launcher_demo_continuo.py | 1 | Seletor forex so com os 8 agentes de direcao (ligado no perfil) | Tirar do perfil |

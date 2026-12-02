@@ -15,6 +15,7 @@ import time
 from fastapi import FastAPI, HTTPException
 
 from engine.storage import continuo_status as _cont
+from engine.storage.medidor_acerto import get_medidor
 
 
 def create_app(*, database_path=None, host_root=None):
@@ -99,6 +100,16 @@ def create_app(*, database_path=None, host_root=None):
                                 if os.path.exists(ciclo) else None)
             rel['aviso'] = AVISO
             return rel
+        except (sqlite3.Error, OSError, TypeError, KeyError):
+            raise HTTPException(503, 'Medidor de acerto indisponivel') from None
+
+    @app.get('/continuo/medidor-acerto')
+    def medidor_acerto():
+        # Medidor de acerto por segmento (par, hora, direcao, agente).
+        # Somente leitura, fail-closed, sem alteracao de fluxo.
+        try:
+            medidor = get_medidor(_db())
+            return medidor.ler_medidor()
         except (sqlite3.Error, OSError, TypeError, KeyError):
             raise HTTPException(503, 'Medidor de acerto indisponivel') from None
 
