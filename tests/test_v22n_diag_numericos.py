@@ -213,7 +213,7 @@ def test_export_linha_com_reason_detail_e_snapshot(tmp_path):
                                     granularity_s=60, gross_payout=1.95)}
     _export_votes_jsonl(tmp_path, 'R_100:1:61', collected, agents=[_Ag()],
                         contexts=contexts, utc=lambda: 1760000000.0)
-    linha = json.loads((tmp_path / 'votes-2025-10-09.jsonl')
+    linha = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl')
                        .read_text().splitlines()[0])
     voto = linha['votes']['timemachine']
     assert voto['reason_detail'] == {'reason_detail': 'returns_short',
@@ -237,7 +237,7 @@ def test_export_sem_diag_byte_identico_ao_contrato_v22j(tmp_path):
                       reason_code='call')}}
     _export_votes_jsonl(tmp_path, 'EURUSD:100:160', collected,
                         agents=[_Ag()], utc=lambda: 1760000000.0)
-    linha = json.loads((tmp_path / 'votes-2025-10-09.jsonl')
+    linha = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl')
                        .read_text().splitlines()[0])
     assert linha['votes']['favor'] == dict(
         direction='CALL', confidence=0.7, rationale='fluxo comprador',
@@ -332,7 +332,7 @@ def test_export_fumi_input_refs_do_pacote(tmp_path):
     _export_votes_jsonl(tmp_path, 'EURUSD:100:160', collected,
                         agents=[_Ag()], contexts=contexts,
                         utc=lambda: 1760000000.0)
-    linha = json.loads((tmp_path / 'votes-2025-10-09.jsonl')
+    linha = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl')
                        .read_text().splitlines()[0])
     voto = linha['votes']['analyst_news']
     # contrato v22j intacto + chave aditiva
@@ -367,7 +367,7 @@ def test_export_fumi_sem_pacote_linha_byte_identica(tmp_path):
         _export_votes_jsonl(tmp_path, 'EURUSD:100:160', collected,
                             agents=[_Ag()], contexts=ctx,
                             utc=lambda: 1760000000.0)
-        linha = json.loads((tmp_path / 'votes-2025-10-09.jsonl')
+        linha = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl')
                            .read_text().splitlines()[-1])
         assert linha['votes']['analyst_news'] == dict(
             status='unavailable', direction=None, confidence=None,
@@ -398,7 +398,7 @@ def test_export_fumi_refs_itens_malformados_ignorados(tmp_path):
     _export_votes_jsonl(tmp_path, 'EURUSD:100:160', collected,
                         agents=[_Ag()], contexts=contexts,
                         utc=lambda: 1760000000.0)
-    linha = json.loads((tmp_path / 'votes-2025-10-09.jsonl')
+    linha = json.loads((tmp_path / 'votes-utc-2025-10-09.jsonl')
                        .read_text().splitlines()[0])
     # so o item com source+id validos entra; title ausente nao e inventado
     assert linha['votes']['analyst_news']['input_refs'] == [
