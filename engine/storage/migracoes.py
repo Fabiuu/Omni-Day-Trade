@@ -4,9 +4,13 @@ Regras: so ADITIVO (nunca remove nem renomeia tabela/coluna); cada passo
 sobe o user_version de N-1 para N dentro da MESMA transacao (BEGIN
 IMMEDIATE ... COMMIT): falhou, ROLLBACK e o banco fica como estava.
 Fail-closed: user_version MAIOR que o conhecido (banco de versao mais
-nova) levanta MigracaoErro e nada e escrito. Banco ja existente recebe
-copia de seguranca (API de backup do SQLite) ANTES do primeiro passo
-pendente. Idempotente: na versao atual nao faz nada (sem backup).
+nova) levanta MigracaoErro e nada e escrito. Lock: busy_timeout (30s) +
+retry com backoff no BEGIN IMMEDIATE; se ainda travar, MigracaoErro claro
+(nunca segue sem migrar). Quem perdeu a corrida relê user_version DEPOIS do
+lock e vira no-op. Banco ja existente recebe copia de seguranca pela API
+.backup() do SQLite (segura com WAL), na subpasta backups/ ao lado do banco,
+nome com versao+timestamp, mantendo os 5 ultimos. Idempotente: na versao
+atual nao faz nada (sem backup).
 
 Baseline v1 = o que o connect() ja garantia a cada abertura: coluna
 conta em signals/votes/decisions (migra_conta_v22n) + tabela
@@ -42,19 +46,60 @@ def versao_atual() -> int:
     return MIGRACOES[-1][0] if MIGRACOES else 0
 
 
+BUSY_TIMEOUT_MS = 30000
+TENTATIVAS_LOCK = 4
+BACKOFF_S = 0.5
+BACKUPS_MANTIDOS = 5
+PASTA_BACKUPS = 'backups'
+
+
 def _backup(conn: sqlite3.Connection, db_path: Path, de_versao: int) -> Path:
-    destino = db_path.with_name(
-        f'{db_path.name}.bak-pre-migracao-v{de_versao}-{int(time.time())}')
+    pasta = db_path.parent / PASTA_BACKUPS
+    pasta.mkdir(parents=True, exist_ok=True)
+    destino = pasta / f'{db_path.name}.v{de_versao}-{time.time_ns()}.bak'
+    # A conexao que migra ja segura o lock de escrita (backup a partir dela
+    # trava); leitor separado ve o snapshot pre-migracao (consistente, WAL ok).
+    src = sqlite3.connect(str(db_path))
     dst = sqlite3.connect(str(destino))
     try:
-        conn.backup(dst)
+        src.backup(dst)  # API de backup do SQLite: consistente com WAL
     finally:
         dst.close()
+        src.close()
+    _poda_backups(pasta, db_path.name)
     return destino
 
 
+def _poda_backups(pasta: Path, nome_db: str) -> None:
+    antigos = sorted(pasta.glob(f'{nome_db}.v*.bak'),
+                     key=lambda q: (q.stat().st_mtime_ns, q.name))
+    for q in antigos[:-BACKUPS_MANTIDOS]:
+        q.unlink()
+
+
+def _begin_com_retry(conn: sqlite3.Connection, tentativas: int,
+                     backoff_s: float) -> None:
+    ultimo = None
+    for n in range(max(1, tentativas)):
+        try:
+            conn.execute('BEGIN IMMEDIATE')
+            return
+        except sqlite3.OperationalError as exc:
+            msg = str(exc).lower()
+            if 'locked' not in msg and 'busy' not in msg:
+                raise
+            ultimo = exc
+            if n + 1 < tentativas:
+                time.sleep(backoff_s * (2 ** n))
+    raise MigracaoErro(f'banco travado: nao foi possivel obter o lock de '
+                       f'migracao ({ultimo}); migracao NAO aplicada')
+
+
 def aplica_migracoes(conn: sqlite3.Connection, db_path: Optional[str] = None,
-                     backup: bool = False) -> int:
+                     backup: bool = False, *,
+                     busy_timeout_ms: int = BUSY_TIMEOUT_MS,
+                     tentativas: int = TENTATIVAS_LOCK,
+                     backoff_s: float = BACKOFF_S) -> int:
     """Sobe o banco ate versao_atual(); devolve o user_version final."""
     alvo = versao_atual()
     atual = conn.execute('PRAGMA user_version').fetchone()[0]
@@ -64,14 +109,19 @@ def aplica_migracoes(conn: sqlite3.Connection, db_path: Optional[str] = None,
         return atual
     if conn.in_transaction:
         conn.commit()
-    if backup and db_path:
-        _backup(conn, Path(db_path), atual)
-    conn.execute('BEGIN IMMEDIATE')
+    conn.execute(f'PRAGMA busy_timeout = {int(busy_timeout_ms)}')
+    _begin_com_retry(conn, tentativas, backoff_s)
     try:
-        # relê dentro do lock: outro processo pode ter migrado entre a leitura e o BEGIN
+        # relê DEPOIS do lock: quem perdeu a corrida ve a versao nova e vira no-op
         atual = conn.execute('PRAGMA user_version').fetchone()[0]
         if atual > alvo:
             raise MigracaoErro(f'user_version {atual} maior que o conhecido {alvo}')
+        if atual == alvo:
+            conn.rollback()
+            return atual
+        if backup and db_path:
+            # .backup() sob o lock de escrita: copia consistente do estado pre-migracao
+            _backup(conn, Path(db_path), atual)
         for versao, passo in MIGRACOES:
             if versao > atual:
                 passo(conn)

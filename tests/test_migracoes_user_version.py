@@ -112,12 +112,12 @@ def test_idempotente_duas_aberturas_mesmo_resultado(tmp_path):
     _banco_vivo_com_dados(db)
     connect(str(db)).close()
     snap1, uv1 = _snapshot(db), _uv(db)
-    baks1 = sorted(p.name for p in tmp_path.glob('*.bak-*'))
+    baks1 = sorted(p.name for p in tmp_path.rglob('*.bak'))
     connect(str(db)).close()
     connect(str(db)).close()
     assert _snapshot(db) == snap1 and _uv(db) == uv1 == 1
     # na versao atual nao ha novo backup
-    assert sorted(p.name for p in tmp_path.glob('*.bak-*')) == baks1
+    assert sorted(p.name for p in tmp_path.rglob('*.bak')) == baks1
 
 
 def test_fail_closed_user_version_maior_que_o_conhecido(tmp_path):
@@ -128,7 +128,7 @@ def test_fail_closed_user_version_maior_que_o_conhecido(tmp_path):
     with pytest.raises(MigracaoErro):
         connect(str(db))
     assert _uv(db) == 99 and _snapshot(db) == antes  # nada escrito
-    assert not list(tmp_path.glob('*.bak-*'))  # nem backup
+    assert not list(tmp_path.rglob('*.bak'))  # nem backup
 
 
 def test_backup_antes_do_passo_e_igual_ao_original(tmp_path):
@@ -138,7 +138,7 @@ def test_backup_antes_do_passo_e_igual_ao_original(tmp_path):
     shutil.copy(db, orig)
     antes = _snapshot(orig)
     connect(str(db)).close()
-    baks = list(tmp_path.glob('omni.db.bak-pre-migracao-v0-*'))
+    baks = list((tmp_path / 'backups').glob('omni.db.v0-*.bak'))
     assert len(baks) == 1
     assert _snapshot(baks[0]) == antes and _uv(baks[0]) == 0
 
@@ -147,7 +147,7 @@ def test_banco_novo_nao_gera_backup_e_sobe_para_a_versao_atual(tmp_path):
     db = tmp_path / 'novo' / 'omni.db'
     connect(str(db)).close()
     assert _uv(db) == versao_atual()
-    assert not list(db.parent.glob('*.bak-*'))
+    assert not list(db.parent.rglob('*.bak'))
 
 
 def test_transacao_falha_no_meio_faz_rollback_total(tmp_path, monkeypatch):
@@ -173,10 +173,113 @@ def test_transacao_falha_no_meio_faz_rollback_total(tmp_path, monkeypatch):
     conn.close()
     assert _uv(db) == 0  # versao nao subiu (nem a do passo 1)
     assert _snapshot(db) == antes  # nenhuma tabela criada
-    assert len(list(tmp_path.glob('omni.db.bak-pre-migracao-v0-*'))) == 1  # backup feito antes
+    assert len(list((tmp_path / 'backups').glob('omni.db.v0-*.bak'))) == 1  # backup feito antes
 
 
 def test_default_de_producao_connect_sem_argumentos_extras():
     import inspect
     assert list(inspect.signature(connect).parameters) == ['db_path']
     assert versao_atual() == 1
+
+
+def test_backup_com_wal_ativo_contem_o_que_so_esta_no_wal(tmp_path):
+    db = tmp_path / 'omni.db'
+    _banco_vivo_com_dados(db)
+    seg = sqlite3.connect(str(db))
+    assert seg.execute('PRAGMA journal_mode=WAL').fetchone()[0] == 'wal'
+    seg.execute('PRAGMA wal_autocheckpoint=0')
+    seg.execute("INSERT INTO journal (ts, kind, payload) VALUES (999, 'so_no_wal', '{}')")
+    seg.commit()  # linha confirmada, ainda no -wal (sem checkpoint)
+    assert (tmp_path / 'omni.db-wal').stat().st_size > 0
+    conn = sqlite3.connect(str(db))
+    aplica_migracoes(conn, str(db), backup=True)
+    conn.close()
+    seg.close()
+    bak = list((tmp_path / 'backups').glob('omni.db.v0-*.bak'))
+    assert len(bak) == 1
+    c = sqlite3.connect(str(bak[0]))
+    try:
+        assert c.execute("SELECT count(*) FROM journal WHERE kind='so_no_wal'").fetchone()[0] == 1
+    finally:
+        c.close()
+    # prova de que copia de arquivo perderia a linha: o .db sozinho nao a tem no momento do backup
+    # (garantido por wal_autocheckpoint=0 + wal nao vazio acima)
+
+
+def test_lock_contention_espera_e_migra(tmp_path):
+    import threading
+    import time as _t
+    db = tmp_path / 'omni.db'
+    _banco_vivo_com_dados(db)
+    bloqueador = sqlite3.connect(str(db), isolation_level=None, check_same_thread=False)
+    bloqueador.execute('BEGIN IMMEDIATE')
+
+    def solta():
+        _t.sleep(0.6)
+        bloqueador.execute('ROLLBACK')
+
+    th = threading.Thread(target=solta)
+    th.start()
+    conn = sqlite3.connect(str(db))
+    v = aplica_migracoes(conn, str(db), backup=True, busy_timeout_ms=200, tentativas=6, backoff_s=0.2)
+    th.join()
+    conn.close(); bloqueador.close()
+    assert v == 1 and _uv(db) == 1
+
+
+def test_lock_que_nao_solta_da_erro_claro_e_nao_migra(tmp_path):
+    db = tmp_path / 'omni.db'
+    _banco_vivo_com_dados(db)
+    antes = _snapshot(db)
+    bloqueador = sqlite3.connect(str(db), isolation_level=None, check_same_thread=False)
+    bloqueador.execute('BEGIN IMMEDIATE')
+    conn = sqlite3.connect(str(db))
+    with pytest.raises(MigracaoErro, match='NAO aplicada'):
+        aplica_migracoes(conn, str(db), backup=True, busy_timeout_ms=50, tentativas=2, backoff_s=0.05)
+    conn.close()
+    bloqueador.execute('ROLLBACK'); bloqueador.close()
+    assert _uv(db) == 0 and _snapshot(db) == antes  # nunca segue sem migrar
+    assert not list(tmp_path.rglob('*.bak'))
+
+
+def test_perdeu_a_corrida_rele_depois_do_lock_e_vira_noop(tmp_path, monkeypatch):
+    db = tmp_path / 'omni.db'
+    _banco_vivo_com_dados(db)
+    c1 = sqlite3.connect(str(db))
+    aplica_migracoes(c1, str(db), backup=False)  # "outro processo" migrou
+    c1.close()
+    snap = _snapshot(db)
+    chamadas = []
+    monkeypatch.setattr(migracoes, '_backup', lambda *a, **k: chamadas.append(1))
+    conn = sqlite3.connect(str(db))
+    # leitura PRE-lock mente (0): so a releitura apos o lock revela que ja esta na versao atual
+    real = conn
+
+    class Proxy:
+        def __init__(self): self.n = 0
+        def __getattr__(self, k): return getattr(real, k)
+        def execute(self, sql, *a):
+            if sql == 'PRAGMA user_version' and self.n == 0:
+                self.n += 1
+                return real.execute('SELECT 0')
+            return real.execute(sql, *a)
+    v = aplica_migracoes(Proxy(), str(db), backup=True)
+    conn.close()
+    assert v == 1 and chamadas == [] and _snapshot(db) == snap  # no-op, sem backup
+
+
+def test_retencao_mantem_os_5_ultimos(tmp_path):
+    db = tmp_path / 'omni.db'
+    pasta = tmp_path / 'backups'
+    pasta.mkdir()
+    import os
+    for i in range(7):
+        q = pasta / f'omni.db.v0-{1000 + i}.bak'
+        q.write_bytes(b'x')
+        os.utime(q, (1000 + i, 1000 + i))
+    _banco_vivo_com_dados(db)
+    connect(str(db)).close()  # cria o 8o backup e poda
+    restantes = sorted(q.name for q in pasta.glob('*.bak'))
+    assert len(restantes) == migracoes.BACKUPS_MANTIDOS == 5
+    assert 'omni.db.v0-1000.bak' not in restantes and 'omni.db.v0-1001.bak' not in restantes
+    assert any(n.startswith('omni.db.v0-') and int(n.split('-')[1].split('.')[0]) > 10**9 for n in restantes)  # o novo ficou
