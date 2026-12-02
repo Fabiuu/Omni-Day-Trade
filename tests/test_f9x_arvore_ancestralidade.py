@@ -32,4 +32,4 @@ def test_amostragem_5s_exige_creation_maior_que_a_do_pai():
 def test_controlador_sem_ascii_fora_e_comentario_registrado():
     src = _le(CONTROLADOR)
     src.encode('ascii')  # PS 5.1: ASCII-only
-    assert 'f9x (decisão registrada)' in src
+    assert 'f9x (decisao registrada)' in src
