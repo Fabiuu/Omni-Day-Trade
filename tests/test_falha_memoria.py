@@ -133,3 +133,21 @@ def test_helper_limita_log_mas_conta_tudo(caplog):
 
 def test_helper_nunca_levanta():
     assert fm.registra_falha(None, object(), agora='x') == 0
+
+
+def test_logger_quebrado_nao_levanta_e_o_contador_continua(monkeypatch):
+    class _LoggerQuebrado:
+        def error(self, *a, **k):
+            raise RuntimeError('logger quebrado')
+    monkeypatch.setattr(fm, '_LOG', _LoggerQuebrado())
+    # nao levanta, mesmo com o logger falhando
+    fm.registra_falha('w_log', ValueError('x'))
+    fm.registra_falha('w_log', ValueError('x'), agora=1e9)
+    assert fm.contadores()['w_log'] == 2
+
+
+def test_excecao_com_str_quebrado_nao_levanta():
+    class _Ruim(Exception):
+        def __str__(self):
+            raise RuntimeError('str quebrado')
+    assert fm.registra_falha('w_str', _Ruim()) >= 0
