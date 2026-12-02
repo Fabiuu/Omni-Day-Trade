@@ -5,6 +5,7 @@ from dataclasses import dataclass, asdict
 import json
 import time
 
+from engine.data.falha_memoria import registra_falha
 from engine.models import Regime
 from engine.ops.cut_epoch import read_cut_signal_id
 from engine.storage.db import log_journal
@@ -92,7 +93,8 @@ class Scoreboard:
                 latest_results[int(contract_id)] = (
                     int(row["id"]), won if isinstance(won, bool) else None, payload.get("evaluation_scope")
                 )
-            except (TypeError, ValueError, json.JSONDecodeError, AttributeError):
+            except (TypeError, ValueError, json.JSONDecodeError, AttributeError) as exc:
+                registra_falha('scoreboard_linha', exc)
                 continue
 
         eligible = set()
@@ -162,7 +164,8 @@ class Scoreboard:
                     won if isinstance(won, bool) else None,
                     close if valid_close else None, payload.get("evaluation_scope"),
                 )
-            except (TypeError, ValueError, json.JSONDecodeError, AttributeError):
+            except (TypeError, ValueError, json.JSONDecodeError, AttributeError) as exc:
+                registra_falha('scoreboard_linha', exc)
                 continue
 
         now = time.time()
@@ -211,7 +214,8 @@ class Scoreboard:
                 if payload.get("agent_name") == agent_name and payload.get("regime") == regime_value:
                     active = row["kind"] == "promotion"
                     break
-            except (TypeError, ValueError, json.JSONDecodeError, AttributeError):
+            except (TypeError, ValueError, json.JSONDecodeError, AttributeError) as exc:
+                registra_falha('scoreboard_linha', exc)
                 continue
         eligible, correct, accuracy = self.accuracy_stats(agent_name, regime)
         return {"agent_name": agent_name, "regime": regime_value, "active": active,

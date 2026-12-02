@@ -1,12 +1,12 @@
 ﻿# Driver diagnostic proposal. Must be reviewed and run only from commit archive.
 # Teste 5 de aceitacao (ensaio de recursos de 2h; registro:03 +
-# revisoes 00:42, decisão registrada): UMA execucao do runner no
+# revisoes 00:42, decisao registrada): UMA execucao do runner no
 # perfil DEMO sem ordens do ciclo real (--ensaio-recursos
 # --max-minutes-ensaio 120 --persist-panel-db, memoria ON, reconnect
 # ON, sonda de token a cada --token-probe-s 300) com amostrador a cada
 # 5s da ARVORE INTEIRA (runner + filhos via CIM) e, quando informado,
 # do PAINEL (-PainelPid: raiz do navegador/app aberto como no uso
-# real, identidade PID+CreationDate+path registrada; decisão registrada:
+# real, identidade PID+CreationDate+path registrada; decisao registrada:
 # o painel faz parte do app e entra na soma; SEM painel o validador
 # devolve PARCIAL rc 3, NUNCA recursos_ok). CSV em cultura INVARIANT,
 # UTF-8 sem BOM, UMA linha por processo por amostra:
@@ -23,7 +23,7 @@
 # NUNCA apaga ou escreve no app/db. Variaveis automaticas do PS
 # ($Pid, $Host, $Error, $Args, $Input, $Home, $Matches) NUNCA sao
 # usadas como parametro/variavel (bind falha em 5.1).
-# f9c (Driver 01:24, decisão registrada/02:02:56): CSV ganha a
+# f9c (Driver 01:24, decisao registrada/02:02:56): CSV ganha a
 # 6a coluna monotonic_s (Stopwatch do amostrador); o validador USA
 # monotonic_s e cpus_logicas do diagnostico (--diag OBRIGATORIO) e
 # EXIGE processos.csv (identidade) - passados por --diag,
@@ -41,7 +41,7 @@ param(
  [int]$AmostraSegundos=5,
  [int]$TokenProbeS=300,
  [int]$DeadlineSeconds=9000,
- # f9r (decisão registrada): persiste JSON ON por padrao; $true roda OFF
+ # f9r (decisao registrada): persiste JSON ON por padrao; $true roda OFF
  [bool]$PersistPanelJsonOff=$false,
  [string]$TrialDir=''
 )
@@ -74,7 +74,7 @@ $script:UltimoCtx=$null
 $script:PidsRegistrados=@{}
 function Tree-Members([int]$RootId,$RootCreation,[bool]$SoVenv=$true){
  $all=@(Get-CimInstance Win32_Process)
- # f9x (decisão registrada): ancestralidade REAL - um processo so entra na
+ # f9x (decisao registrada): ancestralidade REAL - um processo so entra na
  # arvore com CreationDate MAIOR que o do pai na cadeia (PID reutilizado
  # no meio da cadeia NAO arrasta processo alheio, ex. VPN 10532).
  $creationDates=@{};foreach($proc2 in $all){$creationDates[[int]$proc2.ProcessId]=$proc2.CreationDate}
@@ -146,7 +146,7 @@ function Write-Amostra([int]$TargetPid,[double]$TsEpoch,[string]$Papel,$ProcCim,
  if($null -eq $proc){return}
  $cpuTotal=$proc.CPU
  $rss=$proc.WorkingSet64
- # f9z (decisão registrada): Private Bytes/commit por processo JUNTO do
+ # f9z (decisao registrada): Private Bytes/commit por processo JUNTO do
  # working set - o Windows pode aparar o RSS de processo ocioso/
  # minimizado e a meta nao pode passar so por causa do trim (7a coluna
  # aditiva; o validador aceita os dois schemas).
@@ -187,7 +187,7 @@ try{
  # NUNCA relanca com sobreviventes: resto de arvore de teste aborta
  $resto=@(Get-CimInstance Win32_Process|Where-Object {$programs -contains $_.ExecutablePath -and $_.CommandLine -and $_.CommandLine.Contains('aceite_1_live_demo.py')})
  if($resto.Count -gt 0){throw ('SOBREVIVENTE_PRE_EXISTENTE:'+$resto.Count)}
- # painel (decisão registrada): raiz informada pelo operador, com
+ # painel (decisao registrada): raiz informada pelo operador, com
  # identidade registrada; ausencia = PARCIAL no validador
  $painelCim=$null
  if($PainelPid -gt 0){
@@ -204,7 +204,7 @@ try{
  $log=Join-Path $attDir 'exec.log';$err=Join-Path $attDir 'exec.err.log'
  $runId="trial_ensaio5_$ts-r001"
  $runner=$RepoDir.TrimEnd('\')+'\scripts\aceite_1_live_demo.py'
- # f9c (decisão registrada): argv = launcher de PRODUCAO (Build-RunnerArgv
+ # f9c (decisao registrada): argv = launcher de PRODUCAO (Build-RunnerArgv
  # do supervisor_producao.ps1) + flags do ensaio 5 por cima; params
  # RepoDir/OutDir/CodeHash sao repassados com os MESMOS valores (sem
  # captura extra: o dot-source nao declara os demais params do ensaio)

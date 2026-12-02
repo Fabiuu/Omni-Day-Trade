@@ -371,7 +371,7 @@ Check (($script:LogLines | Where-Object { $_ -match 'recusado: ausente' }).Count
 Reset-Case 'B'
 $script:RunnerScripts = @( (Spec-LimpoDrain $false), (Spec-LimpoDrain $false), (Spec-LimpoDrain $false) )
 $tsB = $script:NowLast - 10
-$rc = Invoke-SupervisorProducao (New-GateCfg (Gate-Json 'Driver(teste)' 'decisao registrada
+$rc = Invoke-SupervisorProducao (New-GateCfg (Gate-Json 'Driver(teste)' 'decisao registrada' $tsB))
 Check ($script:RunnerLaunches.Count -eq 2) 'B: relancou UMA vez (2 lancamentos)'
 Check (($script:LogLines | Where-Object { $_ -match 'gate nova tentativa liberado por Driver\(teste\)' }).Count -eq 1) 'B: log traz quem liberou'
 $fB = Gate-Files
@@ -383,7 +383,7 @@ Check ($rc -eq 0) 'B: 2a saida limpa sem novo gate para (rc 0)'
 Reset-Case 'C'
 $script:RunnerScripts = @( (Spec-LimpoDrain $false), (Spec-LimpoDrain $false) )
 $tsC = $script:NowLast - 1200
-$rc = Invoke-SupervisorProducao (New-GateCfg (Gate-Json 'Driver(teste)' 'decisao registrada
+$rc = Invoke-SupervisorProducao (New-GateCfg (Gate-Json 'Driver(teste)' 'decisao registrada' $tsC))
 Check ($rc -eq 0 -and $script:RunnerLaunches.Count -eq 1) 'C: nao relancou'
 Check (($script:LogLines | Where-Object { $_ -match 'recusado: expirado idade=\d+s' }).Count -eq 1) 'C: log diz expirado com a idade'
 $fC = Gate-Files

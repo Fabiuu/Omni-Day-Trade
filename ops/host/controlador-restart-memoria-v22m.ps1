@@ -1,5 +1,5 @@
 ﻿# Driver diagnostic proposal. Must be reviewed and run only from commit archive.
-# Teste 4 de aceitacao (decisão registrada; f7c: decisão registrada + revisao do
+# Teste 4 de aceitacao (decisao registrada; f7c: decisao registrada + revisao do
 # ): fechar e reabrir o app com a memoria salva, em CICLO REAL de
 # DEMO (sem --v20-smoke, com --persist-panel-db: o painel avaliado
 # persiste signals/votes REAIS e o caminho de ordem e saltado, ZERO
@@ -149,7 +149,7 @@ function Start-RunnerOnce([int]$Exec){
  # (default do build inalterado), sem ela o teste nao prova nada.
  # v22m2f7c: ciclo REAL sem --v20-smoke, com --persist-panel-db: o
  # painel avaliado persiste signals/votes REAIS no run.sqlite e o
- # caminho de ordem e saltado (ZERO ordens estrutural, decisão registrada).
+ # caminho de ordem e saltado (ZERO ordens estrutural, decisao registrada).
  $argLine=(@('-X','utf8','-I','-B',(Join-Path $PSScriptRoot 'runner-wrapper-nonadmin.py'),'--log',$log,'--',
   $runner,'--aceite1-live-demo','--synthetic-r100','--code-hash',$CodeHash,
   '--max-minutes','20','--db-path',$DbPath,'--work-root',$WorkRoot,
