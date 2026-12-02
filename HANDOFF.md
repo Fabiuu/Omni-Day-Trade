@@ -57,11 +57,15 @@ Leia /home/vscode/codex_task_fase0.txt para as REGRAS completas (heredoc, sem su
 ## Falta
 1. Fatia 2: PR draft + comentario na issue #63 (sem fechar).
 
-## Itens ordenados pelo dono em 02/12 (10:56 EST) e posicao definida as 10:59 EST
+## Itens ordenados pelo dono em 02/12 (10:56 EST), posicao definida 10:59 e rotulos corrigidos 11:04 EST
 Cada item tem flag propria (default LIGADA, ODT_FLAG_*) e medidor. Tudo no repo, entra na fase A pelo instalador final; nada e aplicado na PC. Wiring, runner e contrato do voto: diff ao dono antes do merge. A fila atual segue sem interrupcao.
 - (a) carimbar as flags ativas no cycle-log: entra junto da F2 (base do medidor por flag).
-- (c) consolidado de memoria nao grava (ODT_MEMORIA_CONSOLIDADA=1 mas a pasta consolidado nao existe com 539 registros): defeito, entra na trilha de correcoes ANTES da fase A. Achar a causa pelo traceback/log, corrigir, provar com teste.
+- (c) consolidado de memoria + log de hash/resumo do bloco de memoria e pre-treino injetado no prompt: trilha de correcoes ANTES da fase A (defeito; o log e como se prova que a memoria volta ao prompt). ODT_MEMORIA_CONSOLIDADA=1 mas a pasta consolidado nao existe com 539 registros. Achar a causa por traceback/log (hipotese a provar: a gravacao esta dentro de try que engole falha), corrigir, provar com teste.
 - (b) campo estruturado de evidencia e incerteza no voto: fase A.
-- (d) registrar hash/resumo do bloco de memoria e pre-treino injetado no prompt: fase A.
+- (d) guia unico de opcoes binarias (regras, payout, ponto de equilibrio, velas, padroes, formulas/indicadores) no prompt de todos os agentes: fase A.
 - (e) Mamoru (risk_debate) le votos e justificativas dos outros antes de votar, sem veto e sem peso extra; autoridade segue no RiskManager (ordem de 27/11): fase A.
-- (f) peso por agente E por par, entre metade e dobro (ordem de 27/11): fase A.
+- (f) peso por par = multiplicador 0,5 a 2,0 sobre o peso do agente (regra de 27/11), sem mexer na faixa 0,1 a 1,0 do confidence.py: fase A.
+
+## Decisoes do dono registradas (02/12)
+- F3: margem de 1 erro-padrao (decisao de 05:51 EST, delegada pelo dono).
+- Flags: se a gravacao de episodio_flags falha, a operacao NAO abre e o motivo e logado; o runner nao cai (decisao de 08:04 EST, delegada pelo dono).
