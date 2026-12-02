@@ -1,5 +1,5 @@
 name: auto-merge
-# Auto-merge (squash) SOMENTE para PRs do Dependabot (ordem do dono 01/12 23:45):
+# Auto-merge (squash) SOMENTE para PRs do Dependabot:
 # o auto-merge disparou sozinho 3x em PRs humanos (#81, #83, #84) antes da
 # revisao manual. O ruleset main-gate continua sendo o portao.
 on:
