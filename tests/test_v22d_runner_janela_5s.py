@@ -168,9 +168,20 @@ async def test_runner_r100_recusado_antes_do_dispatch(tmp_path, monkeypatch,
     monkeypatch.setattr(runner, 'create_demo_dispatch_kernel', espiao)
     tarefa = asyncio.ensure_future(
         fixes.dry._responder(ws_holder, stop_flag, clock))
+    # Fatia relogio (ordem 03:31:40): a recusa do R_100 e instantanea; o
+    # run so fechava no deadline de --max-minutes (300s) lido do
+    # monotonic REAL. Injeta monotonic rapido: mesmo desfecho documentado
+    # (rc 8, no_signal_documented) em segundos.
+    mono = {'t': 1_000_000.0}
+
+    def fake_monotonic():
+        mono['t'] += 25.0
+        return mono['t']
+
+    kw = fixes._r100_kwargs(tmp_path, monkeypatch, ws_holder, clock)
+    kw['monotonic'] = fake_monotonic
     try:
-        code = await runner.run(
-            **fixes._r100_kwargs(tmp_path, monkeypatch, ws_holder, clock))
+        code = await runner.run(**kw)
     finally:
         stop_flag['stop'] = True
         tarefa.cancel()
