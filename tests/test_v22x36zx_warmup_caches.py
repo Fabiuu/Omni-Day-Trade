@@ -61,6 +61,7 @@ async def test_warmup_compute_bloqueante_fora_do_loop(
     loop_ident = threading.get_ident()
     iniciado = threading.Event()
     libera = threading.Event()
+    terminou = threading.Event()
     threads_compute = []
     tick_com_compute_preso = []
 
@@ -71,6 +72,7 @@ async def test_warmup_compute_bloqueante_fora_do_loop(
             # Teto de seguranca p/ NUNCA pendurar o CI; se estourar,
             # o par fica frio e as provas de cache abaixo falham.
             libera.wait(timeout=120)
+        terminou.set()
         return {(3, 'rsi_extreme'): {'rate': 0.6, 'n': 40}}
 
     monkeypatch.setattr(bs, 'compute_base_study', compute_travado)
@@ -81,7 +83,9 @@ async def test_warmup_compute_bloqueante_fora_do_loop(
         while not iniciado.is_set():
             await asyncio.sleep(0.001)
         # ...e so chega aqui se o loop respondeu ENQUANTO o compute
-        # bloqueava: ordem logica, nao tempo.
+        # bloqueava: ordem logica, nao tempo. O compute TEM que estar
+        # preso neste instante (trava extra do dono 15:03:17):
+        assert not terminou.is_set(), 'compute terminou antes do tick do loop'
         tick_com_compute_preso.append(True)
         libera.set()
 
