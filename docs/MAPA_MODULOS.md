@@ -158,6 +158,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/economic_calendar.py`: Coletor interno do espelho semanal do calendário ForexFactory + parser ECB Statistical Calendar + parser FOMC Calendar.
 - `engine/data/evidence_contract.py`: Canonical local evidence gate. No fetch, provider execution or authority grants.
 - `engine/data/extra_data_adapters.py` [sem-import]: Bounded typed public-data adapters, disabled until host explicitly selects.
+- `engine/data/falha_memoria.py`: Falha de writer/leitor de memoria e licao: log de erro com motivo + contador por writer (alerta quando sobe); sem HALT; fail-open preservado.
 - `engine/data/fed_demo_window.py` [sem-import]: Offline DEMO helper for Fed statement window evaluation.
 - `engine/data/fed_policy.py`: FOMC statement time policy — pure function, no I/O.
 - `engine/data/ff_calendar.py`: Calendário FF: contexto DEMO, atualização explícita e fallback auditável.

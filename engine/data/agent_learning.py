@@ -669,7 +669,9 @@ def iter_lessons(directory, *, symbol=None, direction=None, regime=None,
             if type(lic) is not dict:
                 continue
             ops.append(lic)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as exc:
+            from engine.data.falha_memoria import registra_falha
+            registra_falha('licao_leitura', exc)
             continue
     ops.sort(key=lambda lic: -(lic.get('settled_at')
                                if type(lic.get('settled_at')) is int
@@ -737,7 +739,9 @@ def grava_consolidado_diario(directory, consolidado):
                 pass
             write_text_durable(alvo, texto)
             escritos += 1
-    except Exception:
+    except Exception as exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('consolidado', exc)
         return escritos
     return escritos
 
