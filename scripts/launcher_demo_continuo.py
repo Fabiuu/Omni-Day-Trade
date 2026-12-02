@@ -2100,8 +2100,15 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             if any(int(_n_sp) >= 2 for _n_sp in _bd['pares'].values()):
                 return _halt(cfg, 'par_bloqueado_2x_dia',
                              json.dumps(_bd['pares'], sort_keys=True))
-            _registra(cfg, {'evento': 'spawn', 'episodio': episodio,
-                            'borda_alvo': alvo})
+            # Condicao do dono 20:32: exclusao visivel no log (par +
+            # motivo + hora do registro, gravado por _registra).
+            _ev_spawn = {'evento': 'spawn', 'episodio': episodio,
+                         'borda_alvo': alvo}
+            if _bl_pares:
+                _ev_spawn['excluidos'] = sorted(_bl_pares)
+                _ev_spawn['motivo'] = 'par_bloqueado_manual_review'
+                _ev_spawn['ts'] = round(time.time(), 3)
+            _registra(cfg, _ev_spawn)
             t_spawn = agora()
             _cfg_ep = cfg
             _vigia = None
@@ -2213,7 +2220,8 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                         _registra(cfg, {
                             'evento': 'par_bloqueado_manual_review',
                             'episodio': episodio, 'borda_alvo': alvo,
-                            'returncode': rc, 'pares': sorted(_p3)})
+                            'returncode': rc, 'pares': sorted(_p3),
+                            'ts': round(time.time(), 3)})
                         piso = alvo + cfg.janela_s
                         quedas = []
                         terminou_episodio = True

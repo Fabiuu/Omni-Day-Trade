@@ -275,6 +275,76 @@ def read_continuo_ciclos(work_root, *, limit=50):
     return dict(schema_version=1, source='cycle_log', ciclos=ciclos)
 
 
+_ESTADOS_BLOQUEIO_PAR = ('unknown', 'uncertain')
+_MOTIVO_BLOQUEIO = {'unknown': 'manual_review_unknown',
+                    'uncertain': 'manual_review_reconnect_diverged'}
+
+
+def read_pares_bloqueados(db_path, *, work_root=None, now_epoch=None):
+    """Pares FORA do universo por bloqueio manual_review (issue 70 fatia
+    2b launcher, condicao do dono 20:32: a exclusao aparece no painel
+    com motivo e hora). Fonte da verdade do CONJUNTO bloqueado = DB
+    (order_intents em unknown/uncertain, a mesma leitura do spawn do
+    launcher); motivo/hora do bloqueio = ultimo evento
+    par_bloqueado_manual_review do launcher-continuo.jsonl (quando ha)
+    e contagens do dia = launcher-continuo-estado.json. Falha de
+    leitura = excecao (a rota devolve 503 honesto, nunca inventa)."""
+    p = Path(db_path).absolute()
+    if any(is_link(q) for q in (p, *p.parents)):
+        raise ValueError('symlink_forbidden')
+    if not p.is_file():
+        raise ValueError('database_required')
+    conn = sqlite3.connect('file:' + quote(str(p), safe='/') + '?mode=ro',
+                           uri=True, timeout=2)
+    try:
+        conn.execute('PRAGMA busy_timeout=3000')
+        rows = conn.execute(
+            "SELECT scope,state,created_ms FROM order_intents"
+            " WHERE state IN ('unknown','uncertain')"
+            " ORDER BY created_ms").fetchall()
+    finally:
+        conn.close()
+    eventos = {}
+    contagens = {}
+    dia = None
+    if work_root:
+        raiz = Path(work_root)
+        for obj in _tail_linhas(raiz / 'launcher-continuo.jsonl'):
+            if obj.get('evento') != 'par_bloqueado_manual_review':
+                continue
+            for sym in (obj.get('pares') or []):
+                eventos[sym] = dict(ts=obj.get('ts'),
+                                    episodio=obj.get('episodio'))
+        try:
+            est = json.loads(
+                (raiz / 'launcher-continuo-estado.json')
+                .read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            est = {}
+        bd = est.get('bloqueios_dia')
+        if type(bd) is dict:
+            dia = bd.get('dia')
+            if type(bd.get('pares')) is dict:
+                contagens = bd['pares']
+    pares = []
+    for scope, state, created_ms in rows:
+        sym = str(scope or '').rsplit(':', 1)[-1]
+        if sym not in _SYMBOLS:
+            # Escopo fora do universo nunca bloqueia (mesma regra do
+            # launcher): nao entra no painel como par fora.
+            continue
+        ev = eventos.get(sym) or {}
+        pares.append(dict(
+            symbol=sym, estado=state,
+            motivo=_MOTIVO_BLOQUEIO.get(state, state),
+            intent_criada_ms=created_ms,
+            bloqueado_em_ts=ev.get('ts'),
+            bloqueios_no_dia=int(contagens.get(sym, 0) or 0)))
+    return dict(schema_version=1,
+                source='order_intents+launcher_continuo',
+                dia=dia, now_epoch=now_epoch, pares=pares)
+
+
 def read_continuo_decisoes(db_path, *, limit=50):
     """Decisoes REAIS gravadas pelo runner no run.sqlite (tabela
     decisions; reasons ex. abortada=reservation_refused). mode=ro,
