@@ -49,6 +49,9 @@ def _session_factory_golden(ws_holder):
                 async def __aenter__(self):
                     ws = _wire_socket()
                     ws_holder['ws'] = ws
+                    pronto = ws_holder.get('ws_pronto')
+                    if pronto is not None:
+                        pronto.set()
                     return ws
 
                 async def __aexit__(self, *a):
@@ -122,7 +125,11 @@ async def _responder_golden(ws_holder, stop_flag, clock):
     while not stop_flag['stop']:
         ws = ws_holder.get('ws')
         if ws is None:
-            await asyncio.sleep(0.005)
+            pronto = ws_holder.get('ws_pronto')
+            if pronto is None:
+                await asyncio.sleep(0)
+            else:
+                await pronto.wait()
             continue
         if ws is not state.get('ws_vivo'):
             state['ws_vivo'] = ws
@@ -173,7 +180,7 @@ async def _responder_golden(ws_holder, stop_flag, clock):
             sp.send_text(json.dumps(reply).encode())
             for chunk in sp.data_to_send():
                 ws.data_received(chunk)
-        await asyncio.sleep(0.005)
+        await asyncio.sleep(0)
 
 
 # Arquivos com hora/estado REAL do ambiente (nao fazem parte da saida de
@@ -299,7 +306,7 @@ async def _dirige_borda_fixture(tmp_path, monkeypatch, capsys):
             clock['t'] += max(d, 0.001)
         await asyncio.sleep(0)
 
-    ws_holder = {}
+    ws_holder = {'ws_pronto': asyncio.Event()}
     stop_flag = {'stop': False}
     responder = None
 
