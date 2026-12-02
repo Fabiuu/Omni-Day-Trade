@@ -201,6 +201,10 @@ def test_simulacao_rotulada_e_nunca_aceite():
     ('bloqueia_antes', True), ('libera_antes', False),
     ('bloqueia_depois', True), ('libera_depois', False)])
 def test_simulacao_quatro_cenarios_executam(cenario, esperado):
+    # Comportamento: a simulacao roda os 4 pontos da borda com a janela
+    # APRENDIDA que o gate aplica (fator 2.0 -> 30/60), lida do guard, nao
+    # da fonte. Se o gate parar de aplicar a janela, a simulacao recusa
+    # (rc 2 config_invalid) e este teste falha alto - fail-closed.
     edge = int(time.time()) // 900 * 900 + 900
     r = subprocess.run(
         [sys.executable,
@@ -211,5 +215,34 @@ def test_simulacao_quatro_cenarios_executam(cenario, esperado):
     out = json.loads(r.stdout.strip().splitlines()[-1])
     assert out['modo'] == 'SIMULACAO_CONTROLADA'
     assert out['gate']['block_new_entries'] is esperado
+    # janela aprendida mais larga que a base 15/30, vinda do gate
+    assert out['janela']['before_min'] > 15
+    assert out['janela']['after_min'] > 30
     if esperado:
         assert out['gate']['reason_code'] == 'high_impact_news'
+
+
+def test_simulacao_recusa_fail_closed_quando_gate_nao_aplica_janela(
+        monkeypatch, capsys):
+    # Recusa fail-closed: se o gate NAO aplicar a janela aprendida (config
+    # ausente/refactor quebrado), a simulacao RECUSA com config_invalid
+    # (rc 2) em vez de simular com suposicao.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'simulacao_tokei_gate_ensaio2',
+        ROOT / 'scripts/simulacao_tokei_gate_ensaio2.py')
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    def _gate_quebrado(**kw):
+        raise RuntimeError('gate_sem_janela_aprendida')
+
+    monkeypatch.setattr(mod, 'prepare_role_readings', _gate_quebrado)
+    argv = sys.argv
+    sys.argv = ['simulacao', '--cenario', 'bloqueia_antes']
+    try:
+        rc = mod.main()
+    finally:
+        sys.argv = argv
+    assert rc == 2
+    assert 'config_invalid' in capsys.readouterr().out

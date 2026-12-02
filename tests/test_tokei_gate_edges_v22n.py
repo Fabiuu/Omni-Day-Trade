@@ -1,76 +1,112 @@
-# v22n teste 2 (decisão registrada): bordas da janela Tokei lidas DO CONFIG
-# (engine/agents/forex_role_pipeline.py), nunca inventadas no teste.
-# Dentro por 1 min = bloqueia; fora por 1 min = libera; controles de
-# impacto medio/baixo e moeda sem relacao nao bloqueiam; moeda 'All'
-# bloqueia. Consistencia: os pontos de chamada do runner usam os MESMOS
-# valores do config.
-import re
-from pathlib import Path
+"""Guarda Tokei: janela parametrizada/aprendida realmente APLICADA + fail-closed.
 
-from engine.data.ff_calendar import FF_CALENDAR_URL, high_impact_window
+Testes de COMPORTAMENTO: chamam o gate de producao (prepare_role_readings) e
+conferem aceite/recusa nas bordas. NENHUM teste le fonte do runner/pipeline:
+teste que le fonte quebra a cada refactor (decisao registrada).
 
-ROOT = Path(__file__).resolve().parents[1]
+O que cada teste prova:
+- test_borda_antes_aplicada: a janela base bloqueia 15min antes do evento e
+  libera fora dela; com fator aprendido 2.0 a borda anda para 30min e o guard
+  carrega learned_before_min/learned_after_min/learned_window_factor.
+- test_borda_depois_aplicada: idem na borda depois (base 30min -> aprendida 60min).
+- test_janela_so_alarga_nunca_encolhe: fator < 1, zero, negativo ou invalido
+  mantem a base 15/30 (widen-only, decisao registrada) e NAO emite chaves
+  learned_*.
+- test_controles_impacto_e_moeda: so impacto High na moeda do par (ou All)
+  bloqueia; Medium/Low e moeda de fora do par nao bloqueiam.
+- test_fail_closed_sem_calendario: calendario ausente, vazio ou invalido
+  BLOQUEIA com calendar_unknown - nunca libera por falta de config.
+"""
+import datetime as dt
+import time
 
+from engine.agents.forex_role_pipeline import prepare_role_readings
+from engine.data.ff_calendar import FF_CALENDAR_URL
 
-def _config_janela():
-    src = (ROOT / 'engine/agents/forex_role_pipeline.py').read_text(
-        encoding='utf-8')
-    m = re.search(r'before_min=(\d+),\s*after_min=(\d+)', src)
-    assert m, 'config da janela nao encontrado no pipeline'
-    return int(m.group(1)), int(m.group(2))
-
-
-def _evento(*, currency='EUR', impact='High', epoch):
-    return dict(title='CPI', currency=currency, impact=impact,
-                forecast='1.0%', previous='0.9%',
-                sourceURL=FF_CALENDAR_URL, source='forex_factory',
-                epoch=epoch)
-
-
-def _janela(events, now, before, after):
-    return high_impact_window(events, 'frxEURUSD', now,
-                              before_min=before, after_min=after)
+BASE_ANTES_MIN = 15
+BASE_DEPOIS_MIN = 30
+FATOR_APRENDIDO = 2.0
+APRENDIDA_ANTES_MIN = 30
+APRENDIDA_DEPOIS_MIN = 60
 
 
-def test_borda_antes_dentro_bloqueia_fora_libera():
-    before, after = _config_janela()
-    epoch = 10_000_000
-    ev = [_evento(epoch=epoch)]
-    dentro = epoch - (before * 60 - 60)  # 1 min dentro da borda inicial
-    fora = epoch - (before * 60 + 60)    # 1 min fora da borda inicial
-    assert _janela(ev, dentro, before, after)['abstain'] is True
-    assert _janela(ev, fora, before, after)['abstain'] is False
+def _edge_meio_da_semana():
+    """Quarta-feira 12:00 UTC da semana corrente: evento e as_of ficam sempre
+    dentro da mesma semana do calendario (sem flakiness de borda semanal)."""
+    agora = int(time.time())
+    d = dt.datetime.fromtimestamp(agora, tz=dt.timezone.utc).date()
+    segunda = d - dt.timedelta(days=d.weekday())
+    meio = dt.datetime(segunda.year, segunda.month, segunda.day, 12, 0,
+                       tzinfo=dt.timezone.utc)
+    return int(meio.timestamp()) + 2 * 86400
 
 
-def test_borda_depois_dentro_bloqueia_fora_libera():
-    before, after = _config_janela()
-    epoch = 10_000_000
-    ev = [_evento(epoch=epoch)]
-    dentro = epoch + (after * 60 - 60)   # 1 min dentro da borda final
-    fora = epoch + (after * 60 + 60)     # 1 min fora da borda final
-    assert _janela(ev, dentro, before, after)['abstain'] is True
-    assert _janela(ev, fora, before, after)['abstain'] is False
+def _evento(epoch, currency='EUR', impact='High'):
+    return dict(title='CPI (YoY)', currency=currency, impact=impact,
+                forecast='1.0%', previous='0.9%', sourceURL=FF_CALENDAR_URL,
+                source='forex_factory', epoch=epoch)
+
+
+def _guard(events, as_of, factor=1.0, symbol='frxEURUSD'):
+    out = prepare_role_readings(enabled=True, events=events, symbol=symbol,
+                                as_of_epoch=as_of, broker_market_open=True,
+                                usd_context=None, max_age_s=300,
+                                tokei_factor=factor)
+    return out['readings']['entry_timer']
+
+
+def test_borda_antes_aplicada():
+    edge = _edge_meio_da_semana()
+    ev = [_evento(edge)]
+    # janela base: bloqueia 1min dentro, libera 1min fora
+    assert _guard(ev, edge - (BASE_ANTES_MIN * 60 - 60))['block_new_entries'] is True
+    assert _guard(ev, edge - (BASE_ANTES_MIN * 60 + 60))['block_new_entries'] is False
+    # janela aprendida (fator 2.0): a borda anda para 30min e fica visivel
+    g = _guard(ev, edge - (APRENDIDA_ANTES_MIN * 60 - 60), factor=FATOR_APRENDIDO)
+    assert g['block_new_entries'] is True
+    assert g.get('learned_before_min') == APRENDIDA_ANTES_MIN
+    assert g.get('learned_after_min') == APRENDIDA_DEPOIS_MIN
+    assert g.get('learned_window_factor') == FATOR_APRENDIDO
+    assert _guard(ev, edge - (APRENDIDA_ANTES_MIN * 60 + 60),
+                  factor=FATOR_APRENDIDO)['block_new_entries'] is False
+
+
+def test_borda_depois_aplicada():
+    edge = _edge_meio_da_semana()
+    ev = [_evento(edge)]
+    assert _guard(ev, edge + (BASE_DEPOIS_MIN * 60 - 60))['block_new_entries'] is True
+    assert _guard(ev, edge + (BASE_DEPOIS_MIN * 60 + 60))['block_new_entries'] is False
+    assert _guard(ev, edge + (APRENDIDA_DEPOIS_MIN * 60 - 60),
+                  factor=FATOR_APRENDIDO)['block_new_entries'] is True
+    assert _guard(ev, edge + (APRENDIDA_DEPOIS_MIN * 60 + 60),
+                  factor=FATOR_APRENDIDO)['block_new_entries'] is False
+
+
+def test_janela_so_alarga_nunca_encolhe():
+    edge = _edge_meio_da_semana()
+    ev = [_evento(edge)]
+    for fator_ruim in (0.5, 0, -1, 'x', None):
+        g = _guard(ev, edge - (BASE_ANTES_MIN * 60 - 60), factor=fator_ruim)
+        assert g['block_new_entries'] is True, fator_ruim
+        assert 'learned_before_min' not in g, fator_ruim
+        assert 'learned_after_min' not in g, fator_ruim
+        assert _guard(ev, edge - (BASE_ANTES_MIN * 60 + 60),
+                      factor=fator_ruim)['block_new_entries'] is False, fator_ruim
 
 
 def test_controles_impacto_e_moeda():
-    before, after = _config_janela()
-    epoch = 10_000_000
-    now = epoch  # centro da janela
-    for impacto in ('Medium', 'Low'):
-        assert _janela([_evento(impact=impacto, epoch=epoch)],
-                       now, before, after)['abstain'] is False
-    # moeda sem relacao com frxEURUSD (EUR/USD) nao bloqueia
-    assert _janela([_evento(currency='JPY', epoch=epoch)],
-                   now, before, after)['abstain'] is False
-    # 'All' bloqueia qualquer par
-    assert _janela([_evento(currency='All', epoch=epoch)],
-                   now, before, after)['abstain'] is True
+    edge = _edge_meio_da_semana()
+    assert _guard([_evento(edge, impact='Medium')], edge)['block_new_entries'] is False
+    assert _guard([_evento(edge, impact='Low')], edge)['block_new_entries'] is False
+    assert _guard([_evento(edge, currency='JPY')], edge)['block_new_entries'] is False
+    g = _guard([_evento(edge, currency='All')], edge)
+    assert g['block_new_entries'] is True
+    assert g['reason_code'] == 'high_impact_news'
 
 
-def test_runner_usa_a_mesma_janela_do_config():
-    before, after = _config_janela()
-    src = (ROOT / 'scripts/aceite_1_live_demo.py').read_text(
-        encoding='utf-8')
-    padrao = 'before_min={}, after_min={}'.format(before, after)
-    assert padrao in src, (
-        'runner diverge do config de janela: esperado ' + padrao)
+def test_fail_closed_sem_calendario():
+    edge = _edge_meio_da_semana()
+    for eventos in ([], None, ['nao-e-dict'], [dict(title='x')]):
+        g = _guard(eventos, edge)
+        assert g['block_new_entries'] is True, eventos
+        assert g['reason_code'] in ('calendar_unknown', 'calendars_unavailable'), eventos

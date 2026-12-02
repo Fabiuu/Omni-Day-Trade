@@ -2540,8 +2540,11 @@ async def test_drain_inconclusivo_mantem_unknown(tmp_path):
 
 @pytest.mark.asyncio
 async def test_drain_ignora_reserved_e_unknown_sem_receipt(tmp_path):
-    # reserved sem frame expira sem ordem; unknown sem receipt nao tem o que
-    # reconciliar: NENHUM dos dois toca a rede.
+    # Comportamento B5 (v22x37zz33, decisão registrada): reserved sem frame
+    # expira sem ordem e unknown sem receipt nao tem prova para reconciliar.
+    # NENHUM dos dois toca a rede (session.calls == 0), NENHUM intent e
+    # tocado, e o drain REPORTA cada um como manual_review_unknown (sem
+    # contrato) em vez de esconder a orfa.
     conn, risk, ids = _drain_setup(tmp_path, states=['intent', 'unknown'])
     session = _DrainSession([])
     clock = {'u': _DRAIN_RESERVED_MS / 1000 + 1000,
@@ -2549,7 +2552,9 @@ async def test_drain_ignora_reserved_e_unknown_sem_receipt(tmp_path):
     logs = []
     out = await runner._drain_unsettled_contracts(
         **_drain_kwargs(tmp_path, conn, risk, session, clock, logs))
-    assert out == [] and session.calls == 0
+    assert out == [dict(contract_id=None, result='manual_review_unknown'),
+                   dict(contract_id=None, result='manual_review_unknown')]
+    assert session.calls == 0
     assert conn.execute(
         "SELECT count(*) FROM order_intents WHERE state IN ('intent','unknown')"
     ).fetchone() == (2,)
@@ -2943,7 +2948,28 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
             run_task = asyncio.ensure_future(runner.run(**kwargs))
             while not buy_at:
                 await asyncio.sleep(0.01)
-            await asyncio.sleep(0.3)  # receipt ja gravado no DB
+            # receipt DURAVEL comprovado (sem corrida de wall-clock): poll
+            # no DB ate bought_unrecorded com contract_id, com teto de 10s.
+            _db = str(tmp_path / 'a.sqlite')
+            _prazo = asyncio.get_event_loop().time() + 10.0
+            while True:
+                _c = sqlite3.connect(_db)
+                try:
+                    _ok = _c.execute(
+                        "SELECT 1 FROM order_intents"
+                        " WHERE state='bought_unrecorded'"
+                        " AND contract_id IS NOT NULL LIMIT 1"
+                    ).fetchone() is not None
+                except sqlite3.Error:
+                    _ok = False
+                finally:
+                    _c.close()
+                if _ok:
+                    break
+                if asyncio.get_event_loop().time() > _prazo:
+                    raise AssertionError(
+                        'receipt bought_unrecorded nao gravado em 10s')
+                await asyncio.sleep(0.05)
             run_task.cancel()
             try:
                 await run_task
