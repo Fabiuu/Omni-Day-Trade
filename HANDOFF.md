@@ -56,3 +56,12 @@ Leia /home/vscode/codex_task_fase0.txt para as REGRAS completas (heredoc, sem su
 - Local: 13 passed (medidor+flags), ruff F821/F401 limpo, test_inventario 3 passed. Prova final = Actions.
 ## Falta
 1. Fatia 2: PR draft + comentario na issue #63 (sem fechar).
+
+## Itens ordenados pelo dono em 02/12 (10:56 EST), na ordem de prioridade
+Cada item tem flag propria (default LIGADA, ODT_FLAG_*) e medidor. Tudo no repo, entra na fase A pelo instalador final; nada e aplicado na PC. Wiring, runner e contrato do voto: diff ao dono antes do merge.
+- (c) PRIORIDADE (falha real): ODT_MEMORIA_CONSOLIDADA=1 no launcher, mas work/agents-memory/consolidado nao e gravada (a pasta nao existe com 539 registros). Achar a causa pelo traceback/log, corrigir, provar com teste.
+- (a) carimbar as flags ativas (ex.: pre_treino, grafico) no cycle-log, para prova por ciclo.
+- (b) campo estruturado de evidencia e incerteza no voto de cada agente.
+- (d) registrar (hash/resumo) o bloco de memoria e de pre-treino injetado no prompt, para provar que a memoria volta para a decisao.
+- (e) Mamoru (risk_debate) le os votos e justificativas dos outros agentes antes de votar (estilo TradingAgents), sem veto e sem peso extra; a autoridade segue no RiskManager deterministico. Ordem de 27/11 que faltava.
+- (f) peso por agente E por par, nos limites ja decididos (nunca abaixo de metade nem acima do dobro). Ordem de 27/11 que faltava.
