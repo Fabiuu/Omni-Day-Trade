@@ -3,14 +3,17 @@ name: suite-nodeid-gate
 # Depois de cada suite-completa na main: compara os NODEIDS que falham agora
 # com os da suite anterior da main. Nodeid novo falhando abre issue com o nome
 # e este workflow falha. O job 'barra-pr' reprova PR enquanto houver issue
-# aberta com a label suite-nodeid-regressao (vira bloqueio de merge so se for
-# check obrigatorio no ruleset; ruleset nao e alterado aqui).
+# aberta com a label suite-nodeid-regressao, EXCETO o PR cujo corpo diz
+# 'Fixes #N' para uma dessas issues. Issue so fecha sem fix com campanha 20x
+# provando flake (fix do flake logo atras). Bloqueio real = check obrigatorio
+# no ruleset main-gate (ordem do dono, registrada na issue 59).
 
 "on":
   workflow_run:
     workflows: [suite-completa]
     types: [completed]
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 
 permissions:
   contents: read
@@ -67,14 +70,19 @@ jobs:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
-      - name: reprova enquanto houver regressao de nodeid aberta
+      - name: reprova enquanto houver regressao de nodeid aberta (exceto PR que corrige)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
+          CORPO: ${{ github.event.pull_request.body }}
         run: |
-          n=$(gh issue list -R "$REPO" --label suite-nodeid-regressao --state open --json number --jq length)
-          if [ "$n" != 0 ]; then
-            echo "::error::$n issue(s) abertas com label suite-nodeid-regressao: nodeid novo falhando na main."
-            exit 1
-          fi
-          echo "sem regressao de nodeid aberta"
+          set -uo pipefail
+          abertas=$(gh issue list -R "$REPO" --label suite-nodeid-regressao --state open --json number --jq '.[].number')
+          if [ -z "$abertas" ]; then echo "sem regressao de nodeid aberta"; exit 0; fi
+          for n in $abertas; do
+            if printf '%s\n' "$CORPO" | grep -Eiq "(fixes|closes|resolves) +#${n}([^0-9]|$)"; then
+              echo "PR corrige a issue #$n (Fixes #$n): unico que passa com ela aberta"; exit 0
+            fi
+          done
+          echo "::error::issue(s) abertas com label suite-nodeid-regressao: $(echo $abertas | tr '\n' ' '). So passa o PR que corrige uma delas com 'Fixes #N' no corpo."
+          exit 1
