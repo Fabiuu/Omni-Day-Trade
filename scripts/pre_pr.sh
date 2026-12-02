@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# scripts/pre_pr.sh - checagem UNICA antes de abrir/atualizar PR (issue: #103 passou
+# no pre-pr manual com test_revisao_cobre_todos_do_inventario vermelho).
+# Regra: roda os testes de docs/inventario INTEIROS (lista abaixo), nao so a
+# regeneracao. Falhou qualquer passo = nao abre o PR.
+#   bash scripts/pre_pr.sh [base]     # base padrao: origin/main
+set -u
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+BASE="${1:-origin/main}"
+PY="$(command -v python3)"
+[ -x "$REPO_ROOT/.venv/bin/python" ] && PY="$REPO_ROOT/.venv/bin/python"
+FALHAS=0
+falha() { echo "pre_pr: FALHA: $*" >&2; FALHAS=$((FALHAS+1)); }
+
+# 1) base atualizada (merge skew: o PR so vale contra a main atual)
+git fetch -q origin main 2>/dev/null || echo "pre_pr: AVISO: fetch da main falhou, base pode estar velha" >&2
+if ! git merge-base --is-ancestor "$BASE" HEAD; then
+  falha "HEAD nao contem $BASE (branch atras da main): atualize por merge e rode de novo"
+fi
+
+# 2) nada fora de stage/commit
+[ -z "$(git status --porcelain)" ] || falha "ha modificacao/arquivo nao commitado (git status)"
+
+# 3) arquivos do PR
+echo "pre_pr: arquivos do PR (git diff --name-only $BASE...HEAD):"
+git diff --name-only "$BASE"...HEAD | sed 's/^/  /'
+
+# 4) docs gerados batem com a geracao
+TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
+"$PY" scripts/inventario_modulos.py --out "$TMP" >/dev/null 2>&1 || falha "scripts/inventario_modulos.py falhou"
+cmp -s "$TMP" docs/INVENTARIO_MODULOS.md || falha "docs/INVENTARIO_MODULOS.md difere da geracao (rode scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.md)"
+bash scripts/checa_flags_tabela.sh >/dev/null 2>&1 || falha "docs/FLAGS_OPT_IN.md difere da geracao (scripts/checa_flags_tabela.sh)"
+
+# 5) testes de docs/inventario + manifesto de guardas (test_guardas_lista_completa: teste novo com 'guarda' no nome tem de entrar em tests/guardas.txt) INTEIROS (cada um inteiro, nao so regeneracao)
+TESTES_DOCS=(
+  tests/test_inventario_modulos.py
+  tests/test_revisao_modulos_cobre_inventario.py
+  tests/test_flags_opt_in_tabela.py
+  tests/test_modulos_legado_parados.py
+  tests/test_v22x37zz32_checa_modulos.py
+  tests/test_guardas_lista_completa.py
+)
+"$PY" -m pytest -q -p no:cacheprovider "${TESTES_DOCS[@]}" || falha "testes de docs/inventario falharam"
+
+# 6) ruff F821/F401 nos .py alterados (mesmo escopo do job f821-f401 do CI)
+if "$PY" -m ruff --version >/dev/null 2>&1; then
+  mapfile -t PYS < <(git diff --name-only --diff-filter=d "$BASE"...HEAD | grep '\.py$')
+  [ "${#PYS[@]}" -eq 0 ] || "$PY" -m ruff check --select F821,F401 "${PYS[@]}" || falha "ruff"
+fi
+
+[ "$FALHAS" -eq 0 ] && echo "pre_pr: OK" && exit 0
+echo "pre_pr: $FALHAS falha(s)" >&2; exit 1
