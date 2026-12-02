@@ -36,9 +36,25 @@ def _v1_baseline(conn: sqlite3.Connection) -> None:
     conn.execute(MEDIDOR_ACERTOS_DDL)
 
 
+EPISODIO_FLAGS_DDL = (
+    'CREATE TABLE IF NOT EXISTS episodio_flags ('
+    'episodio_id TEXT NOT NULL, '
+    'flag TEXT NOT NULL, '
+    'ativa INTEGER NOT NULL CHECK (ativa IN (0, 1)), '
+    'ts_ms INTEGER NOT NULL, '
+    'PRIMARY KEY (episodio_id, flag))'
+)
+
+
+def _v2_episodio_flags(conn: sqlite3.Connection) -> None:
+    """F1: flags ODT_FLAG ativas por episodio (so aditivo; sem CREATE em runtime)."""
+    conn.execute(EPISODIO_FLAGS_DDL)
+
+
 # (versao_alvo, passo). Ordem estrita, versoes consecutivas a partir de 1.
 MIGRACOES: List[Tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _v1_baseline),
+    (2, _v2_episodio_flags),
 ]
 
 
