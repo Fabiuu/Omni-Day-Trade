@@ -50,7 +50,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_FLAG_ENABLE_PROFIT_FLOOR | - | engine/storage/flags_episodio.py | 2 | (sem nota) | (sem nota) |
 | ODT_FLAG_ENABLE_QUORUM_CHECK | - | engine/storage/flags_episodio.py | 2 | (sem nota) | (sem nota) |
 | ODT_FLAG_ENABLE_RISK_MANAGEMENT | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
-| ODT_FLAG_ENABLE_TOKEI_GATE | - | engine/storage/flags_episodio.py | 2 | (sem nota) | (sem nota) |
+| ODT_FLAG_ENABLE_TOKEI_GATE | - | engine/storage/flags_episodio.py | 3 | (sem nota) | (sem nota) |
 | ODT_FOREX_NEWS_DB | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 14 | (sem nota) | (sem nota) |
 | ODT_FOREX_NEWS_STATUS | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 7 | (sem nota) | (sem nota) |
 | ODT_FOREX_SO_8_DIRECAO | `1` | engine/agents/directional_selection.py, scripts/launcher_demo_continuo.py | 1 | Seletor forex so com os 8 agentes de direcao (ligado no perfil) | Tirar do perfil |
