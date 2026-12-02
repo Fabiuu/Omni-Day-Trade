@@ -96,7 +96,7 @@ def test_lucro_vitoria_helper():
 
 
 def test_backtest_m15_pnl_congelado_identico():
-    # regressão (regra do dono 12:49): o MESMO backtest fixo (dados
+    # regressão (regra registrada): o MESMO backtest fixo (dados
     # congelados) dá o MESMO P&L e win rate de antes da troca taxa->TOTAL
     from test_v22x37zx_backtest_m15 import _velas
     from engine.backtest import backtest_m15 as bt

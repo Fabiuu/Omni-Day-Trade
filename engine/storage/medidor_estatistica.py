@@ -46,7 +46,7 @@ def total_de_taxa(taxa: float) -> float:
 def lucro_vitoria(stake: float, total: float) -> float:
     # Lucro de uma vitoria: stake * (total - 1) = stake * taxa. Ponto
     # UNICO de P&L com payout - nenhum outro lugar calcula stake*payout.
-    # (regra do dono 2026-12-02 12:49)
+    # (regra registrada)
     if (not isinstance(stake, (int, float)) or isinstance(stake, bool)
             or not math.isfinite(stake) or stake < 0):
         raise ValueError('stake_invalido')

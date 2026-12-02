@@ -789,7 +789,7 @@ def raiden_guard_vol(directory, *, regime_atual=None, atr_ratio_atual=None,
     (30) trades liquidados na faixa de vol alta E taxa de acerto
     abaixo do breakeven com margem. payout_medio e o payout TOTAL
     real (stake + lucro por unidade; convencao unica do
-    medidor_estatistica, decisao 2026-12-02). Sem valor (ou invalido,
+    medidor_estatistica, decisao registrada). Sem valor (ou invalido,
     inclusive taxa < 1) o fallback e o PISO forex_min_payout_total
     (1.75, o mais estrito, breakeven ~57%) - NUNCA a media - e o
     fallback e logado (decisao registrada). O breakeven

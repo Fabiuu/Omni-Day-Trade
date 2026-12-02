@@ -7835,8 +7835,8 @@ def _tokei_fator_leitura(work_root, extra_symbols):
 def _payout_total_medio_feeds(feeds):
     """Media do payout TOTAL real observado nos feeds (_odt_gross_payout,
     bruto stake+lucro). Sem cotacao valida = None e o guard cai no
-    piso forex_min_payout_total (1.75, o mais estrito; decisao do
-    dono 2026-12-02 12:43)."""
+    piso forex_min_payout_total (1.75, o mais estrito; decisao
+    registrada)."""
     vals = []
     for feed in (feeds or {}).values():
         try:

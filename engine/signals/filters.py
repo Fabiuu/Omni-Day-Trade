@@ -10,7 +10,7 @@ def break_even_win_rate(payout_total: float) -> float:
     """Taxa de acerto de empate para um payout TOTAL (stake + lucro por
     unidade). Ex.: 1.85 -> ~0.541. Conversao UNICA via
     medidor_estatistica.breakeven (convencao confirmada no banco real,
-    decisao 2026-12-02)."""
+    decisao registrada)."""
     from engine.storage.medidor_estatistica import breakeven
     return breakeven(payout_total)
 

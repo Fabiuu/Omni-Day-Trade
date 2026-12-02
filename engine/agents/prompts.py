@@ -59,7 +59,7 @@ def _format_agent_evidence(context: dict) -> str:
 
 def _linha_payout(context: dict) -> str:
     """Payout TOTAL com breakeven ja calculado pelo helper unico - o LLM
-    nao faz conta (decisao 2026-12-02). Payout invalido/ausente: mostra
+    nao faz conta (decisao registrada). Payout invalido/ausente: mostra
     so o valor bruto, sem inventar breakeven."""
     payout = context.get('payout')
     be = None
