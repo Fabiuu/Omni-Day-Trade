@@ -5,6 +5,7 @@ uvicorn==0.54.0
 pydantic==2.14.3
 pydantic-settings==2.16.2
 httpx==0.28.1
+jsonschema==4.26.0  # validacao de schema do collector_health (import de topo em engine/); puxa attrs, referencing, rpds-py (wheel win_amd64 cp313), jsonschema-specifications
 
 # Indicadores (tarefas 03 e 04). pandas-ta exige Python >= 3.12.
 numpy==2.2.6
