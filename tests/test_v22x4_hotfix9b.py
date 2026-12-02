@@ -204,8 +204,9 @@ async def test_troca_par_quando_outro_bate_o_piso(
                 c.execute('SELECT symbol FROM signals').fetchall()}
         assert par_op in syms, syms
         # fila_borda (v22x37a): o par_novo PODE entrar em signals pela
-        # borda propria dele (1.80 >= piso). O que fica travado (Fabin
-        # 13:12:35): NUNCA entrada marcada abaixo do piso no par novo e
+        # borda propria dele (1.80 >= piso). O que fica travado
+        # (decisão registrada 13:12:35): NUNCA entrada marcada abaixo do
+        # piso no par novo e
         # NUNCA gate par_trocado (asserts acima) — troca sem voto
         # proprio da borda continua proibida.
         assert not [l for l in linhas
