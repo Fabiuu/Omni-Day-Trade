@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      PYTEST_ADDOPTS: '-n auto'
+      PYTEST_ADDOPTS: '-n auto --timeout=300 --timeout-method=thread'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
