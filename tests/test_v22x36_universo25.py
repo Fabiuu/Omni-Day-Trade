@@ -7,7 +7,10 @@ from types import SimpleNamespace
 import pytest
 
 import scripts.aceite_1_live_demo as runner
-from engine.data.forex_public_feed import PAIRS, ForexPublicFeed
+# PAIRS do RUNNER (universo default de 3) vem de deriv_demo_readonly;
+# forex_public_feed.PAIRS virou os 25 no #71 e nao e o default do ciclo.
+from engine.data.deriv_demo_readonly import PAIRS
+from engine.data.forex_public_feed import ForexPublicFeed
 from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
 
@@ -49,14 +52,26 @@ def test_producao_argv_runner_liga_universo25():
 
 
 def test_extra_syms_do_universo_25_amplia_allowlist():
-    # Mesma expressao do runner: PAIRS pura = None (byte-identico);
-    # universo 25 = os 22 extras na allowlist aditiva do feed.
-    symbols = runner._runner_symbols(_args(universo25=True))
-    extra = frozenset(s for s in symbols if s not in PAIRS) or None
-    assert extra is not None and len(extra) == 22
+    # Helper do runner pos-#71: forex conhecido nao vira extra (o feed ja
+    # cobre os 25); PAIRS pura = frozenset() (efeito do None legado).
+    assert runner._extra_syms_feed(runner._runner_symbols(_args(universo25=True))) == frozenset()
+    assert runner._extra_syms_feed(runner._runner_symbols(_args())) == frozenset()
+    extra = runner._extra_syms_feed(runner._runner_symbols(_args(universo25=True)))
     feed = ForexPublicFeed('frxAUDUSD', duration_s=2100,
                            history_count=100, extra_symbols=extra)
     assert feed.config.symbol == 'frxAUDUSD'
-    # Sem a allowlist segue fail-closed (comportamento legado intacto).
+    # Fora do universo segue fail-closed (R_100 sem opt-in).
     with pytest.raises(ValueError):
-        ForexPublicFeed('frxAUDUSD', duration_s=2100, history_count=100)
+        ForexPublicFeed('R_100', duration_s=2100, history_count=100)
+
+
+def test_universo25_monta_feeds_sem_valueerror():
+    # Guarda do bug pos-#71: o runner passava os 22 frx como extra_symbols
+    # do feed e o ForexPublicConfig recusava (ValueError 'forex config').
+    # Usa o helper REAL do runner (mutante: volta a subtrair so a PAIRS do
+    # runner -> ValueError aqui).
+    symbols = runner._runner_symbols(_args(universo25=True))
+    extra = runner._extra_syms_feed(symbols)
+    feeds = {s: ForexPublicFeed(s, duration_s=2100, history_count=100,
+                                extra_symbols=extra) for s in symbols}
+    assert len(feeds) == 25
