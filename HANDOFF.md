@@ -87,6 +87,18 @@ Wiring, runner e contrato: diff ao dono antes do merge.
 - (c), causa: no build instalado (356cad03) a flag ODT_MEMORIA_CONSOLIDADA nao esta no launcher instalado nem no ambiente (busca na arvore da PC, somente leitura); no repo ela liga no perfil (launcher L511) e a agregacao funciona (consolidado_diario devolve 30/11 e 01/12 sobre os registros reais). Falta provar a gravacao por teste com a flag ligada (tests/test_falha_memoria.py, PR #121) e o retorno ao prompt.
 - (c), helper unico: log de erro com motivo + contador por writer + alerta quando sobe; sem HALT em memoria/licao (HALT so onde ja e regra: ordem/receipt). Inclui scoreboard (3 pontos de linha corrompida). PR #121; diff ao dono antes do merge (toca caminho de decisao).
 
+## Contratos fixados pelo dono em 02/12 12:26-12:28 EST
+- idempotency_key = episodio_id: fica CONTRATO na F4. A juncao do medidor por
+  flag (F2) usa order_intents.idempotency_key = episodio_flags.episodio_id; a
+  F4 grava as duas chaves iguais (sem isso o medidor por flag nao ve nada).
+- Payout: convencao UNICA confirmada no banco real (decisions.payout = retorno
+  TOTAL, stake + lucro; ex.: ~1.7-1.9 para stake 1, DEMO). Breakeven =
+  stake/payout_total = 1/total, NAO 1/(1+payout). Helper unico em
+  engine/storage/medidor_estatistica.py (payout_total/payout_taxa,
+  total_de_taxa/taxa_de_total, breakeven); nenhum outro lugar converte.
+  Repo mistura as duas convencoes hoje (levantamento arquivo:funcao entregue
+  ao dono em 02/12); pontos que decidem entrada so mexem com diff aprovado.
+
 ## Decisoes do dono em 02/12 11:17 EST
 - #121 (falha de memoria): OK para merge com CI verde + gate nodeid; registra_falha nunca levanta (try interno, teste com logger quebrado).
 - Exposicao dos contadores de falha de memoria no cycle-log/pulso/painel vai com a F2.
