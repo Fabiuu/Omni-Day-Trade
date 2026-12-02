@@ -8,6 +8,7 @@ fail-closed, (6) orders_sent reflete a escrita real do frame.
 import asyncio
 import importlib.util
 import json
+import sqlite3
 import time
 from pathlib import Path
 from types import SimpleNamespace
