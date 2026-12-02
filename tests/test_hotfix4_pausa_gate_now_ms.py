@@ -79,8 +79,13 @@ async def test_pause_after_spawn_then_resume_next_boundary(tmp_path):
         logs.append(row)
         # Owner resumes after the paused cycle; next iteration is next boundary.
         (tmp_path / 'PAUSA_NORMAL').unlink()
-    ns = dict(work_root=tmp_path, _sent=None, _motivo=None,
+    # _sent NAO entra no ns de proposito: a linha de PRODUCAO
+    # `_sent = _parada_solicitada(work_root)` dentro do gate tem que
+    # defini-lo (NameError latente ate o fix do gate de pausa); sem o
+    # assign este teste falha com NameError, como o runner falhava.
+    ns = dict(work_root=tmp_path, _motivo=None,
               _motivo_pausa_gate=R._motivo_pausa_gate,
+              _parada_solicitada=R._parada_solicitada,
               refusals=SimpleNamespace(record=lambda **k: None),
               _resolve_corte_sem_compra=R._resolve_corte_sem_compra,
               conn=con, binding=binding, ctx=ctx, now_ms=clock,
@@ -106,4 +111,74 @@ async def test_pause_after_spawn_then_resume_next_boundary(tmp_path):
     assert ns['outcome'] == 'running'  # no manual review / HALT
     assert not (tmp_path / 'HALT_SISTEMA').exists()
     assert ns['_entries_puladas'] == {1}
+    assert ns['_sent'] is None  # sem sentinela de parada: segue retry
     assert dispatched == [2]  # only the boundary after resume is reachable
+
+
+@pytest.mark.asyncio
+async def test_pause_resolved_reserve_then_owner_stop(tmp_path):
+    """Pausa com reserva resolvida + sentinela do dono criada no meio
+    do gate: o _sent tem que ser lido DEPOIS da resolucao (linha do
+    fix) e o episodio sai stopped_by_owner, sem NameError."""
+    con, ctx, binding, ref = await reserved(tmp_path)
+    con.execute('ALTER TABLE decisions ADD COLUMN reasons TEXT')
+    con.execute('UPDATE decisions SET reasons=?', ('["approved"]',))
+    did = con.execute('SELECT decision_id FROM order_intents').fetchone()[0]
+    tree = ast.parse(inspect.getsource(R))
+    assign_gate = next(
+        n for n in ast.walk(tree)
+        if isinstance(n, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == '_motivo'
+                for t in n.targets)
+        and isinstance(n.value, ast.Call)
+        and getattr(n.value.func, 'id', None) == '_motivo_pausa_gate')
+    body = next(n for n in ast.walk(tree) if isinstance(n, ast.AsyncFunctionDef)
+                and n.name == '_tail_compra_borda').body
+    _ig = body.index(assign_gate)
+    gate_stmts = [assign_gate, body[_ig + 1]]
+    assert isinstance(gate_stmts[1], ast.If)
+    # A linha do fix (_sent = _parada_solicitada(work_root)) TEM que
+    # estar no corpo do If de producao emendado aqui.
+    seg = ast.get_source_segment(inspect.getsource(R), gate_stmts[1])
+    assert '_sent = _parada_solicitada(work_root)' in seg
+    class _ClosureProto(ast.NodeTransformer):
+        def visit_Return(self, node):
+            if (isinstance(node.value, ast.Constant)
+                    and node.value.value in ('retry_borda', 'stop_borda')):
+                return (ast.Continue() if node.value.value == 'retry_borda'
+                        else ast.Break())
+            return node
+    gate_stmts = [_ClosureProto().visit(g) for g in gate_stmts]
+    logs, dispatched = [], []
+    def log_cycle(**row):
+        logs.append(row)
+        # Dono pede parada DEPOIS da pausa, com a reserva ja resolvida
+        # (janela real: sentinela criada enquanto o gate resolve).
+        (tmp_path / 'STOP_DONO').touch()
+    ns = dict(work_root=tmp_path, _motivo=None,
+              _motivo_pausa_gate=R._motivo_pausa_gate,
+              _parada_solicitada=R._parada_solicitada,
+              refusals=SimpleNamespace(record=lambda **k: None),
+              _resolve_corte_sem_compra=R._resolve_corte_sem_compra,
+              conn=con, binding=binding, ctx=ctx, now_ms=lambda: NOW,
+              extra_syms=None, _forex_reserva=None, log_cycle=log_cycle,
+              symbol='frxEURUSD', direction='PUT', cycle_id='test:2',
+              _broker_stamps=lambda view: {}, view=None,
+              _marca_decisao_abortada=R._marca_decisao_abortada,
+              did=did, _entries_puladas=set(), outcome='running',
+              dispatched=dispatched)
+    (tmp_path / 'PAUSA_NORMAL').touch()
+    loop = ast.For(target=ast.Name(id='entry_s', ctx=ast.Store()),
+                   iter=ast.Tuple(elts=[ast.Constant(1), ast.Constant(2)], ctx=ast.Load()),
+                   body=gate_stmts + ast.parse('dispatched.append(entry_s)').body,
+                   orelse=[])
+    exec(compile(ast.fix_missing_locations(ast.Module(body=[loop], type_ignores=[])),
+                 '<production-pause-gate-stop>', 'exec'), ns)
+    # Reserva resolvida sem compra, decisao abortada com o motivo.
+    assert con.execute('SELECT state, contract_id, order_id FROM order_intents').fetchone() == ('resolved_no_buy', None, None)
+    assert 'pausa_normal' in con.execute('SELECT reasons FROM decisions WHERE id=?', (did,)).fetchone()[0]
+    assert logs[0]['gate_reason'] == 'pausa_normal' and logs[0]['approved'] is False
+    # Sentinela lida pela linha do fix: sai stopped_by_owner e PARA.
+    assert ns['_sent'] == 'STOP_DONO'
+    assert ns['outcome'] == 'stopped_by_owner'
+    assert dispatched == []  # break na 1a borda: nenhum dispatch alcancavel
