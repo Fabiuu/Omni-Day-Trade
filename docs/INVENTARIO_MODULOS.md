@@ -155,10 +155,10 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/storage/forex_demo_state.py | 63 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 2 | 2 |
 | engine/storage/forex_shadow_json_export.py | 33 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 3 | 2 |
 | engine/storage/forex_status.py | 105 | faltando ligacao | so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 4 | 1 |
-| engine/storage/medidor_estatistica.py | 54 | faltando ligacao | so outros sem-import importam: engine/storage/medidor_flags.py, engine/storage/relatorio_breakeven.py | 2 | 1 | 1 |
+| engine/storage/medidor_estatistica.py | 91 | faltando ligacao | so outros sem-import importam: engine/storage/medidor_flags.py, engine/storage/relatorio_breakeven.py | 2 | 1 | 1 |
 | engine/storage/medidor_flags.py | 92 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/storage/raiox_operacao.py | 86 | faltando ligacao | so testes importam | 0 | 1 | 1 |
-| engine/storage/relatorio_breakeven.py | 81 | faltando ligacao | so testes importam | 0 | 1 | 1 |
+| engine/storage/relatorio_breakeven.py | 83 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/ui/homologacao.py | 241 | ferramenta | entrada propria | 0 | 1 | 1 |
 | engine/ui/protocol.py | 359 | incompleto | so outros sem-import importam: engine/ui/ws_adapter.py, engine/ui/ws_server.py | 2 | 5 | 1 |
 | engine/ui/ws_adapter.py | 39 | faltando ligacao | so testes importam | 0 | 1 | 1 |

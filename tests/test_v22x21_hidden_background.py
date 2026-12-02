@@ -41,7 +41,9 @@ def test_launcher_all_background_subprocess_calls_have_hidden_options():
             assert any(k.arg is None and isinstance(k.value, ast.Call)
                        and isinstance(k.value.func, ast.Name)
                        and k.value.func.id == '_hidden_spawn_kwargs' for k in node.keywords)
-    assert len(found) == 4
+    # 5 chamadas: news (run L371), git rev-parse (run L611), spawn runner (run L829),
+    # _stop_child_args powershell (run L1356, #77) e popen do runner sem console (L1454).
+    assert len(found) == 5
 
 
 def test_news_task_requires_windowless_python():

@@ -1,7 +1,8 @@
-"""(i) Medicao honesta: acerto vs break-even 1/(1+payout) com IC. SOMENTE LEITURA.
+"""(i) Medicao honesta: acerto vs break-even 1/payout_total com IC. SOMENTE LEITURA.
 
 Agrupa as ordens liquidadas por par, hora (UTC) e par x hora. O payout do
-segmento e o payout MEDIO COTADO na decisao (decisions.payout) das ordens do
+segmento e o payout TOTAL MEDIO COTADO na decisao (decisions.payout = retorno
+bruto, stake + lucro; convencao confirmada no banco real) das ordens do
 segmento; payout ausente ou invalido na decisao deixa a ordem fora da media
 e, sem nenhum payout valido, o segmento fica sem veredito (nunca inventa). Veredito: 'acima' se o limite inferior
 do IC de Wilson passa o break-even, 'abaixo' se o limite superior fica
@@ -24,7 +25,8 @@ def _payout_valido(x):
         v = float(x)
     except (TypeError, ValueError):
         return None
-    return v if math.isfinite(v) and v > 0 else None
+    # payout_total tem de ser > 1; valor <= 1 e invalido ou taxa contaminada
+    return v if math.isfinite(v) and v > 1 else None
 
 
 def le_operacoes(conn: sqlite3.Connection) -> List[dict]:

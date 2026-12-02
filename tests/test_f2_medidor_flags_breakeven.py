@@ -44,22 +44,30 @@ def _db(tmp_path, ops, com_tabela_flags=True):
 
 # ---- estatistica ----
 def test_breakeven_e_wilson():
-    assert me.breakeven(0.85) == pytest.approx(1 / 1.85)
+    # convencao unica (banco real): payout TOTAL = stake + lucro (1.85), nao taxa (0.85)
+    assert me.breakeven(1.85) == pytest.approx(1 / 1.85)
+    assert me.breakeven_da_taxa(0.85) == pytest.approx(1 / 1.85)
+    assert me.total_de_taxa(0.85) == pytest.approx(1.85)
+    assert me.taxa_de_total(1.85) == pytest.approx(0.85)
     assert me.wilson(0, 0) == (None, None)
     lo, hi = me.wilson(13, 31)
     assert 0.25 < lo < 0.42 < hi < 0.60
     with pytest.raises(ValueError):
         me.breakeven(0)
     with pytest.raises(ValueError):
+        me.breakeven(0.85)  # taxa contaminada rejeitada (total tem de ser > 1)
+    with pytest.raises(ValueError):
+        me.payout_taxa(0)
+    with pytest.raises(ValueError):
         me.wilson(5, 3)
 
 
 # ---- F2 ----
 def test_medidor_por_flag_separa_ligada_e_desligada(tmp_path):
-    ops = ([('a%d' % i, 'frxEURUSD', 9, 0.85, 0.85, {F1: True}) for i in range(6)]
-           + [('b%d' % i, 'frxEURUSD', 9, -1.0, 0.85, {F1: True}) for i in range(2)]
-           + [('c%d' % i, 'frxEURUSD', 9, 0.85, 0.85, {F1: False}) for i in range(1)]
-           + [('d%d' % i, 'frxEURUSD', 9, -1.0, 0.85, {F1: False}) for i in range(3)])
+    ops = ([('a%d' % i, 'frxEURUSD', 9, 0.85, 1.85, {F1: True}) for i in range(6)]
+           + [('b%d' % i, 'frxEURUSD', 9, -1.0, 1.85, {F1: True}) for i in range(2)]
+           + [('c%d' % i, 'frxEURUSD', 9, 0.85, 1.85, {F1: False}) for i in range(1)]
+           + [('d%d' % i, 'frxEURUSD', 9, -1.0, 1.85, {F1: False}) for i in range(3)])
     db = _db(tmp_path, ops)
     r = mf.ler_medidor_por_flag(db)
     assert 'erro' not in r and r['total_ops_com_flag'] == 12
@@ -71,13 +79,13 @@ def test_medidor_por_flag_separa_ligada_e_desligada(tmp_path):
 
 
 def test_medidor_por_flag_banco_sem_migracao_v2_e_vazio_sem_erro(tmp_path):
-    db = _db(tmp_path, [('x', 'frxEURUSD', 9, 1.0, 0.85, {})], com_tabela_flags=False)
+    db = _db(tmp_path, [('x', 'frxEURUSD', 9, 1.0, 1.85, {})], com_tabela_flags=False)
     r = mf.ler_medidor_por_flag(db)
     assert r['flags'] == {} and 'erro' not in r
 
 
 def test_medidor_por_flag_nao_escreve_no_banco(tmp_path):
-    db = _db(tmp_path, [('x', 'frxEURUSD', 9, 1.0, 0.85, {F1: True})])
+    db = _db(tmp_path, [('x', 'frxEURUSD', 9, 1.0, 1.85, {F1: True})])
     antes = db.read_bytes()
     mf.ler_medidor_por_flag(db)
     assert db.read_bytes() == antes
@@ -91,13 +99,14 @@ def test_medidor_por_flag_banco_inexistente_nao_levanta(tmp_path):
 # ---- (i) ----
 def test_relatorio_breakeven_vereditos(tmp_path):
     ops = []
-    ops += [('w%d' % i, 'frxEURUSD', 9, 0.85, 0.85, {}) for i in range(60)]
-    ops += [('l%d' % i, 'frxEURUSD', 9, -1.0, 0.85, {}) for i in range(20)]  # 75% >> 54%
-    ops += [('p%d' % i, 'frxGBPUSD', 10, 0.85, 0.85, {}) for i in range(4)]
-    ops += [('q%d' % i, 'frxGBPUSD', 10, -1.0, 0.85, {}) for i in range(30)]  # ~12% << 54%
-    ops += [('s1', 'frxUSDJPY', 11, 0.85, 0.85, {}), ('s2', 'frxUSDJPY', 11, -1.0, 0.85, {})]
-    # payout 0: passa NOT NULL do schema, mas invalido para _payout_valido => sem_payout
-    ops += [('n1', 'frxAUDUSD', 12, 0.85, 0, {}), ('n2', 'frxAUDUSD', 12, -1.0, 0, {})]
+    ops += [('w%d' % i, 'frxEURUSD', 9, 0.85, 1.85, {}) for i in range(60)]
+    ops += [('l%d' % i, 'frxEURUSD', 9, -1.0, 1.85, {}) for i in range(20)]  # 75% >> 54%
+    ops += [('p%d' % i, 'frxGBPUSD', 10, 0.85, 1.85, {}) for i in range(4)]
+    ops += [('q%d' % i, 'frxGBPUSD', 10, -1.0, 1.85, {}) for i in range(30)]  # ~12% << 54%
+    ops += [('s1', 'frxUSDJPY', 11, 0.85, 1.85, {}), ('s2', 'frxUSDJPY', 11, -1.0, 1.85, {})]
+    # payout 0.85 (taxa, nao total): passa NOT NULL do schema, mas falha
+    # _payout_valido (> 1) => sem_payout; guarda contra convencao contaminada
+    ops += [('n1', 'frxAUDUSD', 12, 0.85, 0.85, {}), ('n2', 'frxAUDUSD', 12, -1.0, 0.85, {})]
     db = _db(tmp_path, ops)
     c = sqlite3.connect(str(db))
     rel = rb.relatorio(rb.le_operacoes(c))
