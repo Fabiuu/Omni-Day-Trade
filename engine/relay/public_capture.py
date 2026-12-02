@@ -16,6 +16,7 @@ Regras:
 """
 from __future__ import annotations
 
+import os  # noqa: F401 - contrato de modulo: testes patcham capture.os (monkeypatch.setattr)
 import asyncio
 import csv
 import io

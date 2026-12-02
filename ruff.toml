@@ -1,0 +1,7 @@
+# ruff no CI (.github/workflows/ruff.yml): F821 + F401.
+[lint.per-file-ignores]
+# Contrato v22m de aceite (18 casos) e CONGELADO byte-identico
+# (tests/test_host_harness_contract.py::test_contrato_v22m_18_casos_congelado_byte_identico
+#  verifica o sha256 do arquivo). Nenhuma edicao pode tocar este arquivo,
+# inclusive limpeza de imports.
+"tests/test_driver_v22m_reconnect_acceptance.py" = ["F401"]

@@ -5,6 +5,7 @@ import asyncio
 import json
 import socket
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 import scripts.aceite_1_live_demo as runner
@@ -12,6 +13,7 @@ from engine.deriv.reconexao import ReconnectPolicy
 from engine.data.deriv_demo_readonly import DemoReadOnlyError
 from test_deriv_new_demo_readonly import Harness, Socket
 from test_forex_demo_dispatch_kernel import setup as kernel_setup, buy
+from test_forex_decision_evidence import NOW
 
 
 @pytest.fixture(autouse=True)
@@ -271,6 +273,7 @@ async def test_09_keepalive_3_5_passed_to_actual_pump_connect():
 async def test_10_runner_real_session_drop_reauth_gate_before_next_cycle(tmp_path, monkeypatch, capsys, diverged):
     """Actual run(), session parsing and public seams. No fake recovery logic."""
     import test_aceite1_fixes_driver as fixes
+    import test_aceite1_live_dry_run as dry
     holder, clock = {}, {'t': 1000738.5}
     kw = fixes._integration_kwargs(tmp_path, monkeypatch, holder, clock, False)
     kw['monotonic'] = lambda: clock['t']
