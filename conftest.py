@@ -63,7 +63,7 @@ def _clock_leak_guard():
 
 
 @pytest.fixture(autouse=True)
-def _asyncio_task_leak_guard(request):
+async def _asyncio_task_leak_guard(request):
     """decisão registrada (pre-autorizado): reset de estado entre testes.
 
     Task asyncio pendente deixada por um teste continua girando no
@@ -78,23 +78,23 @@ def _asyncio_task_leak_guard(request):
     import asyncio as _asyncio
 
     yield
-    
-    # Check if this is an async test function
-    if hasattr(request.node, 'function') and _asyncio.iscoroutinefunction(request.node.function):
-        try:
-            loop = _asyncio.get_running_loop()
-        except RuntimeError:
-            return
-        
-        pending = [
-            t
-            for t in _asyncio.all_tasks(loop)
-            if t is not _asyncio.current_task(loop) and not t.done()
-        ]
-        for t in pending:
-            t.cancel()
-        if pending:
-            _asyncio.run(_asyncio.gather(*pending, return_exceptions=True))
+    if not _asyncio.iscoroutinefunction(
+        getattr(request.node, "function", None)
+    ):
+        return
+    try:
+        loop = _asyncio.get_running_loop()
+    except RuntimeError:
+        return
+    pendentes = [
+        t
+        for t in _asyncio.all_tasks(loop)
+        if t is not _asyncio.current_task(loop) and not t.done()
+    ]
+    for t in pendentes:
+        t.cancel()
+    if pendentes:
+        await _asyncio.gather(*pendentes, return_exceptions=True)
 
 
 def pytest_configure(config):
