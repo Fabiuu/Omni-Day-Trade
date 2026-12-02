@@ -1,7 +1,6 @@
 """Testes do framework de flags ODT_FLAG por episodio."""
 import os
 import tempfile
-from pathlib import Path
 
 from engine.storage.flags_episodio import FlagsEpisodio, FLAG_PATTERN, FLAGS_VALIDAS
 
@@ -160,11 +159,11 @@ def test_pattern_validacao():
 def test_flags_conjunto_validas():
     """Testa conjunto de flags validas."""
     # Verifica que flags conhecidas estao no conjunto
-    assert 'ENABLE_TOKEI_GATE' in FLAGS_VALIDAS
-    assert 'ENABLE_ATLAS_ADJUSTMENT' in FLAGS_VALIDAS
-    assert 'ENABLE_QUORUM_CHECK' in FLAGS_VALIDAS
-    assert 'ENABLE_PROFIT_FLOOR' in FLAGS_VALIDAS
-    assert 'ENABLE_RISK_MANAGEMENT' in FLAGS_VALIDAS
+    assert 'ODT_FLAG_ENABLE_TOKEI_GATE' in FLAGS_VALIDAS
+    assert 'ODT_FLAG_ENABLE_ATLAS_ADJUSTMENT' in FLAGS_VALIDAS
+    assert 'ODT_FLAG_ENABLE_QUORUM_CHECK' in FLAGS_VALIDAS
+    assert 'ODT_FLAG_ENABLE_PROFIT_FLOOR' in FLAGS_VALIDAS
+    assert 'ODT_FLAG_ENABLE_RISK_MANAGEMENT' in FLAGS_VALIDAS
     
     # Verifica que nao tem flags invalidas
     for flag in FLAGS_VALIDAS:

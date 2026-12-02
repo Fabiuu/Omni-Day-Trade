@@ -5,13 +5,11 @@ valor invalido = RECUSA o episodio (fail-closed, log com motivo).
 Flags registradas por episodio (persistir quais flags estavam ativas em cada
 episodio, para o medidor segmentar). Flags NAO mudam comportamento ainda: so registram.
 """
-import json
 import logging
 import os
 import re
-from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Dict
 
 from engine.ops.linkguard import is_link
 
@@ -20,13 +18,13 @@ logger = logging.getLogger(__name__)
 # Padrao de nome de flag ODT_FLAG_*
 FLAG_PATTERN = re.compile(r'^ODT_FLAG_[A-Z0-9_]+$')
 
-# Flags validas conhecidas (pode ser expandido)
+# Flags validas conhecidas, com o prefixo completo ODT_FLAG_ (pode ser expandido)
 FLAGS_VALIDAS = {
-    'ENABLE_TOKEI_GATE',
-    'ENABLE_ATLAS_ADJUSTMENT', 
-    'ENABLE_QUORUM_CHECK',
-    'ENABLE_PROFIT_FLOOR',
-    'ENABLE_RISK_MANAGEMENT',
+    'ODT_FLAG_ENABLE_TOKEI_GATE',
+    'ODT_FLAG_ENABLE_ATLAS_ADJUSTMENT',
+    'ODT_FLAG_ENABLE_QUORUM_CHECK',
+    'ODT_FLAG_ENABLE_PROFIT_FLOOR',
+    'ODT_FLAG_ENABLE_RISK_MANAGEMENT',
 }
 
 
@@ -53,6 +51,8 @@ class FlagsEpisodio:
                         # Valor invalido = fail-closed
                         logger.warning(f"Flag {key} valor invalido '{value}', recusando episodio")
                         raise ValueError(f"flag_invalida_{key}")
+                except ValueError:
+                    raise
                 except Exception as e:
                     logger.warning(f"Erro processando flag {key}: {e}")
                     raise ValueError(f"flag_erro_{key}")
@@ -77,13 +77,17 @@ class FlagsEpisodio:
             ValueError: Se flags invalidas forem detectadas (fail-closed)
         """
         try:
-            flags = self._le_flags_env()
+            flags_env = self._le_flags_env()
             
             # Valida flags conhecidas
-            for flag_name in flags.keys():
+            for flag_name in flags_env.keys():
                 if flag_name not in FLAGS_VALIDAS:
                     logger.warning(f"Flag desconhecida {flag_name}, recusando episodio")
                     raise ValueError(f"flag_desconhecida_{flag_name}")
+            
+            # Default LIGADA para ausentes; env sobrescreve
+            flags = self.flags_default()
+            flags.update(flags_env)
             
             # Registra para medidor
             self._registra_flags_episodio(flags, episodio_id)

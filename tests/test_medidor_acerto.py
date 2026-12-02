@@ -1,8 +1,5 @@
 """Testes do medidor de acerto (padrao dos tests existentes com DB fake)."""
-import json
 import sqlite3
-import tempfile
-from pathlib import Path
 
 from fastapi.testclient import TestClient
 from engine.storage.medidor_acerto import MedidorAcerto
@@ -10,28 +7,40 @@ from engine.api.continuo_readonly import create_app
 
 
 def _db_com_dados(tmp_path):
-    """Cria DB fake com dados de teste."""
+    """Cria DB fake com dados de teste (schema real: order_intents -> decisions -> signals)."""
+    from datetime import datetime, timezone
     db = tmp_path / 'test.db'
     conn = sqlite3.connect(str(db))
     
     # Cria schema basico (ticks e candles sao necessarios para o executor)
     conn.execute('CREATE TABLE IF NOT EXISTS ticks (symbol TEXT NOT NULL, epoch INTEGER NOT NULL, quote REAL NOT NULL, pip_size REAL, received_ms INTEGER NOT NULL, PRIMARY KEY (symbol, epoch))')
     conn.execute('CREATE TABLE IF NOT EXISTS candles (symbol TEXT NOT NULL, granularity_s INTEGER NOT NULL, epoch INTEGER NOT NULL, open REAL NOT NULL, high REAL NOT NULL, low REAL NOT NULL, close REAL NOT NULL, PRIMARY KEY (symbol, granularity_s, epoch))')
+    conn.execute('CREATE TABLE IF NOT EXISTS signals (id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL, epoch INTEGER NOT NULL, regime TEXT NOT NULL, indicators TEXT NOT NULL, conta TEXT NOT NULL DEFAULT \'DEMO\')')
+    conn.execute('CREATE TABLE IF NOT EXISTS decisions (id INTEGER PRIMARY KEY AUTOINCREMENT, signal_id INTEGER NOT NULL, direction TEXT NOT NULL, payout REAL NOT NULL, duration_s INTEGER NOT NULL, approved INTEGER NOT NULL, stake REAL NOT NULL, reasons TEXT NOT NULL, conta TEXT NOT NULL DEFAULT \'DEMO\')')
     conn.execute('CREATE TABLE IF NOT EXISTS order_intents (idempotency_key TEXT PRIMARY KEY, scope TEXT NOT NULL, decision_id INTEGER NOT NULL, proposal_id TEXT NOT NULL, ask_price REAL NOT NULL, created_ms INTEGER NOT NULL, state TEXT NOT NULL, settle_profit TEXT, settle_epoch INTEGER)')
     conn.execute('CREATE TABLE IF NOT EXISTS medidor_acertos (id INTEGER PRIMARY KEY AUTOINCREMENT, par TEXT NOT NULL, hora INTEGER NOT NULL, direcao TEXT NOT NULL, agente TEXT NOT NULL, acertos INTEGER NOT NULL, erros INTEGER NOT NULL, ev_total REAL NOT NULL, ev_agregado REAL NOT NULL, episodio_id TEXT NOT NULL, created_at INTEGER NOT NULL)')
     
-    # Dados de teste: wins e losses por diferentes segmentos
+    # Dados de teste: wins e losses por diferentes segmentos (horas UTC reais)
+    def _epoch(hora):
+        return int(datetime(2023, 11, 14, hora, 0, tzinfo=timezone.utc).timestamp())
+    
     test_data = [
-        ('win1', 'frxEURUSD', 'CALL', '1.50', 1700000000),  # win as 09:00
-        ('loss1', 'frxEURUSD', 'PUT', '1.48', 1700003600),  # loss as 10:00
-        ('win2', 'frxGBPUSD', 'CALL', '1.30', 1700007200),  # win as 12:00
-        ('loss2', 'frxGBPUSD', 'PUT', '1.28', 1700010800),  # loss as 15:00
-        ('win3', 'frxEURUSD', 'CALL', '1.52', 1700014400),  # win as 16:00
+        ('win1', 'frxEURUSD', 'CALL', '1.50', _epoch(9)),   # win as 09:00 UTC
+        ('loss1', 'frxEURUSD', 'PUT', '1.48', _epoch(10)),  # loss as 10:00 UTC
+        ('win2', 'frxGBPUSD', 'CALL', '1.30', _epoch(12)),  # win as 12:00 UTC
+        ('loss2', 'frxGBPUSD', 'PUT', '1.28', _epoch(15)),  # loss as 15:00 UTC
+        ('win3', 'frxEURUSD', 'CALL', '1.52', _epoch(16)),  # win as 16:00 UTC
     ]
     
     for intent_id, par, direcao, preco, epoch in test_data:
+        cur = conn.execute('INSERT INTO signals (symbol, epoch, regime, indicators, conta) VALUES (?, ?, ?, ?, ?)',
+                           (par, epoch, 'teste', '{}', 'DEMO'))
+        signal_id = cur.lastrowid
+        cur = conn.execute('INSERT INTO decisions (signal_id, direction, payout, duration_s, approved, stake, reasons, conta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                           (signal_id, direcao, 0.95, 300, 1, 1.0, '[]', 'DEMO'))
+        decision_id = cur.lastrowid
         conn.execute('INSERT INTO order_intents (idempotency_key, scope, decision_id, proposal_id, ask_price, created_ms, state, settle_profit, settle_epoch) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-                    (intent_id, 'demo', 1, 'test', float(preco), int(epoch * 1000), 'settled', '1.0' if 'win' in intent_id else '-1.0', int(epoch)))
+                    (intent_id, 'demo', decision_id, 'test', float(preco), int(epoch * 1000), 'settled', '1.0' if 'win' in intent_id else '-1.0', int(epoch)))
     
     conn.commit()
     conn.close()

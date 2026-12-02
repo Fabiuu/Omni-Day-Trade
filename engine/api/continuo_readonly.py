@@ -11,15 +11,11 @@ Endpoints sao read-only, fail-closed, sem efeitos colaterais.
 """
 import os
 import sqlite3
-import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
 
 import fastapi
-import uvicorn
 from fastapi import HTTPException
-from starlette.requests import Request
 
 from engine.storage.medidor_acerto import get_medidor
 

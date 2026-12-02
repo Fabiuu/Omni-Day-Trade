@@ -4,13 +4,12 @@ Le order_intents + episodios do ledger e computa taxa de acerto e EV agregados.
 Persistencia aditiva via tabela medidor_acerto no schema existente.
 Atualizacao minima no fechamento de cada episodio + leitura agregada sob demanda.
 """
-import json
 import math
 import sqlite3
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from engine.ops.linkguard import is_link
 
@@ -45,10 +44,12 @@ class MedidorAcerto:
         """Le order_intents settled com dados necessarios."""
         try:
             rows = conn.execute("""
-                SELECT idempotency_key, symbol, direction, settle_profit, settle_epoch
-                FROM order_intents 
-                WHERE state = 'settled' AND settle_profit IS NOT NULL
-                ORDER BY settle_epoch DESC
+                SELECT oi.idempotency_key, s.symbol, d.direction, oi.settle_profit, oi.settle_epoch
+                FROM order_intents oi
+                JOIN decisions d ON d.id = oi.decision_id
+                JOIN signals s ON s.id = d.signal_id
+                WHERE oi.state = 'settled' AND oi.settle_profit IS NOT NULL
+                ORDER BY oi.settle_epoch DESC
             """).fetchall()
             
             operacoes = []
