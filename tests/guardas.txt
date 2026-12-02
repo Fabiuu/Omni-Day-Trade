@@ -261,3 +261,4 @@ tests/test_versao_build_pacote7.py
 tests/test_votos_log_real.py
 tests/test_warming_up_estado.py
 tests/test_wrappers_cmd_flags.py
+tests/test_pre_pr_cobre_guardas_docs.py
