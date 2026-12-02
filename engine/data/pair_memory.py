@@ -131,7 +131,9 @@ def build_index(base_dir):
                             st['last_results'].append(win)
                     elif ev['kind'] == 'vote':
                         st['votes'] += 1
-        except OSError:
+        except OSError as exc:
+            from engine.data.falha_memoria import registra_falha
+            registra_falha('pair_memory_leitura', exc)
             continue
     for st in idx.values():
         st['trades'] = st['wins'] + st['losses']
