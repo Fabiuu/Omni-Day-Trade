@@ -1,6 +1,10 @@
 # v22d (decisão registrada): o default do binder segue 60s (teste
 # antigo BYTE-IDENTICO); o runner arma a janela de 5s via cycle_context em
-# TODOS os perfis (forex e R_100). Estes testes provam, pelo caminho REAL
+# TODOS os perfis. Driver 21:52: R_100 saiu do universo operante
+# (sintetico proibido na politica multi-par); o perfil r100 virou guarda
+# da proibicao (test_runner_r100_recusado_antes_do_dispatch) e os 2
+# cenarios de janela seguem no par vigente (perfil forex).
+# Estes testes provam, pelo caminho REAL
 # do runner (ciclo completo no harness de integracao):
 #   1) o kernel e construido com cycle_id confiavel e evidence_args com
 #      cycle_context completo — e o binder REAL, com os args do proprio
@@ -25,11 +29,11 @@ def _kwargs(tmp_path, monkeypatch, ws_holder, clock, perfil):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('perfil', ['forex', 'r100'])
+@pytest.mark.parametrize('perfil', ['forex'])
 async def test_runner_arma_janela_5s_no_dispatch(tmp_path, monkeypatch,
                                                  capsys, perfil):
-    """O runner REAL passa cycle_context ao kernel/binder (logo 5s) em
-    ambos os perfis; o binder REAL com os args do runner aceita na borda
+    """O runner REAL passa cycle_context ao kernel/binder (logo 5s) no
+    par vigente; o binder REAL com os args do runner aceita na borda
     (+0.2s) e recusa em E+20s."""
     ws_holder = {}
     clock = {'t': 1000770.0}
@@ -88,7 +92,7 @@ async def test_runner_arma_janela_5s_no_dispatch(tmp_path, monkeypatch,
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('perfil', ['forex', 'r100'])
+@pytest.mark.parametrize('perfil', ['forex'])
 async def test_runner_nao_envia_ordem_depois_da_borda(tmp_path, monkeypatch,
                                                       capsys, perfil):
     """Dispatch REAL do kernel com o relogio em E+20s: o guard recusa
@@ -139,3 +143,38 @@ async def test_runner_nao_envia_ordem_depois_da_borda(tmp_path, monkeypatch,
               if l.strip()]
     assert any(l.get('gate_reason') == 'dispatch_refused' for l in linhas), \
         linhas
+
+
+@pytest.mark.asyncio
+async def test_runner_r100_recusado_antes_do_dispatch(tmp_path, monkeypatch,
+                                                      capsys):
+    """Comportamento vigente (Driver 21:52): R_100 esta fora do universo
+    operante (sintetico proibido na politica multi-par). O runner ainda
+    aceita a flag --synthetic-r100 (fail-closed intacto), mas o candidato
+    e recusado ANTES de qualquer reserva/dispatch: o kernel nunca e
+    construido, nenhuma ordem sai e o run fecha documentado
+    (rc 8, no_signal_documented)."""
+    ws_holder = {}
+    clock = {'t': 1000770.0}
+    stop_flag = {'stop': False}
+    captura = {}
+    fabrica_real = runner.create_demo_dispatch_kernel
+
+    def espiao(**kw):
+        captura['criado'] = True
+        return fabrica_real(**kw)
+
+    monkeypatch.setattr(runner, 'create_demo_dispatch_kernel', espiao)
+    tarefa = asyncio.ensure_future(
+        fixes.dry._responder(ws_holder, stop_flag, clock))
+    try:
+        code = await runner.run(
+            **fixes._r100_kwargs(tmp_path, monkeypatch, ws_holder, clock))
+    finally:
+        stop_flag['stop'] = True
+        tarefa.cancel()
+    out = json.loads(capsys.readouterr().out)
+    assert code == 8 and out['status'] == 'no_signal_documented', out
+    assert out['orders_sent'] == 0, out
+    # Kernel NUNCA construido = nenhuma tentativa de dispatch no ciclo.
+    assert captura == {}, captura
