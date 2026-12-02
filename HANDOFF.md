@@ -18,7 +18,10 @@ Ordem de execucao: F3 -> #96 (migracao PRAGMA user_version) -> F1 -> F2 -> F4.
 - Fase A: so depois da F4 e da suite em 0 falhas.
 
 Criterio de desligar (texto vigente): (n_ops >= 30 ou dias >= 3) vs baseline do
-mesmo par/horario, performance pior -> desliga e avisa; religar so com OK do dono.
+mesmo par/horario, performance pior COM MARGEM (diff > K erros-padrao, K
+parametrizado, default 1; EV: erro-padrao da media com desvio informado, senao
+binomial do acerto) -> desliga e avisa; religar so com OK do dono. Levemente
+pior (ex.: 55% vs 56% com 30 ops) = ruido, mantem ligada.
 
 ## Historico de sessoes (antigo)
 
