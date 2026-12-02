@@ -20,5 +20,5 @@ def test_models_e_schema(tmp_path):
 
 
 def test_break_even():
-    assert abs(break_even_win_rate(0.90) - 0.5263) < 0.001
+    assert abs(break_even_win_rate(1.90) - 0.5263) < 0.001  # payout TOTAL
     assert Direction.CALL.value == "CALL"

@@ -88,14 +88,15 @@ def test_30_wins_na_faixa_nao_bloqueia(tmp_path):
 
 
 def test_margem_do_breakeven_respeitada(tmp_path):
-    # 16/30 = 53.3% > 48.7% (breakeven 51.3% com margem 5%): nao bloqueia
-    _loja(tmp_path, 30, 16)
+    # 17/30 = 56.7% > 54.3% (breakeven 57.1% no piso 1.75 com margem 5%):
+    # nao bloqueia
+    _loja(tmp_path, 30, 17)
     assert raiden_guard_vol(
         tmp_path, regime_atual='volatile')['block_new_entries'] is False
-    # adiciona 30 trades 2W/28L: total 18W/60 = 30% < 48.7%: bloqueia
+    # adiciona 30 trades 1W/29L: total 18W/60 = 30% < 54.3%: bloqueia
     for i in range(30):
         save_agent_settlement(
-            tmp_path, _rec(2000 + i, 'win' if i < 2 else 'loss',
+            tmp_path, _rec(2000 + i, 'win' if i < 1 else 'loss',
                            regime='volatile'))
     out = raiden_guard_vol(tmp_path, regime_atual='volatile')
     assert out['amostra'] == 60  # 16+2 wins, 60 ops

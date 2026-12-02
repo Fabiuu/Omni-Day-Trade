@@ -6,16 +6,21 @@ import math
 from engine.models import Regime, SignalSet
 
 
-def break_even_win_rate(payout: float) -> float:
-    """Taxa de acerto de empate para um payout. Ex.: 0.90 -> ~0.526."""
-    return 1.0 / (1.0 + payout)
+def break_even_win_rate(payout_total: float) -> float:
+    """Taxa de acerto de empate para um payout TOTAL (stake + lucro por
+    unidade). Ex.: 1.85 -> ~0.541. Conversao UNICA via
+    medidor_estatistica.breakeven (convencao confirmada no banco real,
+    decisao 2026-12-02)."""
+    from engine.storage.medidor_estatistica import breakeven
+    return breakeven(payout_total)
 
 
 def min_acceptable_payout(margin: float = 0.02, max_win_rate: float = 0.60) -> float:
-    """Payout mínimo para operar: empate + margem, com teto de acerto assumido."""
+    """Payout TOTAL mínimo para operar: empate + margem, com teto de
+    acerto assumido. Ex.: 1/(0.60-0.02) ~= 1.724 (era taxa 0.724)."""
     if max_win_rate <= margin:
         return math.inf
-    return 1.0 / (max_win_rate - margin) - 1.0
+    return 1.0 / (max_win_rate - margin)
 
 
 def passes_gates(

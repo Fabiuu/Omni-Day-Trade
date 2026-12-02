@@ -30,7 +30,7 @@ ROLE_KNOWLEDGE={
     'Apontar alinhamento entre tendência, momento e regime, citando os indicadores recebidos.',
     'Responder ao argumento contrário com evidência concreta; listar o fato que invalidaria a tese.',
     'Confrontar cenário favorável com risco conservador e neutro, sem aumentar stake para convencer.',
-    'Comparar vantagem medida ao breakeven 1/(1+payout); não confundir narrativa ou Monte Carlo com vantagem medida.',
+    'Comparar vantagem medida ao breakeven 1/payout_total (payout TOTAL = stake+lucro; ex.: 1.82 → ~55%); não confundir narrativa ou Monte Carlo com vantagem medida.',
  ),(TA+'researchers/bull_researcher.py',DS+'trader-scanner/SKILL.md',DS+'trader-risk/SKILL.md'),'llm_system'),
  'contra':RoleKnowledge('contra','Buscar falhas da tese e custo de estar errado.',(
     'Testar premissas do favor, dados insuficientes, notícia atrasada, regime instável e seleção enviesada.',
@@ -130,7 +130,7 @@ PLAYBOOK_M15=(
     'Rompimento: vale o fechamento além do nível, com o nível seguinte como invalidação; sem invalidação, sem entrada.',
     'Exaustão: sequência longa na mesma direção + estocástico extremo + padrão de reversão = esperar, não perseguir preço.',
     'Liquidez: Londres e Nova York concentram movimento; Ásia tende a range; evento de alto impacto próximo = esperar.',
-    'Breakeven: vantagem medida precisa superar 1/(1+payout); narrativa ou confiança declarada não é vantagem medida.',
+    'Breakeven: vantagem medida precisa superar 1/payout_total (payout TOTAL = stake+lucro; ex.: 1.82 → ~55%); narrativa ou confiança declarada não é vantagem medida.',
     'Ausência de sinal é resposta: esperar é decisão válida; nunca inventar evidência nem stop garantido em binárias.',
 )
 # Linha FinGPT (item 15): disciplina de sentimento em 3 classes do

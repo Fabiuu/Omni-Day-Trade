@@ -19,15 +19,15 @@ def test_minimum_payout_is_consistent_with_break_even_rate() -> None:
 
 def test_payout_gate() -> None:
     signal = SignalSet(symbol="R_100", epoch=1, indicators={"rsi": 50.0}, regime=Regime.TREND)
-    assert passes_gates(signal, 0.80, False) == (True, ["ok"])
-    passed, reasons = passes_gates(signal, 0.50, False)
+    assert passes_gates(signal, 1.80, False) == (True, ["ok"])
+    passed, reasons = passes_gates(signal, 1.50, False)
     assert not passed
     assert "payout abaixo do mínimo aceitável" in reasons
 
 
 def test_sideways_news_and_nan_gates() -> None:
     signal = SignalSet(symbol="R_100", epoch=1, indicators={"rsi": math.nan}, regime=Regime.SIDEWAYS)
-    passed, reasons = passes_gates(signal, 0.80, True)
+    passed, reasons = passes_gates(signal, 1.80, True)
     assert not passed
     assert len(reasons) == 3
 
