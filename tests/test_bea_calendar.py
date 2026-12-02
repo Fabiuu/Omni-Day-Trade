@@ -70,7 +70,7 @@ class TestBEACalendarParser:
         """Full fixture has expected SHA and yields exactly 10 same events."""
         import hashlib
         sha256 = hashlib.sha256(FULL_FIXTURE_BYTES).hexdigest()
-        assert sha256 == "c804f206ad27e1d8d228445b2ca438863df296b8b94e7a710fc32bf26ce8633e"
+        assert sha256 == "dc0700427f66c7d65a828c4e149ad93155e9fddc925344bcb59fc6adcb2663f8"
         events = parse_bea_calendar(FULL_FIXTURE)
         assert len(events) == 10
         # Verify same events as small fixture
