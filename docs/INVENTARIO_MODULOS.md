@@ -142,7 +142,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/ops/verified_demo_readonly.py | 156 | faltando ligacao | so testes importam | 0 | 2 | 2 |
 | engine/relay/browser_fallback_guard.py | 121 | faltando ligacao | so testes importam | 0 | 2 | 3 |
 | engine/relay/guarded_runner.py | 77 | faltando ligacao | so outros sem-import importam: engine/relay/public_capture.py | 1 | 2 | 2 |
-| engine/relay/public_capture.py | 526 | ativo via script | importado por portable/launcher.py, portable/offline_check.py | 3 | 3 | 2 |
+| engine/relay/public_capture.py | 527 | ativo via script | importado por portable/launcher.py, portable/offline_check.py | 3 | 3 | 2 |
 | engine/reporting.py | 663 | ativo via script | importado por scripts/report_8h.py | 3 | 7 | 0 |
 | engine/risk/forex_strict_database.py | 107 | ativo via script | importado por scripts/aceite_2_harness.py | 1 | 1 | 0 |
 | engine/signals/volume_profile.py | 155 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 2 | 3 |
