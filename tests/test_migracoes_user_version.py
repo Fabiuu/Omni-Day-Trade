@@ -283,3 +283,26 @@ def test_retencao_mantem_os_5_ultimos(tmp_path):
     assert len(restantes) == migracoes.BACKUPS_MANTIDOS == 5
     assert 'omni.db.v0-1000.bak' not in restantes and 'omni.db.v0-1001.bak' not in restantes
     assert any(n.startswith('omni.db.v0-') and int(n.split('-')[1].split('.')[0]) > 10**9 for n in restantes)  # o novo ficou
+
+
+def test_backup_roda_dentro_do_lock_depois_do_begin_immediate(tmp_path, monkeypatch):
+    db = tmp_path / 'omni.db'
+    _banco_vivo_com_dados(db)
+    visto = {}
+    original = migracoes._backup
+
+    def espia(conn, caminho, de_versao):
+        visto['em_transacao'] = conn.in_transaction  # BEGIN IMMEDIATE ja feito
+        outro = sqlite3.connect(str(db), timeout=0.05)
+        try:
+            outro.execute('BEGIN IMMEDIATE')  # escrita concorrente tem de ser barrada
+            visto['escrita_entrou'] = True
+        except sqlite3.OperationalError:
+            visto['escrita_entrou'] = False
+        finally:
+            outro.close()
+        return original(conn, caminho, de_versao)
+
+    monkeypatch.setattr(migracoes, '_backup', espia)
+    aplica_migracoes(sqlite3.connect(str(db)), str(db), backup=True)
+    assert visto == {'em_transacao': True, 'escrita_entrou': False}
