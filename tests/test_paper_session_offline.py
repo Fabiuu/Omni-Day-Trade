@@ -5,10 +5,7 @@ Usa dados sintéticos/gravados para testar a lógica completa sem rede.
 """
 from __future__ import annotations
 
-import json
 import sqlite3
-import tempfile
-import time
 from pathlib import Path
 import sys
 

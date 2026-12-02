@@ -1,9 +1,7 @@
 """Coletor agendado das fontes aprovadas: offline, fetchers injetados,
 fila local da ponte. Sem rede."""
-import json
 from pathlib import Path
 
-import pytest
 
 from engine.bridge.pc_cloud_bridge import BridgeReceiver, LocalQueue
 from engine.ops.coletor_fontes import SOURCES, collect

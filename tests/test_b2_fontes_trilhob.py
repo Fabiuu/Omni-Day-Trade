@@ -1,6 +1,5 @@
 """B2: parser offline da fonte publica CBOE VIX, PREPARADO, nao ativado.
 Sem rede: so fixtures. Fail-closed em formato, faixa, tempo e identidade."""
-import json
 from pathlib import Path
 
 import pytest

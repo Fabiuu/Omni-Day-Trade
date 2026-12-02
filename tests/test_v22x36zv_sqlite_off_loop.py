@@ -9,7 +9,6 @@ import time
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
 
 from scripts.aceite_1_live_demo import (_aplica_pragmas_conn_runner,
                                         _candles_persiste_loop,

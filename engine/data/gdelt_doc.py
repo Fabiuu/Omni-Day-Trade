@@ -10,7 +10,6 @@ Stores only metadata/digests, dedupes by URL.
 import asyncio
 import hashlib
 import json
-import os
 from contextlib import closing
 import sqlite3
 import time
@@ -22,7 +21,6 @@ from urllib.parse import urlencode
 
 import httpx
 
-from engine.ops.durable_json import write_text_durable
 
 CONNECTOR_VERSION = "1.0.0"
 DOC_API_BASE = "https://api.gdeltproject.org/api/v2/doc/doc"

@@ -1,7 +1,6 @@
 """Tests for forex factory timing probe (diagnostic only)."""
 import asyncio
 import copy
-import math
 import pytest
 from engine.agents.llm import FakeLlmClient
 from engine.models import Candidate, Direction, SignalSet

@@ -4,7 +4,6 @@ from contextlib import redirect_stdout,redirect_stderr
 import importlib.util
 import io
 import json
-import math
 import os
 from pathlib import Path
 import select
@@ -13,7 +12,6 @@ import stat
 import subprocess
 import sys
 import threading
-import time
 import warnings
 
 import pytest

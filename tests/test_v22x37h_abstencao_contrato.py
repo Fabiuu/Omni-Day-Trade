@@ -2,7 +2,6 @@
 vira abstencao registrada. Prova: classe e fase logadas, alerta de
 maioria, e nenhum gate pulado por causa da abstencao."""
 import json
-import re
 from pathlib import Path
 
 from tests.test_v22x36zi_agent_error import (

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from typing import Callable, Awaitable
+from typing import Callable
 
 from engine.data.official_calendar_cache import OfficialCalendarCache
 from engine.data.economic_calendar import parse_ecb_statistical_calendar, parse_fomc_calendar

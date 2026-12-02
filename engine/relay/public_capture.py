@@ -16,14 +16,13 @@ Regras:
 """
 from __future__ import annotations
 
+import os  # noqa: F401 - contrato de modulo: testes patcham capture.os (monkeypatch.setattr)
 import asyncio
 import csv
 import io
-import tempfile
 import re
 import json
 import math
-import os
 import time
 from dataclasses import dataclass, asdict
 from pathlib import Path
@@ -35,7 +34,6 @@ from websockets.exceptions import InvalidStatus, WebSocketException
 from engine.models import Candle
 from engine.ops.durable_json import write_text_durable
 from engine.relay.guarded_runner import GuardedRunner, GuardedRunnerConfig, GuardedRunnerError
-from engine.relay.resource_guard import ResourceGuard
 from engine.storage import db
 
 

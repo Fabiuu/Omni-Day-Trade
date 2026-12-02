@@ -9,7 +9,6 @@ no journal (Orchestrator com conn=None).
 import json
 import sqlite3
 import time
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient

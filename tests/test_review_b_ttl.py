@@ -1,4 +1,3 @@
-import json
 from engine.bridge.pc_cloud_bridge import BridgeReceiver,LocalQueue
 from engine.ops.coletor_fontes import collect
 from engine.jobs.metric_context_cycle import drain_metric_context

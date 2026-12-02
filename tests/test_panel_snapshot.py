@@ -1,4 +1,3 @@
-import copy
 import pytest
 from engine.bridge import panel_snapshot as ps,agent_view as av,telemetry
 from engine.bridge.snapshot_producer import BootSeqStore,SnapshotProducer,ObservedFacts,AsOfClocks

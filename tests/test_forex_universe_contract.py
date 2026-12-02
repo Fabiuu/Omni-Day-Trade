@@ -1,6 +1,6 @@
 """Current public-schema tests. No account eligibility or trading effects."""
 from dataclasses import FrozenInstanceError
-import copy,pytest
+import pytest
 from engine.data.forex_universe_contract import *
 
 def row(base='EUR',quote='USD'):

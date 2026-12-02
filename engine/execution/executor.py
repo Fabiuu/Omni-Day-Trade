@@ -18,7 +18,6 @@ from engine.data.deriv_client import DerivError
 from engine.models import Decision, Order, Regime, Result, SignalSet
 from engine.ops.demo_guard import (RealModeBlocked, assert_demo_environment,
                                    assert_demo_loginid, demo_account_ref)
-from engine.storage.db import log_journal
 
 # ---- Intenção de compra gravada ANTES do buy (reserva atômica) ------------
 # Tabela e índice: DDL em engine/storage/schema_intents.sql (CREATE IF NOT

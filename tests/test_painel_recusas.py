@@ -1,5 +1,4 @@
 """Recusas DEMO no painel 24/7: leitura somente-leitura do work_root."""
-import json
 from pathlib import Path
 
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log

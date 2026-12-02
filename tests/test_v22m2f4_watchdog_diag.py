@@ -6,7 +6,6 @@
 # NADA em modo REAL; ping permanece 3s/5s (a causa da morte das
 # 22:42:52 ainda nao esta provada — o diag novo e o que fecha isso).
 import asyncio
-import importlib.util
 import json
 import pathlib
 import sys

@@ -2,7 +2,6 @@
 """v22x36f calibracao de volatilidade no ranking (decisão registrada, fila
 13:48): fator REDUTOR [0.5,1.0] pela vol realizada da janela longa,
 encolhido com meia forca; default None = ranking byte-identico."""
-import math
 
 import pytest
 

@@ -1,7 +1,7 @@
 """PUBLIC DATA-ONLY. No auth, account, proposal, order, votes, payout or risk API.
 Sampled 15min candles are OBSERVED_PARTIAL, never claimed broker-complete candles.
 """
-import argparse,asyncio,contextlib,hashlib,importlib.metadata,json,logging,math,os,random,shutil,sqlite3,ssl,sys,time,uuid
+import argparse,asyncio,hashlib,importlib.metadata,json,logging,os,random,shutil,sqlite3,ssl,sys,time,uuid
 from decimal import Decimal
 from pathlib import Path
 from engine.ops.coleta_publica_escada import RefusalLadder,TRANSIENT_CODES

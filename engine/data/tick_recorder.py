@@ -5,7 +5,6 @@ import asyncio
 from concurrent.futures import ThreadPoolExecutor
 import sqlite3
 import sys
-import time
 
 from engine.config import get_settings
 from engine.data.deriv_client import DerivClient, PublicDerivClient, PublicEndpointBlocked, DerivError

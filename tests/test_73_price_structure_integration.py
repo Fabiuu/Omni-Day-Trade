@@ -163,9 +163,7 @@ def test_journal_logging_dl_structure() -> None:
 
 def test_confidence_payload_includes_price_structure() -> None:
     """Verifica que dl_confidence inclui price_structure no payload."""
-    from engine.agents.confidence import ConfidenceReport, compute_confidence, log_confidence
-    from engine.data.market_domain import MarketDomain
-    from engine.models import Regime, Vote
+    from engine.agents.confidence import ConfidenceReport, log_confidence
     
     # Mock decision_logger
     mock_logger = MagicMock()

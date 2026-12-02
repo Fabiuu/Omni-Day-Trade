@@ -15,8 +15,7 @@ import hashlib
 import json
 from dataclasses import dataclass
 
-from engine.data.history_repository import (ALLOWED_GRANULARITIES,
-                                            MAX_BARS_PER_PAGE,
+from engine.data.history_repository import (MAX_BARS_PER_PAGE,
                                             MAX_PAGES_PER_DECISION,
                                             validate_granularity)
 

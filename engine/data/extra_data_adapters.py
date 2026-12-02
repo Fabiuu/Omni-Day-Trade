@@ -4,7 +4,6 @@ No sockets on import, no keys, no orders. Prepared does not mean termsapproved.
 """
 from dataclasses import dataclass
 import math
-from datetime import datetime,timezone
 
 @dataclass(frozen=True)
 class Metric:

@@ -19,7 +19,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      PYTEST_ADDOPTS: '-n auto'
+      PYTEST_ADDOPTS: '-n auto --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
+      PYTHONFAULTHANDLER: '1'  # dump de stack em sinal fatal (crash de worker xdist)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,7 +36,7 @@ jobs:
           RUN_TESTS_TIMEOUT: '2400'
         run: |
           set +e
-          python -m pytest tests/ --tb=no -q -rf --junitxml=suite-completa.xml 2>&1 | tail -60
+          python -m pytest tests/ --tb=no -q -rf --junitxml=suite-completa.xml 2>&1 | tee suite-output-completo.log | tail -60
           echo "exit=$?"
       - name: resumo de falhas por arquivo
         if: always()
@@ -62,5 +63,7 @@ jobs:
         if: always()
         with:
           name: suite-completa-junit
-          path: suite-completa.xml
+          path: |
+            suite-completa.xml
+            suite-output-completo.log
           retention-days: 7

@@ -11,7 +11,6 @@ registro evidence v1 (contrato T148, kind explícito) e entra na fila local
 da ponte como push_evidence — nada sai da máquina neste módulo."""
 from __future__ import annotations
 
-import math
 import re
 
 from engine.bridge.pc_cloud_bridge import LocalQueue, manual_command

@@ -10,7 +10,7 @@ from engine.application.composer import plan_recovery, purchase_gate
 from engine.execution.buy_port import (AmbiguousBuy, BuyPort, OfflineTransport, PortBlocked, SessionOwner,
                                        offline_port)
 from engine.execution.buy_latch import install_latch
-from engine.execution.executor import install_intent_schema, pending_intents
+from engine.execution.executor import install_intent_schema
 
 MAN = {"cut_epoch": 1762630759, "db_identity": "db-abc", "schema_version": "f16"}
 

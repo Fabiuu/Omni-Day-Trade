@@ -16,7 +16,6 @@ Fail-closed: qualquer falha recusa, SEM fallback que pule a checagem.
 from __future__ import annotations
 
 import json
-import os
 import re
 
 from fastapi import FastAPI, HTTPException, Request

@@ -4,7 +4,6 @@
 # context (DDL + PRAGMA synchronous=FULL) ENTRE a reserva e o snapshot
 # da borda. Reproducao do mecanismo + a correcao: o dispatch reutiliza
 # o risk context DA RESERVA (prepare devolve risk_context, aditivo).
-import sqlite3
 
 import pytest
 

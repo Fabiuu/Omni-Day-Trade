@@ -8,6 +8,7 @@ fail-closed, (6) orders_sent reflete a escrita real do frame.
 import asyncio
 import importlib.util
 import json
+import sqlite3
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -1077,7 +1078,6 @@ def test_feed_smoke_mode_runs_without_accounts(tmp_path, capsys):
 
 def test_feed_smoke_mode_reports_sanitized_diag(tmp_path, capsys):
     """Pump morrendo no smoke: exit 6, diag sanitizado presente, sem URL."""
-    import time
 
     async def dying_pump(feeds, stop_flag, *, diag=None, **kw):
         diag.update(dict(exception='TimeoutError', phase='connect'))
@@ -1709,7 +1709,7 @@ from datetime import datetime, timezone
 
 import engine.storage.forex_demo_memory_json as memjson
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
-from engine.data.ff_calendar import FFCalendarRuntime, parse_ff_calendar
+from engine.data.ff_calendar import FFCalendarRuntime
 
 
 def test_replace_retries_then_succeeds(tmp_path, monkeypatch):
@@ -3151,7 +3151,7 @@ async def test_e2e_restart_bloqueia_enquanto_inconclusivo(tmp_path, monkeypatch,
 # seguintes alinhadas, ultima abertura 1795208040 (fechamento 20:55 UTC = fim
 # do pregão de sexta). h/l reconstruidos conservadoramente em torno dos o/c
 # capturados (o/c/epochs sao os valores reais observados).
-from datetime import datetime as _dt15, timezone as _tz15, timedelta as _td15
+from datetime import datetime as _dt15, timezone as _tz15
 
 _REAL_CLOSED_OC = [
     (1795207514, 1.09647, 1.09650),
@@ -3193,7 +3193,6 @@ def _feed_verified(status, symbol='frxEURUSD'):
 def test_v15_frame_real_mercado_fechado_linha_parcial_tolerada():
     """Frame real de mercado fechado: linha parcial desalinhada e pulada com
     recusa documentada; as 9 barras validas entram no batch; rx carimbado."""
-    from engine.data.forex_public_feed import ForexPublicFeed
     f = _feed_verified('closed')
     batch = f.ingest_candles(_real_closed_frame(), _REAL_RECEIVED)
     assert [c.epoch for c in batch.closed] == [e for e, _, _ in _REAL_CLOSED_OC[1:]]
@@ -4526,34 +4525,43 @@ def _r100_kwargs(tmp_path, monkeypatch, ws_holder, clock):
     return kw
 
 
+def _forex_1par_kwargs(tmp_path, monkeypatch, ws_holder, clock):
+    # Par vigente pinado (Driver 21:52: universo operante e forex;
+    # --symbols fail-closed restringe o ciclo a frxEURUSD).
+    kw = _integration_kwargs(tmp_path, monkeypatch, ws_holder, clock, False)
+    kw['argv'] = kw['argv'] + ['--symbols', 'frxEURUSD']
+    return kw
+
+
 @pytest.mark.asyncio
-async def test_r100_ciclo_completo_restart_reconciliacao(tmp_path, monkeypatch, capsys):
-    """Driver (bloqueios 1-4): ciclo completo R_100 com dependencias REAIS —
-    reserva (risk context opt-in) -> dispatch (kernel) -> settlement
-    (terminal + observer) -> save (espelho ops opt-in) -> RESTART REAL (nova
-    execucao, mesmo db/work) -> contexto persistente carrega e reconcilia."""
+async def test_forex_ciclo_completo_restart_reconciliacao(tmp_path, monkeypatch, capsys):
+    """Driver (bloqueios 1-4): ciclo completo em par vigente (frxEURUSD;
+    Driver 21:52 — R_100 fora do universo operante) com dependencias REAIS:
+    reserva (risk context) -> dispatch (kernel) -> settlement (terminal +
+    observer) -> save (espelho ops) -> RESTART REAL (nova execucao, mesmo
+    db/work) -> contexto persistente carrega e reconcilia."""
     ws_holder = {}
     clock = {'t': 1000770.0}
     stop_flag = {'stop': False}
     task = asyncio.ensure_future(dry._responder(ws_holder, stop_flag, clock))
     try:
-        code1 = await runner.run(**_r100_kwargs(tmp_path, monkeypatch, ws_holder, clock))
+        code1 = await runner.run(**_forex_1par_kwargs(tmp_path, monkeypatch, ws_holder, clock))
     finally:
         stop_flag['stop'] = True
         task.cancel()
     out1 = json.loads(capsys.readouterr().out)
     assert code1 == 0 and out1['status'] == 'settled', out1
-    # Espelho de ops gravado com o simbolo sintetico (settlement + save).
+    # Espelho de ops gravado com o par vigente (settlement + save).
     ops = sorted((tmp_path / 'work' / 'ops' / 'DEMO').glob('*.json'))
     assert len(ops) == 1
     rec = json.loads(ops[0].read_text())
-    assert rec['symbol'] == 'R_100' and rec['conta'] == 'DEMO'
+    assert rec['symbol'] == 'frxEURUSD' and rec['conta'] == 'DEMO'
     assert rec['result'] in ('win', 'loss', 'neutral')
-    # Intent terminal no SQLite com escopo synthetic_index.
+    # Intent terminal no SQLite com escopo forex.
     import sqlite3
     conn = sqlite3.connect(str(tmp_path / 'a.sqlite'))
     scopes = {r[0] for r in conn.execute('SELECT scope FROM order_intents')}
-    assert scopes and all(':synthetic_index:R_100' in s for s in scopes)
+    assert scopes and all(':forex:frxEURUSD' in s for s in scopes)
     sids = conn.execute('SELECT control_session_id FROM forex_risk_sessions').fetchall()
     assert len(sids) == 1
     conn.close()
@@ -4564,7 +4572,7 @@ async def test_r100_ciclo_completo_restart_reconciliacao(tmp_path, monkeypatch, 
     stop2 = {'stop': False}
     task2 = asyncio.ensure_future(_responder_cid(ws2, stop2, clock, 805))
     try:
-        code2 = await runner.run(**_r100_kwargs(tmp_path, monkeypatch, ws2, clock))
+        code2 = await runner.run(**_forex_1par_kwargs(tmp_path, monkeypatch, ws2, clock))
     finally:
         stop2['stop'] = True
         task2.cancel()

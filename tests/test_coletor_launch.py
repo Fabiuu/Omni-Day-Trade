@@ -1,7 +1,6 @@
 """Launcher do coletor: pins por hash, root obrigatorio, janela Windows isolada."""
 import importlib.util
 import json
-import sys
 from pathlib import Path
 
 import pytest

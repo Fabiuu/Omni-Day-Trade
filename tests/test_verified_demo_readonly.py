@@ -1,5 +1,4 @@
 """No external websocket or real credential. Verifies narrow VRTC adapter only."""
-import asyncio
 import pytest
 from engine.data.deriv_client import DerivClient
 from engine.ops.verified_demo_readonly import (VerifiedDemoReadOnly,DemoVerificationError,LEGACY_DEMO_ENDPOINT)

@@ -1,4 +1,3 @@
-import math
 from datetime import datetime, timezone
 
 CANDLE_BASE = 1_800_000_000

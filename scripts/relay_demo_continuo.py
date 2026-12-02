@@ -16,7 +16,6 @@ import argparse
 import asyncio
 import json
 import sys
-import time
 
 from engine.application.forex_demo_relay import relay_configurado, relay_loop
 

@@ -4,17 +4,13 @@ Sem rede: usa XML sintético injetado. Verifica parsing, guards, rate limit, TTL
 """
 from __future__ import annotations
 
-import asyncio
 import sqlite3
-import time
-from unittest.mock import MagicMock
 
 import pytest
 
 from engine.data.myfxbook_sentiment import (
     MyfxbookSentimentCollector,
     MyfxbookContextSummary,
-    MyfxbookSymbolOutlook,
     RateLimiter,
     parse_community_outlook_xml,
     create_myfxbook_collector,

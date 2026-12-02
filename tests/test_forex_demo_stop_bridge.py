@@ -1,7 +1,7 @@
 """Testes da ponte STOP dedicada UI v7 -> DemoOwnerStop (default OFF, fail-closed)."""
 import pytest
 
-from engine.application.forex_demo_stop_bridge import DemoStopBridge, create_demo_stop_bridge
+from engine.application.forex_demo_stop_bridge import create_demo_stop_bridge
 from engine.application.forex_demo_owner_stop import DemoOwnerStop
 
 

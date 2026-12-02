@@ -1,6 +1,5 @@
 """assistente: guard 95% / aviso 92% configuraveis, amostragem de
 RAM a cada 2 s com fase, pool 1 worker, cache atomico, decisoes iguais."""
-import asyncio
 import json
 import os
 import re

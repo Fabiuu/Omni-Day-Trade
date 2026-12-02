@@ -1,6 +1,6 @@
 import pytest
-from engine.data.public_research_contract import ResearchHistoryConfig,ResearchTickState,candle_request
-from engine.data.current_public_contract import CurrentPublicConfig
+from engine.data.public_research_contract import ResearchHistoryConfig,ResearchTickState
+from engine.data.current_public_contract import CurrentPublicConfig,candle_request
 from engine.data.current_public_stream import StreamStopped
 
 def test_new_opt_in_contract_does_not_widen_old_pilot():

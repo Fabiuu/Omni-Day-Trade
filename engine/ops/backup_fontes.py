@@ -20,8 +20,7 @@ import sqlite3
 import zlib
 from pathlib import Path
 
-from engine.ops.backup import (ALLOWED_SUFFIXES, SECRET_MARKERS, ONLINE_SUFFIX,
-                               verify_restore)
+from engine.ops.backup import (ALLOWED_SUFFIXES, SECRET_MARKERS, verify_restore)
 from engine.ops.linkguard import is_link
 
 GRUPOS = ('ops', 'agents-memory', 'pair-memory', 'legado')

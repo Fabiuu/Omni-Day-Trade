@@ -4,7 +4,6 @@ import sqlite3
 import pytest
 
 from engine.agents.memory_context import MemoryContextBuilder
-from engine.agents.memory_ledger import MemoryLedger
 from tests._legacy_bound import BoundLedger
 
 SCOPE = dict(broker='deriv', product='options', contract_family='rise_fall',

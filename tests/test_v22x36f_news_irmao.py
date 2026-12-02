@@ -3,7 +3,6 @@
 # nunca derruba o launcher) + alerta Erros do motor quando o fetch
 # de noticias esta velho (>1h) ou falhou (1x/hora por fontes).
 import json
-import os
 import sqlite3
 import time
 import types

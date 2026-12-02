@@ -1,5 +1,4 @@
 """Saude da fonte news a partir do estado da rodada do servico de noticias."""
-import pytest
 
 from engine.data import saude_fontes as sf
 from scripts import news_runtime_service as svc

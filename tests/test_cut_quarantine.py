@@ -211,7 +211,6 @@ def test_lessons_exigem_id_canonico_positivo_mesmo_com_epoch_zero(tmp_path):
 
 def test_scoreboard_all_e_relatorio_recusam_legado(tmp_path):
     import json
-    from fastapi.testclient import TestClient
     from test_19_promocao_sombra import evidence
     import engine.api.main as api
     import engine.reporting as rep

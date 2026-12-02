@@ -1,0 +1,88 @@
+name: suite-nodeid-gate
+
+# Depois de cada suite-completa na main: compara os NODEIDS que falham agora
+# com os da suite anterior da main. Nodeid novo falhando abre issue com o nome
+# e este workflow falha. O job 'barra-pr' reprova PR enquanto houver issue
+# aberta com a label suite-nodeid-regressao, EXCETO o PR cujo corpo diz
+# 'Fixes #N' para uma dessas issues. Issue so fecha sem fix com campanha 20x
+# provando flake (fix do flake logo atras). Bloqueio real = check obrigatorio
+# no ruleset main-gate (ordem do dono, registrada na issue 59).
+
+"on":
+  workflow_run:
+    workflows: [suite-completa]
+    types: [completed]
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+  actions: read
+  issues: write
+
+jobs:
+  compara:
+    if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: baixa junit atual e da suite anterior da main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          CRIADO: ${{ github.event.workflow_run.created_at }}
+        run: |
+          set -euo pipefail
+          gh run download "$RUN" -R "$REPO" -n suite-completa-junit -D atual
+          prev=$(gh run list -R "$REPO" --workflow suite-completa.yml --branch main --event push --status completed --limit 20 --json databaseId,createdAt --jq "[.[] | select(.createdAt < \"$CRIADO\")] | .[0].databaseId // empty")
+          if [ -z "$prev" ]; then echo "sem suite anterior na main: nada a comparar"; echo "SEM_ANTERIOR=1" >> "$GITHUB_ENV"; exit 0; fi
+          if ! gh run download "$prev" -R "$REPO" -n suite-completa-junit -D anterior; then
+            echo "junit anterior expirou: nada a comparar"; echo "SEM_ANTERIOR=1" >> "$GITHUB_ENV"; exit 0
+          fi
+          echo "ANTERIOR_RUN=$prev" >> "$GITHUB_ENV"
+      - name: compara nodeids que falham
+        if: env.SEM_ANTERIOR != '1'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          set +e
+          python scripts/suite_nodeid_gate.py atual/suite-completa.xml anterior/suite-completa.xml --out novas.txt
+          rc=$?
+          if [ "$rc" != 0 ]; then
+            gh label create suite-nodeid-regressao -R "$REPO" --color B60205 --force >/dev/null 2>&1
+            {
+              echo "Nodeids que passaram a falhar vs suite anterior da main (run $ANTERIOR_RUN):"; echo
+              sed 's/^/- /' novas.txt; echo
+              echo "Commit: $SHA. Suite: run $RUN. Sem xfail: corrigir o teste ou o codigo."
+            } > corpo.md
+            gh issue create -R "$REPO" --label suite-nodeid-regressao --title "suite: $(wc -l < novas.txt) nodeid(s) novo(s) falhando em ${SHA:0:7}" --body-file corpo.md
+          fi
+          exit $rc
+
+  barra-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: reprova enquanto houver regressao de nodeid aberta (exceto PR que corrige)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          CORPO: ${{ github.event.pull_request.body }}
+        run: |
+          set -uo pipefail
+          abertas=$(gh issue list -R "$REPO" --label suite-nodeid-regressao --state open --json number --jq '.[].number')
+          if [ -z "$abertas" ]; then echo "sem regressao de nodeid aberta"; exit 0; fi
+          for n in $abertas; do
+            if printf '%s\n' "$CORPO" | grep -Eiq "(fixes|closes|resolves) +#${n}([^0-9]|$)"; then
+              echo "PR corrige a issue #$n (Fixes #$n): unico que passa com ela aberta"; exit 0
+            fi
+          done
+          echo "::error::issue(s) abertas com label suite-nodeid-regressao: $(echo $abertas | tr '\n' ' '). So passa o PR que corrige uma delas com 'Fixes #N' no corpo."
+          exit 1

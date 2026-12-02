@@ -4,7 +4,7 @@ import csv
 from dataclasses import dataclass,asdict
 from datetime import datetime,timezone
 from hashlib import sha256
-import io,json,math,re
+import io,math,re
 from zoneinfo import ZoneInfo
 from engine.models import Candle
 

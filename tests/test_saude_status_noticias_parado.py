@@ -1,11 +1,7 @@
 """Alerta de /saude pelo heartbeat do servico de noticias (>15 min sem
 atualizar = parado). Dormindo entre rodadas de 45 min NAO alerta.
 So informa; sem heartbeat = sem alerta."""
-import asyncio
 import json
-import logging
-import types
-from pathlib import Path
 
 import scripts.news_runtime_service as svc
 from engine.data import saude_fontes as sf

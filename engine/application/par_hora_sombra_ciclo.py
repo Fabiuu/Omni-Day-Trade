@@ -10,7 +10,7 @@ puras (par_hora_bloqueio). Fail-closed: store corrompido carrega
 estado vazio (nada marcado) e o ciclo segue.
 """
 from engine.data.par_hora_bloqueio import avalia, bloqueado
-from engine.data.sombra_estado import carregar, fundir_par_hora
+from engine.data.sombra_estado import fundir_par_hora
 
 FUSO_BRT_S = -3 * 3600
 

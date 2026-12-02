@@ -11,7 +11,6 @@ auditada (EXECUÇÃO).
 """
 from __future__ import annotations
 
-import re
 import sqlite3
 
 _CANDLES_COLS = frozenset({"symbol", "granularity_s", "epoch", "open", "high", "low", "close"})

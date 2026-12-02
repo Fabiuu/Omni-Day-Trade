@@ -103,7 +103,7 @@ def test_forex_session_context_exact_active_sessions(desc, iso_ts, exp_active, e
 # london_new_york_overlap bool correct, repeated calls deterministic, meta mutation isolation.
 
 from itertools import combinations
-from datetime import datetime, time
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest

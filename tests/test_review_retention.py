@@ -1,4 +1,3 @@
-import json,os
 import pytest
 from engine.ops.backup import create_backup
 from engine.ops.backup_retention import prune_old_backups

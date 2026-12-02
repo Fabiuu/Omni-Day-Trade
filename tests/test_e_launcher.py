@@ -1,4 +1,4 @@
-import os, threading, time
+import threading, time
 import pytest
 from engine.ops.demo_guard import RealModeBlocked
 from engine.launcher.controller import Launcher, SingleInstance, AlreadyRunning

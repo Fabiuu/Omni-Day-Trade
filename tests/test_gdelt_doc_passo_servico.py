@@ -2,7 +2,6 @@
 import asyncio
 import logging
 
-import pytest
 
 from engine.data import saude_fontes
 from scripts import news_runtime_service as svc

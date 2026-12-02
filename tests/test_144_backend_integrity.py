@@ -1,6 +1,5 @@
 import gzip
 import sqlite3
-from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 from engine.jobs.backup import export_database

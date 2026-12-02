@@ -1,13 +1,11 @@
 """FencedTransport (delta 54, OFFLINE, BUY desabilitado): conferencia do fence + write sincrono na BASE, sem await entre eles.
 Nao e transporte real, nao e autenticacao (codigo no processo pode contornar), nao liga nada ao Executor."""
-import asyncio
 import sqlite3
 
 import pytest
 
 from engine.execution.buy_latch import install_latch
-from engine.execution.buy_port import (_CAP, AmbiguousBuy, FenceViolation, FencedTransport, OfflineTransport, PortBlocked,
-                                       Reservation, SessionOwner, offline_port)
+from engine.execution.buy_port import (_CAP, AmbiguousBuy, FenceViolation, FencedTransport, OfflineTransport, Reservation, SessionOwner, offline_port)
 from engine.execution.executor import install_intent_schema
 from test_buy_port_offline import AUTH, MAN, REQ, Stop, binding, provider_for, run, states
 

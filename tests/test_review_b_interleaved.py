@@ -1,5 +1,4 @@
 import importlib,json
-from pathlib import Path
 from engine.bridge.pc_cloud_bridge import BridgeReceiver,LocalQueue
 from engine.ops.coletor_fontes import collect
 m=importlib.import_module('engine.jobs.metric_context_cycle')

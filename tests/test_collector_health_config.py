@@ -1,12 +1,10 @@
 """Testes para collector_health.py com config externo."""
 import json
-import os
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch, MagicMock, AsyncMock
 
-import pytest
 
 from engine.collector_health import _load_external_config
 

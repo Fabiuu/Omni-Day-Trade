@@ -5,8 +5,6 @@ instalada POR CIMA de uma instalação existente, provado por teste automatizado
 
 Cobre também a verificação funcional do item 9 (diretório com espaços no nome).
 """
-import json
-import os
 import shutil
 import sys
 import tempfile

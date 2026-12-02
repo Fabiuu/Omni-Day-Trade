@@ -1,5 +1,4 @@
 """Agendamento diário de backup: marca 0600, fail-closed, sem retenção."""
-import os
 import stat
 import sys
 

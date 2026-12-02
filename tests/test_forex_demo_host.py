@@ -402,7 +402,6 @@ async def test_host_queue_one_pair_roundtrip(tmp_path):
     """One pair EURUSD roundtrip: PREP opens pending (NO_QUORUM), entry captures, expiry settles with None config.
     Uses real enabled fixture wrappers, no fake journal, no monkeypatch.
     """
-    from decimal import Decimal
     from datetime import datetime, timezone
     agents, c, p = fixture()
 
@@ -559,7 +558,6 @@ async def test_host_skipped_pending_audit(tmp_path):
     """Second signal on same pair while first is pending -> skipped_pending status on second record.
     Uses max_cycles=2 to test within same invocation.
     """
-    from decimal import Decimal
     from datetime import datetime, timezone
     agents, c, p = fixture()
 
@@ -646,7 +644,6 @@ async def test_host_skipped_pending_dedup_same_signal(tmp_path):
     """Same signal_id+entry repeated -> no extra skip count, no extra line.
     Uses max_cycles=3 to test dedup across cycles.
     """
-    from decimal import Decimal
     from datetime import datetime, timezone
     agents, c, p = fixture()
 

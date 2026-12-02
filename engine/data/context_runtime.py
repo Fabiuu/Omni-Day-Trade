@@ -5,10 +5,9 @@ never creates an order or a model call.
 """
 from __future__ import annotations
 import asyncio
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import asynccontextmanager
 from engine.data.news_sentiment import NewsSentimentCollector, run_news_sentiment_loop
 from engine.data.economic_calendar import EconomicCalendarCollector, run_calendar_loop
-from engine.data.source_registry import approved_feeds
 from engine.data.market_domain import MarketDomain
 from engine.data.local_source_context import LocalSourceContext
 from engine.data.official_calendar_runtime import OfficialCalendarRuntime

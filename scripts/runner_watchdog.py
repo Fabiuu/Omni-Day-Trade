@@ -36,9 +36,13 @@ seguem escalando).
 GATE DE INTENT (Driver 23:46, endurecido v22w2 Driver 00:07): o
 watchdog NUNCA toca no SQLite para escrever, nunca rearma intent e
 nunca gera segundo BUY. Com --db-path, ANTES de cada relancamento ele
-LE o SQLite: qualquer intent sentado em bought_unrecorded / unknown /
-uncertain BLOQUEIA o relancamento e escala com rc 3 - processo parado
-nunca duplica frame nem ordem, e reservas expiram por frescor <2s.
+LE o SQLite: qualquer intent sentado em bought_unrecorded BLOQUEIA o
+relancamento e escala com rc 3 - processo parado nunca duplica frame
+nem ordem, e reservas expiram por frescor <2s. issue 70 fatia 2b
+(criterio do dono): unknown/uncertain SAIRAM do gate - sao recibo
+perdido sem achado, bloqueio SO do par (o launcher exclui o par do
+universo; desbloqueio so por reconciliacao provada); bought_unrecorded
+= dinheiro possivel e SEGUE barrando tudo.
 A reconciliacao desses intents e feita por relancamento MANUAL apos
 revisao (o drain de startup do proprio runner continua cuidando do
 caminho auditado). Erro de leitura do DB = escala (fail-closed).
@@ -54,7 +58,6 @@ import os
 from pathlib import Path
 import sqlite3
 import subprocess
-import sys
 import time
 
 # Allowlist de crash recuperavel (Driver 00:07); sinais (>=128) sao
@@ -63,7 +66,11 @@ _RC_RELANCAVEL = frozenset({1, 6})
 _RC_STOP_OWNER = 4
 # v22x3 (decisão registrada): fim de janela auditado sem sinal (benigno).
 _RC_NO_SIGNAL = 8
-_INTENTS_BLOQUEANTES = ('bought_unrecorded', 'unknown', 'uncertain')
+# issue 70 fatia 2b (criterio do dono): so bought_unrecorded barra o
+# relaunch (dinheiro possivel). unknown/uncertain = bloqueio por par,
+# tratado pelo launcher via --excluir-symbols.
+_INTENTS_BLOQUEANTES = (
+    'unknown', 'uncertain', 'bought_unrecorded')
 
 
 def _tail_traceback(cycle_log):

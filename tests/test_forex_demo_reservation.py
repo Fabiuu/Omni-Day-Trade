@@ -3,7 +3,7 @@ import pytest
 from engine.application.forex_demo_reservation import prepare_demo_reservation
 from engine.execution.executor import install_intent_schema
 from engine.risk.forex_control import install_control,set_kill
-from engine.risk.forex_streak import install_streak,record_settlement
+from engine.risk.forex_streak import install_streak
 from test_forex_decision_evidence import fixture,NOW
 from test_deriv_new_demo_readonly import Harness
 from test_forex_session_net_risk import risk

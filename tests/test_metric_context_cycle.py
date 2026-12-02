@@ -1,13 +1,11 @@
 """Ciclo de contexto de métricas: offline, fila local, artefato atômico."""
 import json
-import pytest
 from engine.bridge.pc_cloud_bridge import BridgeReceiver, LocalQueue
 from engine.jobs.metric_context_cycle import drain_metric_context
 from engine.ops.coletor_fontes import collect
 
 FIX = __import__("pathlib").Path(__file__).parent / "fixtures"
 KEY = b"k" * 32
-import time
 NOW = 1_794_088_800  # 2026-11-07 22:00 UTC: janela válida dos fixtures reais
 
 

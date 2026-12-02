@@ -4,7 +4,6 @@ No installed broker SDK or network is used.
 """
 import asyncio
 import json
-import sys
 import types
 import unittest
 from unittest.mock import patch

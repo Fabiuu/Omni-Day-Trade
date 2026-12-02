@@ -1,7 +1,6 @@
 """Offline contract canaries; no artifact, Windows or permission verification."""
 import ast
 import copy
-import importlib.util
 from pathlib import Path
 import pytest
 from portable import personal_app_readiness as m

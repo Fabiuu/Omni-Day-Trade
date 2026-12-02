@@ -113,7 +113,6 @@ def test_instaladores_contrato_de_texto():
 
 # ---- (d) painel 24/7: mercado fechado nao vira FALHA falsa; o resto continua ----
 import calendar
-import time as _t
 
 from engine.data import saude_fontes as SF
 

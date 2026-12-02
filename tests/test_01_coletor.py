@@ -1,5 +1,4 @@
 """Tarefa 01: coletor de ticks. Falham até a tarefa ser implementada."""
-import pytest
 
 from engine.data.deriv_client import DerivClient
 from engine.data.tick_recorder import TickRecorder

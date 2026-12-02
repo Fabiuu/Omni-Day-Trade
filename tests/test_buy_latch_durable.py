@@ -13,7 +13,7 @@ import pytest
 
 from engine.application.composer import plan_recovery
 from engine.execution.buy_latch import (LATCH_DDL, LatchUnreadable, RearmEvidence, RearmRefused, install_latch,
-                                        read_latch, set_latch)
+                                        set_latch)
 from engine.execution.buy_port import AmbiguousBuy, PortBlocked, SessionOwner, offline_port
 from engine.execution.executor import install_intent_schema
 from engine.execution.readonly_adapter import ReadOnlyAdapter

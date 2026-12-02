@@ -1,11 +1,10 @@
-import asyncio,json
+import asyncio
 from types import SimpleNamespace
 import pytest
 from engine.storage.db import connect
 from engine.data.context_runtime import start_context_collectors
 from engine.data.news_sentiment import NewsSentimentCollector,FEEDS,CANDIDATE_FEEDS
 from engine.agents.prompts import build_user_prompt,SYSTEM_FAVOR
-from engine.data.market_domain import MarketDomain
 
 @pytest.mark.asyncio
 async def test_default_no_network(tmp_path):

@@ -1,7 +1,7 @@
 """Tests for evaluate_official_demo_gate — BEA required for USD pairs."""
 
 import pytest
-from datetime import date, datetime, timezone, timedelta
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 from engine.data.official_calendar_gate import evaluate_official_demo_gate

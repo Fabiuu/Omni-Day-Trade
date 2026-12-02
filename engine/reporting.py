@@ -14,7 +14,6 @@ quando solicitado, consumindo OUTPUT versionado do W2 (confidence_validation.py)
 from __future__ import annotations
 
 import json
-import math
 import sqlite3
 from engine.ops.cut_epoch import read_cut_signal_id
 from datetime import datetime, timezone
@@ -626,7 +625,6 @@ def fetch_recent_hunter_observations(conn: sqlite3.Connection, limit: int = 10) 
         raise ValueError("limit invalido (1..100, inteiro)")
     from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
     from engine.signals.hunter import (
-        HUNTER_EPOCH_MAX,
         HUNTER_GRANULARITY_S,
         HUNTER_PATTERNS,
         _hunter_level_valid,

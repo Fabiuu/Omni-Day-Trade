@@ -1,10 +1,8 @@
 """v22p: injecao do pacote de noticias forex (NewsRuntime, so leitura) no
 contexto do runner do aceite 1. Offline: SQLite de fixture, sem rede."""
 import hashlib
-import os
 import sqlite3
 
-import pytest
 
 import scripts.aceite_1_live_demo as runner
 

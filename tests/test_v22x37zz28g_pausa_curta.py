@@ -4,7 +4,6 @@ import sys
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
 from engine.data.payout_rodizio import Rodizio
 from tests.test_v22x37zz28_rodizio_laco import _roda, _Feed, _Sess
-import scripts.aceite_1_live_demo as m
 
 
 def test_pausa_curta_backoff_e_teto():

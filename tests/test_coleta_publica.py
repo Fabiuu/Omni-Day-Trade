@@ -2,7 +2,6 @@
 auto-INTERRUPTED pelo lock do kernel, lock vivo recusa, fonte 'coletor' da saude."""
 import hashlib
 import json
-import time
 from pathlib import Path
 
 import pytest

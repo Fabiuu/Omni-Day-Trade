@@ -7,23 +7,14 @@ Fixtures cover:
 - Backoff/Retry-After handling
 """
 
-import asyncio
-import hashlib
-import io
 import json
 import sqlite3
-import tempfile
-import time
-import zipfile
 from pathlib import Path
 
 import pytest
 
 # Unified GDELT fixtures (Events/GKG/ZIP)
 from tests.helpers.gdelt_fixtures import (
-    make_events_csv,
-    make_gkg_csv,
-    make_zip_file,
     make_events_zip_and_lastupdate,
     make_gkg_zip_and_lastupdate,
 )

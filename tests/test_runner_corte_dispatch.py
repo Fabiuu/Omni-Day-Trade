@@ -1,7 +1,6 @@
 """Guard minimo de corte no dispatch da compra (opt-in por env
 ODT_CORTE_DISPATCH_EPOCH). Relogio falso: corte 01:00:00, compra a
 00:59:59 passa e a 01:00:00 bloqueia (>=), no runner e no launcher."""
-import re
 from datetime import datetime, timedelta, timezone
 
 from scripts import aceite_1_live_demo as R

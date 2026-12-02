@@ -8,7 +8,6 @@ boot_epoch e run_id (env ODT_RUN_ID; vazio fora do supervisor). Linhas
 de startup_drain/gates do cycle-log NAO provam tick e nao podem aparecer
 aqui.
 """
-import asyncio
 import json
 import os
 

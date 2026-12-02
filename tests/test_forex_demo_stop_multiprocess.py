@@ -6,7 +6,6 @@ no proprio StopWriteBoundary (bytes locais bloqueados).
 A prova em Windows segue PENDENTE (documentada no Diario): o mecanismo e
 SQLite + arquivo, mas locking/permissions diferem entre sistemas.
 """
-import asyncio
 import json
 import os
 import subprocess

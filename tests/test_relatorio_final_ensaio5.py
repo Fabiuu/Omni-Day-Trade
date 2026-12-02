@@ -3,7 +3,6 @@ reconexoes pelos FEED_RESUBSCRIBE no checker; script de analise das
 reconexoes com a trilha/close_code do diag."""
 import csv
 import json
-import subprocess
 import sys
 from pathlib import Path
 

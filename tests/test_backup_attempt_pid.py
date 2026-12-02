@@ -3,12 +3,10 @@ import json
 import os
 import subprocess
 import sys
-import time
 
 import pytest
 
 import scripts.run_backup_daily as rbd
-import engine.ops.backup_schedule as bs
 from engine.ops.backup_schedule import (attempt_path, attempt_state,
                                         proc_token, record_attempt,
                                         resolve_attempt)

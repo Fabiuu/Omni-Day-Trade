@@ -1,6 +1,5 @@
 """Offline single-ledger policy regressions. No provider or runtime activation."""
 from concurrent.futures import ThreadPoolExecutor
-import math
 import pytest
 from engine.agents.research_budget import ResearchBudget, Role, ReservationError
 

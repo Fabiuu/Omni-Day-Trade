@@ -1,12 +1,9 @@
 """Local synthetic UI preview using real API routes and a disposable database."""
-import argparse
-import json
 import tempfile
 import time
 from pathlib import Path
 
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi import HTTPException
 import importlib.util
 import sys
 import uuid

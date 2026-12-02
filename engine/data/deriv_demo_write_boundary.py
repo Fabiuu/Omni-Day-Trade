@@ -4,7 +4,6 @@ Only owns local STOP linearization with one unfragmented frame on an already
 open, dedicated connection. No account/auth/quote/risk authority is implied.
 The future single owner must route UI STOP through stop(), not a loose file.
 """
-import asyncio
 import inspect
 import threading
 import websockets

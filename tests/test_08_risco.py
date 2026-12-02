@@ -1,6 +1,4 @@
-import math
 import pytest
-import sqlite3
 import tempfile
 from pathlib import Path
 from engine.models import Candidate, Decision, Direction, SignalSet

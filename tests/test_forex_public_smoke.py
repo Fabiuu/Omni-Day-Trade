@@ -1,6 +1,5 @@
 import asyncio,json,sqlite3,math
 from contextlib import closing
-from types import SimpleNamespace
 import pytest
 from engine.jobs.forex_public_smoke import run_smoke
 from engine.jobs.forex_demo_host import PAIRS
@@ -298,7 +297,6 @@ async def test_timeline_records_refresh_minute_snapshot_and_decision_timestamps(
 @pytest.mark.asyncio
 async def test_refresh_received_utc_and_timeline_consistency(tmp_path):
     from engine.jobs.forex_public_smoke import run_smoke
-    from engine.relay.public_api_diagnostic import PUBLIC_OPTIONS_WS
     from engine.jobs.forex_demo_host import PAIRS
     from engine.relay.resource_guard import Sample
     import json, os, stat
@@ -425,7 +423,6 @@ async def test_public_smoke_closed_candle_evidence_and_queue(tmp_path, monkeypat
     """Integration: closed candle evidence wired to host queue, entry aligned."""
     import engine.jobs.forex_public_smoke as m
     from engine.jobs.forex_demo_host import PAIRS
-    from engine.relay.resource_guard import Sample
 
 
     k = Clock()
@@ -607,10 +604,8 @@ async def test_smoke_35min_hypothetical_settlement_end_to_end(tmp_path, monkeypa
     """35min (2100s) smoke: hypothetical settlement end-to-end, no orders."""
     import engine.jobs.forex_public_smoke as m
     from engine.jobs.forex_demo_host import PAIRS
-    from engine.relay.resource_guard import Sample
     import json
     import math
-    import asyncio
     from decimal import Decimal
     from unittest.mock import Mock
 
@@ -776,7 +771,6 @@ def test_timeline_event_limit_rejects_invalid(duration):
 async def test_smoke_timeline_limit_overflow_stops_and_preserves(tmp_path, monkeypatch):
     """Monkeypatch helper to return 1 -> overflow raises RuntimeError, files prefix preserved, ws closed."""
     import engine.jobs.forex_public_smoke as m
-    from engine.relay.resource_guard import Sample
     import json
 
     # Use module-level fixtures (Clock/Backend/Ws defined at module level)

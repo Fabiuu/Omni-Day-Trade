@@ -4,7 +4,7 @@ import pytest
 from engine.orchestrator import Orchestrator
 from engine.data.market_domain import MarketDomain
 from engine.data.context_runtime import start_context_collectors
-from engine.models import Mode, Vote
+from engine.models import Vote
 from test_10_orquestrador import setup_db, CANDLE_NOW
 
 @pytest.mark.parametrize('domain,symbol', [('binary','XYZ1')])
