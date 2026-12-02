@@ -2,7 +2,7 @@ import json
 import pytest
 from engine.api import main
 from engine.agents.scoreboard import EvaluationScope
-from test_20_api_acuracia_agentes import add_trade
+from test_20_api_acuracia_agentes import db,add_trade  # noqa: F401 - db = fixture pytest por import
 
 SCOPE=EvaluationScope('deriv','synthetic_index','options','rise_fall','R_100','demo').as_dict()
 def label(db,scope):

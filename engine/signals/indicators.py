@@ -26,6 +26,7 @@ def compute_indicators(candles: list[Candle]) -> dict[str, float]:
         raise ValueError("poucos candles")
 
     import pandas as pd
+    import pandas_ta as ta  # noqa: F401 - registra o acessor .ta (mesmo padrao chart_study/base_study)
 
     ordered = sorted(candles, key=lambda candle: candle.epoch)
     frame = pd.DataFrame(
