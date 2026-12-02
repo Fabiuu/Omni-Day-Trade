@@ -1,4 +1,4 @@
-﻿# firewall-helper-ssh.ps1 v2 (v16, Driver 05:05 + decisão registrada):
+﻿# firewall-helper-ssh.ps1 v2 (v16, Driver 05:05 + decisao registrada):
 # helper ADMIN do firewall do ensaio 3 nao-elevado - o UNICO processo
 # elevado do harness (sessao SSH admin do Driver); supervisor/runner
 # seguem SEM admin como na producao.
@@ -42,9 +42,9 @@ function Run-Netsh([string[]]$a){$out=& netsh @a 2>&1|Out-String -Stream;return 
 # 'show', 'add' (corte) ou 'delete'.
 function Test-HelperRequest([string[]]$a,[string]$Prefix,[string[]]$Programs){
   if($a.Count -eq 5 -and ($a -join '|') -eq 'advfirewall|firewall|show|rule|name=all'){return 'show'}
-  # add: 8 args fixos + extras OPCIONAIS (v22m2c, decisão registrada):
-  #   ttl=<30..600>  — so do helper (EMENDA Driver 19:53), NUNCA ao netsh
-  #   remoteip=<1..16 IPv4 csv> — VAI ao netsh: corte SOMENTE nos IPs da
+  # add: 8 args fixos + extras OPCIONAIS (v22m2c, decisao registrada):
+  #   ttl=<30..600>  - so do helper (EMENDA Driver 19:53), NUNCA ao netsh
+  #   remoteip=<1..16 IPv4 csv> - VAI ao netsh: corte SOMENTE nos IPs da
   #   Deriv, SEMPRE junto com program= (nunca regra global: o executor e
   #   o collector de producao seguem fora do escopo).
   if($a.Count -ge 8 -and $a.Count -le 10 -and ($a[0..3] -join '|') -eq 'advfirewall|firewall|add|rule' -and $a[4] -like ('name='+$Prefix+'-*') -and $a[5] -eq 'dir=out' -and $a[6] -eq 'action=block' -and $a[7].StartsWith('program=') -and $Programs -contains $a[7].Substring(8)){

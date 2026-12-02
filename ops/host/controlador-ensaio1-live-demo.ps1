@@ -1,12 +1,12 @@
 ﻿# Driver diagnostic proposal. Must be reviewed and run only from commit archive.
 # Controlador dedicado do ensaio 1 (t1c): 1 ordem DEMO de US$1 no R_100,
 # camada fina sobre o supervisor de PRODUCAO (supervisor_producao.ps1):
-# o controlador do ensaio E o supervisor de producao (decisão registrada,
+# o controlador do ensaio E o supervisor de producao (decisao registrada,
 # verificado na fonte: mesmo launcher, mesmas flags de producao - LLM,
 # memoria, reconnect, watchdog, code-hash - e so as flags do teste por
 # cima via RunnerExtraArgs), nao um script so do ensaio.
 #
-# DUAS ETAPAS EXPLICITAS (t1d, Driver; decisão registrada verificado na
+# DUAS ETAPAS EXPLICITAS (t1d, Driver; decisao registrada verificado na
 # fonte: o DRIVER libera o BUY so depois que o checker aceitar o dry
 # real - NADA de fluxo automatico dry->buy):
 #   -Etapa Dry (alias -Stage): RunnerExtraArgs + '--dry-dispatch' - o
@@ -21,7 +21,7 @@
 #     zip; adulteracao/outro commit/outro pin = recusa) e SO ENTAO roda
 #     o BUY em trial e relogio NOVOS - ciclo NOVO, nunca reutiliza
 #     sinal/reserva do dry. Sem -Etapa = recusa (parametro obrigatorio).
-#   Teto de 2h POR ETAPA (decisão registrada, verificado na fonte): o teto
+#   Teto de 2h POR ETAPA (decisao registrada, verificado na fonte): o teto
 #   e para ACHAR sinal, nao para abandonar liquidacao - vista a linha
 #   dispatch_validated no cycle-log do trial, o deadline NUNCA mais
 #   escreve STOP e o contrato e acompanhado ate liquidacao/estado
@@ -67,7 +67,7 @@ param(
  # t1d : etapa OBRIGATORIA (alias -Stage); sem ela, recusa.
  [Parameter(Mandatory=$true)][Alias('Stage')][ValidateSet('Dry','Buy')][string]$Etapa,
  [string]$DryEvidence='',
- # t2b (decisão registrada): simbolo opcional; R_100 segue default e
+ # t2b (decisao registrada): simbolo opcional; R_100 segue default e
  # byte-identico (sintetico). Forex roda o MESMO caminho.
  [ValidateSet('R_100','frxEURUSD','frxGBPUSD','frxUSDJPY')][string]$Symbol='R_100',
  [int]$MaxMinutes=30,
@@ -118,7 +118,7 @@ $programs=@(($RuntimeRoot+'\venv\Scripts\python.exe'),($RuntimeRoot+'\venv\Scrip
 $script:RunClock=[Diagnostics.Stopwatch]::StartNew()
 $script:EtapaAtual=$etapaSel.ToLower()
 $script:DispatchVisto=$false
- # v22x3 (decisão registrada): convencao de sentinelas - 'STOP'/'STOP_DONO'
+ # v22x3 (decisao registrada): convencao de sentinelas - 'STOP'/'STOP_DONO'
  # sao a sentinela sagrada do PARAR TUDO (so o dono cria/remove);
  # paradas automaticas do sistema escrevem 'HALT_SISTEMA' com motivo
  # (o Driver pode limpar apos diagnosticar).
@@ -155,7 +155,7 @@ function Running-Hook($Ctx){
  if(-not $script:DispatchVisto){
   # Uma vez visto o dispatch_validated no cycle-log do trial, o teto
   # NUNCA mais escreve STOP: o contrato e acompanhado ate liquidacao/
-  # estado explicito FORA do teto (Driver/decisão registrada). Varredura
+  # estado explicito FORA do teto (Driver/decisao registrada). Varredura
   # textual do artefato local (a auditoria autoritativa e o checker).
   $clog=Join-Path (Join-Path ([string]$Ctx.TrialDir) 'work') 'cycle-log.jsonl'
   if((Test-Path $clog) -and (Select-String -Path $clog -Pattern 'dispatch_validated' -Quiet)){
@@ -169,7 +169,7 @@ function Running-Hook($Ctx){
  if($script:RunClock.Elapsed.TotalSeconds -gt $teto -and -not $script:Diag.stop_escrito -and -not $script:DispatchVisto){
   # Teto de tempo da ETAPA: STOP gracioso; sem sinal o desfecho vira
   # INCONCLUSIVO no checker (nunca forca sinal).
-  # v22x3 (decisão registrada): teto do ensaio = parada automatica ->
+  # v22x3 (decisao registrada): teto do ensaio = parada automatica ->
   # HALT_SISTEMA com motivo (nunca a sentinela sagrada do dono).
   (@{ts=(Get-Date -Format o);motivo=('teto_'+$teto+'s_etapa_'+$script:EtapaAtual);origem='controlador_ensaio1'} | ConvertTo-Json -Compress) | Set-Content -Encoding UTF8 (Join-Path $Ctx.WorkRoot 'HALT_SISTEMA')
   $script:Diag.stop_escrito=$true
@@ -258,11 +258,11 @@ if($RunnerExtraFlags.Count -gt 0){
  $extrasDry=$extrasDry+$RunnerExtraFlags
 }
 $cfg=@{Pythonw=($RuntimeRoot+'\venv\Scripts\pythonw.exe');PythonExe=($RuntimeRoot+'\venv\Scripts\python.exe');RepoDir=$RepoDir;StreamWrapper=(Join-Path $PSScriptRoot 'runner-wrapper-nonadmin.py');OutDir=$OutDir;MaxMinutes=$maxMinCfg;CleanPauseSeconds=5;BackoffSeconds=@(5,15,60);MaxAttempts=24;MaxRelaunchesGlobal=0;MaxRelaunchesPerWindow=0;RelaunchWindowSeconds=600;CodeHash=$CodeHash;Service=$env:ODT_CFG_SERVICE;Username=$env:ODT_CFG_USERNAME;PinPlain=$env:ODT_CFG_PIN;LlmService=$env:ODT_CFG_LLM_SERVICE;LlmUsername=$env:ODT_CFG_LLM_USERNAME;StopGraceSeconds=120;OnAttemptRunning={param($ctx)Running-Hook $ctx};OnAttemptEnd={param($ctx)End-Hook $ctx};OnBeforeRelaunch={param($ctx)Gate-AntesDeRelancar $ctx};RunnerExtraArgs=$extrasDry;ChildConfirmSeconds=2}
-# t2b (decisão registrada): forex exige SyntheticMode=$false + Symbols no
+# t2b (decisao registrada): forex exige SyntheticMode=$false + Symbols no
 # supervisor; R_100 segue o default sintetico (byte-identico).
 if($Symbol -ne 'R_100'){$cfg.SyntheticMode=$false;$cfg.Symbols=@($Symbol)}
 # v22x (commit 6): universo forex = SyntheticMode desligado e SEM
-# Symbols. v22x36h (decisão registrada): universo forex COMPLETO
+# Symbols. v22x36h (decisao registrada): universo forex COMPLETO
 # = os 25 pares via --universo-forex-25 (sem a flag o supervisor
 # cairia no universo PAIRS de 3). Exclui -Symbol explicito.
 # v22x36h fix (Driver 16:49): a flag entra nos DOIS arrays de extras -
@@ -348,7 +348,7 @@ try{
    # falha de software; intent reservado/pendencia segue falhando
    # (o checker devolve rc 1 nesses casos, nao 2).
    $script:Resultado='ENSAIO1_INCONCLUSIVO'
-   # decisão registrada: janela SEM sinal (status no_signal_documented, ja
+   # decisao registrada: janela SEM sinal (status no_signal_documented, ja
    # auditada pelo checker: 0 ordens/0 intents/0 outbox) sai rc 0 com
    # SEM_SINAL_NA_JANELA. market_closed/feed/stopped seguem INCONCLUSIVO rc 2.
    $stDry=''
@@ -368,7 +368,7 @@ try{
   }
  }else{
   # ETAPA BUY (t1d): EXIGE referencia verificavel ao dry aceito ANTES
-  # de qualquer runner (Driver; decisão registrada: o Driver libera o BUY).
+  # de qualquer runner (Driver; decisao registrada: o Driver libera o BUY).
   if([string]::IsNullOrEmpty($DryEvidence)){throw 'ENSAIO1_DRY_EVIDENCIA_AUSENTE'}
   if($UniversoForexCompleto){
    try{$symbolEvid=[string]((Get-Content $DryEvidence -Raw | ConvertFrom-Json).symbol)}catch{$symbolEvid=''}
@@ -430,7 +430,7 @@ try{
  # erro; sobrevivente aqui reprova (nunca runner solto).
  try{
   if($null -ne $script:Diag.trial_dir){
-   # v22x3 (decisão registrada): parada de emergencia do controlador =
+   # v22x3 (decisao registrada): parada de emergencia do controlador =
    # HALT_SISTEMA com motivo; a sentinela sagrada STOP/STOP_DONO
    # continua so com dono.
    (@{ts=(Get-Date -Format o);motivo='parada_emergencia_finally';origem='controlador_ensaio1'} | ConvertTo-Json -Compress) | Set-Content -Encoding UTF8 (Join-Path (Join-Path $script:Diag.trial_dir 'work') 'HALT_SISTEMA') -ErrorAction SilentlyContinue
@@ -452,7 +452,7 @@ try{
   $alvos=@((Join-Path $OutDir 'controlador-ensaio1-diag.json'),(Join-Path $OutDir 'supervisor_producao.log'),(Join-Path $OutDir 'checker-pre.stdout.txt'),(Join-Path $OutDir 'checker-pre.stderr.txt'),(Join-Path $OutDir 'checker-dry.stdout.txt'),(Join-Path $OutDir 'checker-dry.stderr.txt'),(Join-Path $OutDir 'checker-post.stdout.txt'),(Join-Path $OutDir 'checker-post.stderr.txt'))
   if($null -ne $script:Diag.trial_dry){$alvos+=$script:Diag.trial_dry}
   if($null -ne $script:Diag.trial_buy){$alvos+=$script:Diag.trial_buy}
-  # t1f (decisão registrada): ZIP pelo Python de producao (zipfile, entradas
+  # t1f (decisao registrada): ZIP pelo Python de producao (zipfile, entradas
   # POSIX). Compress-Archive grava separador invertido no PS5.1. Sem
   # Python garantido, falha fechado com mensagem clara.
   if($null -eq $cfg.PythonExe -or -not (Test-Path $cfg.PythonExe)){throw 'ENSAIO1_SEM_PYTHON_ZIP'}
