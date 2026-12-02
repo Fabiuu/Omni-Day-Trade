@@ -150,7 +150,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/stats/history.py | 84 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/storage/continuo_status.py | 384 | faltando ligacao | so outros sem-import importam: engine/api/continuo_readonly.py, engine/api/painel_estatico.py | 2 | 5 | 2 |
 | engine/storage/criterio_desligar.py | 159 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/storage/flags_episodio.py | 120 | incompleto | so testes importam | 0 | 1 | 3 |
+| engine/storage/flags_episodio.py | 165 | faltando ligacao | so testes importam | 0 | 2 | 3 |
 | engine/storage/forex_demo_state.py | 63 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 2 | 2 |
 | engine/storage/forex_shadow_json_export.py | 33 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 3 | 2 |
 | engine/storage/forex_status.py | 105 | faltando ligacao | so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 4 | 1 |
@@ -169,9 +169,9 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 ## Contagem por classe mecanica
 
 - ativo via script: 33
-- faltando ligacao: 81
+- faltando ligacao: 82
 - ferramenta: 18
-- incompleto: 16
+- incompleto: 15
 
 ## Modulos alcancaveis (resumo)
 

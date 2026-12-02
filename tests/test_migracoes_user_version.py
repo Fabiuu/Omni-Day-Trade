@@ -14,7 +14,7 @@ from engine.storage.db import connect
 from engine.storage.migracoes import MigracaoErro, aplica_migracoes, versao_atual
 
 SCHEMA_VIVO = Path(__file__).parent / 'fixtures' / 'omni_live_schema.sql'
-NOVAS_TABELAS_OK = {'medidor_acertos'}
+NOVAS_TABELAS_OK = {'medidor_acertos', 'episodio_flags'}
 
 
 def _banco_vivo_com_dados(path):
@@ -70,7 +70,7 @@ def test_migracao_na_copia_do_schema_vivo_nao_perde_nada(tmp_path):
     connect(str(db)).close()
 
     depois_obj, depois_tab = _snapshot(db)
-    assert _uv(db) == versao_atual() == 1
+    assert _uv(db) == versao_atual() == 2
     # nenhum objeto (tabela/indice/trigger) some; so o permitido aparece
     assert antes_obj <= depois_obj
     assert {n for t, n in depois_obj - antes_obj if t == 'table'} <= NOVAS_TABELAS_OK
@@ -115,7 +115,7 @@ def test_idempotente_duas_aberturas_mesmo_resultado(tmp_path):
     baks1 = sorted(p.name for p in tmp_path.rglob('*.bak'))
     connect(str(db)).close()
     connect(str(db)).close()
-    assert _snapshot(db) == snap1 and _uv(db) == uv1 == 1
+    assert _snapshot(db) == snap1 and _uv(db) == uv1 == 2
     # na versao atual nao ha novo backup
     assert sorted(p.name for p in tmp_path.rglob('*.bak')) == baks1
 
@@ -179,7 +179,7 @@ def test_transacao_falha_no_meio_faz_rollback_total(tmp_path, monkeypatch):
 def test_default_de_producao_connect_sem_argumentos_extras():
     import inspect
     assert list(inspect.signature(connect).parameters) == ['db_path']
-    assert versao_atual() == 1
+    assert versao_atual() == 2
 
 
 def test_backup_com_wal_ativo_contem_o_que_so_esta_no_wal(tmp_path):
@@ -224,7 +224,7 @@ def test_lock_contention_espera_e_migra(tmp_path):
     v = aplica_migracoes(conn, str(db), backup=True, busy_timeout_ms=200, tentativas=6, backoff_s=0.2)
     th.join()
     conn.close(); bloqueador.close()
-    assert v == 1 and _uv(db) == 1
+    assert v == 2 and _uv(db) == 2
 
 
 def test_lock_que_nao_solta_da_erro_claro_e_nao_migra(tmp_path):
@@ -265,7 +265,7 @@ def test_perdeu_a_corrida_rele_depois_do_lock_e_vira_noop(tmp_path, monkeypatch)
             return real.execute(sql, *a)
     v = aplica_migracoes(Proxy(), str(db), backup=True)
     conn.close()
-    assert v == 1 and chamadas == [] and _snapshot(db) == snap  # no-op, sem backup
+    assert v == 2 and chamadas == [] and _snapshot(db) == snap  # no-op, sem backup
 
 
 def test_retencao_mantem_os_5_ultimos(tmp_path):
@@ -306,3 +306,115 @@ def test_backup_roda_dentro_do_lock_depois_do_begin_immediate(tmp_path, monkeypa
     monkeypatch.setattr(migracoes, '_backup', espia)
     aplica_migracoes(sqlite3.connect(str(db)), str(db), backup=True)
     assert visto == {'em_transacao': True, 'escrita_entrou': False}
+
+
+# ---- F1: episodio_flags como migracao v2 ------------------------------------
+
+def _banco_na_v1(db):
+    """Banco real (schema vivo + dados) ja migrado so ate a v1, como estara na PC apos o #96."""
+    _banco_vivo_com_dados(db)
+    c = sqlite3.connect(str(db))
+    for versao, passo in migracoes.MIGRACOES:
+        if versao == 1:
+            passo(c)
+    c.execute('PRAGMA user_version = 1')
+    c.commit(); c.close()
+
+
+def test_v1_para_v2_cria_episodio_flags_sem_perder_nada_e_com_backup(tmp_path):
+    db = tmp_path / 'omni.db'
+    _banco_na_v1(db)
+    assert _uv(db) == 1
+    antes_obj, antes_tab = _snapshot(db)
+    assert 'episodio_flags' not in {n for _, n in antes_obj}
+    connect(str(db)).close()
+    depois_obj, depois_tab = _snapshot(db)
+    assert _uv(db) == 2
+    assert antes_obj <= depois_obj
+    assert {n for t, n in depois_obj - antes_obj if t == 'table'} == {'episodio_flags'}
+    for nome, par in antes_tab.items():
+        assert depois_tab[nome] == par, nome  # conteudo identico, linha a linha
+    assert len(list((tmp_path / 'backups').glob('omni.db.v1-*.bak'))) == 1
+    c = sqlite3.connect(str(db))
+    cols = [r[1] for r in c.execute('PRAGMA table_info(episodio_flags)')]
+    c.close()
+    assert cols == ['episodio_id', 'flag', 'ativa', 'ts_ms']
+
+
+def test_v2_idempotente_rodar_de_novo_nao_muda_nada(tmp_path):
+    db = tmp_path / 'omni.db'
+    _banco_na_v1(db)
+    connect(str(db)).close()
+    snap, bak = _snapshot(db), sorted(p.name for p in tmp_path.rglob('*.bak'))
+    connect(str(db)).close(); connect(str(db)).close()
+    assert _snapshot(db) == snap and _uv(db) == 2
+    assert sorted(p.name for p in tmp_path.rglob('*.bak')) == bak
+
+
+def test_flags_gravam_por_episodio_na_tabela_da_migracao(tmp_path, monkeypatch):
+    from engine.storage.flags_episodio import FLAGS_VALIDAS, FlagsEpisodio
+    for k in list(__import__('os').environ):
+        if k.startswith('ODT_FLAG_'):
+            monkeypatch.delenv(k)
+    monkeypatch.setenv('ODT_FLAG_ENABLE_TOKEI_GATE', 'off')
+    db = tmp_path / 'omni.db'
+    _banco_vivo_com_dados(db)
+    connect(str(db)).close()
+    f = FlagsEpisodio(str(tmp_path), db_path=str(db))
+    flags = f.valida_flags_episodio('ep-1')
+    assert flags['ODT_FLAG_ENABLE_TOKEI_GATE'] is False
+    f.valida_flags_episodio('ep-1')  # mesmo episodio, mesmas flags: no-op idempotente
+    c = sqlite3.connect(str(db))
+    linhas = dict(c.execute("SELECT flag, ativa FROM episodio_flags WHERE episodio_id='ep-1'").fetchall())
+    total = c.execute('SELECT count(*) FROM episodio_flags').fetchone()[0]
+    c.close()
+    assert set(linhas) == set(FLAGS_VALIDAS) and total == len(FLAGS_VALIDAS)
+    assert linhas['ODT_FLAG_ENABLE_TOKEI_GATE'] == 0
+    assert all(v == 1 for k, v in linhas.items() if k != 'ODT_FLAG_ENABLE_TOKEI_GATE')
+
+
+def test_flags_divergentes_para_o_mesmo_episodio_recusa(tmp_path, monkeypatch):
+    from engine.storage.flags_episodio import FlagsEpisodio
+    for k in list(__import__('os').environ):
+        if k.startswith('ODT_FLAG_'):
+            monkeypatch.delenv(k)
+    db = tmp_path / 'omni.db'
+    _banco_vivo_com_dados(db)
+    connect(str(db)).close()
+    f = FlagsEpisodio(str(tmp_path), db_path=str(db))
+    f.valida_flags_episodio('ep-2')
+    monkeypatch.setenv('ODT_FLAG_ENABLE_PROFIT_FLOOR', '0')
+    with pytest.raises(ValueError, match='flags_episodio_divergentes'):
+        f.valida_flags_episodio('ep-2')
+    c = sqlite3.connect(str(db))
+    assert c.execute("SELECT ativa FROM episodio_flags WHERE episodio_id='ep-2' AND flag='ODT_FLAG_ENABLE_PROFIT_FLOOR'").fetchone()[0] == 1  # nada foi sobrescrito
+    c.close()
+
+
+def test_sem_tabela_ou_sem_banco_fail_closed_e_nunca_cria(tmp_path, monkeypatch):
+    from engine.storage.flags_episodio import FlagsEpisodio
+    for k in list(__import__('os').environ):
+        if k.startswith('ODT_FLAG_'):
+            monkeypatch.delenv(k)
+    # banco na v1: tabela ausente => recusa e NAO cria a tabela em runtime
+    db = tmp_path / 'omni.db'
+    _banco_na_v1(db)
+    with pytest.raises(ValueError, match='episodio_flags_ausente'):
+        FlagsEpisodio(str(tmp_path), db_path=str(db)).valida_flags_episodio('ep-3')
+    c = sqlite3.connect(str(db))
+    assert c.execute("SELECT count(*) FROM sqlite_master WHERE name='episodio_flags'").fetchone()[0] == 0
+    c.close()
+    # banco inexistente: recusa e NAO cria o arquivo
+    ausente = tmp_path / 'nao_existe.db'
+    with pytest.raises(ValueError, match='flags_episodio_nao_gravadas'):
+        FlagsEpisodio(str(tmp_path), db_path=str(ausente)).valida_flags_episodio('ep-3')
+    assert not ausente.exists()
+
+
+def test_sem_db_path_comportamento_antigo_so_log(tmp_path, monkeypatch):
+    from engine.storage.flags_episodio import FlagsEpisodio
+    for k in list(__import__('os').environ):
+        if k.startswith('ODT_FLAG_'):
+            monkeypatch.delenv(k)
+    assert FlagsEpisodio(str(tmp_path)).valida_flags_episodio('ep-4')
+    assert list(tmp_path.iterdir()) == []
