@@ -16,3 +16,7 @@ Leia /home/vscode/codex_task_fase0.txt para as REGRAS completas (heredoc, sem su
 - engine/storage/medidor_acerto.py, engine/storage/flags_episodio.py
 - engine/storage/continuo_status.py (registro da rota, se aplicavel)
 - tests/test_medidor_acerto.py, tests/test_flags_episodio.py
+
+## Sessao 6 (01/12 22:38-23:04 EST)
+- Fatia 1 em andamento: medidor_acerto.py + test_medidor_acerto.py modificados (rota readonly), SEM commit. Sessao morreu ~23:04 apos ~68k tokens ("Vou limpar o banco e testar novamente" e parou).
+- Proxima sessao: continuar a fatia 1 (verificar o que mudou com git diff, rodar os 2 arquivos de teste com /home/vscode/venv312/bin/pytest, commit+push). Depois fatia 2 (PR draft + comentario na #63).

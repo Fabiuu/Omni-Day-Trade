@@ -4,7 +4,9 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
+from fastapi.testclient import TestClient
 from engine.storage.medidor_acerto import MedidorAcerto
+from engine.api.continuo_readonly import create_app
 
 
 def _db_com_dados(tmp_path):
@@ -75,22 +77,16 @@ def test_medidor_segmento_sem_amostra(tmp_path):
 
 def test_medidor_rota_api(tmp_path):
     """Testa a rota de API readonly."""
-    from engine.api.continuo_readonly import app
-    
-    db_path = _db_com_dados(tmp_path)
-    medidor = MedidorAcerto(str(db_path))
-    
-    # Computa acertos
-    medidor.computar_acertos_episodio('episodio_teste_1')
+    app = create_app(database_path=str(_db_com_dados(tmp_path)))
+    client = TestClient(app)
     
     # Testa rota API
-    with app.test_client() as client:
-        response = client.get('/continuo/medidor-acerto')
-        assert response.status_code == 200
-        
-        data = json.loads(response.data)
-        assert 'segmentos' in data
-        assert len(data['segmentos']) >= 1
+    response = client.get('/continuo/medidor-acerto')
+    assert response.status_code == 200
+    
+    data = response.json()
+    assert 'segmentos' in data
+    assert len(data['segmentos']) >= 1
 
 
 def test_medidor_db_inexistente():

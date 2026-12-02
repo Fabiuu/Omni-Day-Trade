@@ -7,6 +7,7 @@ Atualizacao minima no fechamento de cada episodio + leitura agregada sob demanda
 import json
 import math
 import sqlite3
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
