@@ -1,0 +1,77 @@
+# Versoes EXATAS de todo o grafo de dependencias do produto (diretas + transitivas) para
+# Windows amd64, CPython 3.13. Gerado por: pip download --only-binary=:all: --platform
+# win_amd64 --python-version 3.13 --implementation cp --abi cp313 --pre -r requirements.txt
+# -r requirements-aceite1.txt (resolvedor do pip alvo Windows; todas as versoes tem wheel
+# win_amd64/cp313 ou py3-none-any). Uso: pip install -c constraints.txt -r requirements.txt
+# -r requirements-aceite1.txt (installer/build_payload.ps1). Regerar ao mudar um requirements.
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+attrs==26.1.0
+backports-tarfile==1.2.0
+cachetools==6.2.6
+certifi==2026.10.23
+cffi==2.1.1
+charset-normalizer==3.5.3
+click==8.5.1
+colorama==0.4.6
+cryptography==50.0.2
+exceptiongroup==1.3.2
+fastapi==0.162.0
+google-api-core==2.44.0
+google-api-python-client==2.187.0
+google-auth==2.41.1
+google-auth-httplib2==0.4.4
+google-auth-oauthlib==1.2.3
+googleapis-common-protos==1.76.0
+h11==0.16.0
+httpcore==1.0.9
+httplib2==0.32.1
+httpx==0.28.1
+idna==3.20
+importlib-metadata==10.2.0
+jaraco-classes==3.4.0
+jaraco-context==6.1.2
+jaraco-functools==4.6.0
+jeepney==0.9.0
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+keyring==25.7.0
+lazy-importer==0.1.0
+llvmlite==0.44.0
+more-itertools==11.2.1
+numba==0.61.2
+numpy==2.2.6
+oauthlib==4.0.1
+opentelemetry-api==1.45.2
+pandas==2.3.3
+pandas-ta==0.4.71b0
+proto-plus==1.29.0
+protobuf==7.37.0rc3
+pyasn1==0.6.5
+pyasn1-modules==0.4.2
+pycparser==3.12
+pydantic==2.14.3
+pydantic-core==2.50.4
+pydantic-settings==2.16.2
+pyparsing==3.3.3
+python-dateutil==4.0.0
+python-dotenv==1.2.4
+pytz==2026.6
+pywin32-ctypes==0.2.3
+referencing==0.37.0
+requests==2.34.2
+requests-oauthlib==2.0.0
+rpds-py==2026.9.1
+rsa==4.9.1
+secretstorage==3.5.0
+starlette==1.10.0
+tqdm==4.70.1
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzdata==2026.6
+uritemplate==4.2.0
+urllib3==2.8.0
+uvicorn==0.54.0
+websockets==17.4
+zipp==4.1.2
