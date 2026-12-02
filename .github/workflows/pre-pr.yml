@@ -1,0 +1,22 @@
+name: pre-pr
+"on":
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  pre-pr:
+    name: pre-pr (docs/inventario, base atualizada)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt ruff
+      - name: pre_pr.sh (falha cedo; mesma checagem que o Driver roda local)
+        run: bash scripts/pre_pr.sh origin/${{ github.base_ref }}
