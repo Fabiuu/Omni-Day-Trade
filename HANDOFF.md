@@ -86,3 +86,13 @@ Wiring, runner e contrato: diff ao dono antes do merge.
 - #7 (collector_health) esta feito; a copia duplicada sendo mesclada e limpeza, nota.
 - (c), causa: no build instalado (356cad03) a flag ODT_MEMORIA_CONSOLIDADA nao esta no launcher instalado nem no ambiente (busca na arvore da PC, somente leitura); no repo ela liga no perfil (launcher L511) e a agregacao funciona (consolidado_diario devolve 30/11 e 01/12 sobre os registros reais). Falta provar a gravacao por teste com a flag ligada (tests/test_falha_memoria.py, PR #121) e o retorno ao prompt.
 - (c), helper unico: log de erro com motivo + contador por writer + alerta quando sobe; sem HALT em memoria/licao (HALT so onde ja e regra: ordem/receipt). Inclui scoreboard (3 pontos de linha corrompida). PR #121; diff ao dono antes do merge (toca caminho de decisao).
+
+## Decisoes do dono em 02/12 11:17 EST
+- #121 (falha de memoria): OK para merge com CI verde + gate nodeid; registra_falha nunca levanta (try interno, teste com logger quebrado).
+- Exposicao dos contadores de falha de memoria no cycle-log/pulso/painel vai com a F2.
+- (j) e (k) correm em paralelo depois da F2 e nao bloqueiam o #11; precisam estar prontos antes do instalador final.
+- Regra de desligar/avisar: o sistema desliga a flag (margem de 1 erro-padrao) e avisa; religar so com OK do dono.
+- Medicao de 01/12: 13 de 31 acertos = 42% (nao 1/12), contra breakeven de cerca de 54% com payout de cerca de 85%.
+- Item 20 das melhorias (teste A/B em sombra como gate) riscado; o 21 (volatilidade extrema) fica.
+- #57: writer votes-utc confirmado no codigo (scripts/aceite_1_live_demo.py:1827 grava votes-utc-<dia>.jsonl; leitor aceita os dois nomes, :1881); testes em #113. No build instalado o arquivo de hoje ainda tem o nome antigo (votes-2026-12-02.jsonl): o writer novo so chega no instalador final.
+- Fontes da pesquisa de projetos abertos (relatorio do dono de hoje): TradingAgents, AStockArena (arXiv 2611.00515), Jesse, FreqAI, FinMem.
