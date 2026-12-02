@@ -716,7 +716,8 @@ def test_dry_verde(tmp_path):
     assert status == 'dry_ok' and motivos == []
 
 
-def _add_par_aprovado(db, work, *, symbol='frxEURUSD', com_coleta=True):
+def _add_par_aprovado(db, work, *, symbol='frxEURUSD', com_coleta=True,
+                      stake=1.0, reasons='[]'):
     """Segundo par aprovado no dry (layout v22x37zz28t: a borda vota
     TODOS os pares da fila, decisão registrada 13:31:22)."""
     conn = sqlite3.connect(db)
@@ -725,8 +726,8 @@ def _add_par_aprovado(db, work, *, symbol='frxEURUSD', com_coleta=True):
     sid = conn.execute('SELECT max(id) FROM signals').fetchone()[0]
     conn.execute(
         'INSERT INTO decisions(signal_id,direction,payout,duration_s,'
-        "approved,stake,reasons,conta) VALUES(?,'CALL',1.75,900,1,1.0,"
-        "'[]','DEMO')", (sid,))
+        "approved,stake,reasons,conta) VALUES(?,'CALL',1.75,900,1,?,"
+        "?,'DEMO')", (sid, stake, reasons))
     conn.commit()
     conn.close()
     if com_coleta:
@@ -764,6 +765,19 @@ def test_dry_par_aprovado_fora_da_fila_reprova(tmp_path):
     _add_par_aprovado(db, work, com_coleta=False)
     status, motivos = verifica_post(work, db, out, pin=PIN, dry=True)
     assert status == 'failed' and 'par_aprovado_fora_da_fila' in motivos
+
+
+def test_dry_sombra_com_stake_reprova(tmp_path):
+    # Negativo (decisão registrada 13:36:21): sombra 3B so sai da conta
+    # se stake==0 E sem intent/contrato ligado; com stake>0 fica na
+    # conta E reprova com 'sombra_com_ordem'.
+    work, db, out = _fixture_subida(tmp_path, dry=True, n_ordens=0,
+                                    intent_state='resolved_no_buy',
+                                    espelho=False)
+    _add_par_aprovado(db, work, com_coleta=False,
+                      reasons='["sombra_3b_perna_repetida"]')
+    status, motivos = verifica_post(work, db, out, pin=PIN, dry=True)
+    assert status == 'failed' and 'sombra_com_ordem' in motivos
 
 
 def test_dry_ciclo_aprovado_sem_votos_reprova(tmp_path):

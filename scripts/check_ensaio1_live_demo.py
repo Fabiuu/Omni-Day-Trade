@@ -755,8 +755,21 @@ def _verifica_dry(work_root, db_path, saida, st, *, symbol, pin):
                    and l.get('gate_reason') == 'fila_borda']
     fila_n = (fila_linhas[-1].get('fila_n') if fila_linhas else None)
     aprovadas = banco['aprovadas']
-    reais = [d for d in aprovadas
-             if 'sombra' not in str(d['reasons'] or '')]
+    # Sombra 3B so sai da conta se for medicao PURA: stake==0 E sem
+    # order_intent/contrato ligado (decisão registrada 13:36:21); sombra
+    # com intent ou stake>0 fica na conta E reprova ('sombra_com_ordem').
+    reais = []
+    for d in aprovadas:
+        if 'sombra' in str(d['reasons'] or ''):
+            pura = float(d['stake'] or 0) == 0.0 \
+                and not any(it['decision_id'] == d['id']
+                            for it in banco['intents']) \
+                and not any(o['decision_id'] == d['id']
+                            for o in banco['ordens'])
+            if pura:
+                continue
+            motivos.append('sombra_com_ordem')
+        reais.append(d)
     decs = []
     pares_vistos = set()
     for d in reais:
@@ -775,16 +788,21 @@ def _verifica_dry(work_root, db_path, saida, st, *, symbol, pin):
             motivos.append('par_repetido_aprovado')
         pares_vistos.add(par_d)
         decs.append((d, sinal_d, par_d))
-    if not reais:
-        motivos.append('sem_decisao_aprovada')
-    if coletas:
+    if not coletas:
+        # Fallback legado (fixtures sem collect_window): volta ao contrato
+        # ANTIGO - exatamente 1 aprovada (decisão registrada 13:36:21).
+        if len(reais) != 1:
+            motivos.append('decisoes_aprovadas_diferente_de_1')
+    else:
+        if not reais:
+            motivos.append('sem_decisao_aprovada')
         fila_pares = {l['symbol'] for l in coletas}
         for _, _, par_d in decs:
             if par_d not in fila_pares:
                 motivos.append('par_aprovado_fora_da_fila')
-    if type(fila_n) is int and not isinstance(fila_n, bool) \
-            and len(decs) > fila_n:
-        motivos.append('aprovadas_acima_da_fila')
+        if type(fila_n) is int and not isinstance(fila_n, bool) \
+                and len(decs) > fila_n:
+            motivos.append('aprovadas_acima_da_fila')
     # A decisao DESPACHADA e a do par da linha dispatch_validated.
     disp_linhas = [l for l in clog or []
                    if type(l) is dict and l.get('approved') is True
