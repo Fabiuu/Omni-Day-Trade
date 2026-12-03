@@ -134,7 +134,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 ## engine/data
 
 - `engine/data/agent_learning.py`: v22x36f (decisão registrada): aprendizado dos agentes JA, aditivo.
-- `engine/data/dolar_contexto_medicao.py`: Item 18 (ordem registrada 03/12): medicao pura da forca do dolar (USD do provider + DXY diario FRED DTWEXBGS via cache stooq_fng, com fonte e idade_s). So journal/audit/exibicao, zero voto; ligada por padrao, flag ODT_DXY_MEDICAO desliga (invalido = ligado + erro logado, excecao em FLAGS_OPT_IN_NOTAS). {classe A: importada pelo runner no ciclo}
+- `engine/data/dolar_contexto_medicao.py`: Item 18 (ordem registrada 03/12): medicao pura da forca do dolar (USD do provider + dolar amplo do Fed, serie FRED DTWEXBGS diaria via cache stooq_fng - NAO e o DXY; rotulo dolar_amplo_fed, com fonte e idade_s). So journal/audit/exibicao, zero voto; ligada por padrao, flag ODT_DXY_MEDICAO desliga (invalido = ligado + erro logado, excecao em FLAGS_OPT_IN_NOTAS). {classe A: importada pelo runner no ciclo}
 - `engine/data/agent_selection_runtime.py` [sem-import]: Runtime de seleção de análise pelo agente (contract120, frente D).
 - `engine/data/analysis_receipt.py` [sem-import]: Recibo auditável da seleção de análise do agente (contract120, frente D).
 - `engine/data/backfill.py` [sem-import]: Baixa histórico de candles da Deriv para o banco local.

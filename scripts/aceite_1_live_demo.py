@@ -11010,8 +11010,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'cob_borda_epoch', 'cob_elegiveis', 'cob_despachadas',
             'cob_pipe_cancelado',
             # Item 18 (ordem registrada 03/12): medicao pura da forca do
-            # dolar (USD do provider + DXY diario FRED, com fonte e
-            # idade_s). So registro/exibicao, zero voto.
+            # dolar (USD do provider + dolar amplo do Fed, serie FRED
+            # DTWEXBGS diaria - NAO e o DXY; rotulo dolar_amplo_fed).
+            # So registro/exibicao, zero voto.
             'dolar_contexto',
             # issue 70 fatia 2b (criterio do dono): resultado da
             # reconciliacao do recibo perdido e o ask da proposta gravado

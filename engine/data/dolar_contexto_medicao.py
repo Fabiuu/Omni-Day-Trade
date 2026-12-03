@@ -1,9 +1,10 @@
 """Item 18 (ordem registrada 03/12): medicao pura da forca do dolar.
 
 Registro aditivo por ciclo: retorno do USD (provider ja existente,
-usd_context do anel de papeis) + fechamento diario do dolar amplo
-(FRED DTWEXBGS via cache stooq_fng), cada um com fonte e idade_s
-visiveis. SO journal/audit/exibicao: NUNCA entra no contexto dos
+usd_context do anel de papeis) + fechamento diario do DOLAR AMPLO DO
+FED (serie FRED DTWEXBGS via cache stooq_fng - NAO e o DXY, cesta
+diferente; rotulo 'dolar_amplo_fed', decisao registrada 03/12), cada
+um com fonte e idade_s visiveis. SO journal/audit/exibicao: NUNCA entra no contexto dos
 agentes, NUNCA influencia voto, gate, decisao, ordem ou dinheiro
 (entrar no contexto dos agentes = item futuro separado, default OFF).
 
@@ -62,14 +63,17 @@ def _parte_usd(usd_context, agora):
         idade_s=max(0, int(agora - float(as_of))))
 
 
-def _parte_dxy(work_root, agora, fetch_fn):
-    """Parte DXY: fechamento diario FRED DTWEXBGS (cache stooq_fng).
+def _parte_dolar_amplo(work_root, agora, fetch_fn):
+    """Parte dolar amplo do Fed: fechamento diario FRED DTWEXBGS
+    (cache stooq_fng; NAO e o DXY).
 
     A serie_diaria ja impoe frescor (dado velho demais = None) e
     fail-closed; aqui so a idade_s fica visivel (decisao: so FRED
     diario por ora; intraday = item futuro).
     """
     import datetime as _dt
+    # Chave interna do cache stooq_fng ('DXY') e o nome
+    # historico do modulo; o ROTULO publico e 'dolar_amplo_fed'.
     rows = stooq_fng.serie_diaria(work_root, 'DXY', agora=agora,
                                   fetch_fn=fetch_fn)
     if not rows:
@@ -92,7 +96,8 @@ def mede_dolar_contexto(work_root, usd_context, *, agora=None,
                         fetch_fn=None):
     """Registro da medicao para o journal/exibicao, ou None.
 
-    {'usd': {...}, 'dxy': {...}} - parte sem dado e omitida; as duas
+    {'usd': {...}, 'dolar_amplo_fed': {...}} - parte sem dado e
+    omitida; as duas
     ausentes = None (None-esconde). NUNCA levanta.
     """
     try:
@@ -102,9 +107,9 @@ def mede_dolar_contexto(work_root, usd_context, *, agora=None,
         usd = _parte_usd(usd_context, agora_t)
         if usd is not None:
             registro['usd'] = usd
-        dxy = _parte_dxy(work_root, agora_t, fetch_fn)
-        if dxy is not None:
-            registro['dxy'] = dxy
+        amplo = _parte_dolar_amplo(work_root, agora_t, fetch_fn)
+        if amplo is not None:
+            registro['dolar_amplo_fed'] = amplo
         return registro or None
     except Exception:
         return None

@@ -3,8 +3,9 @@
 - flag ODT_DXY_MEDICAO: ligada por padrao (medicao pura), '0' desliga,
   valor invalido NAO recusa episodio: cai no ligado com erro claro
   (excecao ao framework, documentada em FLAGS_OPT_IN_NOTAS);
-- mede_dolar_contexto: usd (provider existente) + dxy (FRED diario via
-  cache stooq_fng), cada um com fonte e idade_s; parte sem dado e
+- mede_dolar_contexto: usd (provider existente) + dolar_amplo_fed
+  (FRED DTWEXBGS diario via cache stooq_fng - NAO e o DXY), cada um
+  com fonte e idade_s; parte sem dado e
   omitida; as duas ausentes = None (None-esconde); nunca levanta.
 """
 import json
@@ -49,23 +50,23 @@ def test_flag_invalida_cai_ligada_com_erro():
 def test_medicao_completa_com_fonte_e_idade(tmp_path):
     _cache_dxy(tmp_path)
     reg = mede_dolar_contexto(tmp_path, _usd(), agora=AGORA)
-    assert set(reg) == {'usd', 'dxy'}
+    assert set(reg) == {'usd', 'dolar_amplo_fed'}
     assert reg['usd']['retorno'] == 0.0042
     assert reg['usd']['fonte'] == 'deriv:frxUSD'
     assert reg['usd']['idade_s'] == 120
-    assert reg['dxy']['valor'] == 99.87
-    assert reg['dxy']['data'] == HOJE
-    assert reg['dxy']['fonte'] == 'FRED DTWEXBGS (diario)'
-    assert reg['dxy']['idade_s'] >= 0
+    assert reg['dolar_amplo_fed']['valor'] == 99.87
+    assert reg['dolar_amplo_fed']['data'] == HOJE
+    assert reg['dolar_amplo_fed']['fonte'] == 'FRED DTWEXBGS (diario)'
+    assert reg['dolar_amplo_fed']['idade_s'] >= 0
 
 
 def test_sem_usd_omite_a_parte(tmp_path):
     _cache_dxy(tmp_path)
     reg = mede_dolar_contexto(tmp_path, None, agora=AGORA)
-    assert set(reg) == {'dxy'}
+    assert set(reg) == {'dolar_amplo_fed'}
 
 
-def test_sem_dxy_omite_a_parte(tmp_path):
+def test_sem_dolar_amplo_omite_a_parte(tmp_path):
     reg = mede_dolar_contexto(tmp_path, _usd(), agora=AGORA)
     assert set(reg) == {'usd'}
 
@@ -79,7 +80,7 @@ def test_nunca_levanta(tmp_path):
     assert mede_dolar_contexto(None, object(), agora='nope') is None
 
 
-def test_dxy_velho_demais_cai_fora(tmp_path):
+def test_dolar_amplo_velho_demais_cai_fora(tmp_path):
     _cache_dxy(tmp_path, data='2020-01-02', valor=97.0)
     reg = mede_dolar_contexto(tmp_path, None, agora=AGORA)
     assert reg is None
