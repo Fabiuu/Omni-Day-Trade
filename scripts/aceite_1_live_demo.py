@@ -2976,8 +2976,7 @@ def _ops_calibracao_3b(conn):
             for _r in _rows]
 
 
-def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None,
-                            _agora_real=None):
+def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None):
     """Item C (lote A-B-C): relatorio semanal de domingo, in-app.
     Na primeira borda de domingo (BRT) da semana, gera a revisao da
     semana (fonte: espelhos de operacao em work_root/'ops' - o mesmo
@@ -2990,19 +2989,22 @@ def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None,
     (uma vez por semana faltante, marca propria em engine_state). O
     alerta NAO gera o relatorio atrasado - fail-closed, a omissao
     sobe para o dono em vez de ser escondida.
-    REPLAY/BACKTEST: se o relogio da borda diverge do relogio vivo
-    (>30 min), NADA roda - um replay de borda historica (ex: golden
-    3B, relogio injetado) nao emite relatorio nem alerta da semana
-    atual e o digest pre-cirurgia fica byte-identico.
+    REPLAY: fixtures com relogio injetado (ex: golden 3B) pinam
+    ODT_GOLDEN_REPLAY=1 e aqui e no-op total - replay de borda
+    historica nao emite relatorio nem alerta da semana atual e o
+    digest pre-cirurgia fica byte-identico. Decisao do dono (03/12):
+    NUNCA detectar replay por relogio - se o ciclo vivo atrasar ou o
+    PC ficar parado e voltar, o relatorio de domingo NAO pode sumir
+    calado; sem a flag, data atrasada/adiantada no vivo gera normal
+    (domingo) ou alerta (segunda).
     Fora do caminho de decisao: qualquer falha vira registra_falha +
     journal de erro e o ciclo segue intacto."""
+    if os.environ.get('ODT_GOLDEN_REPLAY') == '1':
+        return None  # replay explicito (golden/fixtures): no-op total
     try:
         from engine.data.revisao_semanal import FUSO_BRT_S, revisar
         from engine.storage.db import (get_engine_state, log_journal,
                                        set_engine_state)
-        _real = time.time() if _agora_real is None else _agora_real
-        if abs(_real - int(agora_ts)) > 1800:
-            return None  # replay/backtest: relogio da borda nao e o vivo
         _gb = time.gmtime(int(agora_ts) + FUSO_BRT_S)
         if _gb.tm_wday == 0:  # 0 = segunda (BRT, sem horario de verao)
             _ant = time.strftime('%G-W%V', time.gmtime(
