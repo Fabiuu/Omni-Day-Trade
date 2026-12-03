@@ -7,7 +7,7 @@
 # Uso: scripts/bootstrap_dev.sh [dir_clone] [branch]
 #   Env opcionais: VENV_DIR (default /tmp/venv313), GITLEAKS_BIN
 #   (default /tmp/gitleaks), UV_DIR (default $HOME/.local/bin).
-set -eu
+set -euo pipefail
 
 DIR="${1:-/tmp/omni-v22x36}"
 BRANCH="${2:-task/wip-v22x36b}"

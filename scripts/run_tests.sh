@@ -17,7 +17,7 @@
 #   bash scripts/run_tests.sh tests/test_x.py # subconjunto
 # Env:
 #   RUN_TESTS_TIMEOUT  cap em segundos (default 1800)
-set -u
+set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
