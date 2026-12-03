@@ -385,6 +385,11 @@ _LAT_CACHE = {}
 # order_intents/orders) e agrega por engine.data.latencia_medicao.
 LATENCIA_JANELA_OPS = 200        # ultimas ops DEMO compradas/liquidadas
 LATENCIA_P95_TOTAL_ALERTA_S = 3.0  # p95 sinal->preenchimento: alerta
+# Re-tenta a chave 'latencia' no upsert a cada ~1h enquanto a coluna nao
+# existe na base: volta sozinho depois que a migration e aplicada (ordem
+# registrada 03/12). offsets['latencia_sem_coluna'] guarda a epoch da
+# ultima vez que a base recusou a chave (PGRST204).
+LATENCIA_SEM_COLUNA_RETRY_S = 3600
 # (valor INICIAL aprovado 03/12; recalibrar com o p95 real do soak DEMO)
 
 
@@ -1693,9 +1698,14 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
                                        db_path=db_path)
                 # Item 13 (condicao registrada 03/12): a coluna latencia
                 # e ADITIVA; se ainda nao existe na base (PGRST204),
-                # refaz o upsert sem ela e lembra nos offsets - o status
-                # NUNCA para de fluir por isso (padrao da coluna profit).
-                if offsets.get('latencia_sem_coluna'):
+                # refaz o upsert sem ela e lembra a epoch nos offsets -
+                # o status NUNCA para de fluir por isso (padrao da coluna
+                # profit). Passada ~1h (LATENCIA_SEM_COLUNA_RETRY_S) tenta
+                # de novo com a chave: volta sozinho apos a migration.
+                sem_coluna_ts = offsets.get('latencia_sem_coluna') or 0
+                retentar = (not sem_coluna_ts or agora() - sem_coluna_ts
+                            >= LATENCIA_SEM_COLUNA_RETRY_S)
+                if not retentar:
                     status.pop('latencia', None)
                 try:
                     await _post_ok(base + TABELA_STATUS, status)
@@ -1705,10 +1715,14 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
                             and 'latencia' in status
                             and "'latencia'" in e.relay_detalhe):
                         raise
-                    offsets['latencia_sem_coluna'] = True
+                    offsets['latencia_sem_coluna'] = int(agora())
                     _conta_fallback('latencia_sem_coluna', e)
                     status.pop('latencia')
                     await _post_ok(base + TABELA_STATUS, status)
+                else:
+                    if sem_coluna_ts and retentar:
+                        # migration aplicada: a chave voltou a entrar.
+                        offsets.pop('latencia_sem_coluna', None)
                 # Heartbeat VERIFICAVEL: rele a linha mais nova e
                 # confere o ts_epoch enviado (prova de push aceito).
                 hb = await client.get(

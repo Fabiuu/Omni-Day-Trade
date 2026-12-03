@@ -166,6 +166,7 @@ class _HttpSemColunaLatencia:
     def __init__(self, **kw):
         self.posts = []
         self._ultimo = None
+        self.tem_coluna = False  # vira True quando a migration e aplicada
 
     async def __aenter__(self):
         return self
@@ -176,7 +177,7 @@ class _HttpSemColunaLatencia:
     async def post(self, url, headers=None, json=None):
         self.posts.append((url, dict(json)))
         if url.endswith('odt_status'):
-            if 'latencia' in json:
+            if 'latencia' in json and not self.tem_coluna:
                 return _Resp({'code': 'PGRST204',
                               'message': "Could not find the 'latencia' "
                                          "column of 'odt_status' in the "
@@ -223,3 +224,39 @@ def test_status_sobrevive_sem_coluna_latencia(tmp_path, monkeypatch):
     assert 'latencia' in posts[0]
     assert all('latencia' not in j for j in posts[1:])
     assert fallbacks == ['latencia_sem_coluna']
+
+
+def test_latencia_sem_coluna_retenta_apos_uma_hora_e_volta(tmp_path):
+    """Ajuste da ordem registrada 03/12: a omissao da chave NAO e eterna.
+    Passada ~1h (LATENCIA_SEM_COLUNA_RETRY_S) o relay tenta de novo com a
+    chave; se a migration ja foi aplicada, o status volta a carrega-la e o
+    marcador some dos offsets."""
+    import asyncio
+    http = _HttpSemColunaLatencia()
+    env = {'ODT_RELAY_ENABLED': '1', 'SUPABASE_URL': 'https://x.supabase.co',
+           'SUPABASE_RELAY_KEY': 'k', 'ODT_RELAY_HMAC_SECRET': 's' * 64}
+    stop = {'stop': False}
+    relogio = {'t': 1000.0}
+    ciclos = {'n': 0}
+
+    async def dormir(_s):
+        ciclos['n'] += 1
+        if ciclos['n'] == 2:
+            # ~1h depois: migration aplicada entre um ciclo e outro.
+            relogio['t'] += relay.LATENCIA_SEM_COLUNA_RETRY_S + 1
+            http.tem_coluna = True
+        if ciclos['n'] >= 4:
+            stop['stop'] = True
+
+    out = asyncio.run(relay.relay_loop(
+        tmp_path, stop, env=env, sleep=dormir,
+        agora=lambda: relogio['t'], http_factory=lambda **kw: http))
+    assert out == 'stopped'
+    posts = [j for u, j in http.posts if u.endswith('odt_status')]
+    # c1: com chave (400) + retry sem (201); c2 (<1h): sem chave (201);
+    # c3 (>=1h, migration aplicada): com chave (201), recupera;
+    # c4: com chave (201).
+    assert [('latencia' in j) for j in posts] == [
+        True, False, False, True, True]
+    assert relay.carregar_offsets(tmp_path).get(
+        'latencia_sem_coluna') is None
