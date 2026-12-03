@@ -44,6 +44,10 @@ TESTES_DOCS=(
   tests/test_modulos_legado_parados.py
   tests/test_v22x37zz32_checa_modulos.py
   tests/test_guardas_lista_completa.py
+  # ordem registrada 03/12: migracoes INTEIRO no subset — o assert de
+  # flags default-off (FLAGS_DEFAULT_DESLIGADA) so quebra aqui, nao nos
+  # testes rapidos; pega local o que a suite completa pegou no item 15
+  tests/test_migracoes_user_version.py
 )
 "$PY" -m pytest -q -p no:cacheprovider "${TESTES_DOCS[@]}" || falha "testes de docs/inventario falharam"
 
