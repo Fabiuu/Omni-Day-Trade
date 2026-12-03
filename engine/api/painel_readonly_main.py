@@ -72,6 +72,10 @@ def main(argv=None) -> int:
     # fail-closed, sem subir o servidor.
     if args.host not in ('127.0.0.1', 'localhost', '::1'):
         parser.error('host_fora_de_loopback_recusado:%s' % args.host)
+    # Publica o bind validado: o config_local RECUSA montar as rotas de
+    # escrita do Ajustes num host nao-loopback (defesa em profundidade,
+    # ordem registrada 03/12).
+    os.environ['OMNIDAYT_PAINEL_HOST'] = args.host
     root = os.getenv("OMNIDAYT_FOREX_ROOT") or os.getcwd()
     os.makedirs(root, exist_ok=True)
     log_path = os.path.join(root, LOG_NOME)

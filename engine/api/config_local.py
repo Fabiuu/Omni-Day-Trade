@@ -191,8 +191,27 @@ async def _token_do_corpo(request: Request) -> str:
     return token
 
 
+_HOSTS_LOOPBACK = frozenset({'127.0.0.1', 'localhost', '::1'})
+
+
+def host_loopback(host) -> bool:
+    """Itens 1/21 (ordem registrada 03/12): as rotas de ESCRITA do
+    Ajustes (POST /config/*) so podem existir num servidor preso ao
+    loopback."""
+    return host in _HOSTS_LOOPBACK
+
+
 def add_rotas(app: FastAPI) -> None:
     """Registra as rotas da Configuracao Inicial (app local instalado)."""
+    # Itens 1/21 (ordem registrada 03/12): defesa em profundidade do
+    # bind loopback - o entry do painel valida o --host e publica o
+    # valor em OMNIDAYT_PAINEL_HOST; aqui a montagem RECUSA host
+    # nao-loopback, mesmo que outro entry monte estas rotas. Env
+    # ausente = loopback (padrao historico do painel).
+    import os
+    host = os.getenv('OMNIDAYT_PAINEL_HOST', '127.0.0.1')
+    if not host_loopback(host):
+        raise ValueError('host_fora_de_loopback_recusado:%s' % host)
     from engine.application import windows_credential as cred
 
     @app.get('/config/token-demo/status')

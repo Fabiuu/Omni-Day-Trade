@@ -53,6 +53,23 @@ def test_painel_recusa_host_fora_de_loopback():
         painel_readonly_main.main(['--host', '0.0.0.0', '--port', '8100'])
 
 
+def test_config_local_recusa_host_fora_de_loopback(monkeypatch):
+    from engine.api import config_local
+    from fastapi import FastAPI
+    monkeypatch.setenv('OMNIDAYT_PAINEL_HOST', '0.0.0.0')
+    with pytest.raises(ValueError, match='host_fora_de_loopback'):
+        config_local.add_rotas(FastAPI())
+
+
+def test_config_local_host_loopback_ok():
+    from engine.api import config_local
+    assert config_local.host_loopback('127.0.0.1') is True
+    assert config_local.host_loopback('localhost') is True
+    assert config_local.host_loopback('::1') is True
+    assert config_local.host_loopback('0.0.0.0') is False
+    assert config_local.host_loopback('192.168.0.10') is False
+
+
 def test_faixa_vol_extrema_e_a_do_raiden():
     assert VOL_ALTA_LIMIAR == 0.004
     assert banda_vol_alta('volatile', None) is True
