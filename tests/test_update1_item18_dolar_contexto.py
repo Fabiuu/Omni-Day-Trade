@@ -26,7 +26,7 @@ def _usd(ret=0.0042, idade=120):
 
 def _cache_dxy(work_root, data=HOJE, valor=99.87):
     pasta = work_root / 'stooq-fng'
-    pasta.mkdir(parents=True)
+    pasta.mkdir(parents=True, exist_ok=True)
     (pasta / 'dxy-diario.json').write_text(json.dumps({
         'fetched_epoch': AGORA,
         'rows': [[data, valor]]}), encoding='utf-8')
@@ -84,3 +84,72 @@ def test_dolar_amplo_velho_demais_cai_fora(tmp_path):
     _cache_dxy(tmp_path, data='2020-01-02', valor=97.0)
     reg = mede_dolar_contexto(tmp_path, None, agora=AGORA)
     assert reg is None
+
+
+def _arquivos(work_root):
+    return sorted(p.relative_to(work_root).as_posix()
+                  for p in work_root.rglob('*') if p.is_file())
+
+
+def test_hook_sem_rede_e_sem_escrita_em_work(tmp_path, monkeypatch):
+    """Ordem registrada 03/12: medicao pura NAO dispara fetch nem grava
+    cache - so le o cache existente; ausente = parte omitida."""
+    import engine.data.stooq_fng as sf
+
+    def _boom(_url, **_kw):
+        raise AssertionError('rede proibida na medicao pura')
+
+    monkeypatch.setattr(sf, '_get_diaria', _boom)
+    monkeypatch.setattr(sf, '_get', _boom)
+    assert _arquivos(tmp_path) == []
+    reg = mede_dolar_contexto(tmp_path, _usd(), agora=AGORA)
+    assert set(reg) == {'usd'}  # sem cache = dolar_amplo_fed omitido
+    assert _arquivos(tmp_path) == []  # nada escrito em work/
+
+
+def test_hook_com_cache_le_sem_escrever_e_sem_rede(tmp_path, monkeypatch):
+    import engine.data.stooq_fng as sf
+
+    def _boom(_url, **_kw):
+        raise AssertionError('rede proibida na medicao pura')
+
+    monkeypatch.setattr(sf, '_get_diaria', _boom)
+    monkeypatch.setattr(sf, '_get', _boom)
+    _cache_dxy(tmp_path)
+    antes = {p: (tmp_path / p).read_bytes() for p in _arquivos(tmp_path)}
+    reg = mede_dolar_contexto(tmp_path, _usd(), agora=AGORA)
+    assert set(reg) == {'usd', 'dolar_amplo_fed'}
+    depois = {p: (tmp_path / p).read_bytes() for p in _arquivos(tmp_path)}
+    assert depois == antes  # mesmos arquivos, byte a byte
+
+
+def test_dolar_amplo_cobre_fds_e_feriado_simples(tmp_path):
+    """Ordem registrada 03/12: DOLAR_AMPLO_FED_STALE_DIAS=7 mantem a parte
+    visivel no fim de semana, feriado e feriadao; 7+ dias = omitida e a
+    idade_s segue visivel enquanto a parte existe. A borda segue com 3d."""
+    import datetime as _dt
+    # a data do fechamento e 00:00 UTC: N dias atras ja passa de N dias
+    # pela fracao do relogio, entao o limite estrito cobre 3 e 4 dias.
+    for dias in (3, 4, 5, 6):
+        data = (_dt.datetime.fromtimestamp(AGORA, _dt.timezone.utc)
+                - _dt.timedelta(days=dias)).strftime('%Y-%m-%d')
+        _cache_dxy(tmp_path, data=data)
+        reg = mede_dolar_contexto(tmp_path, None, agora=AGORA)
+        assert reg is not None and 'dolar_amplo_fed' in reg, dias
+    for dias in (7, 8):
+        data = (_dt.datetime.fromtimestamp(AGORA, _dt.timezone.utc)
+                - _dt.timedelta(days=dias)).strftime('%Y-%m-%d')
+        _cache_dxy(tmp_path, data=data)
+        assert mede_dolar_contexto(tmp_path, None, agora=AGORA) is None, dias
+
+
+def test_override_nao_muda_limite_da_borda(tmp_path):
+    """stale_dias e aditivo: sem override, DXY segue _STALE_DIAS_SERIE=3."""
+    import datetime as _dt
+    from engine.data import stooq_fng
+    data = (_dt.datetime.fromtimestamp(AGORA, _dt.timezone.utc)
+            - _dt.timedelta(days=4)).strftime('%Y-%m-%d')
+    _cache_dxy(tmp_path, data=data)
+    assert stooq_fng.serie_diaria(tmp_path, 'DXY', agora=AGORA) is None
+    assert stooq_fng.serie_diaria(tmp_path, 'DXY', agora=AGORA,
+                                  stale_dias=7) is not None
