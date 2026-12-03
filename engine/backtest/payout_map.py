@@ -7,8 +7,10 @@ total = taxa+1); (2) payout ATUAL do seletor de 25 pares, lido do campo
 candidatos_payouts do cycle-log (gross = total; 1.71 = stake+lucro), so
 com usar_seletor=True; (3) payout REGISTRADO nas operacoes liquidadas
 (lucro medio das vitorias / perda media = taxa -> total+1); (4) ultimo
-recurso PAYOUT_PADRAO 1.85, e o par entra na lista 'padrao' para o
-relatorio AVISAR. Nunca grava nada.
+recurso PAYOUT_PADRAO 1.75 (ordem registrada 03/12: mesma regua do piso
+vivo forex_min_payout_total; antes 1.85, mais otimista que o vivo), e o
+par entra na lista 'padrao' para o relatorio AVISAR e contar. Nunca
+grava nada.
 """
 from __future__ import annotations
 
@@ -16,7 +18,13 @@ import json
 import re
 from pathlib import Path
 
-PAYOUT_PADRAO = 1.85  # payout TOTAL (stake+lucro); equivale a taxa 0.85
+# Ordem registrada 03/12: o padrao DERIVA do piso vivo (fonte unica de
+# verdade = config.forex_min_payout_total; mesmo padrao do orchestrator).
+# Antes era literal 1.85, mais otimista que o vivo.
+from engine.config import Settings as _Settings
+
+PAYOUT_PADRAO = float(
+    _Settings.model_fields['forex_min_payout_total'].default)  # TOTAL
 _PAR = re.compile(r'^frx[A-Z]{6}$')
 
 
@@ -133,8 +141,8 @@ def monta(work_root, pares, ops=(), usar_seletor=True):
     """(mapa, fontes, padrao): fontes[par] in {'borda','seletor',
     'registrado','padrao'}. Ordem: log por borda (mais recente), depois
     seletor do cycle-log (so se usar_seletor), depois ops, depois o
-    PAYOUT_PADRAO TOTAL 1.85 (par entra em 'padrao' para o relatorio
-    AVISAR). Convencao unica: o mapa inteiro e payout TOTAL."""
+    PAYOUT_PADRAO TOTAL 1.75 (par entra em 'padrao' para o relatorio
+    AVISAR e contar). Convencao unica: o mapa inteiro e payout TOTAL."""
     borda = do_log_borda(work_root)
     atual = do_cycle_log(work_root) if usar_seletor else {}
     reg = dos_registros(list(ops))

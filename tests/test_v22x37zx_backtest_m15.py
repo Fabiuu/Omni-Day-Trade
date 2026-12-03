@@ -62,7 +62,7 @@ def test_relatorio_breakeven_por_par_hora_direcao(tmp_path):
     assert set(r['par']) == {'frxEURUSD', 'frxAUDCAD'}
     assert r['pares_sem_dados'] == ['frxVAZIO']
     assert abs(r['par']['frxEURUSD']['breakeven'] - 1 / 1.9) < 1e-9
-    assert abs(r['par']['frxAUDCAD']['breakeven'] - 1 / 1.85) < 1e-9
+    assert abs(r['par']['frxAUDCAD']['breakeven'] - 1 / 1.75) < 1e-9  # regua 1.75 (ordem registrada 03/12)
     assert r['total']['n'] == sum(v['n'] for v in r['par'].values())
     assert r['total']['n'] == sum(v['n'] for v in r['hora'].values())
     assert set(r['direcao']) <= {'CALL', 'PUT'}
