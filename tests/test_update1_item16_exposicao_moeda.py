@@ -8,10 +8,10 @@ from pathlib import Path
 
 
 def _mod():
-    """Importacao tardia do modulo exposicao_moeda (ainda nao existe)."""
+    """Importacao tardia da funcao verifica_exposicao_moeda (ainda nao existe)."""
     try:
-        from engine.storage.exposicao_moeda import ExposicaoMoeda
-        return ExposicaoMoeda
+        from engine.storage.exposicao_moeda import verifica_exposicao_moeda
+        return verifica_exposicao_moeda
     except ImportError:
         return None
 
@@ -154,3 +154,148 @@ def test_pin_pares25_dry3():
 
 if __name__ == "__main__":
     pytest.main([__file__])
+
+
+def test_exposicao_moeda_1_call_bloqueia_gbpusd():
+    """CALL frxEURUSD aberta DEMO: nova CALL frxGBPUSD -> BLOQUEIA (mesmo -USD)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD (aberta)
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Nova ordem: CALL frxGBPUSD
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        aprovado, motivo = verifica(db_path, 'DEMO', 'frxGBPUSD', 'CALL')
+        
+        # Deve bloquear: mesma moeda USD (-USD na exposição aberta)
+        assert aprovado == False
+        assert motivo == 'exposicao_moeda'
+
+
+def test_exposicao_moeda_2_put_bloqueia_usdchf():
+    """CALL frxEURUSD aberta DEMO: nova PUT frxUSDCHF -> BLOQUEIA (mesmo -USD)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD (aberta)
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Nova ordem: PUT frxUSDCHF
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        aprovado, motivo = verifica(db_path, 'DEMO', 'frxUSDCHF', 'PUT')
+        
+        # Deve bloquear: mesma moeda USD (-USD na exposição aberta)
+        assert aprovado == False
+        assert motivo == 'exposicao_moeda'
+
+
+def test_exposicao_moeda_3_put_passa_opostos_eur():
+    """CALL frxEURUSD aberta DEMO: nova PUT frxEURUSD -> PASSA (opostos cancelam)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD (aberta)
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Nova ordem: PUT frxEURUSD (oposta, cancela a exposição)
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        aprovado, motivo = verifica(db_path, 'DEMO', 'frxEURUSD', 'PUT')
+        
+        # Deve passar: opostos cancelam (EUR neutralizado, USD neutralizado)
+        assert aprovado == True
+        assert motivo is None
+
+
+def test_exposicao_moeda_4_call_bloqueia_eurgbp():
+    """CALL frxEURUSD aberta DEMO: nova CALL frxEURGBP -> BLOQUEIA (mesmo +EUR)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD (aberta)
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Nova ordem: CALL frxEURGBP
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        aprovado, motivo = verifica(db_path, 'DEMO', 'frxEURGBP', 'CALL')
+        
+        # Deve bloquear: mesma moeda EUR (+EUR na exposição aberta)
+        assert aprovado == False
+        assert motivo == 'exposicao_moeda'
+
+
+def test_exposicao_moeda_5_call_passa_gbp_oposto():
+    """CALL frxEURGBP aberta DEMO: nova CALL frxGBPUSD -> PASSA (GBP oposto cancela)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURGBP (aberta)
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURGBP',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Nova ordem: CALL frxGBPUSD
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        aprovado, motivo = verifica(db_path, 'DEMO', 'frxGBPUSD', 'CALL')
+        
+        # Deve passar: GBP oposto cancela parcialmente
+        assert aprovado == True
+        assert motivo is None
