@@ -227,10 +227,14 @@ def _saude(work_root, fonte, ok, erro, agora):
         pass
 
 
-def serie_diaria(work_root, chave, *, agora=None, fetch_fn=None):
+def serie_diaria(work_root, chave, *, agora=None, fetch_fn=None,
+                 stale_dias=None):
     """Ultimos fechamentos oficiais [[data_iso, close]] da serie (cache 24h;
     falha total = 30min sem nova busca; dado >10 dias omitido); None
-    fail-closed. Modo somente_cache (fetch_fn nulo) nao grava falha."""
+    fail-closed. Modo somente_cache (fetch_fn nulo) nao grava falha.
+    stale_dias (ordem registrada 03/12, item 18): override ADITIVO do
+    limite de validade do dado; None = _STALE_DIAS_SERIE/_DIARIA_STALE_DIAS
+    (comportamento dos chamadores existentes inalterado)."""
     try:
         import datetime as _dt
         if chave not in FONTES_DIARIAS:
@@ -267,8 +271,9 @@ def serie_diaria(work_root, chave, *, agora=None, fetch_fn=None):
                    agora_t)
         ult = _dt.datetime.strptime(rows[-1][0], '%Y-%m-%d').replace(
             tzinfo=_dt.timezone.utc).timestamp()
-        if agora_t - ult > _STALE_DIAS_SERIE.get(
-                chave, _DIARIA_STALE_DIAS) * 86400:
+        limite = (_STALE_DIAS_SERIE.get(chave, _DIARIA_STALE_DIAS)
+                  if stale_dias is None else stale_dias)
+        if agora_t - ult > limite * 86400:
             return None
         return rows
     except Exception:
