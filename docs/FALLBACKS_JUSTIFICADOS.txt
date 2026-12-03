@@ -63,5 +63,6 @@ engine/orchestrator.py:_maybe_run_hunter:1 | legado best-effort sem queda para o
 engine/orchestrator.py:_run_baseline_cycle:2 | legado best-effort sem queda para outro caminho
 engine/orchestrator.py:_run_forex_directional_cycle:1 | legado best-effort sem queda para outro caminho
 engine/orchestrator.py:run_cycle:1 | legado best-effort sem queda para outro caminho
+engine/orchestrator.py:_registra_posicao_paper:2 | guard do caminho de alerta (contador e journal de rejeicao); falha do proprio alerta nunca propaga para a decisao
 engine/ui/ws_server.py:handler:1 | legado best-effort sem queda para outro caminho
 engine/application/omni_app_bootstrap.py:_labels_llm:1 | CM fora do Windows/ilegivel: cai para env/llm-labels.json legado por desenho (fail-soft documentado; fail-closed so no SemConfigLLM final)
