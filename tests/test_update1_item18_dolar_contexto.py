@@ -1,6 +1,6 @@
 """Item 18 (ordem registrada 03/12): medicao pura da forca do dolar.
 
-- flag ODT_DXY_MEDICAO: ligada por padrao (medicao pura), '0' desliga,
+- flag ODT_DOLAR_AMPLO_MEDICAO: ligada por padrao (medicao pura), '0' desliga,
   valor invalido NAO recusa episodio: cai no ligado com erro claro
   (excecao ao framework, documentada em FLAGS_OPT_IN_NOTAS);
 - mede_dolar_contexto: usd (provider existente) + dolar_amplo_fed
@@ -12,7 +12,7 @@ import json
 import time
 
 from engine.data.dolar_contexto_medicao import (
-    FLAG_DXY_MEDICAO, le_flag_dxy_medicao, mede_dolar_contexto)
+    FLAG_DOLAR_AMPLO_MEDICAO, le_flag_dolar_amplo_medicao, mede_dolar_contexto)
 
 AGORA = int(time.time())
 HOJE = time.strftime('%Y-%m-%d', time.gmtime(AGORA))
@@ -33,18 +33,18 @@ def _cache_dxy(work_root, data=HOJE, valor=99.87):
 
 
 def test_flag_default_ligada():
-    assert le_flag_dxy_medicao(env={}) == (True, None)
+    assert le_flag_dolar_amplo_medicao(env={}) == (True, None)
 
 
 def test_flag_desliga_com_zero():
-    assert le_flag_dxy_medicao(env={FLAG_DXY_MEDICAO: '0'}) == (False, None)
-    assert le_flag_dxy_medicao(env={FLAG_DXY_MEDICAO: 'OFF'}) == (False, None)
+    assert le_flag_dolar_amplo_medicao(env={FLAG_DOLAR_AMPLO_MEDICAO: '0'}) == (False, None)
+    assert le_flag_dolar_amplo_medicao(env={FLAG_DOLAR_AMPLO_MEDICAO: 'OFF'}) == (False, None)
 
 
 def test_flag_invalida_cai_ligada_com_erro():
-    ligada, erro = le_flag_dxy_medicao(env={FLAG_DXY_MEDICAO: 'talvez'})
+    ligada, erro = le_flag_dolar_amplo_medicao(env={FLAG_DOLAR_AMPLO_MEDICAO: 'talvez'})
     assert ligada is True
-    assert erro is not None and FLAG_DXY_MEDICAO in erro
+    assert erro is not None and FLAG_DOLAR_AMPLO_MEDICAO in erro
 
 
 def test_medicao_completa_com_fonte_e_idade(tmp_path):

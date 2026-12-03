@@ -37,7 +37,7 @@ from engine.storage.panel_json import append_panel_cycle_json_debounced
 from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.data.agent_learning import banda_vol_alta
 from engine.data.dolar_contexto_medicao import (
-    le_flag_dxy_medicao, mede_dolar_contexto)
+    le_flag_dolar_amplo_medicao, mede_dolar_contexto)
 from engine.execution.executor import install_intent_schema, _tx
 from engine.application.forex_demo_terminal import install_demo_terminal_outbox, apply_demo_profit_table
 from engine.ops.real_executor import RealExecutor
@@ -14640,7 +14640,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # agentes = item futuro separado, default OFF).
                     if _DXY18_ULTIMO['entry_s'] != entry_s:
                         _DXY18_ULTIMO['entry_s'] = entry_s
-                        _lig18, _err18 = le_flag_dxy_medicao()
+                        _lig18, _err18 = le_flag_dolar_amplo_medicao()
                         if _err18 is not None:
                             import logging as _log18
                             _log18.getLogger('odt.cadeia').error(

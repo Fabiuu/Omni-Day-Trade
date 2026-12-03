@@ -18,12 +18,12 @@ import os
 
 from engine.data import stooq_fng
 
-FLAG_DXY_MEDICAO = 'ODT_DXY_MEDICAO'
+FLAG_DOLAR_AMPLO_MEDICAO = 'ODT_DOLAR_AMPLO_MEDICAO'
 _VALORES_ON = ('1', 'true', 'yes', 'on')
 _VALORES_OFF = ('0', 'false', 'no', 'off')
 
 
-def le_flag_dxy_medicao(env=None):
+def le_flag_dolar_amplo_medicao(env=None):
     """Le a flag da medicao. Ligada por padrao (medicao pura).
 
     '1'/'true'/'yes'/'on' liga; '0'/'false'/'no'/'off' desliga
@@ -32,7 +32,7 @@ def le_flag_dxy_medicao(env=None):
     medicao NUNCA derruba o ciclo (mesma regra do item 11).
     """
     environ = os.environ if env is None else env
-    bruto = environ.get(FLAG_DXY_MEDICAO)
+    bruto = environ.get(FLAG_DOLAR_AMPLO_MEDICAO)
     if bruto is None:
         return True, None
     valor = str(bruto).strip().lower()
@@ -40,7 +40,7 @@ def le_flag_dxy_medicao(env=None):
         return True, None
     if valor in _VALORES_OFF:
         return False, None
-    return True, 'flag_invalida_%s=%r' % (FLAG_DXY_MEDICAO, bruto)
+    return True, 'flag_invalida_%s=%r' % (FLAG_DOLAR_AMPLO_MEDICAO, bruto)
 
 
 def _numero(valor):
