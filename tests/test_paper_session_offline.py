@@ -182,7 +182,7 @@ def test_paper_session_full_cycle():
             direction=direction,
             regime="trend",
             duration_s=60,
-            payout=0.95,
+            payout=1.95,
             votes=votes,
             decided_ts=decided_ts,
         )
@@ -303,7 +303,7 @@ def test_paper_cycle_entry_timing():
         direction="CALL",
         regime="trend",
         duration_s=60,
-        payout=0.95,
+        payout=1.95,
         votes=votes,
         decided_ts=base_ts,
     )
@@ -327,7 +327,7 @@ def test_multiple_sessions_isolation():
     votes = [Vote(agent_name="a", approve=True, confidence=0.8, rationale="x")]
     cycle1.record_decision(
         signal_id="s1", symbol="R_100", direction="CALL", regime="trend",
-        duration_s=60, payout=0.95, votes=votes, decided_ts=1_000_000_010
+        duration_s=60, payout=1.95, votes=votes, decided_ts=1_000_000_010
     )
     
     conn2 = create_test_db_with_ticks()
@@ -336,7 +336,7 @@ def test_multiple_sessions_isolation():
     add_synthetic_ticks(conn2, 2_000_000_000, 100, 200.0)
     cycle2.record_decision(
         signal_id="s2", symbol="R_100", direction="PUT", regime="trend",
-        duration_s=60, payout=0.90, votes=votes, decided_ts=2_000_000_010
+        duration_s=60, payout=1.90, votes=votes, decided_ts=2_000_000_010
     )
     
     count1 = conn1.execute("SELECT COUNT(*) FROM paper_positions").fetchone()[0]
@@ -375,7 +375,7 @@ def test_paper_cycle_scorecard():
             direction="CALL",
             regime="trend",
             duration_s=60,
-            payout=0.95,
+            payout=1.95,
             votes=votes,
             decided_ts=decided_ts,
         )

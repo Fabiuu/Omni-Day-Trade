@@ -129,7 +129,7 @@ async def test_synthetic_ignores_rss_and_calendar_even_when_cached(tmp_path):
     from types import SimpleNamespace
     from engine.models import EconEvent
     orchestrator = Orchestrator(Mode.OBSERVE, conn=conn, symbols=["R_100"], agents=[spy],
-                                payout_provider=lambda symbol: .9,
+                                payout_provider=lambda symbol: 1.9,
                                 calendar=SimpleNamespace(events=[EconEvent(epoch, "USD", "Evento calendário", 1)]),
                                 clock=datetime.fromtimestamp(epoch + 60, timezone.utc))
     orchestrator.news_sentiment = collector

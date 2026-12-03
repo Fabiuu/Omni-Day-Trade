@@ -570,7 +570,7 @@ class PaperSessionRunner:
                 actual_direction, actual_entry_ts, actual_payout = pos_row
 
                 # void = sem medição (None), não -1 nem 0 silencioso
-                payout_val = actual_payout if out.outcome == "win" else (None if out.outcome == "void" else -1.0)
+                payout_val = (actual_payout - 1.0) if out.outcome == "win" else (None if out.outcome == "void" else -1.0)  # lucro = total-1
 
                 trade_info = {
                     "signal_id": out.position_id,
@@ -616,7 +616,7 @@ class PaperSessionRunner:
         # Origem: synthetic_proxy — NÃO é orquestrador nem conta demo autenticada
         direction = "CALL" if self.decisions_made % 2 == 0 else "PUT"
 
-        payout = 0.95
+        payout = 1.95  # payout TOTAL (stake+lucro); equivale a taxa 0.95
         duration_s = 60
 
         signal_id = f"{self.session_id}_dec_{self.decisions_made}"
@@ -827,10 +827,10 @@ class PaperSessionRunner:
         lines.append("• Sessão em modo PAPER/synthetic_proxy (simulação por preço, proxy=True, calibrated=False)")
         lines.append("• Stream público da Deriv (wss://ws.derivws.com), sem token, sem authorize (conta virtual)")
         lines.append("• Ciclo paper: engine.jobs.paper_cycle.PaperCycle + paper_reconciler")
-        lines.append("• Payout assumido: 0.95 (95%) para R_100 rise/fall")
+        lines.append("• Payout assumido: 1.95 (total; taxa 0.95) para R_100 rise/fall")
         lines.append("• ORIGEM DAS DECISÕES: PAPER/synthetic_proxy (CALL/PUT alternado, votos fictícios)")
         lines.append("  – NÃO é orquestrador/ecossistema, NÃO é conta DEMO autenticada")
-        lines.append("  – confidence 0.8/0.6 e payout 0.95 são ASSUMIDOS para demonstração")
+        lines.append("  – confidence 0.8/0.6 e payout 1.95 (total; taxa 0.95) são ASSUMIDOS para demonstração")
         lines.append("• VOID = sem medição (null), não -1 nem 0 silencioso")
         lines.append("• Pendentes = sem preço de vencimento; NÃO entram no denominador do WR")
         lines.append("• Unidade de P&L: pontos de payout (adimensional), NÃO moeda (R$)")

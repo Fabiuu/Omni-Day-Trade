@@ -36,7 +36,7 @@ def _seed_history(path):
     c = sqlite3.connect(path)
     c.execute("INSERT INTO signals(symbol,epoch,regime,indicators) VALUES('R_100',1,'trend','{}')")
     sid = c.execute("SELECT max(id) FROM signals").fetchone()[0]
-    c.execute("INSERT INTO decisions(signal_id,direction,payout,duration_s,approved,stake,reasons) VALUES(?,'CALL',0.9,60,1,0.5,'[]')", (sid,))
+    c.execute("INSERT INTO decisions(signal_id,direction,payout,duration_s,approved,stake,reasons) VALUES(?,'CALL',1.9,60,1,0.5,'[]')", (sid,))
     did = c.execute("SELECT max(id) FROM decisions").fetchone()[0]
     c.execute("INSERT INTO orders(decision_id,contract_id,buy_price,epoch_open,duration_s,status) VALUES(?,7,0.5,1,60,'won')", (did,))
     c.commit()

@@ -12,7 +12,7 @@ from engine.agents.evidence_scorecard import (
 
 
 def _dec(agent="favor", symbol="R_100", direction="CALL", duration=120, approve=True,
-         outcome="win", payout=0.9, decided=None, resolved=1_700_000_300,
+         outcome="win", payout=1.9, decided=None, resolved=1_700_000_300,
          generated=None, environment="paper", provenance="paper_price_proxy",
          broker="deriv", product="options_rise_fall"):
     decided = resolved - 300 if decided is None else decided
@@ -27,7 +27,7 @@ def _dec(agent="favor", symbol="R_100", direction="CALL", duration=120, approve=
 
 
 def test_return_of_binary_outcomes():
-    assert return_of(_dec(outcome="win", payout=0.9)) == 0.9
+    assert return_of(_dec(outcome="win", payout=1.9)) == pytest.approx(0.9)
     assert return_of(_dec(outcome="loss")) == -1.0
     assert return_of(_dec(outcome="void")) == 0.0
 
@@ -134,7 +134,7 @@ def test_cli_report_over_memory_db(tmp_path):
     store = AgentMemoryStore(conn)
     for i in range(25):
         conn.execute("INSERT INTO paper_positions (position_id, payout)"
-                     " VALUES (?, 0.9)", (f"s{i}",))
+                     " VALUES (?, 1.9)", (f"s{i}",))
         store.store_decision(
             signal_id=f"s{i}#favor", symbol="R_100", direction="CALL", regime="trend",
             vote=Vote(agent_name="favor", approve=True, confidence=1.0,

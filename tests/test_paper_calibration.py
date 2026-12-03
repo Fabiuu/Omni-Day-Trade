@@ -37,7 +37,7 @@ def _resolve(cycle, position_id, entry_spot, exit_spot, duration_s=60,
                              (decided_ts + 1 + duration_s, exit_spot)])
     ok = cycle.record_decision(
         signal_id=position_id, symbol=SYMBOL, direction="CALL",
-        regime="trend", duration_s=duration_s, payout=0.9,
+        regime="trend", duration_s=duration_s, payout=1.9,
         votes=[Vote(agent_name=agent, approve=True, confidence=confidence,
                     rationale="teste")],
         decided_ts=decided_ts)

@@ -33,7 +33,7 @@ def test_strategy_runs_on_history_and_is_recorded(tmp_path):
     with connect(str(path)) as conn:
         insert_candles(conn, candles)
     runner = BacktestRunner(str(path), delay_ms=0, slippage_pips=0)
-    result = runner.run(lambda history: "CALL", "UP", 60, 60, 360, 0.8, 60)
+    result = runner.run(lambda history: "CALL", "UP", 60, 60, 360, 1.8, 60)
     assert result.trades > 0
     assert result.wins == result.trades
     with connect(str(path)) as conn:
@@ -44,7 +44,7 @@ def test_random_baseline_reproducible_near_half_and_journaled(tmp_path):
     path = tmp_path / "backtest.db"
     _database(path)
     runner = BacktestRunner(str(path), delay_ms=0, slippage_pips=0)
-    result = runner.run_random_baseline("TEST", 60, 60, 60 * 1000, 0.8, 60, seed=19)
+    result = runner.run_random_baseline("TEST", 60, 60, 60 * 1000, 1.8, 60, seed=19)
     assert result.trades >= 1000 - 2
     assert abs(result.win_rate - 0.5) <= 0.05
     with connect(str(path)) as conn:

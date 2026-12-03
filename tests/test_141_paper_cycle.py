@@ -24,7 +24,7 @@ def _votes():
     ]
 
 
-def _record(cycle, sid="101", decided_ts=1_000, payout=0.9):
+def _record(cycle, sid="101", decided_ts=1_000, payout=1.9):
     return cycle.record_decision(
         signal_id=sid, symbol="R_100", direction="CALL", regime="trend",
         duration_s=60, payout=payout, votes=_votes(), decided_ts=decided_ts)
@@ -41,7 +41,7 @@ def test_record_creates_awaiting_entry_position_and_scoped_memory_rows():
     pos = cycle.conn.execute("SELECT status, entry_ts, payout, decided_ts"
                              " FROM paper_positions").fetchone()
     assert pos[0] == "awaiting_entry" and pos[1] is None
-    assert pos[2] == 0.9 and pos[3] == 1_000
+    assert pos[2] == 1.9 and pos[3] == 1_000
     rows = cycle.conn.execute(
         "SELECT signal_id, scope FROM agent_memory ORDER BY signal_id").fetchall()
     assert [r[0] for r in rows] == ["101#contra", "101#favor"]
@@ -62,7 +62,7 @@ def test_invalid_inputs_rejected():
     cycle = PaperCycle(_conn())
     with pytest.raises(ValueError):
         cycle.record_decision(signal_id="x", symbol="R_100", direction="UP",
-                              regime="trend", duration_s=60, payout=0.9, votes=[])
+                              regime="trend", duration_s=60, payout=1.9, votes=[])
     with pytest.raises(ValueError):
         cycle.record_decision(signal_id="x", symbol="R_100", direction="CALL",
                               regime="trend", duration_s=0, payout=0.9, votes=[])
@@ -131,11 +131,11 @@ def test_scorecard_uses_real_payout_and_registered_ts():
         _add_tick(conn, 1_000 + i * 120 + 65, 100.5)  # vencimento
     cycle = PaperCycle(conn)
     for i in range(22):
-        _record(cycle, sid=str(200 + i), decided_ts=1_000 + i * 120, payout=0.95)
+        _record(cycle, sid=str(200 + i), decided_ts=1_000 + i * 120, payout=1.95)
     cycle.on_new_prices()
     decisions = cycle.scored_decisions()
     assert decisions and all(d.duration_s == 60 for d in decisions)
-    assert all(d.payout == 0.95 for d in decisions)          # payout real, não 0.9 inventado
+    assert all(d.payout == 1.95 for d in decisions)          # payout real TOTAL, não 1.9 inventado
     assert all(d.generated_ts != d.resolved_ts for d in decisions)  # registro real
     assert all(d.environment == "paper" and d.provenance == PROVENANCE for d in decisions)
     scores = cycle.scorecard()

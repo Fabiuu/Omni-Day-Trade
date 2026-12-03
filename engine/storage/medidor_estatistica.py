@@ -43,6 +43,16 @@ def total_de_taxa(taxa: float) -> float:
     return 1.0 + payout_taxa(taxa)
 
 
+def lucro_vitoria(stake: float, total: float) -> float:
+    # Lucro de uma vitoria: stake * (total - 1) = stake * taxa. Ponto
+    # UNICO de P&L com payout - nenhum outro lugar calcula stake*payout.
+    # (regra registrada)
+    if (not isinstance(stake, (int, float)) or isinstance(stake, bool)
+            or not math.isfinite(stake) or stake < 0):
+        raise ValueError('stake_invalido')
+    return float(stake) * taxa_de_total(total)
+
+
 def breakeven(total: float) -> float:
     """Acerto minimo para empatar numa opcao binaria: stake/payout_total =
     1/total (ex.: 1/1.82 ~= 54.9%). Ponto UNICO de normalizacao."""

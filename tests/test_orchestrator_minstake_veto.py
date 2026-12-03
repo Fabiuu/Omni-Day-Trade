@@ -29,7 +29,7 @@ async def test_unverified_sizing_veto_is_persisted_not_raised(tmp_path,mode,day)
     if day=='mutated':state.bankroll=float('nan')
     risk=ForbiddenRisk();executor=ForbiddenExecutor()
     try:
-        orch=Orchestrator(mode,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: .9,clock=CANDLE_NOW,risk_manager=risk,day_state=state,executor=executor)
+        orch=Orchestrator(mode,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: 1.9,clock=CANDLE_NOW,risk_manager=risk,day_state=state,executor=executor)
         await orch.run_cycle()
         row=conn.execute('SELECT approved,stake,reasons FROM decisions').fetchone()
         assert row is not None and tuple(row[:2])==(0,0.)
@@ -46,7 +46,7 @@ async def test_unverified_sizing_veto_is_persisted_not_raised(tmp_path,mode,day)
 async def test_no_risk_manager_observe_unchanged(tmp_path):
     conn=setup_db(tmp_path/'observe.sqlite')
     try:
-        orch=Orchestrator(Mode.OBSERVE,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: .9,clock=CANDLE_NOW)
+        orch=Orchestrator(Mode.OBSERVE,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: 1.9,clock=CANDLE_NOW)
         await orch.run_cycle()
         row=conn.execute('SELECT approved,stake,reasons FROM decisions').fetchone()
         assert tuple(row[:2])==(1,0.)
@@ -58,7 +58,7 @@ async def test_already_rejected_history_not_relabelled_minimum(tmp_path):
     conn=setup_db(tmp_path/'rejected.sqlite');conn.execute('DELETE FROM stats_regime_hour');conn.commit()
     risk=ForbiddenRisk()
     try:
-        orch=Orchestrator(Mode.OBSERVE,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: .9,clock=CANDLE_NOW,risk_manager=risk)
+        orch=Orchestrator(Mode.OBSERVE,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: 1.9,clock=CANDLE_NOW,risk_manager=risk)
         await orch.run_cycle()
         row=conn.execute('SELECT approved,reasons FROM decisions').fetchone()
         assert row[0]==0 and 'min_stake_unverified' not in row[1]
@@ -70,7 +70,7 @@ async def test_autonomous_without_risk_still_vetoes_before_executor(tmp_path):
     conn=setup_db(tmp_path/"no-risk.sqlite")
     executor=ForbiddenExecutor()
     try:
-        orch=Orchestrator(Mode.AUTONOMOUS_DEMO,conn=conn,symbols=["R_100"],agents=[FakeAgent()],payout_provider=lambda _: .9,clock=CANDLE_NOW,executor=executor)
+        orch=Orchestrator(Mode.AUTONOMOUS_DEMO,conn=conn,symbols=["R_100"],agents=[FakeAgent()],payout_provider=lambda _: 1.9,clock=CANDLE_NOW,executor=executor)
         await orch.run_cycle()
         row=conn.execute("SELECT approved,stake,reasons FROM decisions").fetchone()
         assert tuple(row[:2])==(0,0.)

@@ -1,13 +1,14 @@
 """Mapa de payout por par para o backtest (so leitura).
 
-Ordem (assistente): log por borda (payouts-borda.jsonl, mais recente
-por par), depois ops, depois 0.85 avisado. O cycle-log (seletor) so
-vale com usar_seletor=True (padrao antigo). Antes: (1) payout ATUAL do seletor de 25 pares, lido do campo
-candidatos_payouts do cycle-log (gross: 1.71 = stake + lucro, vira
-liquido 0.71); a linha mais recente de cada par vence; (2) payout
-REGISTRADO nas operacoes liquidadas (lucro medio das vitorias / perda
-media); (3) ultimo recurso PAYOUT_PADRAO, e o par entra na lista
-'padrao' para o relatorio AVISAR. Nunca grava nada.
+CONVENCAO UNICA (2026-12-02): o mapa inteiro e payout TOTAL
+(stake+lucro, ex.: 1.85). Ordem: (1) log por borda (payouts-borda.jsonl,
+mais recente por par; prefere payout_gross, payout_liquido legado vira
+total = taxa+1); (2) payout ATUAL do seletor de 25 pares, lido do campo
+candidatos_payouts do cycle-log (gross = total; 1.71 = stake+lucro), so
+com usar_seletor=True; (3) payout REGISTRADO nas operacoes liquidadas
+(lucro medio das vitorias / perda media = taxa -> total+1); (4) ultimo
+recurso PAYOUT_PADRAO 1.85, e o par entra na lista 'padrao' para o
+relatorio AVISAR. Nunca grava nada.
 """
 from __future__ import annotations
 
@@ -15,20 +16,26 @@ import json
 import re
 from pathlib import Path
 
-PAYOUT_PADRAO = 0.85
+PAYOUT_PADRAO = 1.85  # payout TOTAL (stake+lucro); equivale a taxa 0.85
 _PAR = re.compile(r'^frx[A-Z]{6}$')
 
 
-def _liquido(gross):
-    """gross (1.0 < g <= 3.0) -> liquido g-1; fora disso None."""
+def _total(gross):
+    """gross ja e o payout TOTAL (1.0 < g <= 3.0); fora disso None."""
     if type(gross) in (int, float) and not isinstance(gross, bool) \
             and 1.0 < gross <= 3.0:
-        return round(float(gross) - 1.0, 6)
+        return round(float(gross), 6)
     return None
 
 
+def _liquido(gross):
+    """Legado: gross -> taxa g-1; fora da faixa None."""
+    t = _total(gross)
+    return round(t - 1.0, 6) if t is not None else None
+
+
 def do_cycle_log(work_root, max_bytes=4_000_000):
-    """{par: payout liquido} do cycle-log (cauda), mais recente vence."""
+    """{par: payout TOTAL} do cycle-log (cauda), mais recente vence."""
     mapa = {}
     try:
         p = Path(work_root) / 'cycle-log.jsonl'
@@ -54,16 +61,16 @@ def do_cycle_log(work_root, max_bytes=4_000_000):
             if not _PAR.match(par):
                 continue  # a ultima parte pode vir truncada
             try:
-                liq = _liquido(float(v))
+                tot = _total(float(v))
             except ValueError:
-                liq = None
-            if liq is not None:
-                mapa[par] = liq
+                tot = None
+            if tot is not None:
+                mapa[par] = tot
     return mapa
 
 
 def do_log_borda(work_root, max_bytes=4_000_000):
-    """{par: payout liquido} de work/payouts-borda.jsonl (append-only do
+    """{par: payout TOTAL} de work/payouts-borda.jsonl (append-only do
     runner); a linha de maior epoch de cada par vence. So leitura."""
     mapa, ep = {}, {}
     try:
@@ -87,19 +94,21 @@ def do_log_borda(work_root, max_bytes=4_000_000):
             continue
         if type(e) not in (int, float) or isinstance(e, bool):
             continue
-        liq = d.get('payout_liquido')
-        if type(liq) not in (int, float) or isinstance(liq, bool) \
-                or not 0.0 < liq <= 2.0:
-            liq = _liquido(d.get('payout_gross'))
-        if liq is None:
+        tot = _total(d.get('payout_gross'))
+        if tot is None:
+            liq = d.get('payout_liquido')
+            if type(liq) in (int, float) and not isinstance(liq, bool) \
+                    and 0.0 < liq <= 2.0:
+                tot = round(1.0 + float(liq), 6)  # taxa -> TOTAL
+        if tot is None:
             continue
         if par not in ep or e >= ep[par]:
-            ep[par], mapa[par] = e, round(float(liq), 6)
+            ep[par], mapa[par] = e, tot
     return mapa
 
 
 def dos_registros(ops):
-    """{par: payout liquido} das ops liquidadas (precisa de >=1 vitoria
+    """{par: payout TOTAL} das ops liquidadas (precisa de >=1 vitoria
     e >=1 derrota do par; senao o par fica de fora)."""
     g = {}
     for d in ops:
@@ -116,15 +125,16 @@ def dos_registros(ops):
         if w and ls:
             liq = (sum(w) / len(w)) / (sum(ls) / len(ls))
             if 0.3 <= liq <= 2.0:
-                out[s] = round(liq, 6)
+                out[s] = round(1.0 + liq, 6)  # taxa -> TOTAL
     return out
 
 
 def monta(work_root, pares, ops=(), usar_seletor=True):
     """(mapa, fontes, padrao): fontes[par] in {'borda','seletor',
     'registrado','padrao'}. Ordem: log por borda (mais recente), depois
-    seletor do cycle-log (so se usar_seletor), depois ops, depois 0.85
-    (par entra em 'padrao' para o relatorio AVISAR)."""
+    seletor do cycle-log (so se usar_seletor), depois ops, depois o
+    PAYOUT_PADRAO TOTAL 1.85 (par entra em 'padrao' para o relatorio
+    AVISAR). Convencao unica: o mapa inteiro e payout TOTAL."""
     borda = do_log_borda(work_root)
     atual = do_cycle_log(work_root) if usar_seletor else {}
     reg = dos_registros(list(ops))

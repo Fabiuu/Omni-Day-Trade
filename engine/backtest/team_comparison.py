@@ -16,6 +16,7 @@ from engine.agents.team import build_team
 from engine.backtest.runner import BacktestRunner
 from engine.models import Candle, Candidate, Direction, Regime, SignalSet
 from engine.signals.filters import break_even_win_rate
+from engine.storage.medidor_estatistica import lucro_vitoria
 from engine.signals.indicators import compute_indicators, detect_regime
 from engine.storage.db import SCHEMA_PATH
 
@@ -168,8 +169,8 @@ class TeamComparisonBacktest:
         candles = sorted(list(candles), key=lambda c: c.epoch)
         if not candles or not any(start_epoch <= c.epoch + granularity_s <= end_epoch for c in candles):
             raise ValueError("período selecionado não contém candles elegíveis")
-        if payout < 0 or duration_s <= 0:
-            raise ValueError("payout não negativo e duration_s positivo são obrigatórios")
+        if not isinstance(payout, (int, float)) or payout <= 1 or duration_s <= 0:
+            raise ValueError("payout TOTAL (>1) e duration_s positivo são obrigatórios")
         path = db_path or self.db_path
         pip = BacktestRunner._pip_size(candles)
         slippage = self.slippage_pips * pip
@@ -236,9 +237,9 @@ class TeamComparisonBacktest:
                     shadow[name][0] += 1
                     shadow[name][1] += int(vote.approve == won)
             if old_approved:
-                old_trades += 1; old_wins += int(won); old_profit += self.stake * payout if won else -self.stake
+                old_trades += 1; old_wins += int(won); old_profit += lucro_vitoria(self.stake, payout) if won else -self.stake
             if full_approved:
-                full_trades += 1; full_wins += int(won); full_profit += self.stake * payout if won else -self.stake
+                full_trades += 1; full_wins += int(won); full_profit += lucro_vitoria(self.stake, payout) if won else -self.stake
         def metrics(trades, wins, profit):
             return TeamMetrics(candidates, trades, wins, wins / trades if trades else 0.0, profit)
         source = f"candles em memória; filtro {symbol}/{granularity_s}s; intervalo [{start_epoch},{end_epoch}]"
@@ -367,7 +368,7 @@ def main() -> None:
     source.add_argument("--db")
     parser.add_argument("--symbol"); parser.add_argument("--granularity", type=int)
     parser.add_argument("--start", type=int, required=True); parser.add_argument("--end", type=int, required=True)
-    parser.add_argument("--payout", type=float, default=.9); parser.add_argument("--duration", type=int, default=60)
+    parser.add_argument("--payout", type=float, default=1.9); parser.add_argument("--duration", type=int, default=60)
     parser.add_argument("--delay-ms", type=int, default=500); parser.add_argument("--slippage-pips", type=float, default=1)
     parser.add_argument("--stake", type=float, default=1); parser.add_argument("--model", default="offline")
     args = parser.parse_args()

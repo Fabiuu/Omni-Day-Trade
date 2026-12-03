@@ -52,7 +52,7 @@ def test_comparison_uses_same_candidates_and_offline_fake_client(tmp_path):
     conn = database(db, data)
     client = FakeLlmClient()
     backtest = TeamComparisonBacktest(str(db), delay_ms=0, slippage_pips=0, stake=2)
-    report = backtest.run(data, "TEST", 60, 3000, 5100, .9, 60, client, "fake")
+    report = backtest.run(data, "TEST", 60, 3000, 5100, 1.9, 60, client, "fake")
     assert report.old_team.signals == report.full_team.signals
     assert report.old_team.trades == report.full_team.trades == report.old_team.signals > 0
     assert report.old_team.wins == report.full_team.wins == 27
@@ -72,7 +72,7 @@ def test_comparison_uses_same_candidates_and_offline_fake_client(tmp_path):
 def test_no_trades_are_reported_as_zero_metrics(tmp_path):
     data = candles()
     backtest = TeamComparisonBacktest(delay_ms=0, slippage_pips=0)
-    report = backtest.run(data, "TEST", 60, 3000, 5100, .9, 60,
+    report = backtest.run(data, "TEST", 60, 3000, 5100, 1.9, 60,
                           FakeLlmClient('{"approve":false,"confidence":0.8,"rationale":"não"}'), "fake")
     assert report.old_team.trades == report.full_team.trades == 0
     assert report.old_team.win_rate == report.full_team.win_rate == 0
@@ -87,7 +87,7 @@ def test_weights_use_only_results_strictly_before_signal_and_not_simulated_resul
     for end_epoch in (2950, 5000):
         sid = conn.execute("INSERT INTO signals(symbol,epoch,regime,indicators) VALUES('TEST',1,'trend','{}')").lastrowid
         conn.execute("INSERT INTO votes(signal_id,agent_name,approve,confidence,rationale) VALUES(?, 'favor',1,1,'ok')", (sid,))
-        did = conn.execute("INSERT INTO decisions(signal_id,direction,payout,duration_s,approved,stake,reasons) VALUES(?,'CALL',.9,60,1,1,'[]')", (sid,)).lastrowid
+        did = conn.execute("INSERT INTO decisions(signal_id,direction,payout,duration_s,approved,stake,reasons) VALUES(?,'CALL',1.9,60,1,1,'[]')", (sid,)).lastrowid
         contract = end_epoch
         conn.execute("INSERT INTO orders(decision_id,contract_id,buy_price,epoch_open,duration_s,status) VALUES(?,?,1,0,60,'won')", (did, contract))
         conn.execute("INSERT INTO journal(ts,kind,payload) VALUES(0,'result',?)", (json.dumps({"contract_id": contract,"epoch_close":end_epoch,"won":True}),))

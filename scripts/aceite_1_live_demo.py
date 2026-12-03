@@ -7832,15 +7832,35 @@ def _tokei_fator_leitura(work_root, extra_symbols):
         return 1.0
 
 
-def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols):
+def _payout_total_medio_feeds(feeds):
+    """Media do payout TOTAL real observado nos feeds (_odt_gross_payout,
+    bruto stake+lucro). Sem cotacao valida = None e o guard cai no
+    piso forex_min_payout_total (1.75, o mais estrito; decisao
+    registrada)."""
+    vals = []
+    for feed in (feeds or {}).values():
+        try:
+            v = float(getattr(feed, '_odt_gross_payout', None))
+        except (TypeError, ValueError):
+            continue
+        if v > 1.0:
+            vals.append(v)
+    return (sum(vals) / len(vals)) if vals else None
+
+
+def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols,
+                             feeds=None):
     """Bloqueio tighten-only do Raiden (decisão registrada, desenho
     confirmado): so bloqueia entrada em volatilidade alta quando o
     historico (>=30 trades na faixa) mostra taxa abaixo do breakeven
-    com margem. Sem dados = NUNCA bloqueia; falha de leitura = None
-    (sem bloqueio, comportamento legado). Soma ao guard; nunca libera.
-    Ligado por padrao (sem flag opt-in) na cadeia do ciclo."""
+    com margem. payout real (TOTAL) vem dos feeds; sem cotacao o
+    guard cai no piso 1.75. Sem dados = NUNCA bloqueia; falha de
+    leitura = None (sem bloqueio, comportamento legado). Soma ao
+    guard; nunca libera. Ligado por padrao (sem flag opt-in) na
+    cadeia do ciclo."""
     try:
         from engine.data.agent_learning import raiden_guard_vol
+        payout_real = _payout_total_medio_feeds(feeds)
         regime = None
         atr = None
         close = None
@@ -7861,10 +7881,13 @@ def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols):
                     and not isinstance(c, bool) and c > 0):
                 close = float(c)
         ratio = (atr / close) if (atr is not None and close) else None
+        kw = {}
+        if payout_real is not None:
+            kw['payout_medio'] = payout_real
         return raiden_guard_vol(
             Path(work_root) / 'agents-memory',
             regime_atual=regime, atr_ratio_atual=ratio,
-            extra_symbols=extra_symbols)
+            extra_symbols=extra_symbols, **kw)
     except Exception as exc:
         import logging
         logging.getLogger('odt.cadeia').error(
@@ -12139,7 +12162,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                      max_age_s=120),
                                     official_gate=_og(),
                                     vol_gate=_raiden_vol_gate_leitura(
-                                        contexts, work_root, extra_syms),
+                                        contexts, work_root, extra_syms,
+                                        feeds=feeds),
                                     tokei_factor=_tokei_fator_leitura(work_root, extra_syms),
                                     now_ms=_nms, entry_ms=entry_s * 1000,
                                     candle_asof_ms=_candle_asof_ms(feeds, symbol, now_ms),
@@ -14027,7 +14051,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # tighten-only por volatilidade alta, soma
                             # ao guard e nunca libera.
                             vol_gate=_raiden_vol_gate_leitura(
-                                contexts, work_root, extra_syms),
+                                contexts, work_root, extra_syms,
+                                feeds=feeds),
                             tokei_factor=_tokei_fator_leitura(work_root, extra_syms),
                             extra_symbols=extra_syms,
                             phase_timing=_fases,

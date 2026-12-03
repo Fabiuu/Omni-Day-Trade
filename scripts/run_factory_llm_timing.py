@@ -36,7 +36,7 @@ class ProxyLlmClient:
 def _make_candidate():
     from engine.models import Candidate, Direction, SignalSet
     return Candidate(signal=SignalSet(symbol="frxEURUSD", epoch=1700000000, indicators={}),
-                     direction=Direction.CALL, payout=0.9, duration_s=900)
+                     direction=Direction.CALL, payout=1.9, duration_s=900)
 
 def _make_contexts():
     indicators = {"ema_20": 1.1, "ema_50": 1.0, "macd_hist": 0.01, "adx_14": 30.0, "rsi_14": 55.0, "atr_14": 0.001}
