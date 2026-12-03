@@ -33,7 +33,7 @@ def test_payout_map_seletor_registrado_e_padrao(tmp_path):
     assert mapa['frxEURUSD'] == 1.75 and fontes['frxEURUSD'] == 'seletor'
     assert mapa['frxGBPUSD'] == 1.8
     assert mapa['frxAUDCAD'] == 1.8 and fontes['frxAUDCAD'] == 'registrado'
-    # so vitoria, None e truncado: ultimo recurso 1.85 avisado
+    # so vitoria, None e truncado: ultimo recurso 1.75 avisado (regua 03/12)
     assert padrao == ['frxAUDUSD', 'frxNZDJPY', 'frxUSDJPY']
     assert mapa['frxUSDJPY'] == payout_map.PAYOUT_PADRAO
 

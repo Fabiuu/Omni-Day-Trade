@@ -126,6 +126,10 @@ def executa(work_root, grafico=False, coleta=None, agora=time.time):
                     grafico_ultimas=(600 if grafico else 0), progresso=prog)
         r['coleta_falhou'] = sorted(falhou or [])
         r['fontes_payout'] = fontes
+        # Ordem registrada 03/12: relata quantos pares cairam no padrao
+        # 1.75 (sem log por borda/seletor/registro).
+        r['payout_padrao_pares'] = sorted(padrao)
+        r['payout_padrao_n'] = len(padrao)
         r = json.loads(json.dumps(r, allow_nan=False))
         base.update({'estado': 'ok', 'fase': 'fim', 'par': None,
                      'feito': base['total'], 'resultado': r,

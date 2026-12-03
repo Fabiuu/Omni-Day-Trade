@@ -25,7 +25,8 @@ from engine.models import Candle
 from engine.storage.medidor_estatistica import breakeven, lucro_vitoria
 
 DURACAO_S = 900
-PAYOUT_PADRAO = 1.85  # payout TOTAL (stake+lucro); equivale a taxa 0.85
+# Fonte unica (ordem registrada 03/12): o padrao mora em payout_map.
+from engine.backtest.payout_map import PAYOUT_PADRAO  # noqa: F401
 STAKE_PADRAO = 1.0
 FUSO_BRT_S = -3 * 3600
 AVISO = ('Backtest de sinais deterministicos sobre M15 em cache. Fora: '
