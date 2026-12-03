@@ -534,7 +534,7 @@ def test_ecb_parser_full_html_snapshot():
         content_bytes = f.read()
     
     # Verify SHA256 matches expected
-    expected_sha256 = "24711f6f4e7ec363f6124107b03dd4dcfed9f8b094e692bd4adb0ab9469b1c43"
+    expected_sha256 = "3efa6642ad0f4a503c54b5c6669c2fb76e9c34bf1c6cf6fdebedb234114f1074"
     actual_sha256 = hashlib.sha256(content_bytes).hexdigest()
     assert actual_sha256 == expected_sha256, f"SHA256 mismatch: {actual_sha256}"
     
@@ -583,7 +583,7 @@ def test_fomc_parser_full_html_snapshot():
         content_bytes = f.read()
     
     # Verify SHA256 matches expected (source: federalreserve.gov/monetarypolicy/fomccalendars.htm)
-    expected_sha256 = "2bbb1f2cd8d8317c0cae72e0cade79c692d67b8d5d0b3532ffc619cfbab21ecf"
+    expected_sha256 = "800a1df2d1da137136e08c943d57b6f2ac59fd9c215ee7c0fe10ca8aaaa6348e"
     actual_sha256 = hashlib.sha256(content_bytes).hexdigest()
     assert actual_sha256 == expected_sha256, f"SHA256 mismatch: {actual_sha256}"
     

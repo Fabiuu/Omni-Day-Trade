@@ -4,6 +4,8 @@ import pytest
 from engine.data.forex_observed_usd import ObservedUsdProxy,audit_observed_usd
 from engine.data.usd_proxy import FRX_PAIRS,usd_proxy_context
 from engine.data.forex_public_feed import PAIRS
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112 as _UNI
+from engine.data.forex_proposal import ALLOWED_PAIRS as _ORDER_PAIRS
 from engine.jobs.forex_context_demo import run_context_demo
 from test_ff_calendar import Clock,runtime,row
 from test_forex_demo_host import fixture
@@ -27,7 +29,11 @@ def test_exact_existing_calculation_full_basket_bound_to_ingress_and_no_order_pa
     owner,clock,previous,current=setup();receipt=owner.snapshot();data=json.loads(receipt.canonical_json)
     assert data['usd_context']==usd_proxy_context(previous,current)
     assert set(data['snapshots'][0]['prices'])==set(FRX_PAIRS)
-    assert len(FRX_PAIRS)==5 and set(PAIRS)=={'frxEURUSD','frxGBPUSD','frxUSDJPY'}
+    # universo25 (decisao #8, engine/data/forex_public_feed.py): o FEED publico
+    # observa o universo do motor (forex_universe_20261112); a guarda deste
+    # teste e anti-expansao de ORDEM: ordens seguem restritas aos 3 pares.
+    assert len(FRX_PAIRS)==5 and set(PAIRS)==set(_UNI)
+    assert set(_ORDER_PAIRS)=={'frxEURUSD','frxGBPUSD','frxUSDJPY'}
     assert receipt.digest==hashlib.sha256(receipt.canonical_json.encode()).hexdigest()
     assert data['source_provider']=='pending_selection' and data['research_only'] is True
     assert data['source_authenticity_verified'] is receipt.purchase_allowed is False

@@ -2983,20 +2983,27 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                 await asyncio.sleep(0.01)
             # receipt DURAVEL comprovado (sem corrida de wall-clock): poll
             # no DB ate bought_unrecorded com contract_id, com teto de 10s.
-            _db = str(tmp_path / 'a.sqlite')
+            # v22x37zh (decisão registrada, opcao 1): um sqlite por conta
+            # — DEMO em args.db_path, REAL em <stem>-real.sqlite
+            # (scripts/aceite_1_live_demo.py:10954). O receipt pode estar
+            # em qualquer um dos dois; poll nos dois, mesmo teto de 10s.
+            _dbs = [str(tmp_path / 'a.sqlite'),
+                    str(tmp_path / 'a-real.sqlite')]
             _prazo = asyncio.get_event_loop().time() + 10.0
             while True:
-                _c = sqlite3.connect(_db)
-                try:
-                    _ok = _c.execute(
-                        "SELECT 1 FROM order_intents"
-                        " WHERE state='bought_unrecorded'"
-                        " AND contract_id IS NOT NULL LIMIT 1"
-                    ).fetchone() is not None
-                except sqlite3.Error:
-                    _ok = False
-                finally:
-                    _c.close()
+                _ok = False
+                for _db in _dbs:
+                    _c = sqlite3.connect(_db)
+                    try:
+                        _ok = _ok or _c.execute(
+                            "SELECT 1 FROM order_intents"
+                            " WHERE state='bought_unrecorded'"
+                            " AND contract_id IS NOT NULL LIMIT 1"
+                        ).fetchone() is not None
+                    except sqlite3.Error:
+                        pass
+                    finally:
+                        _c.close()
                 if _ok:
                     break
                 if asyncio.get_event_loop().time() > _prazo:

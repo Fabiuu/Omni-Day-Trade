@@ -35,7 +35,7 @@ def test_sem_acesso_e_atencao_e_velho_e_falha(tmp_path):
 
 def test_ausente_invalido_e_grande_sao_falha_sem_levantar(tmp_path):
     assert av(tmp_path / 'nao_existe.json', agora=T)['erro'] == 'sem_registro'
-    for ruim in ('{lixo', '[]', json.dumps(_ok(schema=2)), json.dumps(_ok(via='x')),
+    for ruim in ('{lixo', '[]', json.dumps(_ok(schema=9)), json.dumps(_ok(via='x')),
                  json.dumps(_ok(quedas=-1)), json.dumps(_ok(ok='sim')),
                  json.dumps(_ok(ts=True)), json.dumps(_ok(ultima_queda_ts='ontem'))):
         r = av(_w(tmp_path, ruim), agora=T)

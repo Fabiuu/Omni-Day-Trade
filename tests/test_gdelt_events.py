@@ -562,7 +562,9 @@ async def test_get_recent_events():
     client._client = fake
     await client.process_new_files()
     
-    events = client.get_recent_events(window_days=7, limit=10)
+    # fixture congelada em 20261117: ancora a janela no dia da fixture
+    # (sem now_day o teste expira quando o relogio real passa de 7 dias)
+    events = client.get_recent_events(window_days=7, limit=10, now_day=20261117)
     
     assert len(events) == 3
     assert all("global_event_id" in e for e in events)
@@ -585,7 +587,7 @@ async def test_get_recent_gkg():
     client._client = fake
     await client.process_new_files()
     
-    gkg = client.get_recent_gkg(window_days=7, limit=10)
+    gkg = client.get_recent_gkg(window_days=7, limit=10, now_day=20261117)
     
     assert len(gkg) == 2
     assert all("gkg_record_id" in g for g in gkg)

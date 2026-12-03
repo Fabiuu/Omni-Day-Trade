@@ -202,7 +202,16 @@ async def test_troca_par_quando_outro_bate_o_piso(
     try:
         syms = {r[0] for r in
                 c.execute('SELECT symbol FROM signals').fetchall()}
-        assert par_op in syms and par_novo not in syms, syms
+        assert par_op in syms, syms
+        # fila_borda (v22x37a): o par_novo PODE entrar em signals pela
+        # borda propria dele (1.80 >= piso). O que fica travado
+        # (decisão registrada): NUNCA entrada marcada abaixo do
+        # piso no par novo e
+        # NUNCA gate par_trocado (asserts acima) — troca sem voto
+        # proprio da borda continua proibida.
+        assert not [l for l in linhas
+                    if l.get('symbol') == par_novo
+                    and l.get('payout_abaixo_piso') == 'sim'], linhas
     finally:
         c.close()
 

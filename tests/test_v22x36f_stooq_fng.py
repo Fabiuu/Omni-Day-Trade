@@ -107,12 +107,27 @@ def _csv_fechamentos(vals):
     return ('\n'.join(linhas)).encode()
 
 
+def _fred_csv(vals):
+    # FRED DTWEXBGS: DATE,VALUE; datas recentes (a checagem de frescor do
+    # DXY e < 3 dias com o relogio real).
+    import datetime as _dt
+    hoje = _dt.date.today()
+    base = hoje - _dt.timedelta(days=len(vals) - 1)
+    linhas = ['DATE,DTWEXBGS'] + [
+        '%s,%s' % (base + _dt.timedelta(days=i), v)
+        for i, v in enumerate(vals)]
+    return ('\n'.join(linhas)).encode()
+
+
 def _fetch_indices(url):
     if 's=^spx' in url or 's=^ndq' in url or 's=^dax' in url \
             or 's=^nkx' in url:
         return _csv_fechamentos([100, 101, 102, 103, 104, 110])
     if 's=dx.f' in url:
         return _csv_fechamentos([100, 101, 102, 103, 104, 90])
+    if 'DTWEXBGS' in url:
+        # fallback FRED do DXY (o Stooq dx.f foi removido): serie caindo
+        return _fred_csv([100, 101, 102, 103, 104, 90])
     if 'alternative.me' in url:
         return FNG
     return None
@@ -121,6 +136,8 @@ def _fetch_indices(url):
 def test_indices_vies_e_risk_score(tmp_path, monkeypatch):
     import engine.data.stooq_fng as sf
     monkeypatch.setattr(sf, '_get', _fetch_indices)  # sem rede
+    # a serie diaria (fallback FRED do DXY) usa _get_diaria, nao _get:
+    monkeypatch.setattr(sf, '_get_diaria', _fetch_indices)
     vies = sf.stooq_indices_vies(tmp_path, agora=1000.0)
     assert vies == {'SP500': 1, 'NASDAQ100': 1, 'DAX': 1,
                     'NIKKEI225': 1, 'DXY': -1}
@@ -134,6 +151,7 @@ def test_indices_vies_e_risk_score(tmp_path, monkeypatch):
 def test_risk_context_texto_e_injetado_nas_5_llms(tmp_path, monkeypatch):
     import engine.data.stooq_fng as sf
     monkeypatch.setattr(sf, '_get', _fetch_indices)  # sem rede
+    monkeypatch.setattr(sf, '_get_diaria', _fetch_indices)
     monkeypatch.delenv('ODT_STOOQ_FNG', raising=False)
     # flag OFF = sem texto
     assert a1._risk_context_texto(tmp_path) is None

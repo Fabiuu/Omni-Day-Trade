@@ -1363,16 +1363,25 @@ def _stop_child_args(pid):
         import ctypes
         argc = ctypes.c_int()
         api = ctypes.windll.shell32.CommandLineToArgvW
+        local_free = ctypes.windll.kernel32.LocalFree
+        prev_argtypes, prev_restype = api.argtypes, api.restype
+        prev_lf_argtypes = local_free.argtypes
         api.argtypes = [ctypes.c_wchar_p, ctypes.POINTER(ctypes.c_int)]
         api.restype = ctypes.POINTER(ctypes.c_wchar_p)
-        ctypes.windll.kernel32.LocalFree.argtypes = [ctypes.c_void_p]
-        ptr = api(json.loads(out), ctypes.byref(argc))
-        if not ptr:
-            return None
+        local_free.argtypes = [ctypes.c_void_p]
         try:
-            return [ptr[n] for n in range(argc.value)]
+            ptr = api(json.loads(out), ctypes.byref(argc))
+            if not ptr:
+                return None
+            try:
+                return [ptr[n] for n in range(argc.value)]
+            finally:
+                local_free(ptr)
         finally:
-            ctypes.windll.kernel32.LocalFree(ptr)
+            # windll e processo-global: restaura os prototipos originais
+            api.argtypes = prev_argtypes
+            api.restype = prev_restype
+            local_free.argtypes = prev_lf_argtypes
     return Path('/proc/%d/cmdline' % pid).read_bytes().decode().rstrip('\0').split('\0')
 
 
