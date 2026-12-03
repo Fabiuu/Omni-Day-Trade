@@ -26,6 +26,7 @@ MEDIDOR_ACERTOS_DDL = """CREATE TABLE IF NOT EXISTS medidor_acertos (
     ev_total REAL NOT NULL,
     ev_agregado REAL NOT NULL,
     episodio_id TEXT NOT NULL,
+    origem TEXT NOT NULL DEFAULT 'real',
     created_at INTEGER NOT NULL
 )"""
 
@@ -47,9 +48,10 @@ class MedidorAcerto:
         conn.execute('PRAGMA busy_timeout=3000')
         return conn
     
-    def _segmento_chave(self, symbol: str, hora: int, direcao: str, agente: str) -> str:
-        """Gera chave de segmento padronizada."""
-        return f"{symbol}:{hora:02d}:{direcao}:{agente}"
+    def _segmento_chave(self, symbol: str, hora: int, direcao: str, agente: str, origem: str) -> str:
+        """Gera chave de segmento padronizada. Origem SEMPRE separa paper
+        de execucao real: acerto de papel nunca se mistura com real."""
+        return f"{symbol}:{hora:02d}:{direcao}:{agente}:{origem}"
     
     def _extrai_hora(self, epoch: int) -> int:
         """Extrai hora UTC de timestamp."""
@@ -59,14 +61,19 @@ class MedidorAcerto:
     def _le_operacoes(self, conn: sqlite3.Connection) -> List[Dict]:
         """Le order_intents settled com dados necessarios."""
         try:
-            rows = conn.execute("""
-                SELECT oi.idempotency_key, s.symbol, d.direction, oi.settle_profit, oi.settle_epoch
-                FROM order_intents oi
-                JOIN decisions d ON d.id = oi.decision_id
-                JOIN signals s ON s.id = d.signal_id
-                WHERE oi.state = 'settled' AND oi.settle_profit IS NOT NULL
-                ORDER BY oi.settle_epoch DESC
-            """).fetchall()
+            # Tabelas do caminho REAL podem faltar num banco so-DEMO:
+            # falha aqui NAO pode impedir a leitura da fonte paper abaixo.
+            try:
+                rows = conn.execute("""
+                    SELECT oi.idempotency_key, s.symbol, d.direction, oi.settle_profit, oi.settle_epoch
+                    FROM order_intents oi
+                    JOIN decisions d ON d.id = oi.decision_id
+                    JOIN signals s ON s.id = d.signal_id
+                    WHERE oi.state = 'settled' AND oi.settle_profit IS NOT NULL
+                    ORDER BY oi.settle_epoch DESC
+                """).fetchall()
+            except sqlite3.Error:
+                rows = []
             
             operacoes = []
             for key, symbol, direcao, profit, epoch in rows:
@@ -80,11 +87,44 @@ class MedidorAcerto:
                             'profit': profit_float,
                             'epoch': epoch,
                             'hora': self._extrai_hora(epoch),
-                            'resultado': 'win' if profit_float > 0 else 'loss'
+                            'resultado': 'win' if profit_float > 0 else 'loss',
+                            'origem': 'real'
                         })
                 except (ValueError, TypeError):
                     continue
             
+            # Fonte DEMO aditiva (item A, medidor ON desde o inicio):
+            # paper_positions resolvidas viram operacoes com proxy de lucro
+            # em stake=1 na convencao TOTAL: win = payout-1, loss = -1.
+            # Tabela ausente (banco sem paper) => so order_intents, sem erro.
+            try:
+                rows_p = conn.execute(
+                    "SELECT position_id, symbol, direction, payout, outcome, exit_ts"
+                    " FROM paper_positions WHERE status='resolved'"
+                    " AND outcome IN ('win','loss') AND exit_ts IS NOT NULL"
+                ).fetchall()
+            except sqlite3.Error:
+                rows_p = []
+            for pid, symbol, direcao, payout, outcome, epoch in rows_p:
+                try:
+                    payout_f = float(payout)
+                    epoch_i = int(epoch)
+                except (ValueError, TypeError):
+                    continue
+                if not math.isfinite(payout_f) or payout_f <= 1.0:
+                    continue
+                profit = (payout_f - 1.0) if outcome == 'win' else -1.0
+                operacoes.append({
+                    'id': pid,
+                    'symbol': symbol,
+                    'direction': direcao,
+                    'profit': profit,
+                    'epoch': epoch_i,
+                    'hora': self._extrai_hora(epoch_i),
+                    'resultado': 'win' if outcome == 'win' else 'loss',
+                    'origem': 'paper'
+                })
+
             return operacoes
         except sqlite3.Error:
             return []
@@ -96,7 +136,8 @@ class MedidorAcerto:
         
         for op in operacoes:
             chave = self._segmento_chave(
-                op['symbol'], op['hora'], op['direction'], 'all'
+                op['symbol'], op['hora'], op['direction'], 'all',
+                op.get('origem', 'real')
             )
             
             if chave not in segmentos:
@@ -141,6 +182,14 @@ class MedidorAcerto:
             conn.execute('PRAGMA journal_mode=WAL')
             # Tabela propria do medidor (nao existe no schema vivo): cria se faltar
             conn.execute(MEDIDOR_ACERTOS_DDL)
+            # Migracao aditiva: tabela antiga sem coluna origem ganha a coluna
+            # (default 'real': historico pre-separacao veio de order_intents).
+            cols = {r[1] for r in conn.execute(
+                "PRAGMA table_info(medidor_acertos)").fetchall()}
+            if 'origem' not in cols:
+                conn.execute(
+                    "ALTER TABLE medidor_acertos ADD COLUMN origem TEXT"
+                    " NOT NULL DEFAULT 'real'")
             
             # Computa segmentos
             segmentos = self.computa_segmentos(conn)
@@ -150,17 +199,17 @@ class MedidorAcerto:
             
             # Insere novos dados agregados
             for chave, dados in segmentos.items():
-                symbol, hora, direcao, agente = chave.split(':')
+                symbol, hora, direcao, agente, origem = chave.split(':')
                 hora_int = int(hora)
                 
                 conn.execute('''
                     INSERT INTO medidor_acertos 
-                    (par, hora, direcao, agente, acertos, erros, ev_total, ev_agregado, episodio_id, created_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    (par, hora, direcao, agente, acertos, erros, ev_total, ev_agregado, episodio_id, origem, created_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (
                     symbol, hora_int, direcao, agente,
                     dados['wins'], dados['losses'], dados['ev'], dados['ev'],
-                    episodio_id, int(time.time() * 1000)
+                    episodio_id, origem, int(time.time() * 1000)
                 ))
             
             conn.commit()
@@ -174,7 +223,7 @@ class MedidorAcerto:
         """Obtem agregados por segmento, opcionalmente filtrados."""
         try:
             with self._ro() as conn:
-                query = 'SELECT par, hora, direcao, agente, acertos, erros, ev_total, ev_agregado FROM medidor_acertos WHERE 1=1'
+                query = 'SELECT par, hora, direcao, agente, acertos, erros, ev_total, ev_agregado, origem FROM medidor_acertos WHERE 1=1'
                 params = []
                 
                 if par:
@@ -201,7 +250,8 @@ class MedidorAcerto:
                         'acertos': row[4],
                         'erros': row[5],
                         'ev_total': row[6],
-                        'ev_agregado': row[7]
+                        'ev_agregado': row[7],
+                        'origem': row[8] if len(row) > 8 else 'real'
                     })
                 
                 return resultados

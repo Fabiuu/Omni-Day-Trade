@@ -547,6 +547,30 @@ class Orchestrator:
         except Exception:
             return 0
 
+    def _medidor_acerto_update(self, outcomes) -> None:
+        """Item A (medidor ON desde o inicio): 1 atualizacao por episodio
+        liquidado, idempotente por position_id. Falha NUNCA afeta o ciclo:
+        contador falha_memoria['medidor_acerto'] + warning (padrao #128)."""
+        import logging
+        try:
+            from engine.storage.medidor_acerto import MedidorAcerto
+            row = self.conn.execute(
+                "SELECT file FROM pragma_database_list WHERE name='main'"
+            ).fetchone()
+            if not row or not row[0]:
+                return
+            medidor = MedidorAcerto(row[0])
+            for out in outcomes:
+                if getattr(out, 'outcome', None) in ('win', 'loss'):
+                    medidor.computar_acertos_episodio(out.position_id)
+        except Exception as exc:
+            try:
+                from engine.data.falha_memoria import registra_falha
+                registra_falha('medidor_acerto', exc)
+            except Exception as exc_guard:
+                logging.getLogger('odt.cadeia').warning(
+                    'medidor_acerto: contador indisponivel: %s', exc_guard)
+
     def _registra_posicao_paper(self, *, signal_id, symbol, direction,
                                 regime, payout, votes, decided_ts) -> bool:
         """Decisao aprovada -> posicao paper. Rejeicao NUNCA passa em
@@ -985,6 +1009,7 @@ class Orchestrator:
                 paper_outcomes = self.paper_cycle.on_new_prices()
                 if paper_outcomes:
                     self._log("paper_outcomes", {"resolved": len(paper_outcomes)})
+                    self._medidor_acerto_update(paper_outcomes)
             except Exception as exc:
                 self._log("error", {"step": "paper_cycle", "message": str(exc)})
 
