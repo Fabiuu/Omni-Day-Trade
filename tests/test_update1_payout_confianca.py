@@ -73,5 +73,5 @@ def test_sem_wiring_fora_de_tests():
     for pasta in ('engine', 'scripts'):
         for arq in (raiz / pasta).rglob('*.py'):
             if 'confianca_exigida' in arq.read_text(encoding='utf-8'):
-                usos.append(str(arq.relative_to(raiz)))
+                usos.append(arq.relative_to(raiz).as_posix())
     assert usos == ['engine/data/payout_peso.py']
