@@ -60,6 +60,25 @@ def test_config_local_recusa_host_fora_de_loopback():
         config_local.add_rotas(FastAPI(), host='0.0.0.0')
 
 
+def test_config_local_host_obrigatorio_sem_default():
+    # Ordem registrada 03/12: sem default loopback - chamar sem host
+    # NAO pode validar (TypeError de assinatura).
+    from engine.api import config_local
+    from fastapi import FastAPI
+    with pytest.raises(TypeError):
+        config_local.add_rotas(FastAPI())
+
+
+def test_entry_recusa_0000_pelo_caminho_do_painel(monkeypatch):
+    # Ordem registrada 03/12: o caminho REAL do entry (BIND_HOST do
+    # painel -> create_app -> add_rotas) recusa 0.0.0.0.
+    from engine.api import painel_readonly
+    monkeypatch.setenv('OMNIDAYT_CONFIG_LOCAL', '1')
+    monkeypatch.setattr(painel_readonly, 'BIND_HOST', '0.0.0.0')
+    with pytest.raises(ValueError, match='host_fora_de_loopback'):
+        painel_readonly.create_app()
+
+
 def test_config_local_host_loopback_ok():
     from engine.api import config_local
     assert config_local.host_loopback('127.0.0.1') is True

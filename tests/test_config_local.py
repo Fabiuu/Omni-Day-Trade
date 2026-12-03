@@ -16,7 +16,7 @@ LOGINID = 'VRTC1234567'
 @pytest.fixture()
 def app():
     a = FastAPI()
-    cl.add_rotas(a)
+    cl.add_rotas(a, host='127.0.0.1')
     return a
 
 

@@ -201,13 +201,14 @@ def host_loopback(host) -> bool:
     return host in _HOSTS_LOOPBACK
 
 
-def add_rotas(app: FastAPI, host: str = '127.0.0.1') -> None:
+def add_rotas(app: FastAPI, host: str) -> None:
     """Registra as rotas da Configuracao Inicial (app local instalado)."""
     # Itens 1/21 (ordem registrada 03/12): defesa em profundidade do
     # bind loopback - o entry do painel valida o --host e publica o
-    # valor em painel_readonly.BIND_HOST; aqui a montagem RECUSA host
-    # nao-loopback, mesmo que outro entry monte estas rotas. Padrao
-    # loopback (historico do painel).
+    # valor REAL do uvicorn em painel_readonly.BIND_HOST; aqui a
+    # montagem RECUSA host nao-loopback, mesmo que outro entry monte
+    # estas rotas. host OBRIGATORIO (sem default: um default loopback
+    # deixaria a validacao passar com o uvicorn em 0.0.0.0).
     if not host_loopback(host):
         raise ValueError('host_fora_de_loopback_recusado:%s' % host)
     from engine.application import windows_credential as cred
