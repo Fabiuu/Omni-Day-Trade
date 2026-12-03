@@ -42,6 +42,7 @@ from engine.ops import ciclo_preso as _ciclo_preso
 from engine.application.forex_demo_reservation import prepare_demo_reservation
 from engine.application.dispatch_multi_ciclo import executar_borda_async
 from engine.application.candidatos_borda import montar_candidatos
+from engine.data.confidence_calibration import mapa_isotonic
 from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
 from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent, ReservedDemoIntent, persist_demo_recusa_api_no_buy
 from engine.data.deriv_janela_oferta import forex_duracao_curta_bloqueada as _janela_oferta_bloqueada
@@ -2917,6 +2918,62 @@ def _persist_sombra_decisao_3b(conn, *, symbol, direction, epoch, motivo):
              '["' + VERSION + ':sombra_3b_' + motivo + '"]'))
         did = cur.lastrowid
     return sid, did
+
+
+_BORDA_CONF_3B_DDL = """CREATE TABLE IF NOT EXISTS borda_confianca_3b (
+    proposal_id TEXT PRIMARY KEY,
+    decision_id INTEGER NOT NULL,
+    symbol TEXT NOT NULL,
+    direction TEXT NOT NULL,
+    confianca_bruta REAL NOT NULL,
+    decided_epoch INTEGER NOT NULL
+)"""
+
+
+def _grava_confianca_borda_3b(conn, *, proposal_id, decision_id, symbol,
+                              direction, confianca_bruta, decided_epoch):
+    """Item B lote 1: confianca BRUTA da selecao 3B por decisao, 1 linha
+    por proposal_id (INSERT OR IGNORE = idempotente). Fora da tx da
+    compra: falha vira registra_falha e NUNCA afeta decisao nem ciclo
+    (mesmo padrao do medidor de acerto). A linha so entra no mapa
+    isotonico quando a ordem ligada a decision_id liquida won/lost."""
+    try:
+        with _tx(conn):
+            conn.execute(_BORDA_CONF_3B_DDL)
+            conn.execute(
+                'INSERT OR IGNORE INTO borda_confianca_3b'
+                '(proposal_id,decision_id,symbol,direction,confianca_bruta,'
+                'decided_epoch) VALUES(?,?,?,?,?,?)',
+                (str(proposal_id), int(decision_id), str(symbol),
+                 str(direction), float(confianca_bruta), int(decided_epoch)))
+    except Exception as _exc_conf3b:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('borda_confianca_3b', _exc_conf3b)
+
+
+def _ops_calibracao_3b(conn):
+    """Item B lote 1: ops liquidadas (won/lost) com a confianca bruta da
+    selecao 3B - a fonte do mapa isotonico. Origem UNICA: so ordens
+    executadas de decisoes conta='DEMO' (a separacao de origem do item A
+    vale aqui - proxy paper NUNCA entra: posicao paper nao passa pelo
+    tail de compra e nao tem linha no livro nem ordem ligada). Tabela
+    ausente ou erro de leitura = [] (sem mapa: a confianca segue BRUTA
+    rotulada e o comportamento anterior fica byte-identico, fail-closed)."""
+    try:
+        with _tx(conn):
+            conn.execute(_BORDA_CONF_3B_DDL)
+            _rows = conn.execute(
+                'SELECT c.confianca_bruta, o.status FROM borda_confianca_3b c'
+                ' JOIN decisions d ON d.id = c.decision_id'
+                ' JOIN orders o ON o.decision_id = c.decision_id'
+                " WHERE d.conta = 'DEMO' AND o.status IN ('won','lost')").fetchall()
+    except Exception as _exc_ops3b:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('borda_confianca_3b_leitura', _exc_ops3b)
+        return []
+    return [{'confidence': float(_r[0]),
+             'result': ('win' if _r[1] == 'won' else 'loss')}
+            for _r in _rows]
 
 
 def _parada_solicitada(work_root):
@@ -12052,7 +12109,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         pass
                     return _d
 
-                async def _tail_compra_borda(_pk=None):
+                async def _tail_compra_borda(_pk=None, *, conf_3b=None):
                     nonlocal _, _comprando, _compras_borda, _t, orders_sent, orders_unknown, outcome, traded, winner_conf
                     if _pk is None:
                         _pk = _pk_atual_3b()
@@ -12128,6 +12185,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         quorum=('nao' if _quorum_forcado_lado else 'sim'),
                         desempate=_desempate_motivo)
                     scope = _scope(symbol, now, did, sid)
+                    if (conf_3b is not None
+                            and conf_3b.get('confianca_bruta') is not None):
+                        # Item B lote 1: livro da confianca bruta da
+                        # selecao 3B (fora da tx da compra; falha NUNCA
+                        # afeta o ciclo - padrao medidor de acerto).
+                        _grava_confianca_borda_3b(
+                            conn, proposal_id=conf_3b['proposal_id'],
+                            decision_id=did, symbol=conf_3b['symbol'],
+                            direction=conf_3b['direction'],
+                            confianca_bruta=conf_3b['confianca_bruta'],
+                            decided_epoch=conf_3b['decided_epoch'])
                     stamps = _stamps(collected['records'], now,
                                      received_mono=collected.get('received_mono'),
                                      mono_anchor=monotonic(),
@@ -15384,8 +15452,21 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # perda SEMPRE como 0 no DEMO multi-par).
                         return _gate_3b_motivo(conn, risk, ref, work_root)
                     async def _aplicar_contrato_3b(_reserva):
-                        await _aplicador_3b['fn']((
-                            _aprovados_borda.get(_reserva['symbol']) or {}).get('pk_3b'))
+                        # Item B lote 1: a confianca BRUTA da selecao
+                        # (pre-mapa) acompanha a compra para o livro
+                        # borda_confianca_3b - e ela que o mapa calibra.
+                        _conf_3b = {
+                            'proposal_id': _reserva['proposal_id'],
+                            'symbol': _reserva['symbol'],
+                            'direction': _reserva['direction'],
+                            'confianca_bruta': next(
+                                (float(_s['confianca']) for _s in _sels_3b
+                                 if _s['symbol'] == _reserva['symbol']),
+                                None),
+                            'decided_epoch': int(entry_s)}
+                        await _aplicador_3b['fn'](
+                            (_aprovados_borda.get(_reserva['symbol'])
+                             or {}).get('pk_3b'), conf_3b=_conf_3b)
                     def _reg_sombra_3b(_sombra):
                         log_cycle(symbol=_sombra.get('symbol'),
                                   direction=_sombra.get('direction'), approved=False,
@@ -15403,10 +15484,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _sels_3b.append({'symbol': _s3, 'direction': _dir3,
                                          'confianca': (sum(_cfs3) / len(_cfs3)
                                                        if _cfs3 else 0.5)})
-                    _mc3 = montar_candidatos(_sels_3b)
+                    # Item B lote 1: tiers sobre confianca CALIBRADA.
+                    # Mapa isotonico das ops 3B liquidadas: >=100 = mapa e
+                    # calibrada=True; abaixo disso None = confianca BRUTA
+                    # rotulada e comportamento byte-identico ao anterior.
+                    _mapa_3b = mapa_isotonic(_ops_calibracao_3b(conn))
+                    _mc3 = montar_candidatos(_sels_3b, mapa=_mapa_3b)
                     _out_3b = await executar_borda_async(
                         _mc3['candidatos'], [],
-                        cycle_id='borda3b:%d' % entry_s, calibrada=False,
+                        cycle_id='borda3b:%d' % entry_s,
+                        calibrada=_mc3['calibrada'],
                         gate=_gate_3b, aplicar=_aplicar_contrato_3b,
                         registrar_sombra=_reg_sombra_3b, max_pares=3)
                     if _out_3b['execucao']['executadas']:
