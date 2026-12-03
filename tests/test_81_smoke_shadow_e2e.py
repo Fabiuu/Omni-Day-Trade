@@ -108,7 +108,7 @@ async def test_smoke_shadow_e2e_no_real_orders(tmp_path):
         symbols=["R_100", "XYZ1"],  # Ambos fornecidos, mas crypto será filtrado
         agents=[FakeAgent()],
         executor=FailingExecutor(),
-        payout_provider=lambda symbol: 0.9,
+        payout_provider=lambda symbol: 1.9,
         market_domain="binary",  # Apenas binário ativo
     )
     
@@ -138,7 +138,7 @@ async def test_smoke_shadow_e2e_journal_has_dl_entries_binary(tmp_path):
         symbols=["R_100"],
         agents=[FakeAgent()],
         executor=FailingExecutor(),
-        payout_provider=lambda symbol: 0.9,
+        payout_provider=lambda symbol: 1.9,
         market_domain="binary",
     )
     
@@ -201,7 +201,7 @@ async def test_smoke_shadow_e2e_crypto_produces_nothing_when_off(tmp_path):
         symbols=["R_100", "XYZ1"],
         agents=[FakeAgent()],
         executor=FailingExecutor(),
-        payout_provider=lambda symbol: 0.9,
+        payout_provider=lambda symbol: 1.9,
         market_domain="binary",  # Crypto desligado
     )
     
@@ -460,7 +460,7 @@ async def test_smoke_shadow_e2e_full_integration(tmp_path):
         symbols=["R_100"],
         agents=[FakeAgent()],
         executor=FailingExecutor(),
-        payout_provider=lambda symbol: 0.9,
+        payout_provider=lambda symbol: 1.9,
         market_domain="binary",
     )
     

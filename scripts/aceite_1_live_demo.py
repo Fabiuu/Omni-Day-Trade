@@ -138,6 +138,16 @@ def _runner_symbols(args):
     return out
 
 
+def _extra_syms_feed(symbols):
+    """extra_symbols do FEED: simbolos do ciclo fora da PAIRS do runner E
+    fora da PAIRS do feed. Pos-#71 o feed cobre os 25; extra so pode ter
+    simbolo que o feed NAO conhece (senao ForexPublicConfig recusa com
+    ValueError). Default PAIRS pura = frozenset() (efeito do None legado);
+    sintetico segue fora das duas e entra aqui no opt-in."""
+    from engine.data.forex_public_feed import PAIRS as _FEED_PAIRS
+    return frozenset(symbols) - PAIRS - frozenset(_FEED_PAIRS)
+
+
 def _scope_ns(symbol):
     return ('synthetic_index' if symbol in SYNTHETIC_SYMBOLS else 'forex')
 
@@ -372,7 +382,9 @@ def _resumo_resultados_memoria(work_root, symbol, *, extra_symbols=None):
         if _cons:
             _res['consolidado_diario'] = _cons
         return _res
-    except Exception:
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('resumo_memoria', _exc)
         return {}
 
 
@@ -1432,7 +1444,9 @@ def _atlas_ajuste_consolidado(records, result, usd_context, symbol, *,
             max_adjustment=teto, as_of_epoch=utc(), max_age_s=max_age_s,
             currency_context=currency_context,
             indices_context=indices_context, indices_peso=indices_peso)
-    except Exception:
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('atlas_ajuste', _exc)
         return None
 
 
@@ -1852,8 +1866,9 @@ def _export_votes_jsonl(work_root, cycle_id, collected, *, agents=None,
         else:
             with open(_path, 'a', encoding='utf-8') as fh:
                 fh.write(_txt)
-    except Exception:
-        pass
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('votes_jsonl', _exc)
 
 
 
@@ -2048,8 +2063,9 @@ def _persist_agent_settlement_memories_core(work_root, *, symbol, direction,
                    licao['votes_call'], licao['votes_put'],
                    ind.get('adx_14', ind.get('adx')), ind.get('rsi_14')))[:240]
         append_lesson(work_root / 'agents-memory', licao)
-    except Exception:
-        pass
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('licao', _exc)
     return ids
 
 
@@ -2134,8 +2150,9 @@ def _persist_agent_settlement_memories(work_root, *, symbol, direction,
                           memoria_motivo=_motivo_falha_memoria(exc),
                           memoria_falhas_seguidas=_MEMORIA_FALHAS['seguidas'],
                           memoria_falhas_total=_MEMORIA_FALHAS['total'])
-            except Exception:
-                pass
+            except Exception as _exc2:
+                from engine.data.falha_memoria import registra_falha
+                registra_falha('log_cycle_memoria', _exc2)
         if _MEMORIA_FALHAS['seguidas'] >= MEMORIA_FALHAS_HALT:
             raise
         return []
@@ -2432,7 +2449,9 @@ def _aplica_fator_numerico(policy_weights, versao, work_root, contexts,
                     pass
             saida.append((agente, peso))
         return tuple(saida), versao
-    except Exception:
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('peso_numerico_neutro', _exc)
         return policy_weights, versao
 
 
@@ -6117,7 +6136,9 @@ def _injeta_memoria_aprendizado(contexts, work_root, symbol, *,
                 sessao=sessao_gmt(time.time()), incluir_moeda=True)
             if texto:
                 contexts.setdefault(papel, {})['aprendizado_memoria'] = texto
-    except Exception:
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('memoria_no_prompt', _exc)
         return
 
 
@@ -7811,15 +7832,35 @@ def _tokei_fator_leitura(work_root, extra_symbols):
         return 1.0
 
 
-def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols):
+def _payout_total_medio_feeds(feeds):
+    """Media do payout TOTAL real observado nos feeds (_odt_gross_payout,
+    bruto stake+lucro). Sem cotacao valida = None e o guard cai no
+    piso forex_min_payout_total (1.75, o mais estrito; decisao
+    registrada)."""
+    vals = []
+    for feed in (feeds or {}).values():
+        try:
+            v = float(getattr(feed, '_odt_gross_payout', None))
+        except (TypeError, ValueError):
+            continue
+        if v > 1.0:
+            vals.append(v)
+    return (sum(vals) / len(vals)) if vals else None
+
+
+def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols,
+                             feeds=None):
     """Bloqueio tighten-only do Raiden (decisão registrada, desenho
     confirmado): so bloqueia entrada em volatilidade alta quando o
     historico (>=30 trades na faixa) mostra taxa abaixo do breakeven
-    com margem. Sem dados = NUNCA bloqueia; falha de leitura = None
-    (sem bloqueio, comportamento legado). Soma ao guard; nunca libera.
-    Ligado por padrao (sem flag opt-in) na cadeia do ciclo."""
+    com margem. payout real (TOTAL) vem dos feeds; sem cotacao o
+    guard cai no piso 1.75. Sem dados = NUNCA bloqueia; falha de
+    leitura = None (sem bloqueio, comportamento legado). Soma ao
+    guard; nunca libera. Ligado por padrao (sem flag opt-in) na
+    cadeia do ciclo."""
     try:
         from engine.data.agent_learning import raiden_guard_vol
+        payout_real = _payout_total_medio_feeds(feeds)
         regime = None
         atr = None
         close = None
@@ -7840,10 +7881,13 @@ def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols):
                     and not isinstance(c, bool) and c > 0):
                 close = float(c)
         ratio = (atr / close) if (atr is not None and close) else None
+        kw = {}
+        if payout_real is not None:
+            kw['payout_medio'] = payout_real
         return raiden_guard_vol(
             Path(work_root) / 'agents-memory',
             regime_atual=regime, atr_ratio_atual=ratio,
-            extra_symbols=extra_symbols)
+            extra_symbols=extra_symbols, **kw)
     except Exception as exc:
         import logging
         logging.getLogger('odt.cadeia').error(
@@ -8499,7 +8543,9 @@ def _policy_weights_selecao(work_root, *, extra_symbols=None,
                 extra_symbols=extra_symbols)
         return pesos_versao(Path(work_root) / 'agents-memory', AGENT_IDS,
                             extra_symbols=extra_symbols)
-    except Exception:
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('peso_politica_neutro', _exc)
         return tuple((a, '1') for a in AGENT_IDS), 'fixed1'
 
 
@@ -10530,7 +10576,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     # v22x36k); o FEED precisa cobrir symbols\PAIRS (os 22 do universo 25;
     # vazio para PAIRS pura = mesmo efeito do None legado; sinteticos no
     # opt-in). Sem isso o ForexPublicConfig recusa os 22 com ValueError.
-    extra_syms_feed = frozenset(symbols) - PAIRS
+    # Pos-#71: a PAIRS do FEED cobre os 25; forex conhecido nao vira
+    # extra (helper _extra_syms_feed; default PAIRS pura = frozenset(),
+    # efeito do None legado).
+    extra_syms_feed = _extra_syms_feed(symbols)
     _forex_reserva = _forex_syms_reserva(args, symbols)
     if args.aceite2_tokei_scan:
         # Scan read-only do calendario real: SEM contas, SEM chaves, SEM ordens.
@@ -12113,7 +12162,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                      max_age_s=120),
                                     official_gate=_og(),
                                     vol_gate=_raiden_vol_gate_leitura(
-                                        contexts, work_root, extra_syms),
+                                        contexts, work_root, extra_syms,
+                                        feeds=feeds),
                                     tokei_factor=_tokei_fator_leitura(work_root, extra_syms),
                                     now_ms=_nms, entry_ms=entry_s * 1000,
                                     candle_asof_ms=_candle_asof_ms(feeds, symbol, now_ms),
@@ -14001,7 +14051,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # tighten-only por volatilidade alta, soma
                             # ao guard e nunca libera.
                             vol_gate=_raiden_vol_gate_leitura(
-                                contexts, work_root, extra_syms),
+                                contexts, work_root, extra_syms,
+                                feeds=feeds),
                             tokei_factor=_tokei_fator_leitura(work_root, extra_syms),
                             extra_symbols=extra_syms,
                             phase_timing=_fases,

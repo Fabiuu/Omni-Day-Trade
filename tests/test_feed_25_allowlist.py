@@ -18,20 +18,25 @@ def _monta(symbols, extra):
 
 
 def test_feed_25_pares_sem_valueerror():
+    # Pos-#71: o feed cobre os 25; extra_symbols NAO e mais necessario
+    # (passar os 22 como extra agora FALHA: ja estao na PAIRS do feed).
     symbols = sorted(FOREX_UNIVERSE_20261112)
     assert len(symbols) == 25
-    extra = frozenset(symbols) - PAIRS
-    feeds = _monta(symbols, extra)
+    feeds = _monta(symbols, None)
     assert len(feeds) == 25
 
 
-def test_caso_quebrado_extra_none_recusa_os_22():
-    # O caso do dry 21:50: extra_symbols=None (o escopo do contrato) nos
-    # 22 fora de PAIRS => ValueError na config do feed.
+def test_extra_com_par_ja_na_pairs_do_feed_recusa():
+    # Pos-#71: os 22 ja estao na PAIRS do feed; passa-los como extra e
+    # invalido (extra tem de ser fora da PAIRS). E extra=None nos 22
+    # agora FUNCIONA (o caso do dry 21:50 foi absorvido pelo #71).
     fora = sorted(s for s in FOREX_UNIVERSE_20261112 if s not in PAIRS)
     assert len(fora) == 22
+    assert len(_monta(fora, None)) == 22
     with pytest.raises(ValueError):
-        _monta(fora, None)
+        _monta(fora[:1], frozenset(fora[:1]))
+    with pytest.raises(ValueError):
+        _monta(['R_100'], None)  # fora do universo segue recusado
 
 
 def test_pairs_pura_equivalente_ao_legado():
@@ -49,5 +54,5 @@ def test_allowlist_do_feed_nao_toca_escopo_do_contrato():
     symbols = sorted(FOREX_UNIVERSE_20261112)
     extra_feed = frozenset(symbols) - PAIRS
     extra_contrato = None  # v22x36k: forex nao passa extra_symbols
-    assert len(extra_feed) == 22
+    assert len(extra_feed) == 22  # fora da PAIRS DO CONTRATO (3)
     assert extra_contrato is None

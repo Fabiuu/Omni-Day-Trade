@@ -346,7 +346,7 @@ async def test_orchestrator_baseline_normal_price_structure(tmp_path):
     conn = setup_db(tmp_path / "baseline.sqlite")
     
     async def payout_provider(symbol):
-        return 0.9
+        return 1.9
     
     orchestrator = Orchestrator(
         Mode.OBSERVE,
@@ -402,7 +402,7 @@ async def test_orchestrator_price_structure_failure_isolated(tmp_path):
     conn_baseline = setup_db(tmp_path / "failure_baseline.sqlite")
     
     async def payout_provider(symbol):
-        return 0.9
+        return 1.9
     
     orchestrator_baseline = Orchestrator(
         Mode.OBSERVE,
@@ -485,7 +485,7 @@ async def test_orchestrator_non_empty_price_structure_persisted(tmp_path):
     conn = setup_db(tmp_path / "nonempty.sqlite")
     
     async def payout_provider(symbol):
-        return 0.9
+        return 1.9
     
     orchestrator = Orchestrator(
         Mode.OBSERVE,

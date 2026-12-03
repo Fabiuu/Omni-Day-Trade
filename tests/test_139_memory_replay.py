@@ -15,7 +15,7 @@ def _dec(resolved, outcome="win", agent="favor", generated=None):
         agent=agent, symbol="R_100", direction="CALL", duration_s=120,
         broker="deriv", product="options_rise_fall",
         environment="paper", provenance="paper_price_proxy",
-        approve=True, outcome=outcome, payout=0.9, decided_ts=resolved - 300,
+        approve=True, outcome=outcome, payout=1.9, decided_ts=resolved - 300,
         resolved_ts=resolved,
         generated_ts=resolved if generated is None else generated,
     )

@@ -7,6 +7,7 @@ from contextlib import closing
 import math
 from pathlib import Path
 import sqlite3
+from engine.backtest.payout_map import PAYOUT_PADRAO
 from engine.backtest.runner import BacktestRunner
 from engine.models import Candle
 
@@ -36,7 +37,7 @@ def replay_collector_sqlite(db, strategy, *, now_epoch, start_epoch, end_epoch):
     runner=BacktestRunner(str(path),delay_ms=500,slippage_pips=0.)
     # The old runner needs a payout argument only to compute a break-even flag.
     # Never export that artificial flag or any monetary output from this harness.
-    r=runner._simulate(candles,strategy,start_epoch,end_epoch,0.,60)
+    r=runner._simulate(candles,strategy,start_epoch,end_epoch,PAYOUT_PADRAO,60)
     return dict(schema='omnidayt.collector_candle_proxy.v1',symbol='R_100',
                 evidence_kind='candle_interpolation_proxy',candles=len(candles),
                 trades=r.trades,directional_hits=r.wins,

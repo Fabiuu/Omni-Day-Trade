@@ -30,8 +30,8 @@ class T(unittest.TestCase):
                 {'epoch': 5, 'symbol': 'frxUSDJPY', 'payout_gross': 1.75,
                  'payout_liquido': None}])
             m, f, pad = pm.monta(d, ['frxEURUSD', 'frxUSDJPY'], usar_seletor=False)
-            self.assertEqual((m['frxEURUSD'], f['frxEURUSD']), (0.8, 'borda'))
-            self.assertEqual((m['frxUSDJPY'], f['frxUSDJPY']), (0.75, 'borda'))
+            self.assertEqual((m['frxEURUSD'], f['frxEURUSD']), (1.8, 'borda'))
+            self.assertEqual((m['frxUSDJPY'], f['frxUSDJPY']), (1.75, 'borda'))
             self.assertEqual(pad, [])
 
     def test_ordem_borda_ops_padrao(self):

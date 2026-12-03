@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 327; alcancaveis das raizes: 179; sem import alcancavel: 148.
+- modulos engine: 333; alcancaveis das raizes: 181; sem import alcancavel: 152.
 
 ## Modulos sem import alcancavel
 
@@ -46,10 +46,10 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/sources_runner.py | 125 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/application/windows_credential.py | 120 | ativo via script | importado por installer/guarda_token_repo.py, installer/update_inplace.py | 9 | 7 | 0 |
 | engine/backtest/capture_confidence.py | 256 | ativo via script | importado por scripts/validate_capture.py | 1 | 1 | 1 |
-| engine/backtest/collector_sqlite_harness.py | 49 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
+| engine/backtest/collector_sqlite_harness.py | 50 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
 | engine/backtest/paper_rise_fall.py | 116 | faltando ligacao | so testes importam | 0 | 2 | 2 |
-| engine/backtest/runner.py | 160 | faltando ligacao | importado fora da lista por engine/backtest/__init__.py | 3 | 1 | 3 |
-| engine/backtest/team_comparison.py | 399 | ferramenta | entrada propria | 0 | 2 | 2 |
+| engine/backtest/runner.py | 162 | faltando ligacao | importado fora da lista por engine/backtest/__init__.py | 3 | 1 | 3 |
+| engine/backtest/team_comparison.py | 400 | ferramenta | entrada propria | 0 | 2 | 2 |
 | engine/bridge/agent_view.py | 114 | faltando ligacao | so outros sem-import importam: engine/bridge/panel_display_age.py, engine/bridge/panel_snapshot.py | 2 | 4 | 1 |
 | engine/bridge/authenticated_ingress.py | 123 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/bridge/deadline_transport.py | 218 | faltando ligacao | so testes importam | 0 | 1 | 2 |
@@ -148,12 +148,16 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/signals/volume_profile.py | 155 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 2 | 3 |
 | engine/signals/vwap.py | 177 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/signals/volume_profile.py | 1 | 4 | 2 |
 | engine/stats/history.py | 84 | faltando ligacao | so testes importam | 0 | 1 | 2 |
+| engine/storage/carimbo_flags.py | 30 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/storage/continuo_status.py | 384 | faltando ligacao | so outros sem-import importam: engine/api/continuo_readonly.py, engine/api/painel_estatico.py | 2 | 5 | 2 |
 | engine/storage/criterio_desligar.py | 159 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/storage/flags_episodio.py | 120 | incompleto | so testes importam | 0 | 1 | 3 |
+| engine/storage/flags_episodio.py | 165 | faltando ligacao | so outros sem-import importam: engine/storage/carimbo_flags.py | 1 | 2 | 3 |
 | engine/storage/forex_demo_state.py | 63 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 2 | 2 |
 | engine/storage/forex_shadow_json_export.py | 33 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 3 | 2 |
 | engine/storage/forex_status.py | 105 | faltando ligacao | so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 4 | 1 |
+| engine/storage/medidor_flags.py | 92 | faltando ligacao | so testes importam | 0 | 1 | 1 |
+| engine/storage/raiox_operacao.py | 86 | faltando ligacao | so testes importam | 0 | 1 | 1 |
+| engine/storage/relatorio_breakeven.py | 83 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/ui/homologacao.py | 241 | ferramenta | entrada propria | 0 | 1 | 1 |
 | engine/ui/protocol.py | 359 | incompleto | so outros sem-import importam: engine/ui/ws_adapter.py, engine/ui/ws_server.py | 2 | 5 | 1 |
 | engine/ui/ws_adapter.py | 39 | faltando ligacao | so testes importam | 0 | 1 | 1 |
@@ -161,19 +165,19 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 162; o calculo acima achou 148.
-- so na lista (hoje alcancaveis ou removidos): engine/application/candidatos_borda.py, engine/application/dispatch_multi_ciclo.py, engine/application/execucao_plano.py, engine/application/reserva_plano.py, engine/data/confidence_calibration.py, engine/data/fed_demo_window.py, engine/data/gdelt_doc.py, engine/data/multi_par_politica.py, engine/data/plano_borda.py, engine/ops/ciclo_preso.py, engine/ops/flags_update1.py, engine/relay/resource_guard.py, engine/risk/stake_cadeia.py, engine/storage/medidor_acerto.py
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 167; o calculo acima achou 152.
+- so na lista (hoje alcancaveis ou removidos): engine/application/candidatos_borda.py, engine/application/dispatch_multi_ciclo.py, engine/application/execucao_plano.py, engine/application/reserva_plano.py, engine/data/confidence_calibration.py, engine/data/fed_demo_window.py, engine/data/gdelt_doc.py, engine/data/multi_par_politica.py, engine/data/plano_borda.py, engine/ops/ciclo_preso.py, engine/ops/flags_update1.py, engine/relay/resource_guard.py, engine/risk/stake_cadeia.py, engine/storage/medidor_acerto.py, engine/storage/medidor_estatistica.py
 - so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
 
 ## Contagem por classe mecanica
 
 - ativo via script: 33
-- faltando ligacao: 81
+- faltando ligacao: 86
 - ferramenta: 18
-- incompleto: 16
+- incompleto: 15
 
 ## Modulos alcancaveis (resumo)
 
-179 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
+181 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
 

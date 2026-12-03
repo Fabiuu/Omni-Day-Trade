@@ -669,7 +669,9 @@ def iter_lessons(directory, *, symbol=None, direction=None, regime=None,
             if type(lic) is not dict:
                 continue
             ops.append(lic)
-        except (OSError, ValueError):
+        except (OSError, ValueError) as exc:
+            from engine.data.falha_memoria import registra_falha
+            registra_falha('licao_leitura', exc)
             continue
     ops.sort(key=lambda lic: -(lic.get('settled_at')
                                if type(lic.get('settled_at')) is int
@@ -737,7 +739,9 @@ def grava_consolidado_diario(directory, consolidado):
                 pass
             write_text_durable(alvo, texto)
             escritos += 1
-    except Exception:
+    except Exception as exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('consolidado', exc)
         return escritos
     return escritos
 
@@ -777,13 +781,20 @@ def _banda_vol_alta(regime, atr_ratio):
 
 
 def raiden_guard_vol(directory, *, regime_atual=None, atr_ratio_atual=None,
-                     extra_symbols=None, payout_medio=0.95, min_amostra=30,
+                     extra_symbols=None, payout_medio=None, min_amostra=30,
                      margem=0.05):
     """Bloqueio tighten-only do Raiden (decisão registrada, desenho
     confirmado): entradas em volatilidade alta so sao bloqueadas
     quando o HISTORICO mostra que elas perdem - amostra >= min_amostra
     (30) trades liquidados na faixa de vol alta E taxa de acerto
-    abaixo do breakeven (1/(1+payout_medio)) com margem. Sem dados,
+    abaixo do breakeven com margem. payout_medio e o payout TOTAL
+    real (stake + lucro por unidade; convencao unica do
+    medidor_estatistica, decisao registrada). Sem valor (ou invalido,
+    inclusive taxa < 1) o fallback e o PISO forex_min_payout_total
+    (1.75, o mais estrito, breakeven ~57%) - NUNCA a media - e o
+    fallback e logado (decisao registrada). O breakeven
+    (1/payout_total) sai do helper unico medidor_estatistica.breakeven.
+    Sem dados,
     fora da faixa ou leitura falha = NUNCA bloqueia (comportamento
     legado intacto). So APERTA o gate: o retorno True soma ao guard
     do Tokei/calendario, nunca libera. Leitura, nunca escrita.
@@ -796,10 +807,30 @@ def raiden_guard_vol(directory, *, regime_atual=None, atr_ratio_atual=None,
     out = dict(block_new_entries=False, reason_code=None,
                rationale=None, amostra=0, acertos=0, taxa=None,
                breakeven_ref=None)
-    if type(payout_medio) not in (int, float) or isinstance(
-            payout_medio, bool) or payout_medio <= 0:
-        payout_medio = 0.95
-    breakeven = 1.0 / (1.0 + float(payout_medio))
+    # Piso da config (forex_min_payout_total = 1.75): sem payout real
+    # o fallback e o MAIS ESTRITO (breakeven ~57%), nunca a media
+    # (decisao registrada); o fallback e logado.
+    try:
+        from engine.config import Settings as _Settings
+        piso = float(
+            _Settings.model_fields['forex_min_payout_total'].default)
+    except Exception:
+        piso = 1.75
+    from engine.storage.medidor_estatistica import (
+        breakeven as _breakeven_total, payout_total as _payout_total)
+    origem = None
+    if payout_medio is None:
+        payout_medio, origem = piso, 'sem_payout_real'
+    else:
+        try:
+            payout_medio = _payout_total(payout_medio)
+        except Exception:
+            payout_medio, origem = piso, 'payout_invalido'
+    if origem is not None:
+        import logging
+        logging.getLogger('odt.cadeia').warning(
+            'raiden_payout_fallback origem=%s piso=%.2f', origem, piso)
+    breakeven = _breakeven_total(payout_medio)
     out['breakeven_ref'] = round(breakeven * (1.0 - margem), 6)
     if not _banda_vol_alta(regime_atual, atr_ratio_atual):
         out['reason_code'] = 'raiden_fora_da_faixa'

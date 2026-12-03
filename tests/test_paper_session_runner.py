@@ -478,7 +478,7 @@ class TestPaperSessionRunner:
             direction="CALL",
             regime="trend",
             duration_s=1,  # 1 segundo para resolver rápido no teste
-            payout=0.95,
+            payout=1.95,
             votes=votes,
             decided_ts=base_ts,
         )
@@ -537,7 +537,8 @@ class TestPaperSessionRunner:
         assert "NÃO é orquestrador" in report
         assert "NÃO é conta DEMO autenticada" in report
         assert "confidence 0.8/0.6" in report
-        assert "payout 0.95 são ASSUMIDOS" in report
+        assert "payout 1.95 (total; taxa 0.95) são ASSUMIDOS" in report
+        assert "Payout assumido: 1.95 (total; taxa 0.95) para R_100 rise/fall" in report
 
     @pytest.mark.asyncio
     async def test_runner_pnl_unit_is_payout_points_not_currency(self):

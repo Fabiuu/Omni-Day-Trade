@@ -55,7 +55,7 @@ class ScoredDecision:
     provenance: str
     approve: bool
     outcome: str          # win | loss | void
-    payout: float         # ex.: 0.9 = 90% (usado no retorno por decisão)
+    payout: float         # payout TOTAL (stake+lucro, ex.: 1.9); retorno por decisão via taxa_de_total
     decided_ts: int
     resolved_ts: int
     generated_ts: int
@@ -91,6 +91,13 @@ def _validate(d: ScoredDecision) -> None:
         raise ValueError("duration_s deve ser positivo")
     if not (0 <= d.payout <= MAX_PAYOUT):
         raise ValueError("payout fora da faixa plausível")
+    if d.payout <= 1.0:
+        # taxa NAO e aceita: convencao unica payout TOTAL; erro logado
+        # (decisao registrada)
+        import logging
+        logging.getLogger('odt.cadeia').error(
+            'scorecard_payout_taxa_rejeitada payout=%r', d.payout)
+        raise ValueError("payout deve ser TOTAL (>1), taxa rejeitada")
     if d.decided_ts < 0 or d.resolved_ts < 0 or d.generated_ts < 0:
         raise ValueError("timestamps negativos")
     if d.outcome in ("win", "loss") and d.resolved_ts < d.decided_ts:
@@ -98,10 +105,12 @@ def _validate(d: ScoredDecision) -> None:
 
 
 def return_of(decision: ScoredDecision) -> float:
-    """Retorno por decisão alinhada ao voto: aprovar e ganhar = +payout;
-    aprovar e perder = -1; rejeitar não entra na série (não houve entrada)."""
+    """Retorno por decisão alinhada ao voto: aprovar e ganhar = +taxa
+    (payout_total - 1, via helper unico); aprovar e perder = -1;
+    rejeitar não entra na série (não houve entrada)."""
     if decision.outcome == "win":
-        return decision.payout
+        from engine.storage.medidor_estatistica import taxa_de_total
+        return taxa_de_total(decision.payout)
     if decision.outcome == "loss":
         return -1.0
     return 0.0

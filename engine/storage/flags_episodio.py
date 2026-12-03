@@ -8,8 +8,10 @@ episodio, para o medidor segmentar). Flags NAO mudam comportamento ainda: so reg
 import logging
 import os
 import re
+import sqlite3
+import time
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Optional
 
 from engine.ops.linkguard import is_link
 
@@ -31,10 +33,12 @@ FLAGS_VALIDAS = {
 class FlagsEpisodio:
     """Gerencia flags por episodio com fail-closed."""
     
-    def __init__(self, work_root: str):
+    def __init__(self, work_root: str, db_path: Optional[str] = None):
         self.work_root = Path(work_root)
         if any(is_link(q) for q in (self.work_root, *self.work_root.parents)):
             raise ValueError('symlink_forbidden')
+        # None = so log (comportamento anterior). Com db_path, grava em episodio_flags.
+        self.db_path = db_path
     
     def _le_flags_env(self) -> Dict[str, bool]:
         """Le flags de variaveis de ambiente."""
@@ -59,13 +63,54 @@ class FlagsEpisodio:
         return flags
     
     def _registra_flags_episodio(self, flags: Dict[str, bool], episodio_id: str):
-        """Registra flags ativas por episodio (persistencia futura)."""
-        # Placeholder para persistencia - atualmente apenas log
+        """Registra flags ativas por episodio.
+
+        Sem db_path: so log. Com db_path: grava em episodio_flags (tabela criada
+        pela migracao v2; NUNCA cria em runtime). Fail-closed: banco inexistente,
+        tabela ausente, erro de escrita ou flags divergentes do ja registrado para
+        o mesmo episodio => ValueError (o episodio e recusado).
+        """
         logger.info(f"Flags para episodio {episodio_id}: {flags}")
-        
-        # Futuro: gravar em tabela episodio_flags no banco
-        # Por enquanto, apenas validacao e log
-    
+        if self.db_path is None:
+            return
+        if not isinstance(episodio_id, str) or not episodio_id:
+            raise ValueError('flags_episodio_id_invalido')
+        agora = int(time.time() * 1000)
+        conn = None
+        try:
+            uri = Path(self.db_path).resolve().as_uri() + '?mode=rw'
+            conn = sqlite3.connect(uri, uri=True, timeout=30, isolation_level=None)
+            existe = conn.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='episodio_flags'"
+            ).fetchone()
+            if not existe:
+                raise ValueError('episodio_flags_ausente_rode_a_migracao')
+            conn.execute('BEGIN IMMEDIATE')
+            try:
+                atuais = dict(conn.execute(
+                    'SELECT flag, ativa FROM episodio_flags WHERE episodio_id = ?',
+                    (episodio_id,)).fetchall())
+                novos = {k: int(bool(v)) for k, v in flags.items()}
+                if atuais:
+                    if atuais != novos:
+                        raise ValueError('flags_episodio_divergentes')
+                else:
+                    conn.executemany(
+                        'INSERT INTO episodio_flags (episodio_id, flag, ativa, ts_ms) VALUES (?, ?, ?, ?)',
+                        [(episodio_id, k, v, agora) for k, v in sorted(novos.items())])
+                conn.execute('COMMIT')
+            except BaseException:
+                conn.execute('ROLLBACK')
+                raise
+        except ValueError:
+            raise
+        except Exception as exc:
+            logger.error(f"Flags do episodio {episodio_id} nao gravadas: {exc}")
+            raise ValueError('flags_episodio_nao_gravadas') from exc
+        finally:
+            if conn is not None:
+                conn.close()
+
     def valida_flags_episodio(self, episodio_id: str) -> Dict[str, bool]:
         """
         Valida flags para episodio.

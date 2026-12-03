@@ -129,12 +129,13 @@ Set-Content $pth.FullName $linhas -Encoding ascii
 $getPip=Join-Path $env:TEMP 'get-pip.py'
 Invoke-Native 'curl.exe' @('-fsSL','https://bootstrap.pypa.io/get-pip.py','-o',$getPip)
 Invoke-Native (Join-Path $pyDir 'python.exe') @($getPip,'--no-warn-script-location')
+# constraints.txt (versoes exatas das transitivas, win_amd64/cp313) vale para os dois requirements.
 # registro: requirements-aceite1.txt TAMBEM entra - e o ambiente
 # pinado do runner de aceite (keyring + pywin32-ctypes: o runner le o
 # token e as chaves LLM do Credential Manager via keyring.backends.
 # Windows, imports TARDIOS que um smoke de painel NAO cobre). Sem ele
 # o motor morria com ModuleNotFoundError: keyring no embed limpo.
-Invoke-Native (Join-Path $pyDir 'python.exe') @('-m','pip','install','--no-warn-script-location','-r',(Join-Path $RepoDir 'requirements.txt'),'-r',(Join-Path $RepoDir 'requirements-aceite1.txt'))
+Invoke-Native (Join-Path $pyDir 'python.exe') @('-m','pip','install','--no-warn-script-location','--constraint',(Join-Path $RepoDir 'constraints.txt'),'-r',(Join-Path $RepoDir 'requirements.txt'),'-r',(Join-Path $RepoDir 'requirements-aceite1.txt'))
 $env:PYTHONDONTWRITEBYTECODE='1'
 # Smoke do payload: o python do embed importa o motor SEM Python no alvo.
 # Aspas: PS 5.1 remove aspas duplas literais de argumento nativo (o -c

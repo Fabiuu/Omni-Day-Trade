@@ -1659,7 +1659,14 @@ class Orchestrator:
     def _numeric_approval(self, signal: SignalSet, direction: Direction, payout: float) -> bool:
         row = self.conn.execute("SELECT SUM(wins), SUM(samples) FROM stats_regime_hour WHERE symbol=? AND regime=?",
                                 (signal.symbol, signal.regime.value)).fetchone()
-        return bool(row and row[1] and float(row[0]) / float(row[1]) > break_even_win_rate(payout) + self.margin)
+        try:
+            breakeven_ref = break_even_win_rate(payout)
+        except ValueError:
+            # payout invalido (taxa/ausente): sem aprovacao numerica,
+            # sem excecao - o gate :1243 ja veta antes; guarda defensiva
+            self._log("numeric_approval_payout_invalido", {"payout": payout})
+            return False
+        return bool(row and row[1] and float(row[0]) / float(row[1]) > breakeven_ref + self.margin)
 
 
 async def run_cycle_loop(orchestrator: Orchestrator, interval_s: float = 60.0,

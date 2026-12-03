@@ -2,13 +2,17 @@
 
 Decisao por modulo, a partir de docs/INVENTARIO_MODULOS.md (codigo) e docs/MAPA_MODULOS.md. As decisoes sao PROPOSTA/HIPOTESE do Dev; a decisao final e do dono. Nada foi ligado as cegas.
 
-Totais: ATIVO fora das 3 raizes 9, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 39
+Totais: ATIVO fora das 3 raizes 9, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 44
 
 Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o dono concordar. "LIGAR" so entra como opt-in com teste depois que o dono escolher o consumidor.
 
 | Modulo | Classe mecanica | Evidencia | Decisao proposta | Porque |
 |---|---|---|---|---|
 | engine/storage/criterio_desligar.py | faltando ligacao | so testes importam | MANTER PREPARADO | fase 0 F3: criterio puro de desligar (decisao+aviso), sem wiring; liga na F4 com decisao do dono |
+| engine/storage/carimbo_flags.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (a): carimbo das flags por episodio, fail-closed; sem wiring; liga com decisao do dono |
+| engine/storage/medidor_flags.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2: medidor por flag, somente leitura; sem consumidor; liga com decisao do dono |
+| engine/storage/raiox_operacao.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (g)(h): raio-x imutavel + versao por operacao; sem wiring; liga com decisao do dono |
+| engine/storage/relatorio_breakeven.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (i): relatorio acerto vs breakeven, somente leitura; sem consumidor; liga com decisao do dono |
 | engine/storage/flags_episodio.py | incompleto | so testes importam | MANTER PREPARADO | fase 0: flags ODT_FLAG so registram por episodio; nao mudam comportamento; liga com decisao do dono |
 | engine/agents/evidence_context.py | faltando ligacao | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
 | engine/agents/forex_candle_shadow_settlement.py | faltando ligacao | so outros sem-import importam: engine/jobs/forex_demo_host.p | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |

@@ -139,7 +139,7 @@ def test_fail_closed_aprovacao_com_escrita_quebrada_veta(tmp_path):
     conn = setup_db(tmp_path / 'cycle.sqlite')
     orch = Orchestrator(Mode.OBSERVE, clock=CANDLE_NOW, conn=conn,
                         symbols=['R_100'], agents=[FakeAgent()],
-                        payout_provider=lambda s: 0.9)
+                        payout_provider=lambda s: 1.9)
     orch.memory_ledger = BrokenLedger()  # escrita quebrada
     asyncio.run(orch.run_cycle())
     assert orch._memory_blocked is True
@@ -168,7 +168,7 @@ def test_candidato_cortado_no_gate_tambem_entra_no_ledger(tmp_path):
     conn.commit()
     orch = Orchestrator(Mode.OBSERVE, clock=CANDLE_NOW, conn=conn,
                         symbols=['R_100'], agents=[Shadow()],
-                        payout_provider=lambda s: 0.9)
+                        payout_provider=lambda s: 1.9)
     asyncio.run(orch.run_cycle())
     n = conn.execute("SELECT COUNT(*) FROM decision_snapshots").fetchone()[0]
     v = conn.execute("SELECT COUNT(*) FROM agent_votes WHERE agent_id='synthesis'").fetchone()[0]
