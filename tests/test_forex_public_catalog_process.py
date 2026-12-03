@@ -146,9 +146,12 @@ def test_real_child_env_gate_failure_diagnosed(tmp_path,monkeypatch):
 
 @pytest.mark.parametrize('mode',['hang','late','no-ready'])
 def test_real_owned_child_timeout_reaped_without_late_acceptance(tmp_path,monkeypatch,mode):
-    monkeypatch.setattr(p,'BUDGET_US',100000)
-    if mode=='no-ready':monkeypatch.setattr(p,'STARTUP',.1)
-    monkeypatch.setattr(p,'DRAIN',.1)
+    # Janelas 1,0s (ordem registrada 03/12, #130): o que esta sob teste e a
+    # LOGICA de timeout/limpeza, nao o valor 0,1 - janela apertada + spawn
+    # real sob CI compartilhada = flake. Producao intacta (3,0/1,0/10s).
+    monkeypatch.setattr(p,'BUDGET_US',1000000)
+    if mode=='no-ready':monkeypatch.setattr(p,'STARTUP',1.0)
+    monkeypatch.setattr(p,'DRAIN',1.0)
     owner=fake_owner(tmp_path,mode)
     try:
         with pytest.raises(p.CatalogProcessError):owner.run()
