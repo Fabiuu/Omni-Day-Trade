@@ -5,6 +5,8 @@ e evento 'payout_divergente' contado quando |cotado - usado| > 0,05
 (constante nomeada). NUNCA bloqueia nem altera decisao. Flag invalida:
 recusa o valor, cai no default ligado com erro, sem derrubar o ciclo.
 """
+from pathlib import Path
+
 import pytest
 
 from engine.orchestrator import Orchestrator
@@ -35,6 +37,17 @@ def test_flag_invalida_recusa_valor_e_cai_no_default_ligado():
     ligada, erro = le_flag_item11({FLAG_ITEM11: 'banana'})
     assert ligada is True
     assert erro is not None and 'flag_invalida' in erro
+
+
+def test_excecao_medicao_pura_documentada_nas_notas():
+    """Ordem registrada 03/12: medicao pura NAO recusa episodio; a
+    excecao ao framework de flags fica documentada no FLAGS_OPT_IN_NOTAS."""
+    notas = (Path(__file__).resolve().parents[1]
+             / 'docs' / 'FLAGS_OPT_IN_NOTAS.txt').read_text(encoding='utf-8')
+    linha = [ln for ln in notas.splitlines()
+             if ln.startswith(FLAG_ITEM11 + ' |')]
+    assert len(linha) == 1
+    assert 'NAO recusa episodio' in linha[0]
 
 
 def test_divergente_quando_acima_da_tolerancia():

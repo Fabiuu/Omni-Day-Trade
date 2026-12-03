@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 121; no perfil: 33; com nota: 14.
+- flags lidas no codigo: 121; no perfil: 33; com nota: 15.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -66,7 +66,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_GRAFICO | `1` | engine/agents/team.py, engine/storage/forex_agent_settlement_json.py +2 | 8 | (sem nota) | (sem nota) |
 | ODT_HEALTH_HOST | - | engine/orchestrator.py | 1 | (sem nota) | (sem nota) |
 | ODT_HOME | - | engine/bridge/odt_logger.py, engine/coletor.py +1 | 6 | (sem nota) | (sem nota) |
-| ODT_ITEM11_PAYOUT_SINAL | - | engine/storage/payout_sinal_medicao.py | 0 | (sem nota) | (sem nota) |
+| ODT_ITEM11_PAYOUT_SINAL | - | engine/storage/payout_sinal_medicao.py | 0 | Medicao pura do payout do sinal (cotado do contrato vs usado na decisao, item 11): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
 | ODT_LLM_MODEL_ARG | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_LLM_TOP_N | - | scripts/simula_cota_dia.py | 0 | (sem nota) | (sem nota) |
 | ODT_LLM_TOP_N_REAL | - | scripts/aceite_1_live_demo.py | 3 | Limite de candidatos com LLM no REAL (fora do perfil) | Remover a flag |
