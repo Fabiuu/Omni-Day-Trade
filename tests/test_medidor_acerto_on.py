@@ -1,4 +1,4 @@
-"""Item A (lote 1, aprovado pelo dono 03/12): medidor de acerto ON no
+"""Item A (lote 1, aprovado pelo dono (lote 1)): medidor de acerto ON no
 fechamento de episodio DEMO. 1 atualizacao por episodio liquidado,
 idempotente por position_id; falha do medidor NUNCA afeta o ciclo
 (conta em falha_memoria['medidor_acerto'] + warning). Fonte DEMO
@@ -124,7 +124,7 @@ def test_falha_do_medidor_nao_quebra_ciclo_e_conta(tmp_path, monkeypatch):
 
 def test_origem_paper_e_real_nunca_se_misturam(tmp_path):
     """Mesmo par/hora/direcao em paper e em order_intents = 2 segmentos
-    separados por origem (condicao do dono 03/12)."""
+    separados por origem (condicao do dono (lote 1))."""
     conn, path = _db(tmp_path)
     _insere_paper(conn, 'p1', 'win', payout=1.95)
     # linha real minima no mesmo segmento
