@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 121; no perfil: 33; com nota: 15.
+- flags lidas no codigo: 122; no perfil: 33; com nota: 16.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -37,6 +37,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_COT | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_DEBATE_GROQ_PRIMEIRO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
 | ODT_DRY_FORCA_PARES | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_DXY_MEDICAO | - | engine/data/dolar_contexto_medicao.py | 1 | Medicao pura da forca do dolar (item 18: USD do provider existente + DXY diario FRED DTWEXBGS via cache, com fonte e idade_s; so journal/audit/exibicao, zero influencia no voto): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
 | ODT_DXY_SEMENTE | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_EPISODIO_MAX_MINUTOS | - | scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_ERROS_LOG | `1` | engine/agents/llm.py, engine/ops/erros_log.py +1 | 6 | (sem nota) | (sem nota) |

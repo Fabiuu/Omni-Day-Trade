@@ -1,0 +1,110 @@
+"""Item 18 (ordem registrada 03/12): medicao pura da forca do dolar.
+
+Registro aditivo por ciclo: retorno do USD (provider ja existente,
+usd_context do anel de papeis) + fechamento diario do dolar amplo
+(FRED DTWEXBGS via cache stooq_fng), cada um com fonte e idade_s
+visiveis. SO journal/audit/exibicao: NUNCA entra no contexto dos
+agentes, NUNCA influencia voto, gate, decisao, ordem ou dinheiro
+(entrar no contexto dos agentes = item futuro separado, default OFF).
+
+Medicao pura LIGADA por padrao com flag para desligar (mesma regra do
+item 11): valor invalido NAO recusa episodio - cai no default ligado
+com erro logado claro (excecao documentada em FLAGS_OPT_IN_NOTAS).
+Sem dado suficiente = None (padrao None-esconde); falha de leitura =
+None, o ciclo segue.
+"""
+import os
+
+from engine.data import stooq_fng
+
+FLAG_DXY_MEDICAO = 'ODT_DXY_MEDICAO'
+_VALORES_ON = ('1', 'true', 'yes', 'on')
+_VALORES_OFF = ('0', 'false', 'no', 'off')
+
+
+def le_flag_dxy_medicao(env=None):
+    """Le a flag da medicao. Ligada por padrao (medicao pura).
+
+    '1'/'true'/'yes'/'on' liga; '0'/'false'/'no'/'off' desliga
+    (case-insensitive). Valor invalido: recusa o valor e cai no default
+    ligado, devolvendo (True, erro) para o chamador logar - uma flag de
+    medicao NUNCA derruba o ciclo (mesma regra do item 11).
+    """
+    environ = os.environ if env is None else env
+    bruto = environ.get(FLAG_DXY_MEDICAO)
+    if bruto is None:
+        return True, None
+    valor = str(bruto).strip().lower()
+    if valor in _VALORES_ON:
+        return True, None
+    if valor in _VALORES_OFF:
+        return False, None
+    return True, 'flag_invalida_%s=%r' % (FLAG_DXY_MEDICAO, bruto)
+
+
+def _numero(valor):
+    return (type(valor) in (int, float) and not isinstance(valor, bool)
+            and valor == valor and abs(valor) != float('inf'))
+
+
+def _parte_usd(usd_context, agora):
+    """Parte USD do provider existente: retorno + fonte + idade_s."""
+    if not isinstance(usd_context, dict):
+        return None
+    retorno = usd_context.get('return')
+    as_of = usd_context.get('as_of_epoch')
+    if not _numero(retorno) or not _numero(as_of):
+        return None
+    label = usd_context.get('label')
+    return dict(
+        retorno=float(retorno),
+        fonte=str(label) if label else None,
+        idade_s=max(0, int(agora - float(as_of))))
+
+
+def _parte_dxy(work_root, agora, fetch_fn):
+    """Parte DXY: fechamento diario FRED DTWEXBGS (cache stooq_fng).
+
+    A serie_diaria ja impoe frescor (dado velho demais = None) e
+    fail-closed; aqui so a idade_s fica visivel (decisao: so FRED
+    diario por ora; intraday = item futuro).
+    """
+    import datetime as _dt
+    rows = stooq_fng.serie_diaria(work_root, 'DXY', agora=agora,
+                                  fetch_fn=fetch_fn)
+    if not rows:
+        return None
+    data, valor = rows[-1]
+    if not _numero(valor):
+        return None
+    try:
+        ts = _dt.datetime.strptime(data, '%Y-%m-%d').replace(
+            tzinfo=_dt.timezone.utc).timestamp()
+    except (TypeError, ValueError):
+        return None
+    return dict(
+        valor=float(valor), data=str(data),
+        fonte='FRED DTWEXBGS (diario)',
+        idade_s=max(0, int(agora - ts)))
+
+
+def mede_dolar_contexto(work_root, usd_context, *, agora=None,
+                        fetch_fn=None):
+    """Registro da medicao para o journal/exibicao, ou None.
+
+    {'usd': {...}, 'dxy': {...}} - parte sem dado e omitida; as duas
+    ausentes = None (None-esconde). NUNCA levanta.
+    """
+    try:
+        import time as _time
+        agora_t = _time.time() if agora is None else float(agora)
+        registro = {}
+        usd = _parte_usd(usd_context, agora_t)
+        if usd is not None:
+            registro['usd'] = usd
+        dxy = _parte_dxy(work_root, agora_t, fetch_fn)
+        if dxy is not None:
+            registro['dxy'] = dxy
+        return registro or None
+    except Exception:
+        return None

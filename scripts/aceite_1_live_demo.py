@@ -36,6 +36,8 @@ from engine.data.deriv_demo_readonly import DemoReadOnlySession, DemoReadOnlyErr
 from engine.storage.panel_json import append_panel_cycle_json_debounced
 from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.data.agent_learning import banda_vol_alta
+from engine.data.dolar_contexto_medicao import (
+    le_flag_dxy_medicao, mede_dolar_contexto)
 from engine.execution.executor import install_intent_schema, _tx
 from engine.application.forex_demo_terminal import install_demo_terminal_outbox, apply_demo_profit_table
 from engine.ops.real_executor import RealExecutor
@@ -7983,6 +7985,7 @@ def _payout_total_medio_feeds(feeds):
 
 
 _TOGGLES96_ESTADO = {'atual': None}
+_DXY18_ULTIMO = {'entry_s': None}
 
 
 def _toggles96_ciclo(conn, work_root, entry_s):
@@ -11006,6 +11009,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'fallback_tentado', 'recuperado_no_boot',
             'cob_borda_epoch', 'cob_elegiveis', 'cob_despachadas',
             'cob_pipe_cancelado',
+            # Item 18 (ordem registrada 03/12): medicao pura da forca do
+            # dolar (USD do provider + DXY diario FRED, com fonte e
+            # idade_s). So registro/exibicao, zero voto.
+            'dolar_contexto',
             # issue 70 fatia 2b (criterio do dono): resultado da
             # reconciliacao do recibo perdido e o ask da proposta gravado
             # a parte para auditoria (o recibo leva o buy_price REAL).
@@ -14626,6 +14633,31 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # Itens 1/21: toggles DEMO 96 do Ajustes (relidos
                     # por decisao; mudanca registrada no journal).
                     _toggles96 = _toggles96_ciclo(conn, work_root, entry_s)
+                    # Item 18 (ordem registrada 03/12): medicao pura da
+                    # forca do dolar - 1 linha por ciclo, so registro e
+                    # exibicao, ZERO influencia no voto (contexto dos
+                    # agentes = item futuro separado, default OFF).
+                    if _DXY18_ULTIMO['entry_s'] != entry_s:
+                        _DXY18_ULTIMO['entry_s'] = entry_s
+                        _lig18, _err18 = le_flag_dxy_medicao()
+                        if _err18 is not None:
+                            import logging as _log18
+                            _log18.getLogger('odt.cadeia').error(
+                                '%s', _err18)
+                        if _lig18:
+                            try:
+                                _m18 = mede_dolar_contexto(
+                                    work_root,
+                                    (role_inputs or {}).get('usd_context'))
+                                if _m18 is not None:
+                                    log_cycle(
+                                        symbol=None, approved=False,
+                                        gate_reason='dolar_contexto',
+                                        cycle_id=None,
+                                        dolar_contexto=_m18)
+                            except Exception:
+                                refusals.record(
+                                    reason='dolar_contexto_falhou')
                     if _fallback_este:
                         _ap = _aprovados_borda.get(symbol) or {}
                         _quorum_forcado_lado = _ap.get('quorum_forcado')
