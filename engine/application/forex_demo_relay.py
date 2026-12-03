@@ -1691,7 +1691,24 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
             try:
                 status = montar_status(work_root, utc=agora,
                                        db_path=db_path)
-                await _post_ok(base + TABELA_STATUS, status)
+                # Item 13 (condicao registrada 03/12): a coluna latencia
+                # e ADITIVA; se ainda nao existe na base (PGRST204),
+                # refaz o upsert sem ela e lembra nos offsets - o status
+                # NUNCA para de fluir por isso (padrao da coluna profit).
+                if offsets.get('latencia_sem_coluna'):
+                    status.pop('latencia', None)
+                try:
+                    await _post_ok(base + TABELA_STATUS, status)
+                except RelayHttpError as e:
+                    if not (e.relay_status == 400
+                            and e.relay_codigo == 'PGRST204'
+                            and 'latencia' in status
+                            and "'latencia'" in e.relay_detalhe):
+                        raise
+                    offsets['latencia_sem_coluna'] = True
+                    _conta_fallback('latencia_sem_coluna', e)
+                    status.pop('latencia')
+                    await _post_ok(base + TABELA_STATUS, status)
                 # Heartbeat VERIFICAVEL: rele a linha mais nova e
                 # confere o ts_epoch enviado (prova de push aceito).
                 hb = await client.get(

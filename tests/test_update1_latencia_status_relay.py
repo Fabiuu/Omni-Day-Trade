@@ -147,3 +147,79 @@ def test_montar_status_tem_chave_aditiva(tmp_path):
     st = relay.montar_status(tmp_path / 'work', db_path=str(db))
     assert st['latencia'] is not None
     assert st['latencia']['janela_ops'] == 1
+
+
+class _Resp:
+    def __init__(self, dados, status_code=200):
+        self._dados = dados
+        self.status_code = status_code
+
+    def json(self):
+        return self._dados
+
+
+class _HttpSemColunaLatencia:
+    """Base SEM a coluna latencia (migration ainda nao aplicada): todo
+    post de odt_status que carrega a chave falha com PGRST204, como o
+    PostgREST responde de verdade."""
+
+    def __init__(self, **kw):
+        self.posts = []
+        self._ultimo = None
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    async def post(self, url, headers=None, json=None):
+        self.posts.append((url, dict(json)))
+        if url.endswith('odt_status'):
+            if 'latencia' in json:
+                return _Resp({'code': 'PGRST204',
+                              'message': "Could not find the 'latencia' "
+                                         "column of 'odt_status' in the "
+                                         "schema cache"}, status_code=400)
+            self._ultimo = json.get('ts_epoch')
+        return _Resp({}, status_code=201)
+
+    async def patch(self, url, headers=None, json=None):
+        return _Resp({})
+
+    async def get(self, url, headers=None):
+        if 'select=ts_epoch' in url:
+            return _Resp([{'ts_epoch': self._ultimo}])
+        return _Resp([])
+
+
+def test_status_sobrevive_sem_coluna_latencia(tmp_path, monkeypatch):
+    """Condicao registrada 03/12: build novo ANTES da migration - a base
+    responde PGRST204 para a chave latencia; o relay refaz o upsert SEM a
+    chave, lembra nos offsets e o status NUNCA para de fluir (padrao da
+    coluna profit)."""
+    import asyncio
+    http = _HttpSemColunaLatencia()
+    env = {'ODT_RELAY_ENABLED': '1', 'SUPABASE_URL': 'https://x.supabase.co',
+           'SUPABASE_RELAY_KEY': 'k', 'ODT_RELAY_HMAC_SECRET': 's' * 64}
+    stop = {'stop': False}
+    ciclos = {'n': 0}
+    fallbacks = []
+    monkeypatch.setattr(relay, '_conta_fallback',
+                        lambda componente, exc=None: fallbacks.append(
+                            componente))
+
+    async def dormir(_s):
+        ciclos['n'] += 1
+        if ciclos['n'] >= 2:
+            stop['stop'] = True
+
+    out = asyncio.run(relay.relay_loop(
+        tmp_path, stop, env=env, sleep=dormir,
+        agora=lambda: 1000.0, http_factory=lambda **kw: http))
+    assert out == 'stopped'
+    posts = [j for u, j in http.posts if u.endswith('odt_status')]
+    assert len(posts) == 3
+    assert 'latencia' in posts[0]
+    assert all('latencia' not in j for j in posts[1:])
+    assert fallbacks == ['latencia_sem_coluna']
