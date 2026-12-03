@@ -43,3 +43,37 @@ def peso_payout(payout, referencia):
     if p <= 1.0 or r <= 1.0:
         raise ValueError('payout e referencia devem ser > 1 (retorno total)')
     return min(max(p / r, FATOR_MIN), FATOR_MAX)
+
+
+def confianca_exigida(payout, *, piso):
+    """Confianca minima exigida = breakeven do payout TOTAL (1/payout),
+    do helper UNICO engine.storage.medidor_estatistica.breakeven (ponto
+    unico de normalizacao, decisao registrada). Item 6: liga o payout a
+    confianca exigida SEM mexer nos tiers vigentes - quem aplica e o
+    chamador (sem wiring nesta fase).
+
+    payout ausente (None) ou invalido (taxa < 1, NaN, tipo errado):
+    fallback = breakeven do PISO (forex_min_payout_total, 1.75 - o MAIS
+    exigente, mesma decisao do raiden_guard_vol), logado; NUNCA 0 e
+    NUNCA a media. piso vem do chamador e e validado (fail-closed:
+    piso invalido = ValueError)."""
+    import logging
+    from engine.storage.medidor_estatistica import (
+        breakeven as _breakeven_total, payout_total as _payout_total)
+    p = _num('piso', piso)
+    if p <= 1.0:
+        raise ValueError('piso deve ser > 1 (retorno total)')
+    origem = None
+    if payout is None:
+        origem = 'sem_payout_real'
+    else:
+        try:
+            payout = _payout_total(payout)
+        except (TypeError, ValueError):
+            origem = 'payout_invalido'
+    if origem is not None:
+        logging.getLogger('odt.cadeia').warning(
+            'confianca_exigida payout_fallback origem=%s piso=%.2f',
+            origem, p)
+        payout = p
+    return _breakeven_total(payout)
