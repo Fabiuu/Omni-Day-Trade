@@ -6,6 +6,8 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
+_seq = iter(range(1, 1000))  # Contador global para bancos diferentes
+
 
 def _mod():
     """Importacao tardia da funcao verifica_exposicao_moeda (ainda nao existe)."""
@@ -18,14 +20,10 @@ def _mod():
 
 def _db_abertas(tmp_path, contratos):
     """Cria sqlite tmp com as tabelas order_intents, decisions, signals."""
-    db_path = tmp_path / "test.db"
+    db_path = tmp_path / f"test_{next(_seq)}.db"
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
-    # Drop tables se existirem (garante banco fresco)
-    cursor.execute("DROP TABLE IF EXISTS order_intents")
-    cursor.execute("DROP TABLE IF EXISTS decisions")
-    cursor.execute("DROP TABLE IF EXISTS signals")
     
     # Criar tabelas
     cursor.execute("""
