@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 119; no perfil: 33; com nota: 13.
+- flags lidas no codigo: 120; no perfil: 33; com nota: 14.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -62,6 +62,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_GDELT_DOC_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_DB | - | scripts/news_runtime_service.py | 0 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 1 | (sem nota) | (sem nota) |
+| ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 3 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
 | ODT_GRAFICO | `1` | engine/agents/team.py, engine/storage/forex_agent_settlement_json.py +2 | 8 | (sem nota) | (sem nota) |
 | ODT_HEALTH_HOST | - | engine/orchestrator.py | 1 | (sem nota) | (sem nota) |
 | ODT_HOME | - | engine/bridge/odt_logger.py, engine/coletor.py +1 | 6 | (sem nota) | (sem nota) |

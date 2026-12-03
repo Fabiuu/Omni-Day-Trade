@@ -352,6 +352,12 @@ async def test_golden_off_byte_a_byte(tmp_path, monkeypatch, capsys):
     # rollback explicito: ODT_MULTI_PAR=0 (pre-cirurgia a flag nao existe;
     # pos-cirurgia prova o caminho serial congelado)
     monkeypatch.setenv('ODT_MULTI_PAR', '0')
+    # replay explicito (regra registrada 03/12): a revisao semanal (item C)
+    # so roda no ciclo VIVO; aqui o relogio e injetado numa segunda
+    # historica e o job seria disparado com ts real, furando o digest.
+    # Deteccao por flag, NUNCA por relogio: atraso no vivo nao pode
+    # suprimir o relatorio de domingo.
+    monkeypatch.setenv('ODT_GOLDEN_REPLAY', '1')
     # tooling que honra SOURCE_DATE_EPOCH fica deterministico entre runs
     monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
     out_a = await _dirige_borda_fixture(tmp_path / 'a', monkeypatch, capsys)
