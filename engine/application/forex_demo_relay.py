@@ -397,7 +397,7 @@ def _latencia_cache(db_path, agora):
     ausente de qualquer lado = op fora (fail-closed, nunca inventa).
     db_path None/ausente ou falha = None com fallback contado, nunca
     derruba o status.
-    RESOLUCAO (condicao do dono 03/12): signals.epoch e epoch_open sao
+    RESOLUCAO (condicao registrada 03/12): signals.epoch e epoch_open sao
     SEGUNDOS inteiros; created_ms e MILISSEGUNDOS (dividido por 1000 so
     dentro do modulo). borda_intencao_s e o total tem precisao de ~1 s
     (p50 abaixo de ~1 s e IMPRECISO - leitura de ordem, nao de

@@ -125,7 +125,7 @@ def test_cache_60s_devolve_mesmo_resultado(tmp_path):
 
 
 def test_unidades_ms_vs_s_sem_conversao_errada(tmp_path):
-    # Condicao do dono 03/12: created_ms e MILISSEGUNDOS; signals.epoch
+    # Condicao registrada 03/12: created_ms e MILISSEGUNDOS; signals.epoch
     # e epoch_open sao SEGUNDOS. A divisao por 1000 acontece UMA vez,
     # dentro do modulo: 0,5 s de borda->intencao e 1,5 s de
     # intencao->preenchimento sao medidos como segundos, nao como
