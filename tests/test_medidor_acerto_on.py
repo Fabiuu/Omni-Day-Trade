@@ -120,3 +120,29 @@ def test_falha_do_medidor_nao_quebra_ciclo_e_conta(tmp_path, monkeypatch):
                        exit_spot=100.5)
     orch._medidor_acerto_update([out])  # nao levanta
     assert contadores().get('medidor_acerto', 0) == 1
+
+
+def test_origem_paper_e_real_nunca_se_misturam(tmp_path):
+    """Mesmo par/hora/direcao em paper e em order_intents = 2 segmentos
+    separados por origem (condicao do dono 03/12)."""
+    conn, path = _db(tmp_path)
+    _insere_paper(conn, 'p1', 'win', payout=1.95)
+    # linha real minima no mesmo segmento
+    conn.execute("CREATE TABLE signals (id INTEGER PRIMARY KEY, symbol TEXT)")
+    conn.execute("CREATE TABLE decisions (id INTEGER PRIMARY KEY, signal_id INTEGER, direction TEXT)")
+    conn.execute("CREATE TABLE order_intents (idempotency_key TEXT, decision_id INTEGER, state TEXT, settle_profit REAL, settle_epoch INTEGER)")
+    conn.execute("INSERT INTO signals VALUES (1, 'EURUSD')")
+    conn.execute("INSERT INTO decisions VALUES (1, 1, 'CALL')")
+    conn.execute("INSERT INTO order_intents VALUES ('r1', 1, 'settled', 0.90, 1764748800)")
+    conn.commit()
+    medidor = MedidorAcerto(path)
+    segmentos = medidor.computa_segmentos(conn)
+    assert len(segmentos) == 2
+    origens = sorted(k.rsplit(':', 1)[1] for k in segmentos)
+    assert origens == ['paper', 'real']
+    for chave, seg in segmentos.items():
+        assert seg['total'] == 1
+        if chave.endswith(':paper'):
+            assert seg['ev'] == pytest.approx(0.95)
+        else:
+            assert seg['ev'] == pytest.approx(0.90)
