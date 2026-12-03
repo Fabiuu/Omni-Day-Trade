@@ -11,7 +11,6 @@ import sqlite3
 
 import pytest
 
-from engine.storage import streak_stake
 from engine.storage.carimbo_flags import carimbo_flags
 from engine.storage.flags_episodio import (
     FLAGS_DEFAULT_DESLIGADA, FlagsEpisodio)
