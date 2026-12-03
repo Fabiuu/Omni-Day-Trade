@@ -75,6 +75,7 @@ tests/test_guardas_lista_completa.py
 tests/test_higiene_arvore_real_config.py
 tests/test_higiene_keyring_falso.py
 tests/test_higiene_keyring_sentinela.py
+tests/test_host_is_link_paridade.py
 tests/test_hotfix4_pausa_gate_now_ms.py
 tests/test_hotfix5_buy_recusado_api.py
 tests/test_hotfix5_janela_oferta.py
@@ -120,12 +121,13 @@ tests/test_plano_borda.py
 tests/test_politica_cadeia_e_top_n.py
 tests/test_politica_cadeia_pacote7.py
 tests/test_portable_script_direto_bootstrap.py
+tests/test_pre_pr_cobre_guardas_docs.py
+tests/test_pre_pr_cobre_guardas_estaticas.py
 tests/test_primeiro_uso_rotas.py
 tests/test_rationale_pacote_sintese.py
 tests/test_real_config_chamadas_sem_raiz.py
 tests/test_real_config_raiz_canonica.py
 tests/test_real_config_raiz_producao_launcher_stop.py
-tests/test_host_is_link_paridade.py
 tests/test_reconcilia_unknown_formato_divergente.py
 tests/test_reconcilia_unknown_prova_corretora.py
 tests/test_registro_invalido_e_deadline_sem_http.py
@@ -160,6 +162,7 @@ tests/test_so_8_direcao.py
 tests/test_sombra_recusado_decisao_3b.py
 tests/test_sonda_pausa_contrato.py
 tests/test_sonda_reabertura_contrato_aberto.py
+tests/test_supervisor_stop_dono_pwsh.py
 tests/test_tarefas_unicas_pacote7.py
 tests/test_teto_tokens_esforco_por_agente.py
 tests/test_timeout_por_agente.py
@@ -262,5 +265,3 @@ tests/test_versao_build_pacote7.py
 tests/test_votos_log_real.py
 tests/test_warming_up_estado.py
 tests/test_wrappers_cmd_flags.py
-tests/test_pre_pr_cobre_guardas_docs.py
-tests/test_supervisor_stop_dono_pwsh.py
