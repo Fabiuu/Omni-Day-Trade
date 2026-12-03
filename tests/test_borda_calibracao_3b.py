@@ -62,9 +62,11 @@ def test_tier_usa_calibrada_nao_bruta():
 def test_grava_e_le_ops_liquidadas():
     # autocommit: contrato do _tx do executor (open_intent_conn)
     conn = sqlite3.connect(':memory:', isolation_level=None)
-    conn.execute('CREATE TABLE decisions(id INTEGER PRIMARY KEY)')
+    conn.execute('CREATE TABLE decisions(id INTEGER PRIMARY KEY,'
+                 " conta TEXT NOT NULL DEFAULT 'DEMO')")
     conn.execute('CREATE TABLE orders(id INTEGER PRIMARY KEY,'
                  ' decision_id INTEGER NOT NULL, status TEXT NOT NULL)')
+    conn.execute("INSERT INTO decisions(id,conta) VALUES(1,'DEMO')")
     runner._grava_confianca_borda_3b(
         conn, proposal_id='borda3b:100:frxEURUSD', decision_id=1,
         symbol='frxEURUSD', direction='CALL', confianca_bruta=0.9,
@@ -99,3 +101,57 @@ def test_leitura_fail_safe_sem_tabelas_legado():
     # levanta - sem mapa, a confianca segue bruta rotulada.
     conn = sqlite3.connect(':memory:')
     assert runner._ops_calibracao_3b(conn) == []
+
+
+def test_mapa_so_le_ops_demo_executadas_mesma_origem():
+    # Separacao de origem do item A aplicada ao mapa: so ordem executada
+    # de decisao conta='DEMO' entra; conta REAL e excluida e proxy paper
+    # nunca entra por construcao (sem livro e sem ordem ligada).
+    conn = sqlite3.connect(':memory:', isolation_level=None)
+    conn.execute('CREATE TABLE decisions(id INTEGER PRIMARY KEY,'
+                 " conta TEXT NOT NULL DEFAULT 'DEMO')")
+    conn.execute('CREATE TABLE orders(id INTEGER PRIMARY KEY,'
+                 ' decision_id INTEGER NOT NULL, status TEXT NOT NULL)')
+    conn.execute('CREATE TABLE paper_positions(position_id TEXT PRIMARY KEY,'
+                 ' outcome TEXT)')
+    conn.execute("INSERT INTO decisions(id,conta) VALUES(1,'DEMO')")
+    runner._grava_confianca_borda_3b(
+        conn, proposal_id='borda3b:100:frxEURUSD', decision_id=1,
+        symbol='frxEURUSD', direction='CALL', confianca_bruta=0.9,
+        decided_epoch=100)
+    conn.execute("INSERT INTO orders(id,decision_id,status) VALUES(1,1,'won')")
+    conn.execute("INSERT INTO decisions(id,conta) VALUES(2,'REAL')")
+    runner._grava_confianca_borda_3b(
+        conn, proposal_id='borda3b:200:frxGBPUSD', decision_id=2,
+        symbol='frxGBPUSD', direction='PUT', confianca_bruta=0.1,
+        decided_epoch=200)
+    conn.execute("INSERT INTO orders(id,decision_id,status) VALUES(2,2,'lost')")
+    conn.execute("INSERT INTO paper_positions VALUES('p1','win')")
+    assert runner._ops_calibracao_3b(conn) == [
+        {'confidence': 0.9, 'result': 'win'}]
+
+
+def test_tier_alto_segue_limitado_pelos_guards_de_stake():
+    # taxa observada 0.99 = tier cheio; os guards de stake seguem
+    # mandando DEPOIS do tier (cadeia do stake inalterada).
+    mapa = mapa_isotonic(_ops(99, 1))
+    mc = montar_candidatos(SEL, mapa=mapa)
+    assert mc['candidatos'][0]['confianca'] == 0.99
+    # tier nunca amplifica: multiplicador maximo e 1.0 (stake = base)
+    pf = plano_borda(mc['candidatos'], [], calibrada=True)
+    assert pf['planos'][0]['stake'] == 1.0
+    # clamp do limite diario manda no tier mais alto
+    p = plano_borda(mc['candidatos'], [], calibrada=True,
+                    limite_diario_usd=2.0, perda_acumulada_usd=1.75)
+    q = p['planos'][0]
+    assert q['stake'] == 0.25 and 'stake_clamp_limite_diario' in q['motivos']
+    p0 = plano_borda(mc['candidatos'], [], calibrada=True,
+                     limite_diario_usd=2.0, perda_acumulada_usd=2.0)
+    assert p0['planos'][0]['stake'] == 0.0
+    assert 'limite_diario_atingido' in p0['planos'][0]['motivos']
+    # redutor de streak continua depois do tier
+    ps = plano_borda(mc['candidatos'], [], calibrada=True, mult_streak=0.5)
+    assert ps['planos'][0]['stake'] == 0.5
+    # base nunca passa de US$1 sem kelly_apto, mesmo com saldo grande
+    pk = plano_borda(mc['candidatos'], [], calibrada=True, saldo=100000.0)
+    assert pk['planos'][0]['stake'] == 1.0

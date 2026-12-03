@@ -2953,16 +2953,20 @@ def _grava_confianca_borda_3b(conn, *, proposal_id, decision_id, symbol,
 
 def _ops_calibracao_3b(conn):
     """Item B lote 1: ops liquidadas (won/lost) com a confianca bruta da
-    selecao 3B - a fonte do mapa isotonico. Tabela ausente ou erro de
-    leitura = [] (sem mapa: a confianca segue BRUTA rotulada e o
-    comportamento anterior fica byte-identico, fail-closed)."""
+    selecao 3B - a fonte do mapa isotonico. Origem UNICA: so ordens
+    executadas de decisoes conta='DEMO' (a separacao de origem do item A
+    vale aqui - proxy paper NUNCA entra: posicao paper nao passa pelo
+    tail de compra e nao tem linha no livro nem ordem ligada). Tabela
+    ausente ou erro de leitura = [] (sem mapa: a confianca segue BRUTA
+    rotulada e o comportamento anterior fica byte-identico, fail-closed)."""
     try:
         with _tx(conn):
             conn.execute(_BORDA_CONF_3B_DDL)
             _rows = conn.execute(
                 'SELECT c.confianca_bruta, o.status FROM borda_confianca_3b c'
+                ' JOIN decisions d ON d.id = c.decision_id'
                 ' JOIN orders o ON o.decision_id = c.decision_id'
-                " WHERE o.status IN ('won','lost')").fetchall()
+                " WHERE d.conta = 'DEMO' AND o.status IN ('won','lost')").fetchall()
     except Exception as _exc_ops3b:
         from engine.data.falha_memoria import registra_falha
         registra_falha('borda_confianca_3b_leitura', _exc_ops3b)
