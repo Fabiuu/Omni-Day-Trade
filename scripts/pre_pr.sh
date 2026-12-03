@@ -26,6 +26,10 @@ fi
 echo "pre_pr: arquivos do PR (git diff --name-only $BASE...HEAD):"
 git diff --name-only "$BASE"...HEAD | sed 's/^/  /'
 
+# 3.5) varredura pii-slug: MESMO script da guarda do CI (ordem do dono:
+# pre_pr roda o script da guarda pii-slug, nao grep proprio)
+bash scripts/pii_slug_guarda.sh || falha "pii-slug-guarda (scripts/pii_slug_guarda.sh)"
+
 # 4) docs gerados batem com a geracao
 TMP="$(mktemp)"; trap 'rm -f "$TMP"' EXIT
 "$PY" scripts/inventario_modulos.py --out "$TMP" >/dev/null 2>&1 || falha "scripts/inventario_modulos.py falhou"
