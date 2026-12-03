@@ -195,7 +195,7 @@ async def test_perfil_demo_entra_abaixo_do_piso_marcado(tmp_path, monkeypatch,
     marcadas = [l for l in linhas
                 if l.get('payout_abaixo_piso') == 'sim']
     # Layout atual (v22x37a, fallback E-8/fila_borda): o DEMO-96 entra em
-    # TODA borda da fila, um par por borda. Invariantes (decisão registrada 13:12:35):
+    # TODA borda da fila, um par por borda. Invariantes (decisão registrada):
     # (1) exatamente 1 marcada por par da fila, nunca mais;
     pares = sorted(runner.PAIRS)
     assert sorted(m['symbol'] for m in marcadas) == pares, marcadas
@@ -212,7 +212,7 @@ async def test_perfil_demo_entra_abaixo_do_piso_marcado(tmp_path, monkeypatch,
     c = sqlite3.connect(db)
     assert c.execute('SELECT count(*) FROM orders').fetchone()[0] == 0
     c.close()
-    # (4) caso negativo no mesmo teste (decisão registrada 13:12:35): perfil REAL
+    # (4) caso negativo no mesmo teste (decisão registrada): perfil REAL
     # (sem --perfil-demo-96), mesmo payout 1.69 abaixo do piso =>
     # ZERO entradas (sem marcada, sem aprovado, sem ordem).
     real_dir = tmp_path / 'real'
