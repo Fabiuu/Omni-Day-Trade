@@ -561,16 +561,20 @@ class Orchestrator:
         except Exception as exc:
             # Contador PRIMEIRO (nunca levanta): a rejeicao conta e
             # alerta mesmo se o journal estiver indisponivel.
+            import logging
+            log = logging.getLogger('odt.cadeia')
             try:
                 from engine.data.falha_memoria import registra_falha
                 registra_falha('paper_cycle_record', exc)
-            except Exception:
-                pass
+            except Exception as exc_guard:
+                log.warning('paper_cycle_record: contador indisponivel: %s',
+                            exc_guard)
             try:
                 self._log("error", {"step": "paper_cycle_record",
                                     "message": str(exc)})
-            except Exception:
-                pass
+            except Exception as exc_guard2:
+                log.warning('paper_cycle_record: journal indisponivel: %s',
+                            exc_guard2)
             return False
 
     def _log(self, kind: str, payload: dict) -> None:
