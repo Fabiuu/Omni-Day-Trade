@@ -22,6 +22,11 @@ def _db_abertas(tmp_path, contratos):
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
     
+    # Drop tables se existirem (garante banco fresco)
+    cursor.execute("DROP TABLE IF EXISTS order_intents")
+    cursor.execute("DROP TABLE IF EXISTS decisions")
+    cursor.execute("DROP TABLE IF EXISTS signals")
+    
     # Criar tabelas
     cursor.execute("""
         CREATE TABLE order_intents (
