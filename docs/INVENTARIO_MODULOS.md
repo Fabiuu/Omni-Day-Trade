@@ -83,7 +83,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/data/history_normalization.py | 99 | ativo via script | importado por scripts/normalize_history_csv.py | 2 | 1 | 0 |
 | engine/data/macro_collector.py | 515 | faltando ligacao | so testes importam | 0 | 1 | 4 |
 | engine/data/par_hora_bloqueio.py | 96 | faltando ligacao | so outros sem-import importam: engine/application/par_hora_sombra_ciclo.py, engine/data/sombra_estado.py | 2 | 1 | 1 |
-| engine/data/payout_peso.py | 46 | faltando ligacao | so testes importam | 0 | 1 | 1 |
+| engine/data/payout_peso.py | 80 | faltando ligacao | so testes importam | 0 | 2 | 1 |
 | engine/data/public_research_contract.py | 35 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 1 | 2 |
 | engine/data/rate_calendars.py | 86 | ativo via script | importado por scripts/normalize_rate_calendar.py | 1 | 1 | 0 |
 | engine/data/rss_connector.py | 851 | faltando ligacao | so testes importam | 0 | 3 | 3 |
