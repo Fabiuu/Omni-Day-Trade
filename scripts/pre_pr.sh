@@ -47,6 +47,26 @@ TESTES_DOCS=(
 )
 "$PY" -m pytest -q -p no:cacheprovider "${TESTES_DOCS[@]}" || falha "testes de docs/inventario falharam"
 
+
+# 5.5) guardas ESTATICAS do full (ordem registrada 03/12): estaticas e
+# rapidas (~10 s no conjunto), pegam no pre_pr o que antes so o full via
+# (ex.: filtro path posix; contrato do status do relay). Cobertura travada
+# por tests/test_pre_pr_cobre_guardas_estaticas.py: toda test_guarda_*.py
+# nova entra aqui.
+GUARDAS_ESTATICAS=(
+  tests/test_arquivos_rastreados_sem_git.py
+  tests/test_filtros_path_posix.py
+  tests/test_guarda_fallbacks_ast.py
+  tests/test_guarda_golden_replay_so_em_fixtures.py
+  tests/test_guarda_is_symlink_ratchet.py
+  tests/test_guarda_lock_unico.py
+  tests/test_guarda_lock_unico_coletor.py
+  tests/test_guarda_partida_news_db.py
+  tests/test_guarda_pin_literal.py
+  tests/test_relay_contrato_schema.py
+)
+"$PY" -m pytest -q -p no:cacheprovider "${GUARDAS_ESTATICAS[@]}" || falha "guardas estaticas falharam"
+
 # 6) ruff F821/F401 nos .py alterados (mesmo escopo do job f821-f401 do CI)
 if "$PY" -m ruff --version >/dev/null 2>&1; then
   mapfile -t PYS < <(git diff --name-only --diff-filter=d "$BASE"...HEAD | grep '\.py$')
