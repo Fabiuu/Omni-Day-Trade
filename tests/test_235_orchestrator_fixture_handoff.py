@@ -44,7 +44,7 @@ async def test_actual_orchestrator_to_fixture_sink_keeps_gates(tmp_path,state):
         conn.commit()
     orch=Orchestrator(Mode.OBSERVE if state=='observe' else Mode.AUTONOMOUS_DEMO,
                       conn=conn,symbols=['R_100'],agents=[Spy('active')],
-                      payout_provider=lambda _: .9,clock=NOW,
+                      payout_provider=lambda _: 1.9,clock=NOW,
                       risk_manager=FixedFixtureStake(limits,intent_conn=harness.risk.intent_conn,scope=harness.risk.scope),day_state=DayState(bankroll=100.),
                       fixture_execution_harness=harness,duration_s=60)
     try:

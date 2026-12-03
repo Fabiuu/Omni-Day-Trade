@@ -95,7 +95,7 @@ async def test_observe_cycle_persists_and_never_calls_executor(tmp_path):
             raise AssertionError("executor não deve ser chamado em OBSERVE")
 
     orchestrator = Orchestrator(Mode.OBSERVE, clock=CANDLE_NOW, conn=conn, symbols=["R_100"], agents=[FakeAgent()],
-                                executor=NoExecutor(), payout_provider=lambda symbol: 0.9)
+                                executor=NoExecutor(), payout_provider=lambda symbol: 1.9)
     await orchestrator.run_cycle()
     assert conn.execute("SELECT COUNT(*) FROM signals").fetchone()[0] == 1
     assert conn.execute("SELECT COUNT(*) FROM votes").fetchone()[0] == 1

@@ -35,7 +35,7 @@ async def test_shared_context_and_prior_shadows(tmp_path,stopped):
         def recent_items(self,*args,**kwargs):return [dict(source='Fed',title='macro sample')]
     class Market:
         def latest(self,*args,**kwargs):return {'XYZ':{'price':10}}
-    orch=Orchestrator(conn=conn,symbols=['R_100'],agents=[a,b,c],payout_provider=lambda symbol:.9,clock=CANDLE_NOW)
+    orch=Orchestrator(conn=conn,symbols=['R_100'],agents=[a,b,c],payout_provider=lambda symbol:1.9,clock=CANDLE_NOW)
     orch.news_sentiment=News();orch.market_context_collector=Market()
     await orch.run_cycle()
     assert len(a.contexts)==len(b.contexts)==1
@@ -53,7 +53,7 @@ async def test_shared_context_and_prior_shadows(tmp_path,stopped):
 async def test_quota_preserves_shadow_evidence(tmp_path):
     conn=setup_db(tmp_path/'quota.db')
     a,b=Spy('shadow:first',True),Spy('active',quota=True)
-    orch=Orchestrator(conn=conn,symbols=['R_100'],agents=[a,b],payout_provider=lambda symbol:.9,clock=CANDLE_NOW)
+    orch=Orchestrator(conn=conn,symbols=['R_100'],agents=[a,b],payout_provider=lambda symbol:1.9,clock=CANDLE_NOW)
     await orch.run_cycle()
     assert [r[0] for r in conn.execute('SELECT agent_name FROM votes')]==['shadow:first']
     conn.close()

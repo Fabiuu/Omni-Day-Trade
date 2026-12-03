@@ -36,7 +36,7 @@ def test_multiativo_processa_pares_totais_e_omite_insuficientes(tmp_path):
     conn = make_db(db, [make_candles("AAA", 60, 90), make_candles("BBB", 120, 90),
                         make_candles("SHORT", 60, 2)])
     backtest = TeamComparisonBacktest(str(db), delay_ms=0, slippage_pips=0)
-    report = backtest.run_multi(0, 10000, .9, 60, FakeLlmClient(), "fake")
+    report = backtest.run_multi(0, 10000, 1.9, 60, FakeLlmClient(), "fake")
     assert [(symbol, gran) for symbol, gran, *_ in report.pair_metrics] == [("AAA", 60), ("BBB", 120)]
     assert report.old_team.signals == sum(row[2].signals for row in report.pair_metrics)
     trades = sum(row[2].trades for row in report.pair_metrics)
@@ -48,7 +48,7 @@ def test_multiativo_processa_pares_totais_e_omite_insuficientes(tmp_path):
                for row in report.agent_groups if row.eligible)
     before = {table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
               for table in ("signals", "votes", "decisions", "orders", "journal")}
-    again = backtest.run_multi(0, 10000, .9, 60, FakeLlmClient(), "fake")
+    again = backtest.run_multi(0, 10000, 1.9, 60, FakeLlmClient(), "fake")
     assert again.pair_metrics == report.pair_metrics
     assert again.agent_groups == report.agent_groups
     assert before == {table: conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
@@ -61,4 +61,4 @@ def test_banco_sem_par_elegivel_falha_claramente(tmp_path):
     conn = make_db(db, [make_candles("SHORT", 60, 2)])
     conn.close()
     with pytest.raises(ValueError, match="nenhum par.*SHORT/60s"):
-        TeamComparisonBacktest(str(db)).run_multi(0, 180, .9, 60, FakeLlmClient(), "fake")
+        TeamComparisonBacktest(str(db)).run_multi(0, 180, 1.9, 60, FakeLlmClient(), "fake")

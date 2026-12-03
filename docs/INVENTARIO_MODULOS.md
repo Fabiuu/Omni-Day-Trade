@@ -46,7 +46,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/sources_runner.py | 125 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/application/windows_credential.py | 120 | ativo via script | importado por installer/guarda_token_repo.py, installer/update_inplace.py | 9 | 7 | 0 |
 | engine/backtest/capture_confidence.py | 256 | ativo via script | importado por scripts/validate_capture.py | 1 | 1 | 1 |
-| engine/backtest/collector_sqlite_harness.py | 49 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
+| engine/backtest/collector_sqlite_harness.py | 50 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
 | engine/backtest/paper_rise_fall.py | 116 | faltando ligacao | so testes importam | 0 | 2 | 2 |
 | engine/backtest/runner.py | 162 | faltando ligacao | importado fora da lista por engine/backtest/__init__.py | 3 | 1 | 3 |
 | engine/backtest/team_comparison.py | 400 | ferramenta | entrada propria | 0 | 2 | 2 |

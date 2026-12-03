@@ -24,7 +24,7 @@ async def test_real_orchestrator_baseline_identical_after_observer_mutation(tmp_
         conn=setup_db(tmp_path/str(enabled))
         runner=MutatingObserver(conn,failure) if enabled else None
         try:
-            o=Orchestrator(Mode.OBSERVE,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: .9,clock=CANDLE_NOW,research_observer_runner=runner)
+            o=Orchestrator(Mode.OBSERVE,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: 1.9,clock=CANDLE_NOW,research_observer_runner=runner)
             await o.run_cycle()
             decisions.append(tuple(conn.execute('SELECT approved,stake,direction,reasons FROM decisions').fetchone()))
             assert conn.execute('SELECT count(*) FROM votes').fetchone()[0]==1
@@ -61,7 +61,7 @@ async def test_fixture_order_identical_completed_before_observer(tmp_path):
                 return await super().observe(candidate,context)
         runner=PostOrderObserver(conn) if enabled else None
         try:
-            o=Orchestrator(Mode.AUTONOMOUS_DEMO,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: .9,clock=now,duration_s=60,fixture_execution_harness=harness,risk_manager=FixedFixtureStake(limits,intent_conn=harness.risk.intent_conn,scope=harness.risk.scope),day_state=DayState(bankroll=100.),research_observer_runner=runner)
+            o=Orchestrator(Mode.AUTONOMOUS_DEMO,conn=conn,symbols=['R_100'],agents=[FakeAgent()],payout_provider=lambda _: 1.9,clock=now,duration_s=60,fixture_execution_harness=harness,risk_manager=FixedFixtureStake(limits,intent_conn=harness.risk.intent_conn,scope=harness.risk.scope),day_state=DayState(bankroll=100.),research_observer_runner=runner)
             await o.run_cycle()
             outputs.append((tuple(conn.execute('SELECT approved,stake,direction FROM decisions').fetchone()),sum('buy' in item for item in client.calls)))
             if enabled:assert len(runner.calls)==1

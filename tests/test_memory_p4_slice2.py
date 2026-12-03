@@ -167,7 +167,7 @@ def test_orchestrator_veta_com_sqlite_full_real(tmp_path):
     conn = setup_db(tmp_path / 'cycle.sqlite')
     orch = Orchestrator(Mode.OBSERVE, clock=CANDLE_NOW, conn=conn,
                         symbols=['R_100'], agents=[FakeAgent()],
-                        payout_provider=lambda s: 0.9)
+                        payout_provider=lambda s: 1.9)
     orch.memory_ledger = led
     asyncio.run(orch.run_cycle())
     assert led.failed_writes >= 1 and led.last_failure_code == 'memory_disk_full'

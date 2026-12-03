@@ -54,14 +54,14 @@ async def test_chamadas_de_decisao_interrompida_nao_vazam_para_a_proxima(tmp_pat
 
     first = Orchestrator(Mode.OBSERVE, conn=conn, symbols=["R_100"],
                          agents=[_ShadowAi(adapter), _Crash()],
-                         payout_provider=lambda s: 0.9, clock=CANDLE_NOW,
+                         payout_provider=lambda s: 1.9, clock=CANDLE_NOW,
                          model_adapter=adapter)
     with pytest.raises(RuntimeError):
         await first.run_cycle()
 
     second = Orchestrator(Mode.OBSERVE, conn=conn, symbols=["R_100"],
                           agents=[_Quiet()],
-                          payout_provider=lambda s: 0.9, clock=CANDLE_NOW,
+                          payout_provider=lambda s: 1.9, clock=CANDLE_NOW,
                           model_adapter=adapter)
     await second.run_cycle()
 
