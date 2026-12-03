@@ -5,6 +5,8 @@ from decimal import Decimal
 import pytest
 
 from engine.data.forex_proposal import (
+    DEFAULT_MAX_AGE_S,
+    MAX_MAX_AGE_S,
     DerivForexProposal,
     ProposalError,
     Quote,
@@ -1729,3 +1731,51 @@ async def test_transport_concurrent_budget_one_never_sends_twice():
     result=await asyncio.gather(transport(make_valid_request(1)),transport(make_valid_request(2)),return_exceptions=True)
     assert len(ws.sent)==1 and transport.request_count==1
     assert sum(isinstance(r,DomainError) for r in result)==1 and transport.snapshot() is None
+
+
+class TestLatestPayoutTotal:
+    """Fix #128: latest_payout_total (sem rede) e o limite de frescor.
+
+    O limite e a constante DEFAULT_MAX_AGE_S (5s; teto MAX_MAX_AGE_S=10s
+    validado no construtor) - nunca numero solto no codigo.
+    """
+
+    def test_limite_fresco_e_constante_nomeada(self):
+        assert DEFAULT_MAX_AGE_S == 5
+        assert MAX_MAX_AGE_S == 10
+
+    @pytest.mark.asyncio
+    async def test_latest_min_dos_dois_lados_e_frescor(self):
+        clock_state = {"t": 1000.0}
+        session = MutableSession(VALID_SNAPSHOT.copy())
+
+        async def handler(request):
+            symbol = request["underlying_symbol"]
+            side = request["contract_type"]
+            return make_proposal_response(
+                request["req_id"], symbol, side,
+                str(LIVE_PROBE[(symbol, side)]))
+
+        adapter = make_adapter(handler, session,
+                               max_age_s=DEFAULT_MAX_AGE_S,
+                               clock=lambda: clock_state["t"])
+        # Sem cotacao registrada: None (chamador cai no piso logado).
+        assert adapter.latest_payout_total("frxEURUSD") is None
+        await adapter.quote("frxEURUSD", "CALL")
+        await adapter.quote("frxEURUSD", "PUT")
+        # Conservador: menor lado (1.72 CALL vs 1.82 PUT).
+        assert adapter.latest_payout_total(
+            "frxEURUSD") == pytest.approx(1.72)
+        # Dentro da janela de frescor: segue valendo.
+        clock_state["t"] += DEFAULT_MAX_AGE_S - 0.1
+        assert adapter.latest_payout_total(
+            "frxEURUSD") == pytest.approx(1.72)
+        # Passou da janela: None, nunca cotacao velha.
+        clock_state["t"] += 0.2
+        assert adapter.latest_payout_total("frxEURUSD") is None
+
+    def test_latest_simbolo_invalido_none(self):
+        adapter = make_adapter(lambda r: None,
+                               MutableSession(VALID_SNAPSHOT.copy()))
+        assert adapter.latest_payout_total("EURUSD") is None
+        assert adapter.latest_payout_total(None) is None

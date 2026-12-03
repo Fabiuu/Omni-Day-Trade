@@ -309,6 +309,31 @@ class DerivForexProposal:
 
         return quote
 
+    def latest_payout_total(self, symbol: str) -> float | None:
+        """Menor payout_total FRESCO ja registrado para o par (os dois
+        lados), lido do registro de cotacoes emitidas - NENHUMA chamada
+        de rede (fix #128). None = sem cotacao fresca; o chamador cai
+        no piso logado. Revalida a sessao como freshness(); nunca
+        levanta. Conservador: o menor lado e o payout que limita o
+        break-even dos dois lados."""
+        try:
+            if type(symbol) is not str or symbol not in ALLOWED_PAIRS:
+                return None
+            melhor = None
+            for side in ALLOWED_SIDES:
+                quote = self._issued.get((symbol, side))
+                if quote is None:
+                    continue
+                try:
+                    total = float(self.freshness(quote, symbol, side))
+                except ProposalError:
+                    continue
+                if melhor is None or total < melhor:
+                    melhor = total
+            return melhor
+        except Exception:
+            return None
+
     def freshness(self, quote: Quote, expected_symbol: str, expected_side: str) -> Decimal:
         """Validate quote freshness against own clock.
 
