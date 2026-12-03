@@ -537,6 +537,46 @@ class Orchestrator:
         result = value(*args) if callable(value) else value
         return await result if inspect.isawaitable(result) else result
 
+    @staticmethod
+    def paper_record_rejeicoes() -> int:
+        """Total de rejeicoes de registro paper no processo (fix #128):
+        0 = nenhuma. Leitura do contador falha_memoria; nunca levanta."""
+        try:
+            from engine.data.falha_memoria import contadores
+            return int(contadores().get('paper_cycle_record', 0))
+        except Exception:
+            return 0
+
+    def _registra_posicao_paper(self, *, signal_id, symbol, direction,
+                                regime, payout, votes, decided_ts) -> bool:
+        """Decisao aprovada -> posicao paper. Rejeicao NUNCA passa em
+        silencio (fix #128): journal de erro + contador
+        falha_memoria['paper_cycle_record'] (alerta no status/pulso).
+        A falha nao afeta a decisao. Devolve True quando registra."""
+        try:
+            return bool(self.paper_cycle.record_decision(
+                signal_id=signal_id, symbol=symbol, direction=direction,
+                regime=regime, duration_s=self.duration_s, payout=payout,
+                votes=votes, decided_ts=decided_ts))
+        except Exception as exc:
+            # Contador PRIMEIRO (nunca levanta): a rejeicao conta e
+            # alerta mesmo se o journal estiver indisponivel.
+            import logging
+            log = logging.getLogger('odt.cadeia')
+            try:
+                from engine.data.falha_memoria import registra_falha
+                registra_falha('paper_cycle_record', exc)
+            except Exception as exc_guard:
+                log.warning('paper_cycle_record: contador indisponivel: %s',
+                            exc_guard)
+            try:
+                self._log("error", {"step": "paper_cycle_record",
+                                    "message": str(exc)})
+            except Exception as exc_guard2:
+                log.warning('paper_cycle_record: journal indisponivel: %s',
+                            exc_guard2)
+            return False
+
     def _log(self, kind: str, payload: dict) -> None:
         if self.conn is not None:
             log_journal(self.conn, kind, payload)
@@ -552,12 +592,53 @@ class Orchestrator:
         return {"ai_calls": self.model_adapter.drain_summary()}
 
     async def _payout(self, symbol: str) -> float:
+        """Payout efetivo em convencao TOTAL (stake+lucro), NUNCA 0.0.
+
+        Ordem (fix #128): provider ao vivo (proposta Deriv DEMO) ->
+        cached_payout valido (>1) -> piso forex_min_payout_total
+        (default 1.75) logado. Provider que falha ou devolve valor
+        invalido (nao-finito ou <=1 = taxa) cai no fallback com log,
+        nunca propaga lixo. Todo fallback e logado: nada silencioso.
+        """
+        origem = None
         if self.payout_provider is not None:
-            value = await self._value(self.payout_provider, symbol)
-            if isinstance(value, dict):
-                value = value.get(symbol, value.get("payout", 0.0))
-            return float(value)
-        return float(getattr(self, "cached_payout", 0.0))
+            try:
+                value = await self._value(self.payout_provider, symbol)
+                if isinstance(value, dict):
+                    value = value.get(symbol, value.get("payout", 0.0))
+                value = float(value)
+                if math.isfinite(value) and value > 1.0:
+                    return value
+                origem = 'payout_provider_invalido'
+            except Exception:
+                origem = 'payout_provider_erro'
+        try:
+            cached = float(getattr(self, "cached_payout", 0.0))
+        except Exception:
+            cached = 0.0
+        if math.isfinite(cached) and cached > 1.0:
+            if origem is not None:
+                self._log_payout_fallback(origem, cached)
+            return cached
+        piso = self.forex_min_payout_total
+        if piso is None:
+            try:
+                from engine.config import Settings as _Settings
+                piso = _Settings.model_fields[
+                    'forex_min_payout_total'].default
+            except Exception:
+                piso = 1.75
+        piso = float(piso)
+        self._log_payout_fallback(origem or 'sem_payout_real', piso)
+        return piso
+
+    def _log_payout_fallback(self, origem: str, valor: float) -> None:
+        """Fallback de payout nunca e silencioso: warning + journal."""
+        import logging
+        logging.getLogger('odt.cadeia').warning(
+            'payout_fallback origem=%s valor=%.2f', origem, valor)
+        self._log("payout_fallback", {"origem": origem,
+                                      "valor": round(float(valor), 6)})
 
     def _read_running(self) -> bool:
         """Lê a flag running do engine_state. True = ligado, False = parado."""
@@ -1479,16 +1560,11 @@ class Orchestrator:
             # Escopo paper_price_proxy separado: não é contrato demo confirmado
             # e não liquida a memória verificada. Falha não afeta a decisão.
             if approved and self.paper_cycle is not None:
-                try:
-                    self.paper_cycle.record_decision(
-                        signal_id=str(signal_id), symbol=signal.symbol,
-                        direction=direction.value, regime=regime.value,
-                        duration_s=self.duration_s, payout=float(payout),
-                        votes=decision.votes,
-                        decided_ts=int(self._utc_now().timestamp()))
-                except Exception as exc:
-                    self._log("error", {"step": "paper_cycle_record",
-                                        "message": str(exc)})
+                self._registra_posicao_paper(
+                    signal_id=str(signal_id), symbol=signal.symbol,
+                    direction=direction.value, regime=regime.value,
+                    payout=float(payout), votes=decision.votes,
+                    decided_ts=int(self._utc_now().timestamp()))
 
             # T66: Log final decision consolidada
             if self.decision_logger:

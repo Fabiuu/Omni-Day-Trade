@@ -307,10 +307,20 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
                 capture=observed_evidence_factory(conn)
                 if not callable(capture) or not callable(getattr(capture,'begin',None)):
                     raise ValueError('observed_capture_interface_required')
+            # fix #128: payout_provider = ultima cotacao FRESCA ja
+            # registrada no adaptador de proposta (TOTAL, sem chamada
+            # de rede nova). Sem adaptador = None e o orchestrator cai
+            # no piso logado (nunca 0.0).
+            payout_provider = None
+            if forex_proposal_adapter is not None:
+                async def payout_provider(symbol,
+                                          _ad=forex_proposal_adapter):
+                    return _ad.latest_payout_total(symbol)
             # Always create orchestrator with the config (None or value) - even if paused
             orch = Orchestrator(
                 conn=conn,
                 mode=Mode.OBSERVE,
+                payout_provider=payout_provider,
                 symbols=list(PAIRS),
                 agents=agents,
                 duration_s=900,
@@ -616,7 +626,11 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
             if conn is not None:
                 conn.close()
                 backup = export_database_report(str(db), str(out), format='db', keep=7)
+    # fix #128: rejeicoes de registro paper do processo, visiveis no
+    # report (conta + alerta; 0 = nenhuma). Via Orchestrator: o host
+    # nao ganha import novo (guarda estatica de imports).
     return dict(db_path=str(db), backup=backup, cycles_completed=cycles, execution_allowed=False,
+            paper_record_rejeicoes=Orchestrator.paper_record_rejeicoes(),
             filtered_signals_count=orch.forex_payout_filtered_signals,
             payout_source=payout_source,
             payout_is_live=live_quotes_observed > 0,

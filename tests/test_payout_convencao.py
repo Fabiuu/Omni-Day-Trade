@@ -2,6 +2,7 @@
 decisions.payout e total, confirmado no banco real) nos tres pontos que
 assumiam taxa: raiden_guard_vol, knowledge/prompt do LLM e portas
 binarias legadas (filters/orchestrator). Ver docs da convencao."""
+import json
 import math
 
 import pytest
@@ -115,10 +116,10 @@ def test_backtest_m15_pnl_congelado_identico():
 
 
 @pytest.mark.asyncio
-async def test_gate_corta_antes_do_breakeven_sem_payout_provider(tmp_path):
-    # payout_provider ausente -> payout 0.0 -> gate :1243 veta e faz
-    # continue ANTES do break_even_win_rate: sem votos, sem excecao
-    # (prova de que :1662 não é alcançável com payout inválido)
+async def test_gate_avalia_breakeven_do_piso_sem_payout_provider(tmp_path):
+    # sem provider -> payout = piso 1.75 (fallback logado, nunca 0.0) e o
+    # gate chega ao break_even_win_rate do PISO: fixture forte passa (1 voto)
+    # e o journal registra payout_fallback origem=sem_payout_real
     from test_37_painel_orquestrador_stop import setup_db, FakeAgent
     from test_10_orquestrador import CANDLE_NOW
     from engine.orchestrator import Orchestrator
@@ -130,7 +131,17 @@ async def test_gate_corta_antes_do_breakeven_sem_payout_provider(tmp_path):
     votes = conn.execute(
         "SELECT COUNT(*) FROM votes WHERE agent_name NOT LIKE 'shadow:%'"
     ).fetchone()[0]
-    assert votes == 0
+    assert votes == 1
+    row = conn.execute(
+        "SELECT payload FROM journal WHERE kind='payout_fallback'"
+    ).fetchone()
+    assert row is not None, 'fallback de payout nao foi ao journal'
+    payload = json.loads(row[0])
+    assert payload['origem'] == 'sem_payout_real'
+    assert payload['valor'] == 1.75
+    # a protecao contra payout invalido segue nos guards do record_decision
+    # (0 < payout <= 5) — coberta por
+    # test_numeric_approval_payout_invalido_sem_excecao
 
 
 def test_numeric_approval_payout_invalido_sem_excecao(tmp_path):
