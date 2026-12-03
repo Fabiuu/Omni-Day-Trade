@@ -34,6 +34,8 @@ if __package__ in (None, ''):
 
 from engine.data.deriv_demo_readonly import DemoReadOnlySession, DemoReadOnlyError, PAIRS, CONTRATO_DURACAO_S
 from engine.storage.panel_json import append_panel_cycle_json_debounced
+from engine.storage.ajustes_demo import diff_toggles, le_toggles
+from engine.data.agent_learning import banda_vol_alta
 from engine.execution.executor import install_intent_schema, _tx
 from engine.application.forex_demo_terminal import install_demo_terminal_outbox, apply_demo_profit_table
 from engine.ops.real_executor import RealExecutor
@@ -2873,7 +2875,10 @@ def _motivo_pausa_gate(work_root):
 # sombra; mesma perna, o 2o vira sombra). Proibido/invalido NUNCA vira
 # sombra: sintetico proibido e fora do universo nao se medem.
 _MOTIVOS_SOMBRA_DECISAO_3B = frozenset(
-    {'teto_pares_borda', 'perna_repetida', 'par_ja_em_operacao'})
+    {'teto_pares_borda', 'perna_repetida', 'par_ja_em_operacao',
+     # Itens 1/21 (ordem registrada 03/12): interruptor B - decisao
+     # CALL/PUT em volatilidade extrema vira sombra medida, nao entrada.
+     'vol_extrema_sombra'})
 
 
 def _registrar_sombra_recusados_3b(recusados):
@@ -7975,6 +7980,60 @@ def _payout_total_medio_feeds(feeds):
         if v > 1.0:
             vals.append(v)
     return (sum(vals) / len(vals)) if vals else None
+
+
+_TOGGLES96_ESTADO = {'atual': None}
+
+
+def _toggles96_ciclo(conn, work_root, entry_s):
+    """Itens 1/21 (ordem registrada 03/12): toggles DEMO 96 do Ajustes
+    relidos a cada decisao (fail-closed: ausente/invalido = OFF);
+    mudanca vai ao journal com de->para, epoch e quem. Falha de
+    journal NUNCA derruba o ciclo (padrao medidor)."""
+    atual = le_toggles(work_root)
+    anterior = _TOGGLES96_ESTADO['atual']
+    if anterior is None:
+        _TOGGLES96_ESTADO['atual'] = atual
+        return atual
+    mud = diff_toggles(anterior, atual)
+    if mud:
+        try:
+            from engine.storage.db import log_journal
+            log_journal(conn, 'ajustes_demo_toggle', {
+                'de_para': {k: [v[0], v[1]] for k, v in mud.items()},
+                'quem': 'ajustes-local', 'epoch': int(entry_s)})
+        except Exception:
+            pass
+        _TOGGLES96_ESTADO['atual'] = atual
+    return atual
+
+
+def _banda96_vol(contexts):
+    """Item 21: le regime/ATR/close dos contexts no MESMO formato de
+    _raiden_vol_gate_leitura e responde se esta na faixa de
+    volatilidade extrema (fonte unica do Raiden, sem exigencia de
+    historico). Sem dado suficiente = fora da faixa."""
+    regime = None
+    atr = None
+    close = None
+    for per in (contexts or {}).values():
+        if type(per) is not dict:
+            continue
+        if regime is None and type(per.get('regime')) is str \
+                and per.get('regime'):
+            regime = per['regime']
+        ind = per.get('indicators')
+        if atr is None and type(ind) is dict:
+            v = ind.get('atr_14')
+            if (type(v) in (int, float)
+                    and not isinstance(v, bool) and v > 0):
+                atr = float(v)
+        c = per.get('close')
+        if (close is None and type(c) in (int, float)
+                and not isinstance(c, bool) and c > 0):
+            close = float(c)
+    ratio = (atr / close) if (atr is not None and close) else None
+    return banda_vol_alta(regime, ratio)
 
 
 def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols,
@@ -14564,6 +14623,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         continue
                     _quorum_forcado_lado = None
                     _desempate_motivo = None
+                    # Itens 1/21: toggles DEMO 96 do Ajustes (relidos
+                    # por decisao; mudanca registrada no journal).
+                    _toggles96 = _toggles96_ciclo(conn, work_root, entry_s)
                     if _fallback_este:
                         _ap = _aprovados_borda.get(symbol) or {}
                         _quorum_forcado_lado = _ap.get('quorum_forcado')
@@ -14668,6 +14730,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                          and auth.get('account_type') == 'demo')
                                      else None)
                         if _perfil_demo96_ativo(args, _conta_nq):
+                            # Itens 1/21 (ordem registrada 03/12):
+                            # interruptor A ligado = a entrada forcada
+                            # sem quorum fica DESLIGADA mesmo no DEMO 96
+                            # (o no_quorum segue o fluxo normal).
+                            if _toggles96['demo96_sem_entradas_forcadas']:
+                                log_cycle(symbol=symbol, approved=False,
+                                          gate_reason=(
+                                              'no_quorum_toggle_ajustes'))
+                                _entries_puladas.add(entry_s)
+                                continue
                             # decisão registrada: entrada SEMPRE - maioria,
                             # soma de confianca no empate, TimeMachine
                             # no empate total.
@@ -14710,6 +14782,32 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                  if getattr(selection, 'result', None)
                                  in ('CALL', 'PUT')
                                  else _quorum_forcado_lado)
+                    # Itens 1/21: interruptor B - no DEMO 96, decisao
+                    # CALL/PUT em volatilidade extrema (faixa do Raiden,
+                    # fonte unica) vira SOMBRA medida em vez de entrada.
+                    if (_toggles96['demo96_vol_extrema_sombra']
+                            and direction in ('CALL', 'PUT')
+                            and _perfil_demo96_ativo(
+                                args,
+                                'DEMO'
+                                if (auth.get('environment') == 'demo'
+                                    and auth.get('verified') is True
+                                    and auth.get('account_type') == 'demo')
+                                else None)
+                            and _banda96_vol(contexts)):
+                        try:
+                            _persist_sombra_decisao_3b(
+                                conn, symbol=symbol, direction=direction,
+                                epoch=int(entry_s),
+                                motivo='vol_extrema_sombra')
+                        except Exception:
+                            refusals.record(
+                                reason='sombra_vol_extrema_persist_falhou')
+                        log_cycle(symbol=symbol, direction=direction,
+                                  approved=False,
+                                  gate_reason='vol_extrema_sombra')
+                        _entries_puladas.add(entry_s)
+                        continue
                     if (getattr(args, 'export_votes_jsonl', False)
                             and direction in ('CALL', 'PUT')):
                         # update1 (passo 3, Quadro 30/11): export com o
@@ -14911,7 +15009,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # do continuo 06:45, PAYOUT_BELOW_MIN com o feed em
                     # 1,77). Piso da reserva = 1 (neutro) com o perfil
                     # DEMO 96 autenticado; fora dele, piso duro 1.75.
-                    _demo96_sem_veto = _perfil_demo96_ativo(args, _conta_rt)
+                    # Itens 1/21: interruptor A ligado = sem override
+                    # de piso nem troca de par (piso duro volta a valer).
+                    _demo96_sem_veto = (
+                        _perfil_demo96_ativo(args, _conta_rt)
+                        and not _toggles96['demo96_sem_entradas_forcadas'])
                     if _abaixo_piso:
                         # v22x4 hotfix 9b (decisão registrada): diagnostico
                         # do override no log (conta que chegou, motivo
@@ -14926,6 +15028,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             override_motivo=_override_motivo,
                             candidatos_payouts=_override_cands)
                     if (_abaixo_piso and not _override_piso
+                            and not _toggles96['demo96_sem_entradas_forcadas']
                             and _perfil_demo96_ativo(args, _conta_rt)):
                         # v22x4 hotfix 9b (decisão registrada): no DEMO 96 o
                         # veto por payout NUNCA termina sem entrada.

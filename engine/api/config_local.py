@@ -63,6 +63,10 @@ _CHAVES_PREFS = {
     'termos_cboe': bool,
     'concluida': bool,
     'callmebot_phone': str,
+    # Itens 1/21 (ordem registrada 03/12): interruptores DEMO 96,
+    # DESLIGADOS por padrao, lidos pelo runner a cada ciclo.
+    'demo96_sem_entradas_forcadas': bool,
+    'demo96_vol_extrema_sombra': bool,
 }
 _PREFS_PADRAO = {
     'pasta_backup': 'Google Drive',
@@ -71,6 +75,8 @@ _PREFS_PADRAO = {
     'termos_cboe': False,
     'concluida': False,
     'callmebot_phone': '',
+    'demo96_sem_entradas_forcadas': False,
+    'demo96_vol_extrema_sombra': False,
 }
 
 
@@ -185,8 +191,26 @@ async def _token_do_corpo(request: Request) -> str:
     return token
 
 
-def add_rotas(app: FastAPI) -> None:
+_HOSTS_LOOPBACK = frozenset({'127.0.0.1', 'localhost', '::1'})
+
+
+def host_loopback(host) -> bool:
+    """Itens 1/21 (ordem registrada 03/12): as rotas de ESCRITA do
+    Ajustes (POST /config/*) so podem existir num servidor preso ao
+    loopback."""
+    return host in _HOSTS_LOOPBACK
+
+
+def add_rotas(app: FastAPI, host: str) -> None:
     """Registra as rotas da Configuracao Inicial (app local instalado)."""
+    # Itens 1/21 (ordem registrada 03/12): defesa em profundidade do
+    # bind loopback - o entry do painel valida o --host e publica o
+    # valor REAL do uvicorn em painel_readonly.BIND_HOST; aqui a
+    # montagem RECUSA host nao-loopback, mesmo que outro entry monte
+    # estas rotas. host OBRIGATORIO (sem default: um default loopback
+    # deixaria a validacao passar com o uvicorn em 0.0.0.0).
+    if not host_loopback(host):
+        raise ValueError('host_fora_de_loopback_recusado:%s' % host)
     from engine.application import windows_credential as cred
 
     @app.get('/config/token-demo/status')

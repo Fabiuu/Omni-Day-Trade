@@ -39,7 +39,7 @@ def instalacao(tmp_path):
 @pytest.fixture()
 def api():
     a = FastAPI()
-    cl.add_rotas(a)
+    cl.add_rotas(a, host='127.0.0.1')
     return TestClient(a)
 
 

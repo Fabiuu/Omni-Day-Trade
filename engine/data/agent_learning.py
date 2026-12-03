@@ -767,6 +767,16 @@ def consolidado_para_prompt(consolidado, *, symbol=None, dias=3):
 
 _RAIDEN_VOL_LIMIAR = 0.004  # mesmo limiar ATR/close do filtro legado
 
+# Item 21 (ordem registrada 03/12): a faixa de volatilidade extrema e a
+# MESMA do Raiden (fonte unica, sem exigencia de historico de 30 trades
+# no consumidor). Alias publico para nao importar o privado.
+VOL_ALTA_LIMIAR = _RAIDEN_VOL_LIMIAR
+
+
+def banda_vol_alta(regime, atr_ratio):
+    """Alias publico de _banda_vol_alta (item 21, fonte unica)."""
+    return _banda_vol_alta(regime, atr_ratio)
+
 
 def _banda_vol_alta(regime, atr_ratio):
     """Faixa de volatilidade alta: regime 'volatile' ou ATR/close acima

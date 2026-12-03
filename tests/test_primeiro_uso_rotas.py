@@ -15,7 +15,7 @@ def api(tmp_path, monkeypatch):
     monkeypatch.setenv('OMNIDAYT_FOREX_ROOT', str(tmp_path))
     monkeypatch.setattr(cred, 'ler_credencial', lambda alvo: None)
     a = FastAPI()
-    cl.add_rotas(a)
+    cl.add_rotas(a, host='127.0.0.1')
     return TestClient(a)
 
 
