@@ -378,6 +378,80 @@ def _conta_fallback(componente, exc=None):
 
 
 _ACERTO_CACHE = {}
+_LAT_CACHE = {}
+
+# Item 13 rev4 (fase A, ordem 03/12): medicao de latencia no status -
+# SO MEDIR, sem mexer no runner: le timestamps ja gravados (signals/
+# order_intents/orders) e agrega por engine.data.latencia_medicao.
+LATENCIA_JANELA_OPS = 200        # ultimas ops DEMO compradas/liquidadas
+LATENCIA_P95_TOTAL_ALERTA_S = 3.0  # p95 sinal->preenchimento: alerta
+# (valor INICIAL aprovado 03/12; recalibrar com o p95 real do soak DEMO)
+
+
+def _latencia_cache(db_path, agora):
+    """Item 13 rev4 (fase A): p50/p95 por etapa da compra (borda ->
+    intencao -> preenchimento + slippage) nas ultimas LATENCIA_JANELA_OPS
+    ops, SOMENTE LEITURA (sqlite mode=ro), cache 60 s como
+    _acerto_cache. Origem separada (item A): so conta='DEMO' e estados
+    bought/settled. Par intencao<->ordem por contract_id; contrato
+    ausente de qualquer lado = op fora (fail-closed, nunca inventa).
+    db_path None/ausente ou falha = None com fallback contado, nunca
+    derruba o status.
+    RESOLUCAO (condicao do dono 03/12): signals.epoch e epoch_open sao
+    SEGUNDOS inteiros; created_ms e MILISSEGUNDOS (dividido por 1000 so
+    dentro do modulo). borda_intencao_s e o total tem precisao de ~1 s
+    (p50 abaixo de ~1 s e IMPRECISO - leitura de ordem, nao de
+    fracasso); intencao_preenchimento_s herda a precisao de ms da
+    intencao. LATENCIA_P95_TOTAL_ALERTA_S=3.0 e o valor INICIAL;
+    recalibrar com o p95 real do soak DEMO."""
+    chave = str(db_path)
+    ant = _LAT_CACHE.get(chave)
+    if ant is not None and 0 <= agora - ant[0] < 60:
+        return ant[1]
+    out = None
+    try:
+        if db_path:
+            from engine.data.latencia_medicao import resumo
+            from scripts.acerto_direcional import _ro
+            conn = _ro(str(db_path))
+            try:
+                rows = conn.execute(
+                    'SELECT s.epoch, i.created_ms, o.epoch_open,'
+                    ' i.ask_price, o.buy_price'
+                    ' FROM order_intents i'
+                    ' JOIN decisions d ON d.id = i.decision_id'
+                    ' JOIN signals s ON s.id = d.signal_id'
+                    ' JOIN orders o ON o.decision_id = i.decision_id'
+                    ' AND o.contract_id = i.contract_id'
+                    " WHERE i.state IN ('bought','settled')"
+                    " AND d.conta = 'DEMO'"
+                    ' ORDER BY i.created_ms DESC LIMIT ?',
+                    (LATENCIA_JANELA_OPS,)).fetchall()
+            finally:
+                conn.close()
+            regs = [{'signal_epoch': r[0], 'intent_ms': r[1],
+                     'fill_epoch': r[2], 'ask_price': r[3],
+                     'buy_price': r[4]} for r in rows]
+            por_etapa = resumo(regs)
+            n_reg = por_etapa.pop('registros')
+            # total sinal->preenchimento pela MESMA matematica pinada do
+            # modulo: com intent_ms=0, intencao_preenchimento_s =
+            # fill_epoch - 0 = total. Colunas NOT NULL: sem None aqui.
+            tot = resumo([{'intent_ms': 0, 'fill_epoch': r[2] - r[0]}
+                          for r in rows])['intencao_preenchimento_s']
+            p95 = None if tot is None else tot.get('p95')
+            out = {'janela_ops': n_reg, 'por_etapa': por_etapa,
+                   'total': tot,
+                   'alerta_p95_total_s': LATENCIA_P95_TOTAL_ALERTA_S,
+                   'alerta': (None if p95 is None else
+                              p95 > LATENCIA_P95_TOTAL_ALERTA_S),
+                   'conta': 'DEMO'}
+            out = json.loads(json.dumps(out, allow_nan=False))
+    except Exception as _e:
+        _conta_fallback('latencia_medicao', _e)
+        out = None
+    _LAT_CACHE[chave] = (agora, out)
+    return out
 
 
 def _acerto_cache(db_path, agora):
@@ -750,7 +824,11 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             # A5 (dono, 1o update): chave ADITIVA; None quando o relay
             # nao recebe db_path (instalado antigo) ou a leitura falha -
             # a UI nao mostra a secao, nunca inventa numero.
-            'acerto_direcional': _acerto_cache(db_path, int(utc()))}
+            'acerto_direcional': _acerto_cache(db_path, int(utc())),
+            # Item 13 rev4 (fase A): chave ADITIVA; None quando o relay
+            # nao recebe db_path ou a leitura falha - a UI nao mostra a
+            # secao, nunca inventa numero.
+            'latencia': _latencia_cache(db_path, int(utc()))}
     if warming_up:
         _status['warming_up'] = warming_up
     if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:
