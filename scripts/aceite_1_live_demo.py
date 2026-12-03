@@ -35,6 +35,7 @@ if __package__ in (None, ''):
 from engine.data.deriv_demo_readonly import DemoReadOnlySession, DemoReadOnlyError, PAIRS, CONTRATO_DURACAO_S
 from engine.storage.panel_json import append_panel_cycle_json_debounced
 from engine.storage.ajustes_demo import diff_toggles, le_toggles
+from engine.storage import streak_stake
 from engine.data.agent_learning import banda_vol_alta
 from engine.data.dolar_contexto_medicao import (
     le_flag_dolar_amplo_medicao, mede_dolar_contexto)
@@ -11014,6 +11015,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # DTWEXBGS diaria - NAO e o DXY; rotulo dolar_amplo_fed).
             # So registro/exibicao, zero voto.
             'dolar_contexto',
+            # Item 15 (ordem registrada 03/12): redutor de stake por
+            # streak de perdas - journal de->para da reducao.
+            'stake_de', 'stake_para', 'streak_perdas', 'stake_piso_minimo',
             # issue 70 fatia 2b (criterio do dono): resultado da
             # reconciliacao do recibo perdido e o ask da proposta gravado
             # a parte para auditoria (o recibo leva o buy_price REAL).
@@ -12556,6 +12560,28 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # Benigno por desenho: o buy preenche ao ask da
                         # proposta (ja validada), price e so o teto.
                         _stake_atual, _ = _stake_config_ler(work_root)
+                        # Item 15 (ordem registrada 03/12): streak de 3
+                        # perdas consecutivas = metade do stake ate a
+                        # ULTIMA das janelas (1h, 5 edges); NUNCA
+                        # aumenta; piso US$0,35 com stake_piso_minimo no
+                        # journal. Flag ODT_FLAG_STREAK_STAKE default
+                        # DESLIGADA (excecao explicita no framework);
+                        # invalida = recusa o episodio. DEMO only: no
+                        # REAL quem valida o stake e o guard.
+                        if getattr(args, 'expected_env', 'demo') != 'real':
+                            try:
+                                _lig15 = streak_stake.le_flag_streak_stake()
+                            except ValueError as _e15:
+                                refusals.record(reason=str(_e15))
+                                log_cycle(symbol=symbol, direction=direction,
+                                          approved=True,
+                                          gate_reason=str(_e15))
+                                _marca_decisao_abortada(conn, did, str(_e15))
+                                return 'retry_borda'
+                            if _lig15:
+                                _stake_atual = streak_stake.aplica(
+                                    conn, _stake_atual, agora=utc(),
+                                    log=log_cycle, symbol=symbol)
                         # v22x36g (assistente): REAL ligado => o guard
                         # valida ANTES de cada buy (limite atingido ou
                         # qualquer erro PARA o REAL: sem buy) e o price

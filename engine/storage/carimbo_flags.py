@@ -6,14 +6,15 @@ from __future__ import annotations
 
 from typing import Dict, Mapping
 
-from engine.storage.flags_episodio import FLAG_PATTERN, FLAGS_VALIDAS
+from engine.storage.flags_episodio import (
+    FLAG_PATTERN, FLAGS_DEFAULT_DESLIGADA, FLAGS_VALIDAS)
 
 _VERDADE = ('true', '1', 'yes', 'on')
 _FALSO = ('false', '0', 'no', 'off')
 
 
 def carimbo_flags(env: Mapping[str, str]) -> Dict[str, bool]:
-    flags = {f: True for f in FLAGS_VALIDAS}
+    flags = {f: f not in FLAGS_DEFAULT_DESLIGADA for f in FLAGS_VALIDAS}
     for k, v in env.items():
         if not FLAG_PATTERN.match(k):
             continue

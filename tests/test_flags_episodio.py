@@ -2,7 +2,7 @@
 import os
 import tempfile
 
-from engine.storage.flags_episodio import FlagsEpisodio, FLAG_PATTERN, FLAGS_VALIDAS
+from engine.storage.flags_episodio import FlagsEpisodio, FLAG_PATTERN, FLAGS_VALIDAS, FLAGS_DEFAULT_DESLIGADA
 
 
 def test_flags_default_ligada():
@@ -19,10 +19,12 @@ def test_flags_default_ligada():
         try:
             resultado = flags.flags_default()
             
-            # Todas flags validas devem estar True por default
+            # True por default, exceto a excecao FLAGS_DEFAULT_DESLIGADA
+            # (aprovada 05:52:36, ordem registrada 03/12): nasce False.
             assert len(resultado) == len(FLAGS_VALIDAS)
             for flag in FLAGS_VALIDAS:
-                assert resultado[flag] == True, f"Flag {flag} deve ser True por default"
+                esperado = flag not in FLAGS_DEFAULT_DESLIGADA
+                assert resultado[flag] == esperado, f"Flag {flag} default {esperado}"
             
         finally:
             # Restaura variaveis de ambiente
@@ -111,9 +113,11 @@ def test_flags_padrao_sem_env():
         
         resultado = flags.valida_flags_episodio('episodio_teste')
         
-        # Todas flags devem estar True (padrao)
+        # True quando ausente, exceto a excecao FLAGS_DEFAULT_DESLIGADA
+        # (aprovada 05:52:36, ordem registrada 03/12): nasce False.
         for flag in FLAGS_VALIDAS:
-            assert resultado.get(flag) == True, f"Flag {flag} deve ser True quando ausente"
+            esperado = flag not in FLAGS_DEFAULT_DESLIGADA
+            assert resultado.get(flag) == esperado, f"Flag {flag} ausente = {esperado}"
 
 
 def test_flags_registro_por_episodio():

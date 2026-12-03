@@ -27,6 +27,14 @@ FLAGS_VALIDAS = {
     'ODT_FLAG_ENABLE_QUORUM_CHECK',
     'ODT_FLAG_ENABLE_PROFIT_FLOOR',
     'ODT_FLAG_ENABLE_RISK_MANAGEMENT',
+    'ODT_FLAG_STREAK_STAKE',
+}
+
+# EXCECAO aprovada (05:52:36, ordem registrada 03/12): flags que mexem em
+# decisao/dinheiro nascem DESLIGADAS, nao LIGADAS. Valor invalido segue
+# RECUSANDO o episodio (a regra do framework nao muda).
+FLAGS_DEFAULT_DESLIGADA = {
+    'ODT_FLAG_STREAK_STAKE',
 }
 
 
@@ -144,11 +152,11 @@ class FlagsEpisodio:
             raise
     
     def flags_default(self) -> Dict[str, bool]:
-        """Flags padrao (todas LIGADAS quando ausente)."""
+        """Flags padrao: LIGADAS quando ausente, exceto as da excecao
+        FLAGS_DEFAULT_DESLIGADA (aprovada 05:52:36): nascem DESLIGADAS."""
         default_flags = {}
         for flag in FLAGS_VALIDAS:
-            # Se flag nao existe no env, default = True
-            default_flags[flag] = True
+            default_flags[flag] = flag not in FLAGS_DEFAULT_DESLIGADA
         return default_flags
 
 
