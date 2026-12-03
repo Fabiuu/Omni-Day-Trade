@@ -4,7 +4,7 @@
 # Regra: roda os testes de docs/inventario INTEIROS (lista abaixo), nao so a
 # regeneracao. Falhou qualquer passo = nao abre o PR.
 #   bash scripts/pre_pr.sh [base]     # base padrao: origin/main
-set -u
+set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 BASE="${1:-origin/main}"

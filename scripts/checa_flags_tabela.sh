@@ -5,7 +5,7 @@
 # divergir do arquivo commitado, FALHA - flag nova/movida exige regerar
 # e commitar a tabela no mesmo commit. Usada pelo hook pre-commit
 # (scripts/hooks/pre-commit) e pelo ci-dev (mesma chamada).
-set -u
+set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 

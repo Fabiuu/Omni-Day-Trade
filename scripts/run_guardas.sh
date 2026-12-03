@@ -16,7 +16,7 @@
 #   bash scripts/run_guardas.sh              # confere piso + roda a suite
 #   bash scripts/run_guardas.sh --grava-piso # roda; se VERDE, grava o
 #                                            # novo piso (commitar o arquivo)
-set -u
+set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
