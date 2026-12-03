@@ -538,6 +538,7 @@ class TestPaperSessionRunner:
         assert "NÃO é conta DEMO autenticada" in report
         assert "confidence 0.8/0.6" in report
         assert "payout 1.95 (total; taxa 0.95) são ASSUMIDOS" in report
+        assert "Payout assumido: 1.95 (total; taxa 0.95) para R_100 rise/fall" in report
 
     @pytest.mark.asyncio
     async def test_runner_pnl_unit_is_payout_points_not_currency(self):

@@ -827,7 +827,7 @@ class PaperSessionRunner:
         lines.append("• Sessão em modo PAPER/synthetic_proxy (simulação por preço, proxy=True, calibrated=False)")
         lines.append("• Stream público da Deriv (wss://ws.derivws.com), sem token, sem authorize (conta virtual)")
         lines.append("• Ciclo paper: engine.jobs.paper_cycle.PaperCycle + paper_reconciler")
-        lines.append("• Payout assumido: 0.95 (95%) para R_100 rise/fall")
+        lines.append("• Payout assumido: 1.95 (total; taxa 0.95) para R_100 rise/fall")
         lines.append("• ORIGEM DAS DECISÕES: PAPER/synthetic_proxy (CALL/PUT alternado, votos fictícios)")
         lines.append("  – NÃO é orquestrador/ecossistema, NÃO é conta DEMO autenticada")
         lines.append("  – confidence 0.8/0.6 e payout 1.95 (total; taxa 0.95) são ASSUMIDOS para demonstração")
