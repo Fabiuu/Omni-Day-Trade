@@ -31,6 +31,7 @@ _COLLECT_PARALLEL_IDS = frozenset((
 _COLLECT_PARALLEL_CONCURRENCY = 3
 from decimal import Decimal, InvalidOperation
 from engine.config import get_settings
+from engine.storage.payout_sinal_medicao import le_flag_item11, mede_payout_sinal
 
 def _asset_class_for_symbol(symbol: str) -> str:
     """Return the asset class for a trading symbol."""
@@ -214,6 +215,9 @@ class Orchestrator:
         self.calendar = calendar
         self.payout_provider = payout_provider
         self.day_state = day_state
+        # Origem do ultimo payout efetivo devolvido por _payout
+        # ('provider', 'cached' ou 'piso'; None antes da 1a chamada).
+        self._ultimo_payout_origem = None
         self.duration_s = duration_s
         self.margin = margin
         self.alert_queue = alert_queue
@@ -632,6 +636,7 @@ class Orchestrator:
                     value = value.get(symbol, value.get("payout", 0.0))
                 value = float(value)
                 if math.isfinite(value) and value > 1.0:
+                    self._ultimo_payout_origem = 'provider'
                     return value
                 origem = 'payout_provider_invalido'
             except Exception:
@@ -643,6 +648,7 @@ class Orchestrator:
         if math.isfinite(cached) and cached > 1.0:
             if origem is not None:
                 self._log_payout_fallback(origem, cached)
+            self._ultimo_payout_origem = 'cached'
             return cached
         piso = self.forex_min_payout_total
         if piso is None:
@@ -654,6 +660,7 @@ class Orchestrator:
                 piso = 1.75
         piso = float(piso)
         self._log_payout_fallback(origem or 'sem_payout_real', piso)
+        self._ultimo_payout_origem = 'piso'
         return piso
 
     def _log_payout_fallback(self, origem: str, valor: float) -> None:
@@ -885,6 +892,39 @@ class Orchestrator:
                         raw_payout=str(chosen.payout), ask_price=str(chosen.ask_price), payout_total=str(ratio))
                 except Exception:
                     chosen = None
+                # Item 11 (medicao pura, LIGADA por padrao): compara o payout
+                # cotado do contrato do sinal com o payout que a decisao de
+                # fato usou (candidate.payout, do _payout com origem). So
+                # registra: divergencia vira chave aditiva no audit +
+                # evento 'payout_divergente' contado; NUNCA bloqueia nem
+                # altera a decisao. Flag invalida: recusa o valor, cai no
+                # default ligado com erro logado claro, sem derrubar o ciclo.
+                if chosen is not None:
+                    _lig11, _err11 = le_flag_item11()
+                    if _err11 is not None:
+                        import logging
+                        logging.getLogger(__name__).error('%s', _err11)
+                        self._log('item11_flag_invalida', dict(
+                            decision_id=scope['decision_id'], symbol=symbol, erro=_err11))
+                    if _lig11:
+                        try:
+                            _m11 = mede_payout_sinal(
+                                ratio, fonte='deriv_proposal',
+                                usado=getattr(candidate, 'payout', None),
+                                origem_usado=getattr(self, '_ultimo_payout_origem', None),
+                                duration_s=getattr(candidate, 'duration_s', 0))
+                            if _m11 is not None:
+                                payout_log['payout_sinal'] = _m11
+                                if _m11['divergente']:
+                                    self._payout_divergente_count = getattr(
+                                        self, '_payout_divergente_count', 0) + 1
+                                    self._log('payout_divergente', dict(
+                                        decision_id=scope['decision_id'], symbol=symbol,
+                                        contador=self._payout_divergente_count, **_m11))
+                        except Exception as _exc11:
+                            self._log('item11_medicao_erro', dict(
+                                decision_id=scope['decision_id'], symbol=symbol,
+                                error=str(_exc11)))
             # Proposal waits are part of the final latency and candle/entry checks.
             final_stamp = stamp()
             if final_stamp < end:raise ValueError('forex_clock_regressed')

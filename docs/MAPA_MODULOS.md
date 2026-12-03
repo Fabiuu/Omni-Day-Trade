@@ -367,6 +367,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/storage/carimbo_flags.py` [sem-import]: (a) carimbo das FLAGS_VALIDAS por episodio a partir do env; fail-closed em flag desconhecida/valor invalido; sem wiring. {F2; so testes importam}
 - `engine/storage/medidor_estatistica.py` [sem-import]: Estatistica pura do medidor: breakeven(payout)=1/(1+payout), intervalo de Wilson, payout observado. {F2 (i); so testes importam}
 - `engine/storage/medidor_flags.py` [sem-import]: (F2) medidor por flag, SOMENTE LEITURA; junta order_intents a episodio_flags; falha aberta, nunca levanta. {so testes importam}
+- `engine/storage/payout_sinal_medicao.py`: Medicao pura do payout do sinal (item 11): compara cotado do contrato com o usado na decisao (convencao TOTAL), tolerancia 0,05 constante, flag ODT_ITEM11_PAYOUT_SINAL ligada por padrao; so registra no journal/audit, NUNCA bloqueia. {classe A: importada por engine/orchestrator.py no ciclo forex}
 - `engine/storage/raiox_operacao.py` [sem-import]: (g)+(h) raio-x imutavel por operacao (hash sha256 canonico), versao por operacao e verificador (campo ausente, dado futuro, payout divergente, duplicada). {F2; so testes importam}
 - `engine/storage/relatorio_breakeven.py` [sem-import]: (i) relatorio acerto vs breakeven 1/(1+payout) com IC de Wilson; vereditos acima/abaixo/inconclusivo/amostra_curta/sem_payout; SOMENTE LEITURA. {F2; so testes importam}
 - `engine/storage/forex_agent_settlement_json.py`: Per-agent settlement memory mirror; never fabricates votes or outcomes.
