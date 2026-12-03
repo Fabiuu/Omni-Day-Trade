@@ -65,6 +65,7 @@ tests/test_gdelt_events_janela_fixa.py
 tests/test_gdelt_events_saude_passo.py
 tests/test_golden_borda_off_byte_a_byte.py
 tests/test_guarda_fallbacks_ast.py
+tests/test_guarda_golden_replay_so_em_fixtures.py
 tests/test_guarda_is_symlink_ratchet.py
 tests/test_guarda_lock_unico.py
 tests/test_guarda_lock_unico_coletor.py
