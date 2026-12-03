@@ -66,6 +66,12 @@ def main(argv=None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8100)
     args = parser.parse_args(argv)
+    # Itens 1/21 (ordem registrada 03/12): o painel (que com
+    # OMNIDAYT_CONFIG_LOCAL=1 monta as rotas de escrita do Ajustes)
+    # NUNCA escuta fora de loopback. Host nao-loopback = recusa
+    # fail-closed, sem subir o servidor.
+    if args.host not in ('127.0.0.1', 'localhost', '::1'):
+        parser.error('host_fora_de_loopback_recusado:%s' % args.host)
     root = os.getenv("OMNIDAYT_FOREX_ROOT") or os.getcwd()
     os.makedirs(root, exist_ok=True)
     log_path = os.path.join(root, LOG_NOME)

@@ -63,6 +63,10 @@ _CHAVES_PREFS = {
     'termos_cboe': bool,
     'concluida': bool,
     'callmebot_phone': str,
+    # Itens 1/21 (ordem registrada 03/12): interruptores DEMO 96,
+    # DESLIGADOS por padrao, lidos pelo runner a cada ciclo.
+    'demo96_sem_entradas_forcadas': bool,
+    'demo96_vol_extrema_sombra': bool,
 }
 _PREFS_PADRAO = {
     'pasta_backup': 'Google Drive',
@@ -71,6 +75,8 @@ _PREFS_PADRAO = {
     'termos_cboe': False,
     'concluida': False,
     'callmebot_phone': '',
+    'demo96_sem_entradas_forcadas': False,
+    'demo96_vol_extrema_sombra': False,
 }
 
 
