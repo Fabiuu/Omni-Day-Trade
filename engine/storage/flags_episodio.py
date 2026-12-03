@@ -27,13 +27,14 @@ FLAGS_VALIDAS = {
     'ODT_FLAG_ENABLE_QUORUM_CHECK',
     'ODT_FLAG_ENABLE_PROFIT_FLOOR',
     'ODT_FLAG_ENABLE_RISK_MANAGEMENT',
+    'ODT_FLAG_EXPOSICAO_MOEDA',
     'ODT_FLAG_STREAK_STAKE',
 }
 
 # EXCECAO aprovada (05:52:36, ordem registrada 03/12): flags que mexem em
 # decisao/dinheiro nascem DESLIGADAS, nao LIGADAS. Valor invalido segue
 # RECUSANDO o episodio (a regra do framework nao muda).
-FLAGS_DEFAULT_DESLIGADA = {
+FLAGS_DEFAULT_DESLIGADA = {'ODT_FLAG_EXPOSICAO_MOEDA', 
     'ODT_FLAG_STREAK_STAKE',
 }
 

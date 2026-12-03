@@ -299,3 +299,284 @@ def test_exposicao_moeda_5_call_passa_gbp_oposto():
         # Deve passar: GBP oposto cancela parcialmente
         assert aprovado == True
         assert motivo is None
+
+
+def test_liquidado_libera_moeda():
+    """Contrato frxEURUSD CALL DEMO com state 'won' não conta como exposição: nova CALL frxGBPUSD PASSA."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD com state 'won' (liquidada)
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'won',  # Liquidada, não conta para exposição
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Nova ordem: CALL frxGBPUSD
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        aprovado, motivo = verifica(db_path, 'DEMO', 'frxGBPUSD', 'CALL')
+        
+        # Deve passar: exposição anterior liquidada não bloqueia
+        assert aprovado == True
+        assert motivo is None
+
+def test_falha_leitura_recusa():
+    """db_path inexistente -> aprovado False e motivo não-vazio (fail-closed)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Arquivo que não existe
+        db_path_inexistente = tmp_path / "nao_existe.db"
+        
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        aprovado, motivo = verifica(db_path_inexistente, 'DEMO', 'frxEURUSD', 'CALL')
+        
+        # Deve recusar: fail-closed
+        assert aprovado == False
+        assert motivo is not None and len(motivo) > 0
+        
+        # Banco sem tabelas (arquivo sqlite vazio)
+        db_vazio = tmp_path / "vazio.db"
+        conn = sqlite3.connect(db_vazio)
+        conn.close()  # Arquivo criado mas sem tabelas
+        
+        aprovado, motivo = verifica(db_vazio, 'DEMO', 'frxEURUSD', 'CALL')
+        
+        # Deve recusar: fail-closed
+        assert aprovado == False
+        assert motivo is not None and len(motivo) > 0
+
+def test_contas_nunca_somam():
+    """No MESMO banco, contas diferentes não se afetam."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD em conta DEMO
+        contrato_demo = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_demo])
+        
+        # Nova ordem: CALL frxGBPUSD em conta REAL
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        aprovado, motivo = verifica(db_path, 'REAL', 'frxGBPUSD', 'CALL')
+        
+        # Deve passar: contas diferentes não se afetam
+        assert aprovado == True
+        assert motivo is None
+        
+        # Teste inverso: ordem em REAL não bloqueia DEMO
+        contrato_real = {
+            'contract_id': 2,
+            'state': 'bought',
+            'decision_id': 2,
+            'signal_id': 2,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'REAL'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_real])
+        
+        aprovado, motivo = verifica(db_path, 'DEMO', 'frxGBPUSD', 'CALL')
+        
+        # Deve passar: contas diferentes não se afetam
+        assert aprovado == True
+        assert motivo is None
+
+def test_simbolo_fora_universo():
+    """symbol 'frxXAUUSD' (ou outro fora dos 25) -> aprovado False, motivo não-vazio."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD (dentro do universo)
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Nova ordem: symbol fora do universo
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        aprovado, motivo = verifica(db_path, 'DEMO', 'frxXAUUSD', 'CALL')
+        
+        # Deve recusar: symbol fora do universo
+        assert aprovado == False
+        assert motivo is not None and len(motivo) > 0
+
+def test_flag_default_off():
+    """Sem a flag -> False."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Testar sem a flag (ambiente limpo)
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        # Tentar importar a função de flags
+        try:
+            from engine.storage.exposicao_moeda import le_flag_exposicao_moeda
+        except ImportError:
+            pytest.fail("funcao ainda nao implementada")
+        
+        # Verificar comportamento default (sem flag)
+        assert le_flag_exposicao_moeda() == False
+
+def test_flag_liga():
+    """{'ODT_FLAG_EXPOSICAO_MOEDA':'1'} -> True."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Testar com flag ligada
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        # Tentar importar a função de flags
+        try:
+            from engine.storage.exposicao_moeda import le_flag_exposicao_moeda
+        except ImportError:
+            pytest.fail("funcao ainda nao implementada")
+        
+        # Simular flag ligada (valor '1')
+        import os
+        os.environ['ODT_FLAG_EXPOSICAO_MOEDA'] = '1'
+        
+        try:
+            assert le_flag_exposicao_moeda() == True
+        finally:
+            # Limpar variável de ambiente
+            if 'ODT_FLAG_EXPOSICAO_MOEDA' in os.environ:
+                del os.environ['ODT_FLAG_EXPOSICAO_MOEDA']
+
+def test_flag_desliga():
+    """'0' -> False."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Testar com flag desligada
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        # Tentar importar a função de flags
+        try:
+            from engine.storage.exposicao_moeda import le_flag_exposicao_moeda
+        except ImportError:
+            pytest.fail("funcao ainda nao implementada")
+        
+        # Simular flag desligada (valor '0')
+        import os
+        os.environ['ODT_FLAG_EXPOSICAO_MOEDA'] = '0'
+        
+        try:
+            assert le_flag_exposicao_moeda() == False
+        finally:
+            # Limpar variável de ambiente
+            if 'ODT_FLAG_EXPOSICAO_MOEDA' in os.environ:
+                del os.environ['ODT_FLAG_EXPOSICAO_MOEDA']
+
+def test_flag_invalida():
+    """Valor inválido ('banana') -> pytest.raises(ValueError)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        
+        # Ordem existente: CALL frxEURUSD
+        contrato_existente = {
+            'contract_id': 1,
+            'state': 'bought',
+            'decision_id': 1,
+            'signal_id': 1,
+            'symbol': 'frxEURUSD',
+            'direction': 'CALL',
+            'conta': 'DEMO'
+        }
+        
+        db_path = _db_abertas(tmp_path, [contrato_existente])
+        
+        # Testar com flag inválida
+        verifica = _mod()
+        assert verifica is not None, "modulo ainda nao implementado"
+        
+        # Tentar importar a função de flags
+        try:
+            from engine.storage.exposicao_moeda import le_flag_exposicao_moeda
+        except ImportError:
+            pytest.fail("funcao ainda nao implementada")
+        
+        # Simular flag inválida (valor 'banana')
+        import os
+        os.environ['ODT_FLAG_EXPOSICAO_MOEDA'] = 'banana'
+        
+        try:
+            with pytest.raises(ValueError):
+                le_flag_exposicao_moeda()
+        finally:
+            # Limpar variável de ambiente
+            if 'ODT_FLAG_EXPOSICAO_MOEDA' in os.environ:
+                del os.environ['ODT_FLAG_EXPOSICAO_MOEDA']

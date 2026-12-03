@@ -146,4 +146,4 @@ def test_erro_de_leitura_mantem_o_base():
 def test_pin_flags_default_desligada_conjunto_exato():
     """Pin (ordem registrada 03/12): a excecao default-DESLIGADA e
     EXATAMENTE este conjunto - flag nova aqui so com revisao."""
-    assert FLAGS_DEFAULT_DESLIGADA == {FLAG_STREAK_STAKE}
+    assert FLAGS_DEFAULT_DESLIGADA == {FLAG_STREAK_STAKE, 'ODT_FLAG_EXPOSICAO_MOEDA'}
