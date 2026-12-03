@@ -103,6 +103,27 @@ def test_margem_do_breakeven_respeitada(tmp_path):
     assert out['block_new_entries'] is True
 
 
+def test_payout_total_195_breakeven_51_3(tmp_path):
+    # Trava da convencao TOTAL (decisao registrada): payout_medio e
+    # SEMPRE total (stake+lucro). 1.95 => breakeven 1/1.95 ~ 51.3%
+    # (margem=0.0 para travar o breakeven puro; o default 0.05 aplica
+    # 5% de folga por cima deste valor).
+    _loja(tmp_path, 30, 0)
+    out = raiden_guard_vol(tmp_path, regime_atual='volatile',
+                           payout_medio=1.95, margem=0.0)
+    assert abs(out['breakeven_ref'] - 1.0 / 1.95) < 1e-6
+
+
+def test_payout_taxa_095_e_invalida_cai_no_piso(tmp_path):
+    # Taxa (0.95, lucro/stake) NAO e aceita: convencao unica e TOTAL.
+    # Entrada <= 1 = invalida => fallback piso forex_min_payout_total
+    # (1.75 => breakeven 1/1.75 ~ 57.1%), nunca o breakeven da taxa.
+    _loja(tmp_path, 30, 0)
+    out = raiden_guard_vol(tmp_path, regime_atual='volatile',
+                           payout_medio=0.95, margem=0.0)
+    assert abs(out['breakeven_ref'] - 1.0 / 1.75) < 1e-6
+
+
 def test_trades_fora_da_faixa_nao_contam(tmp_path):
     _loja(tmp_path, 40, 0, regime='calm')
     out = raiden_guard_vol(tmp_path, regime_atual='volatile')
