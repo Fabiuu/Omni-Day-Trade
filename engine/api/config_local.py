@@ -201,15 +201,13 @@ def host_loopback(host) -> bool:
     return host in _HOSTS_LOOPBACK
 
 
-def add_rotas(app: FastAPI) -> None:
+def add_rotas(app: FastAPI, host: str = '127.0.0.1') -> None:
     """Registra as rotas da Configuracao Inicial (app local instalado)."""
     # Itens 1/21 (ordem registrada 03/12): defesa em profundidade do
     # bind loopback - o entry do painel valida o --host e publica o
-    # valor em OMNIDAYT_PAINEL_HOST; aqui a montagem RECUSA host
-    # nao-loopback, mesmo que outro entry monte estas rotas. Env
-    # ausente = loopback (padrao historico do painel).
-    import os
-    host = os.getenv('OMNIDAYT_PAINEL_HOST', '127.0.0.1')
+    # valor em painel_readonly.BIND_HOST; aqui a montagem RECUSA host
+    # nao-loopback, mesmo que outro entry monte estas rotas. Padrao
+    # loopback (historico do painel).
     if not host_loopback(host):
         raise ValueError('host_fora_de_loopback_recusado:%s' % host)
     from engine.application import windows_credential as cred

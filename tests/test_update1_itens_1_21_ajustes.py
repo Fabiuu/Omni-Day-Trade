@@ -53,12 +53,11 @@ def test_painel_recusa_host_fora_de_loopback():
         painel_readonly_main.main(['--host', '0.0.0.0', '--port', '8100'])
 
 
-def test_config_local_recusa_host_fora_de_loopback(monkeypatch):
+def test_config_local_recusa_host_fora_de_loopback():
     from engine.api import config_local
     from fastapi import FastAPI
-    monkeypatch.setenv('OMNIDAYT_PAINEL_HOST', '0.0.0.0')
     with pytest.raises(ValueError, match='host_fora_de_loopback'):
-        config_local.add_rotas(FastAPI())
+        config_local.add_rotas(FastAPI(), host='0.0.0.0')
 
 
 def test_config_local_host_loopback_ok():

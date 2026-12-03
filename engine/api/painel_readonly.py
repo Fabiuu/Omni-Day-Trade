@@ -73,6 +73,13 @@ def _embrulhar(fn, db_path):
     return alvo
 
 
+# Itens 1/21 (ordem registrada 03/12): bind validado publicado pelo
+# entry (painel_readonly_main) ANTES do uvicorn subir a factory; o
+# config_local RECUSA montar as rotas de escrita do Ajustes num host
+# nao-loopback. Atributo de modulo, nao env (trava de estado global).
+BIND_HOST = '127.0.0.1'
+
+
 def create_app(*, database_path=None, host_root=None):
     db_path = database_path if database_path is not None else os.getenv("OMNIDAYT_DB")
     root = host_root if host_root is not None else os.getenv("OMNIDAYT_FOREX_ROOT")
@@ -117,7 +124,7 @@ def create_app(*, database_path=None, host_root=None):
         # INSTALADO (token Deriv DEMO no Credential Manager). ADITIVO
         # e gated: sem a env o ensaio readonly fica byte-intacto.
         from . import config_local
-        config_local.add_rotas(app)
+        config_local.add_rotas(app, host=BIND_HOST)
     estatico_dir = os.getenv("OMNIDAYT_PAINEL_ESTATICO_DIR")
     if estatico_dir:
         # f9s (decisão registrada): painel estatico + rotas /api/* na

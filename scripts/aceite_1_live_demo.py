@@ -14729,12 +14729,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                          and auth.get('verified') is True
                                          and auth.get('account_type') == 'demo')
                                      else None)
-                        # Itens 1/21: interruptor A ligado = a entrada
-                            # forcada sem quorum fica DESLIGADA mesmo no
-                            # DEMO 96 (o no_quorum segue o fluxo normal).
-                        if (_perfil_demo96_ativo(args, _conta_nq)
-                                and not _toggles96[
-                                    'demo96_sem_entradas_forcadas']):
+                        if _perfil_demo96_ativo(args, _conta_nq):
+                            # Itens 1/21 (ordem registrada 03/12):
+                            # interruptor A ligado = a entrada forcada
+                            # sem quorum fica DESLIGADA mesmo no DEMO 96
+                            # (o no_quorum segue o fluxo normal).
+                            if _toggles96['demo96_sem_entradas_forcadas']:
+                                log_cycle(symbol=symbol, approved=False,
+                                          gate_reason=(
+                                              'no_quorum_toggle_ajustes'))
+                                _entries_puladas.add(entry_s)
+                                continue
                             # decisão registrada: entrada SEMPRE - maioria,
                             # soma de confianca no empate, TimeMachine
                             # no empate total.
