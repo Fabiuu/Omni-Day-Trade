@@ -56,7 +56,12 @@ function Arvore-Pids([int]$raiz) {
   while ($fila.Count -gt 0) {
     $atual = $fila[0]
     if ($fila.Count -gt 1) { $fila = @($fila[1..($fila.Count - 1)]) } else { $fila = @() }
-    $filhos = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $atual) -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessId })
+    if ($IsWindows -ne $false) {
+      $filhos = @(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $atual) -ErrorAction SilentlyContinue | ForEach-Object { $_.ProcessId })
+    } else {
+      # pwsh fora do Windows nao tem Get-CimInstance: /proc via ps
+      $filhos = @(ps -eo pid=,ppid= | ForEach-Object { ($_ -replace '^\s+','') -split '\s+' } | Where-Object { $_.Count -ge 2 -and $_[1] -eq ([string]$atual) } | ForEach-Object { [int]$_[0] })
+    }
     foreach ($f in $filhos) {
       if ($todos -notcontains $f) { $todos += $f; $fila += $f }
     }
@@ -64,9 +69,14 @@ function Arvore-Pids([int]$raiz) {
   return $todos
 }
 function Criacao-De([int]$pidX) {
-  $cimX = @(Get-CimInstance Win32_Process -Filter ("ProcessId=" + $pidX) -ErrorAction SilentlyContinue)
-  if ($cimX.Count -ne 1) { return $null }
-  return $cimX[0].CreationDate
+  if ($IsWindows -ne $false) {
+    $cimX = @(Get-CimInstance Win32_Process -Filter ("ProcessId=" + $pidX) -ErrorAction SilentlyContinue)
+    if ($cimX.Count -ne 1) { return $null }
+    return $cimX[0].CreationDate
+  }
+  $pX = Get-Process -Id $pidX -ErrorAction SilentlyContinue
+  if ($null -eq $pX) { return $null }
+  return $pX.StartTime
 }
 $identidade = @{}
 function Vincula-Identidade([int]$pidX) {

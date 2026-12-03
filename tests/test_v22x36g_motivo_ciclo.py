@@ -197,6 +197,12 @@ async def _dirige(tmp_path, monkeypatch, codigo, mensagem, *,
     clock = {'t': clock_ini}
     monkeypatch.setattr(runner, 'collect_context_role_inputs',
                         _make_role_inputs(clock))
+    # Isolamento: o gate de oferta diario (hotfix 5, 21:00-24:00 UTC)
+    # e coberto por test_hotfix5_janela_oferta e test_janela_gate_entry_s.
+    # O assunto aqui e a janela de CONTRATO (21:50-23:00), contida na
+    # de oferta, entao este gate e desligado para exercitar so a dela.
+    monkeypatch.setattr(runner, '_janela_oferta_bloqueada',
+                        lambda epoch_s: False)
     contador = {'n': 0}
 
     async def fake_sleep(d):
