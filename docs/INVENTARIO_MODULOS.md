@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 336; alcancaveis das raizes: 186; sem import alcancavel: 150.
+- modulos engine: 337; alcancaveis das raizes: 187; sem import alcancavel: 150.
 
 ## Modulos sem import alcancavel
 
@@ -146,10 +146,10 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/signals/volume_profile.py | 155 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 2 | 3 |
 | engine/signals/vwap.py | 177 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/signals/volume_profile.py | 1 | 4 | 2 |
 | engine/stats/history.py | 84 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/storage/carimbo_flags.py | 30 | faltando ligacao | so testes importam | 0 | 1 | 1 |
+| engine/storage/carimbo_flags.py | 31 | faltando ligacao | so testes importam | 0 | 2 | 1 |
 | engine/storage/continuo_status.py | 384 | faltando ligacao | so outros sem-import importam: engine/api/continuo_readonly.py, engine/api/painel_estatico.py | 2 | 5 | 2 |
 | engine/storage/criterio_desligar.py | 159 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/storage/flags_episodio.py | 165 | faltando ligacao | so outros sem-import importam: engine/storage/carimbo_flags.py | 1 | 2 | 3 |
+| engine/storage/flags_episodio.py | 173 | faltando ligacao | so outros sem-import importam: engine/storage/carimbo_flags.py | 1 | 3 | 3 |
 | engine/storage/forex_demo_state.py | 63 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 2 | 2 |
 | engine/storage/forex_shadow_json_export.py | 33 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 3 | 2 |
 | engine/storage/forex_status.py | 105 | faltando ligacao | so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 4 | 1 |
@@ -177,5 +177,5 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Modulos alcancaveis (resumo)
 
-186 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
+187 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
 

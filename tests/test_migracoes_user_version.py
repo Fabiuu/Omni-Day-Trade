@@ -369,8 +369,11 @@ def test_flags_gravam_por_episodio_na_tabela_da_migracao(tmp_path, monkeypatch):
     total = c.execute('SELECT count(*) FROM episodio_flags').fetchone()[0]
     c.close()
     assert set(linhas) == set(FLAGS_VALIDAS) and total == len(FLAGS_VALIDAS)
+    from engine.storage.flags_episodio import FLAGS_DEFAULT_DESLIGADA
+    desligadas = set(FLAGS_DEFAULT_DESLIGADA) | {'ODT_FLAG_ENABLE_TOKEI_GATE'}
     assert linhas['ODT_FLAG_ENABLE_TOKEI_GATE'] == 0
-    assert all(v == 1 for k, v in linhas.items() if k != 'ODT_FLAG_ENABLE_TOKEI_GATE')
+    assert all(linhas[k] == 0 for k in desligadas)
+    assert all(v == 1 for k, v in linhas.items() if k not in desligadas)
 
 
 def test_flags_divergentes_para_o_mesmo_episodio_recusa(tmp_path, monkeypatch):

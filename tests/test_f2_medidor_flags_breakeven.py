@@ -174,7 +174,12 @@ def test_versao_por_operacao():
 # ---- (a) ----
 def test_carimbo_flags():
     c = cf.carimbo_flags({})
-    assert all(c.values()) and set(c) == set(__import__('engine.storage.flags_episodio', fromlist=['x']).FLAGS_VALIDAS)
+    _fe = __import__('engine.storage.flags_episodio', fromlist=['x'])
+    # default LIGADA, exceto FLAGS_DEFAULT_DESLIGADA (excecao aprovada
+    # 05:52:36, ordem registrada 03/12): nasce DESLIGADA.
+    assert set(c) == set(_fe.FLAGS_VALIDAS)
+    for _f, _v in c.items():
+        assert _v == (_f not in _fe.FLAGS_DEFAULT_DESLIGADA)
     assert cf.carimbo_flags({F1: 'off'})[F1] is False
     with pytest.raises(ValueError):
         cf.carimbo_flags({F1: 'talvez'})
