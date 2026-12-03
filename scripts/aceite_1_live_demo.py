@@ -2976,7 +2976,8 @@ def _ops_calibracao_3b(conn):
             for _r in _rows]
 
 
-def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None):
+def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None,
+                            _agora_real=None):
     """Item C (lote A-B-C): relatorio semanal de domingo, in-app.
     Na primeira borda de domingo (BRT) da semana, gera a revisao da
     semana (fonte: espelhos de operacao em work_root/'ops' - o mesmo
@@ -2989,12 +2990,19 @@ def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None):
     (uma vez por semana faltante, marca propria em engine_state). O
     alerta NAO gera o relatorio atrasado - fail-closed, a omissao
     sobe para o dono em vez de ser escondida.
+    REPLAY/BACKTEST: se o relogio da borda diverge do relogio vivo
+    (>30 min), NADA roda - um replay de borda historica (ex: golden
+    3B, relogio injetado) nao emite relatorio nem alerta da semana
+    atual e o digest pre-cirurgia fica byte-identico.
     Fora do caminho de decisao: qualquer falha vira registra_falha +
     journal de erro e o ciclo segue intacto."""
     try:
         from engine.data.revisao_semanal import FUSO_BRT_S, revisar
         from engine.storage.db import (get_engine_state, log_journal,
                                        set_engine_state)
+        _real = time.time() if _agora_real is None else _agora_real
+        if abs(_real - int(agora_ts)) > 1800:
+            return None  # replay/backtest: relogio da borda nao e o vivo
         _gb = time.gmtime(int(agora_ts) + FUSO_BRT_S)
         if _gb.tm_wday == 0:  # 0 = segunda (BRT, sem horario de verao)
             _ant = time.strftime('%G-W%V', time.gmtime(
@@ -3009,8 +3017,7 @@ def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None):
             set_engine_state(conn, _chave_alerta, str(int(agora_ts)))
             if callable(log_cycle):
                 log_cycle(symbol=None, approved=False,
-                          gate_reason='revisao_semanal_atrasada',
-                          semana=_ant)
+                          gate_reason='revisao_semanal_atrasada')
             return None
         if _gb.tm_wday != 6:  # 6 = domingo (BRT, sem horario de verao)
             return None
@@ -3025,9 +3032,7 @@ def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None):
         set_engine_state(conn, _chave, str(int(agora_ts)))
         if callable(log_cycle):
             log_cycle(symbol=None, approved=False,
-                      gate_reason='revisao_semanal', semana=_semana,
-                      ops=_rel.get('ops'), liquidadas=_rel.get('liquidadas'),
-                      estado=_rel.get('estado'))
+                      gate_reason='revisao_semanal')
         return _rel
     except Exception as _exc_rev:
         from engine.data.falha_memoria import registra_falha

@@ -4,7 +4,8 @@ Trava o contrato: (1) relogio-domingo gera relatorio + marca; (2) re-run
 na mesma semana = no-op; (3) conteudo identico a chamada direta
 (tolerancia zero); (4) falha injetada = registra_falha + journal de
 erro e nada sobe para o ciclo; (5) segunda sem o relatorio da semana
-que fechou = alerta no status (journal), uma unica vez.
+que fechou = alerta no status (journal), uma unica vez; (6) relogio da
+borda longe do vivo (replay/backtest, ex: golden 3B) = no-op total.
 """
 import calendar
 import json
@@ -57,7 +58,8 @@ def test_domingo_gera_relatorio_e_marca(tmp_path):
     conn = _conn()
     logs = []
     rel = runner._revisao_semanal_talvez(
-        conn, _work(tmp_path), DOMINGO, log_cycle=lambda **f: logs.append(f))
+        conn, _work(tmp_path), DOMINGO, _agora_real=DOMINGO,
+        log_cycle=lambda **f: logs.append(f))
     assert rel is not None and rel['estado'] == 'ok'
     assert rel['ops'] == 2 and rel['liquidadas'] == 2
     rows = _journal_rows(conn, 'revisao_semanal')
@@ -71,13 +73,13 @@ def test_domingo_gera_relatorio_e_marca(tmp_path):
 def test_mesma_semana_e_noop_e_fora_de_domingo_nao_roda(tmp_path):
     conn = _conn()
     w = _work(tmp_path)
-    assert runner._revisao_semanal_talvez(conn, w, DOMINGO) is not None
+    assert runner._revisao_semanal_talvez(conn, w, DOMINGO, _agora_real=DOMINGO) is not None
     # segunda execucao na mesma semana: no-op, sem journal novo
-    assert runner._revisao_semanal_talvez(conn, w, DOMINGO + 3600) is None
+    assert runner._revisao_semanal_talvez(conn, w, DOMINGO + 3600, _agora_real=DOMINGO + 3600) is None
     assert len(_journal_rows(conn, 'revisao_semanal')) == 1
     # fora de domingo (e fora de segunda): nao roda, nao alerta
     conn2 = _conn()
-    assert runner._revisao_semanal_talvez(conn2, w, QUARTA) is None
+    assert runner._revisao_semanal_talvez(conn2, w, QUARTA, _agora_real=QUARTA) is None
     assert _journal_rows(conn2, 'revisao_semanal') == []
     assert _journal_rows(conn2, 'revisao_semanal_atrasada') == []
 
@@ -86,7 +88,7 @@ def test_conteudo_identico_a_consulta_direta(tmp_path):
     conn = _conn()
     w = _work(tmp_path)
     esperado = revisar(carregar_ops(w / 'ops'), DOMINGO)
-    runner._revisao_semanal_talvez(conn, w, DOMINGO)
+    runner._revisao_semanal_talvez(conn, w, DOMINGO, _agora_real=DOMINGO)
     payload = json.loads(_journal_rows(conn, 'revisao_semanal')[0][0])
     assert payload['semana'] == '2026-W49'
     assert payload['relatorio'] == esperado  # tolerancia zero
@@ -101,6 +103,7 @@ def test_segunda_sem_relatorio_alerta_uma_vez(tmp_path):
     logs = []
     log_cycle = lambda **f: logs.append(f)  # noqa: E731
     assert runner._revisao_semanal_talvez(conn, w, SEGUNDA,
+                                          _agora_real=SEGUNDA,
                                           log_cycle=log_cycle) is None
     rows = _journal_rows(conn, 'revisao_semanal_atrasada')
     assert len(rows) == 1
@@ -111,6 +114,7 @@ def test_segunda_sem_relatorio_alerta_uma_vez(tmp_path):
                for l in logs)
     # segunda chamada na mesma segunda: no-op, sem alerta duplicado
     assert runner._revisao_semanal_talvez(conn, w, SEGUNDA + 3600,
+                                          _agora_real=SEGUNDA + 3600,
                                           log_cycle=log_cycle) is None
     assert len(_journal_rows(conn, 'revisao_semanal_atrasada')) == 1
     assert _journal_rows(conn, 'revisao_semanal') == []
@@ -118,7 +122,7 @@ def test_segunda_sem_relatorio_alerta_uma_vez(tmp_path):
     conn2 = _conn()
     from engine.storage.db import set_engine_state
     set_engine_state(conn2, 'revisao_semanal:2026-W49', str(DOMINGO))
-    assert runner._revisao_semanal_talvez(conn2, w, SEGUNDA) is None
+    assert runner._revisao_semanal_talvez(conn2, w, SEGUNDA, _agora_real=SEGUNDA) is None
     assert _journal_rows(conn2, 'revisao_semanal_atrasada') == []
 
 
@@ -129,6 +133,22 @@ def test_falha_injetada_nao_sobe_e_nao_marca(tmp_path):
     conn = sqlite3.connect(':memory:', isolation_level=None)
     conn.execute('CREATE TABLE engine_state(key TEXT PRIMARY KEY,'
                  ' value TEXT NOT NULL)')
-    rel = runner._revisao_semanal_talvez(conn, _work(tmp_path), DOMINGO)
+    rel = runner._revisao_semanal_talvez(conn, _work(tmp_path), DOMINGO,
+                                   _agora_real=DOMINGO)
     assert rel is None
     assert conn.execute('SELECT COUNT(*) FROM engine_state').fetchone()[0] == 0
+
+
+def test_replay_com_relogio_injetado_e_noop(tmp_path):
+    # golden 3B e cia: a borda roda com relogio injetado no PASSADO ou
+    # FUTURO. O relatorio semanal e um job de tempo vivo: relogio da
+    # borda divergindo do real (>30 min) = nada roda, nada grava, e o
+    # digest pre-cirurgia fica byte-identico.
+    conn = _conn()
+    w = _work(tmp_path)
+    for ts in (DOMINGO, SEGUNDA):  # ambos longe do agora real do teste
+        assert runner._revisao_semanal_talvez(conn, w, ts) is None
+    assert _journal_rows(conn, 'revisao_semanal') == []
+    assert _journal_rows(conn, 'revisao_semanal_atrasada') == []
+    assert conn.execute('SELECT COUNT(*) FROM engine_state'
+                        ).fetchone()[0] == 0
