@@ -2,7 +2,7 @@
 
 Decisao por modulo, a partir de docs/INVENTARIO_MODULOS.md (codigo) e docs/MAPA_MODULOS.md. As decisoes sao PROPOSTA/HIPOTESE do Dev; a decisao final e do dono. Nada foi ligado as cegas.
 
-Totais: ATIVO fora das 3 raizes 9, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 44
+Totais: ATIVO fora das 3 raizes 9, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 43
 
 Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o dono concordar. "LIGAR" so entra como opt-in com teste depois que o dono escolher o consumidor.
 
@@ -49,7 +49,6 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/collector_work.py | incompleto | so outros sem-import importam: engine/coletor.py | MANTER PREPARADO | sem consumidor; dono decide |
 | engine/data/cftc_legacy_transform.py | faltando ligacao | so testes importam | COBERTO | engine/data/cot_semanal.py ja alimenta a fonte cot (confirmar se cobre o formato Legacy) |
 | engine/data/dtrader_capture.py | faltando ligacao | so testes importam | LEGADO (marcado parado) | preparado sem consumidor |
-| engine/data/revisao_semanal.py | faltando ligacao | so testes importam | MANTER PREPARADO | item 19 rev4: revisao semanal pronta; sera ligada por agendador de domingo + entrega no diario/painel |
 | engine/application/par_hora_sombra_ciclo.py | faltando ligacao | so testes importam | MANTER PREPARADO | ligacao 3B: parxhora em sombra pronto; liga no ciclo (atualizar + marcar antes do plano) apos dry+soak |
 | engine/application/aplicador_contrato.py | faltando ligacao | so testes importam | MANTER PREPARADO | ligacao 3B: aplicador por contrato pronto (mesmo caminho atomico); liga no runner (dispatch multi-candidato) apos dry+soak |
 | engine/data/sombra_estado.py | faltando ligacao | so testes importam | MANTER PREPARADO | regra 20: store do estado de sombra; sera ligado pelo ciclo na ligacao 3B |

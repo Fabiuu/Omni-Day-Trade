@@ -2976,6 +2976,71 @@ def _ops_calibracao_3b(conn):
             for _r in _rows]
 
 
+def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None):
+    """Item C (lote A-B-C): relatorio semanal de domingo, in-app.
+    Na primeira borda de domingo (BRT) da semana, gera a revisao da
+    semana (fonte: espelhos de operacao em work_root/'ops' - o mesmo
+    livro do relatorio de desempenho), grava no journal
+    (kind='revisao_semanal') e marca engine_state
+    'revisao_semanal:<ano>-W<semana>' (re-run na mesma semana = no-op).
+    NADA e aplicado: o relatorio so le e propoe (revisao_semanal).
+    Na primeira borda de SEGUNDA (BRT) sem o relatorio da semana que
+    fechou, alerta no status: journal kind='revisao_semanal_atrasada'
+    (uma vez por semana faltante, marca propria em engine_state). O
+    alerta NAO gera o relatorio atrasado - fail-closed, a omissao
+    sobe para o dono em vez de ser escondida.
+    Fora do caminho de decisao: qualquer falha vira registra_falha +
+    journal de erro e o ciclo segue intacto."""
+    try:
+        from engine.data.revisao_semanal import FUSO_BRT_S, revisar
+        from engine.storage.db import (get_engine_state, log_journal,
+                                       set_engine_state)
+        _gb = time.gmtime(int(agora_ts) + FUSO_BRT_S)
+        if _gb.tm_wday == 0:  # 0 = segunda (BRT, sem horario de verao)
+            _ant = time.strftime('%G-W%V', time.gmtime(
+                int(agora_ts) + FUSO_BRT_S - 86400))  # semana que fechou
+            _chave_ant = 'revisao_semanal:%s' % _ant
+            _chave_alerta = 'revisao_semanal_atrasada:%s' % _ant
+            if (get_engine_state(conn, _chave_ant) is not None
+                    or get_engine_state(conn, _chave_alerta) is not None):
+                return None  # relatorio existe, ou alerta ja emitido
+            log_journal(conn, 'revisao_semanal_atrasada',
+                        {'semana': _ant})
+            set_engine_state(conn, _chave_alerta, str(int(agora_ts)))
+            if callable(log_cycle):
+                log_cycle(symbol=None, approved=False,
+                          gate_reason='revisao_semanal_atrasada',
+                          semana=_ant)
+            return None
+        if _gb.tm_wday != 6:  # 6 = domingo (BRT, sem horario de verao)
+            return None
+        _semana = time.strftime('%G-W%V', _gb)
+        _chave = 'revisao_semanal:%s' % _semana
+        if get_engine_state(conn, _chave) is not None:
+            return None  # idempotente: 1 relatorio por semana
+        from engine.reporting_desempenho import carregar_ops
+        _rel = revisar(carregar_ops(work_root / 'ops'), int(agora_ts))
+        log_journal(conn, 'revisao_semanal',
+                    {'semana': _semana, 'relatorio': _rel})
+        set_engine_state(conn, _chave, str(int(agora_ts)))
+        if callable(log_cycle):
+            log_cycle(symbol=None, approved=False,
+                      gate_reason='revisao_semanal', semana=_semana,
+                      ops=_rel.get('ops'), liquidadas=_rel.get('liquidadas'),
+                      estado=_rel.get('estado'))
+        return _rel
+    except Exception as _exc_rev:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('revisao_semanal', _exc_rev)
+        try:
+            from engine.storage.db import log_journal
+            log_journal(conn, 'revisao_semanal_erro',
+                        {'motivo': type(_exc_rev).__name__})
+        except Exception as _exc_jrn:
+            registra_falha('revisao_semanal_journal', _exc_jrn)
+        return None
+
+
 def _parada_solicitada(work_root):
     """v22x3 (decisão registrada): STOP_DONO (alias legado STOP) e a
     sentinela sagrada do PARAR TUDO - so o dono cria/remove.
@@ -15030,6 +15095,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 if relogio is not None:
                     await relogio.medir_se_vencido(
                         log=lambda s: log_cycle(**json.loads(s)))
+                # Item C: revisao semanal de domingo (in-app, 1x por
+                # semana via engine_state; falha NUNCA afeta o ciclo).
+                _revisao_semanal_talvez(conn, work_root, utc_borda(),
+                                        log_cycle=log_cycle)
                 entry_s = (math.floor(utc_borda() / DURATION_S)
                            + 1) * DURATION_S
                 # v22g (Driver 11:24): sem o guard, apos um skip o while
