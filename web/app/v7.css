@@ -253,3 +253,15 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-legacy-diag .mode-card{border:1px solid #4b4068;border-radius:10px;padding:10px}
 .v7-legacy-diag table{width:100%;border-collapse:collapse;font-size:10px}
 .v7-legacy-diag th,.v7-legacy-diag td{text-align:left;padding:3px 6px;border-bottom:1px solid #a59ac333}
+/* ui/painel-novo (restaura v7-pets): fileira de agentes na engrenagem —
+   mesmas regras do painel antigo, sem a posicao no grid principal. */
+.v7-cfg-secao .v7-pets-row{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:5px;align-items:stretch}
+.v7-cfg-secao .v7-pet{min-width:0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:1px;padding-top:2px}
+.v7-cfg-secao .v7-bubble{width:100%;border:1px solid rgba(255,255,255,.22);border-radius:11px;background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 55%),rgba(96,69,99,.45);height:24px;display:flex;align-items:center;justify-content:center;font-size:7px;line-height:1.2;padding:3px}
+.v7-cfg-secao .v7-bubble.available{border-color:#8ee2b9;background:#24644a99}
+.v7-cfg-secao .v7-pet img,.v7-cfg-secao .v7-cat-placeholder{width:46px;height:41px;object-fit:contain;margin-top:2px}
+.v7-cfg-secao .v7-pet b{font-size:9px;line-height:14px}
+.v7-cfg-secao .v7-pet>small{font-size:8px;line-height:12px}
+.v7-cfg-secao .v7-cat-placeholder{border:1px dashed #b69ad388;border-radius:14px;color:#d1b0f2;background:#35284488;display:flex;flex-direction:column;justify-content:center;font-size:20px}
+.v7-cfg-secao .v7-cat-placeholder small{font-size:5px;line-height:7px}
+.v7-cfg-secao .v7-status-robo{padding:5px 12px;border-radius:10px;background:#31433d;border:1px solid #52695b;font-weight:700;font-size:11px}

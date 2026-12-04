@@ -760,6 +760,99 @@ export function PaineisAnterioresSection() {
   </>;
 }
 
+// ui/painel-novo (restaura v7-pets + rodape do grafico): Agentes e
+// status do motor — as 3 funcoes que sumiram no reskin e nao estavam
+// em nenhuma secao da engrenagem. (1) Por agente: motivo
+// (reason_code, coluna ADITIVA 'agentes_motivos' do relay) e 'peso X'
+// (agentes_pesos), com a arte do gato ou o placeholder ARTE PENDENTE
+// da fileira antiga. (2) Status do token da conta
+// (conta_demo_autenticada): ' · token ok' / ' · token sem
+// confirmação'. (3) Rodape do grafico: 'Ordens DEMO executadas pelo
+// motor' / 'Sem envio de ordens' + status do robo (v7-status-robo,
+// mesma regra do painel antigo). Mesmo fetch/adapter do painel
+// principal; sem endpoint novo. Sem dado do relay = 'aguardando
+// dados do relay', nunca inventado.
+const artCfg: Record<string, string> = { Hikari: 'hikari', Yami: 'yami', Kairo: 'kairo', Raiden: 'raiden', Fumi: 'fumi', Tokei: 'tokei', Azathoth: 'azathoth', Atlas: 'atlas', Fogueira: 'fogueira', Hibana: 'hibana', Mamoru: 'mamoru' };
+const ROTULO_CURTO_CFG: Record<string, string> = { Hikari: 'Favor', Kairo: 'Análise técnica', Fogueira: 'Síntese', Fumi: 'Notícias', Hibana: 'Debate', Mamoru: 'Defesa', Raiden: 'Volatilidade', Tokei: 'Timing', Azathoth: 'Monte Carlo', Atlas: 'Contexto', Yami: 'Contra' };
+
+export function AgentesStatusSection() {
+  const [symbol, setSymbol] = useState('frxEURUSD');
+  const [data, setData] = useState<any>(null);
+  useEffect(() => {
+    try {
+      const salvo = window.localStorage.getItem('odt_par_exibicao');
+      if (salvo && FOREX_PARES.includes(salvo as any)) setSymbol(salvo);
+    } catch { /* ignore */ }
+  }, []);
+  useEffect(() => {
+    let disposed = false;
+    async function refresh() {
+      try {
+        const [r1, r2] = await Promise.all([
+          fetch('/api/forex/relay/status', { cache: 'no-store' }),
+          fetch('/api/forex/relay/trades?limit=50', { cache: 'no-store' }),
+        ]);
+        if (!r1.ok || !r2.ok) return;
+        const sj = await r1.json(); const tj = await r2.json();
+        const v = adaptRelayStatus(sj, tj, symbol, Date.now() / 1000);
+        if (!disposed && v && v.schema_version === 1 && v.agents.length === 11) setData(v);
+      } catch { /* sem dado do relay */ }
+    }
+    refresh();
+    const id = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+    return () => { disposed = true; clearInterval(id); };
+  }, [symbol]);
+
+  const ehRelay = data?.source === 'relay';
+  const observed = data?.status === 'observed';
+  const agents: any[] = data?.agents || [];
+  const estadoRobo = ehRelay ? (data?.estado_robo ?? null) : null;
+  // mesma regra do painel antigo (v7-status-robo): operando/pausado/
+  // halt pelo estado; sem estado, relay = aguardando dados.
+  const roboRotulo = estadoRobo === 'operando' ? 'OPERANDO' : estadoRobo === 'pausado' ? 'PAUSADO' : estadoRobo === 'halt' ? 'HALT' : ehRelay ? 'AGUARDANDO DADOS' : null;
+  const tokenTxt = ehRelay && observed
+    ? (data?.conta_demo_autenticada === true ? ' · token ok' : data?.conta_demo_autenticada === false ? ' · token sem confirmação' : '')
+    : '';
+  const votoTxt = (a: any) => {
+    if (a.role === 'gate') return 'Gate';
+    if (a.role === 'confidence_modifier') return 'Ajuste';
+    if (a.role === 'filter') return observed && a.status === 'observed' ? 'Filtro' : 'Filtro · aguardando';
+    if (!observed || a.status !== 'observed') return 'Indisponível';
+    return a.direction ? `${a.direction} · ${percentCfg(a.confidence)}` : percentCfg(a.confidence);
+  };
+
+  return <>
+    <div className="v7-cfg-sub"><h3>Agentes e status do motor</h3><p>Motivo e peso por agente, token da conta e o rodapé do gráfico — o que antes ficava na fileira de gatos e no gráfico da tela principal.</p></div>
+    <div className="v7-cfg-secao">
+      <div className="v7-cfg-row">
+        <div><h3>Agentes</h3><p>Nome, voto, confiança, motivo (reason_code) e peso — a fileira v7-pets do painel antigo.</p></div>
+      </div>
+      {!data
+        ? <p>aguardando dados do relay</p>
+        : <div className="v7-pets v7-pets-row">{agents.map((agent: any) => (
+          <article key={agent.id} className="v7-pet">
+            <div className={'v7-bubble ' + (agent.status === 'observed' && observed ? 'available' : '')}>{votoTxt(agent)}</div>
+            {artCfg[agent.name] ? <img src={`/v7/cats/${artCfg[agent.name]}.png`} alt={`Gato ${agent.name}`} /> : <div className="v7-cat-placeholder" role="img" aria-label={`Arte de ${agent.name} em aprovação`}>♧<small>ARTE PENDENTE</small></div>}
+            <b>{agent.name}</b><small>{ROTULO_CURTO_CFG[agent.name] || agent.role}</small>
+            {observed && agent.reason_code ? <small className="v7-motivo">{agent.reason_code}</small> : null}
+            {agent.peso != null ? <small className="v7-motivo">peso {agent.peso}</small> : null}
+          </article>))}
+        </div>}
+      <div className="v7-cfg-row">
+        <div><h3>Conta</h3><p>Token da conta DEMO — confirmação da autenticação no relay.</p></div>
+        <div className="v7-cfg-ctl"><span className="v7-conn-status" role="status">{!data ? 'aguardando dados do relay' : (tokenTxt || 'token sem dado do relay')}</span></div>
+      </div>
+      <div className="v7-cfg-row">
+        <div><h3>Status do robô</h3><p>Rodapé do gráfico do painel antigo: envio de ordens e estado do robô.</p></div>
+        <div className="v7-cfg-ctl">
+          <span>{!data ? 'aguardando dados do relay' : (ehRelay ? 'Ordens DEMO executadas pelo motor' : 'Sem envio de ordens')}</span>
+          <span className="v7-status-robo">{!data ? 'AGUARDANDO DADOS' : (ehRelay ? (roboRotulo || 'AGUARDANDO DADOS') : 'BLOQUEADO')}</span>
+        </div>
+      </div>
+    </div>
+  </>;
+}
+
 // ui/painel-novo: diagnostico — avisos, mercado e erros, antes na
 // tela principal. Os avisos (backup/host/recusas) sao pílulas fixas
 // no canto, mesmos componentes; mercado e erros entram no fluxo.

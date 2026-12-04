@@ -409,7 +409,14 @@ export default function ForexStatusPanel() {
     const tom=obs&&a.direction==='CALL'?'call':obs&&a.direction==='PUT'?'put':'neutro';
     const ico=<span className={'v7-agente-ico '+tom} aria-hidden="true">{GLIFO[a.name]||'○'}</span>;
     const txt=<span className="v7-agente-txt"><b>{a.name}</b><small>{ROTULO_CURTO[a.name]||a.role}</small></span>;
-    return <article key={a.id} className={'v7-agente v7-glass'+(lado==='dir'?' dir':'')}>
+    // ui/painel-novo (restaura v7-pets, discreto): motivo (reason_code)
+    // e peso no tooltip do cartao — a tela principal nao muda nada
+    // visualmente; o detalhe completo mora na engrenagem (/config).
+    const titulo=[a.name,
+      obs&&a.direction?`${a.direction}${typeof a.confidence==='number'?' · '+a.confidence.toFixed(2):''}`:null,
+      obs&&a.reason_code?`motivo: ${a.reason_code}`:null,
+      a.peso!=null?`peso ${a.peso}`:null].filter(Boolean).join(' · ');
+    return <article key={a.id} className={'v7-agente v7-glass'+(lado==='dir'?' dir':'')} title={titulo}>
       {lado==='esq'?<>{ico}{txt}{bolha(a)}</>:<>{bolha(a)}{txt}{ico}</>}
     </article>;
   }

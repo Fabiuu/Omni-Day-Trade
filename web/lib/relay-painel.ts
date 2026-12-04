@@ -4,7 +4,7 @@
 // campo ausente no Supabase vira indisponivel, nunca zero.
 // Funcoes puras (sem fetch): o componente decide a ordem das fontes.
 
-export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null };
+export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null; reason_code: string | null };
 export type RelayStatusAdaptado = {
   schema_version: number; symbol: string; conta: string | null; status: string;
   age_s: number | null; execution_allowed: boolean; source: string;
@@ -109,24 +109,34 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
   // v22x36f (decisão registrada, aprovado 12:40): peso aprendido por agente
   // publicado pelo relay; ausente/invalido = null (a UI nao mostra).
   const pesos = isRecord(statusRow.agentes_pesos) ? statusRow.agentes_pesos : null;
+  // ui/painel-novo (restaura v7-pets): motivo (reason_code) por agente,
+  // publicado pelo relay na coluna ADITIVA 'agentes_motivos' (codigos
+  // curtos sanitizados, nunca rationale/texto cru do modelo). O adapter
+  // nao repassava e o motivo sumiu no reskin; ausente/invalido = null.
+  const motivos = isRecord(statusRow.agentes_motivos) ? statusRow.agentes_motivos : null;
+  const motivoDe = (id: string): string | null => {
+    const rc = motivos ? motivos[id] : null;
+    return typeof rc === 'string' && rc.trim().length > 0 && rc.trim().length <= 64 ? rc.trim() : null;
+  };
   const agents: RelayAgent[] = ROSTER.map(([id, name, role]) => {
     const pesoRaw = pesos ? pesos[id] : null;
     const peso = typeof pesoRaw === 'number' && Number.isFinite(pesoRaw) ? pesoRaw : null;
+    const reason_code = motivoDe(id);
     if (!votos || role !== 'vote') {
-      return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso };
+      return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso, reason_code };
     }
     const raw = votos[id];
     const v = typeof raw === 'string' ? {action: raw} : raw;
     if (!isRecord(v)) {
-      return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso };
+      return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso, reason_code };
     }
     const action = typeof v.action === 'string' ? v.action : (typeof v.direction === 'string' ? v.direction : null);
     const direction = action === 'CALL' || action === 'PUT' ? action : null;
     const confidence = typeof v.confidence === 'number' && Number.isFinite(v.confidence) ? v.confidence : null;
     if (direction === null && confidence === null) {
-      return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso };
+      return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso, reason_code };
     }
-    return { id, name, role, status: 'observed', direction, confidence, peso };
+    return { id, name, role, status: 'observed', direction, confidence, peso, reason_code };
   });
   return {
     schema_version: 1,
