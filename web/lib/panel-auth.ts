@@ -6,7 +6,11 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
 
-export const OWNER_EMAIL = 'dono@exemplo.com';
+// E-mail autorizado configurado pelo ambiente; vazio mantém o acesso fechado.
+export function ownerEmail(): string | null {
+  const v = (process.env.PANEL_OWNER_EMAIL || '').trim().toLowerCase();
+  return v === '' ? null : v;
+}
 export const ACCESS_COOKIE = 'odt_sb_access';
 export const REFRESH_COOKIE = 'odt_sb_refresh';
 // v22x31: code_verifier do PKCE (login Google), cookie de 10 min.
@@ -37,7 +41,9 @@ export async function getOwnerSession(request: NextRequest): Promise<OwnerSessio
   try {
     const { data, error } = await sb.auth.getUser(access);
     if (error || !data?.user?.email) return null;
-    if (data.user.email.toLowerCase() !== OWNER_EMAIL) return null;
+    const dono = ownerEmail();
+    if (!dono) return null;
+    if (data.user.email.trim().toLowerCase() !== dono) return null;
     return { email: data.user.email };
   } catch {
     return null;
@@ -54,7 +60,9 @@ export async function getOwnerSessionFromCookies(store: { get(name: string): { v
   try {
     const { data, error } = await sb.auth.getUser(access);
     if (error || !data?.user?.email) return null;
-    if (data.user.email.toLowerCase() !== OWNER_EMAIL) return null;
+    const dono = ownerEmail();
+    if (!dono) return null;
+    if (data.user.email.trim().toLowerCase() !== dono) return null;
     return { email: data.user.email };
   } catch {
     return null;
