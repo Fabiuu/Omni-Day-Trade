@@ -8,7 +8,8 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getOwnerSessionFromCookies } from '../../lib/panel-auth';
 import DerivCard from './deriv-card';
-import { NvidiaCard, GoogleCard, SenhaBackupRow, PrefsSection, LlmReservasSection, RelayCard, CallMeBotCard } from './config-extras';
+import VERSAO from '../../lib/versao';
+import { NvidiaCard, GoogleCard, SenhaBackupRow, PrefsSection, LlmReservasSection, RelayCard, CallMeBotCard, OperacaoSection, StakeSection, LimitesSection, RecusasRealSection, FlagsSection, PaineisAnterioresSection, DiagnosticoSection, DiagnosticoLegado } from './config-extras';
 
 // v22x36b (aprovado pelo main 21:19): /config ganha o MESMO gate da raiz.
 // Antes a rota era publica na Vercel (qualquer um abria a tela de
@@ -62,6 +63,16 @@ export default async function ConfigPage() {
           <CallMeBotCard />
           <SenhaBackupRow />
           <PrefsSection />
+          {/* ui/painel-novo (item 4): tudo que nao esta na referencia mora
+              atras da engrenagem, nesta tela. */}
+          <OperacaoSection />
+          <StakeSection />
+          <LimitesSection />
+          <RecusasRealSection />
+          <FlagsSection />
+          <PaineisAnterioresSection />
+          <DiagnosticoSection />
+          <DiagnosticoLegado />
         </article>
         <aside className="v7-journey v7-glass">
           <div className="v7-panel-title"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>SUA JORNADA</div>
@@ -73,7 +84,9 @@ export default async function ConfigPage() {
         </aside>
       </div>
       <div className="v7-config-foot">
-        <span className="v7-ver"><svg width="12" height="12" viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="3" fill="#a855f7"/><ellipse cx="20" cy="20" rx="17" ry="7" stroke="#8b5cf6" strokeWidth="2"/><ellipse cx="20" cy="20" rx="17" ry="7" stroke="#e879f9" strokeWidth="2" transform="rotate(60 20 20)"/></svg><b>Omni Day Trade</b>v2.0.0</span>
+        {/* ui/painel-novo (§6 nº 2): versao REAL do build + modo, uma
+            string so, mesma fonte no painel e no /config. */}
+        <span className="v7-ver"><svg width="12" height="12" viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="3" fill="#a855f7"/><ellipse cx="20" cy="20" rx="17" ry="7" stroke="#8b5cf6" strokeWidth="2"/><ellipse cx="20" cy="20" rx="17" ry="7" stroke="#e879f9" strokeWidth="2" transform="rotate(60 20 20)"/></svg><b>Omni Day Trade</b>{VERSAO.curto} · DEMO</span>
       </div>
     </div>
     </div>
