@@ -90,8 +90,8 @@ def heal_incomplete_settlements(conn, *, fetch_contract, log_cycle, ja_logados,
                             found = conn.execute('SELECT epoch_open FROM orders WHERE id=?',(order_id,)).fetchone()
                             if found and type(found[0]) is int and found[0] > 0:
                                 expiry = found[0] + DURACAO_MAX_S
-                        except Exception:
-                            pass
+                        except Exception as exc:
+                            logging.getLogger(__name__).debug('invalid_settlement_heal_fallback fonte=epoch_open erro_tipo=%s contract_id=%s', type(exc).__name__, cid)
                     if expiry is None and type(created_ms) is int and created_ms > 0:
                         expiry = created_ms // 1000 + DURACAO_MAX_S
                 if expiry is not None and now <= expiry + CARENCIA_NAO_TERMINAL_S:
@@ -122,8 +122,8 @@ def heal_incomplete_settlements(conn, *, fetch_contract, log_cycle, ja_logados,
                         candidate = found[0] if found else None
                         parsed = Decimal(str(candidate)) if candidate is not None and type(candidate) is not bool else None
                         if parsed is not None and parsed.is_finite() and parsed > 0: price = parsed
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logging.getLogger(__name__).debug('invalid_settlement_heal_fallback fonte=buy_price erro_tipo=%s contract_id=%s', type(exc).__name__, cid)
                 if price is None:
                     try:
                         exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='contract_stake'").fetchone()
@@ -131,14 +131,14 @@ def heal_incomplete_settlements(conn, *, fetch_contract, log_cycle, ja_logados,
                             found = conn.execute('SELECT stake FROM contract_stake WHERE contract_id=?',(cid,)).fetchone()
                             candidate = found[0] if found else None
                             price = _stake_decimal(candidate)
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logging.getLogger(__name__).debug('invalid_settlement_heal_fallback fonte=contract_stake erro_tipo=%s contract_id=%s', type(exc).__name__, cid)
                 if price is None:
                     try:
                         parsed = Decimal(str(ask_price)) if ask_price is not None and type(ask_price) is not bool else None
                         if parsed is not None and parsed.is_finite() and parsed > 0: price = parsed
-                    except Exception:
-                        pass
+                    except Exception as exc:
+                        logging.getLogger(__name__).debug('invalid_settlement_heal_fallback fonte=ask_price erro_tipo=%s contract_id=%s', type(exc).__name__, cid)
                 if price is None:
                     if 'sem_preco' not in result: result['sem_preco'] = []
                     result['sem_preco'].append(cid)
