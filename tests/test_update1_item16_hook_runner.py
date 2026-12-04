@@ -21,7 +21,8 @@ _spec.loader.exec_module(fx)
 
 async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                        bar_schedule=(), extra_argv=(), poc_overrides=None,
-                       stop_at_clock=None, clock_start=1000500.0):
+                       stop_at_clock=None, clock_start=1000500.0, on_buy=None,
+                       on_buy_erros=None):
     """Runner do harness pinado, com relogio iniciado antes da ancora."""
     from websockets.server import ServerProtocol
     from websockets.protocol import OPEN
@@ -72,12 +73,21 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                         poc.update((poc_overrides or {}).get(cid, {}))
                         reply = dict(req_id=rid,msg_type='proposal_open_contract',echo_req=req,proposal_open_contract=poc)
                     elif 'buy' in req:
-                        buy_at.append(clock['t']); cid=804+len(buy_at)-1; state['buys'][cid]=int(clock['t'])
+                        buy_at.append(clock['t'])
+                        if on_buy is not None:
+                            try:
+                                on_buy(req)
+                            except Exception as exc:
+                                if on_buy_erros is not None:
+                                    on_buy_erros.append(repr(exc))
+                        cid=804+len(buy_at)-1; state['buys'][cid]=int(clock['t'])
                         reply=dict(req_id=rid,msg_type='buy',echo_req=req,buy=dict(contract_id=cid,buy_price=1))
                     elif 'portfolio' in req:
                         reply=dict(req_id=rid,msg_type='portfolio',echo_req=req,portfolio=dict(contracts=[]))
                     elif 'balance' in req: reply=dict(req_id=rid,msg_type='balance',echo_req=req,balance=dict(balance=10000,currency='USD'))
-                    elif 'proposal' in req: reply=dict(req_id=rid,msg_type='proposal',echo_req=req,proposal=dict(id='p1',ask_price=1,payout=1.9))
+                    elif 'proposal' in req:
+                        proposal_id = f"p-{req.get('symbol')}" if on_buy is not None else 'p1'
+                        reply=dict(req_id=rid,msg_type='proposal',echo_req=req,proposal=dict(id=proposal_id,ask_price=1,payout=1.9))
                     elif 'profit_table' in req: reply=dict(req_id=rid,msg_type='profit_table',echo_req=req,profit_table=dict(count=0,transactions=[]))
                     else: continue
                     sp=ServerProtocol(state=OPEN); sp.send_text(json.dumps(reply).encode())
@@ -443,3 +453,109 @@ async def test_runner_controle_positivo_sem_moeda_compartilhada(tmp_path, monkey
     assert all('refusal' not in repr((args, kwargs)).lower()
                for args, kwargs in chamadas)
     assert len(chamadas) == 2
+
+
+@pytest.mark.asyncio
+async def test_runner_excecao_no_hook_vira_recusa_exposicao_moeda_erro(
+        tmp_path, monkeypatch, capsys):
+    """Falha fechada se a leitura de exposição lança exceção."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    from engine.storage import exposicao_moeda
+
+    def falha(*args, **kwargs):
+        raise RuntimeError('falha de leitura')
+
+    monkeypatch.setattr(exposicao_moeda, 'verifica_exposicao_moeda', falha)
+    E = 1000800
+    E2 = E + 900
+    feeds, rx_schedule, bar_schedule = _feeds_por_edge(E, E2)
+    excl = ('frxAUDCAD,frxAUDCHF,frxAUDNZD,frxAUDUSD,frxEURAUD,'
+            'frxEURCAD,frxEURCHF,frxEURGBP,frxEURJPY,frxEURNZD,'
+            'frxGBPAUD,frxGBPCAD,frxGBPCHF,frxGBPJPY,frxGBPNZD,'
+            'frxGBPUSD,frxNZDJPY,frxNZDUSD,frxUSDCAD,frxUSDCHF,'
+            'frxUSDJPY,frxUSDMXN,frxUSDPLN')
+    _, buy_at, _ = await _run_opcao_c(
+        tmp_path, monkeypatch, capsys, feeds=feeds, rx_schedule=rx_schedule,
+        bar_schedule=bar_schedule,
+        poc_overrides={804: dict(status='open', is_sold=0),
+                       805: dict(status='open', is_sold=0)},
+        extra_argv=('--perfil-demo-96', '--max-minutes', '25',
+                    '--universo-forex-25', '--excluir-symbols', excl),
+        stop_at_clock=E2 + 120)
+    assert buy_at == []
+    rows = [json.loads(line) for line in
+            (tmp_path / 'work' / 'cycle-log.jsonl').read_text().splitlines()
+            if line.strip()]
+    assert rows
+    gate_rows = [row for row in rows if 'gate_reason' in row]
+    assert gate_rows
+    erros = [row for row in gate_rows
+              if row['gate_reason'] == 'exposicao_moeda_erro'
+              and row['symbol'] == 'frxAUDJPY' and row['ts_epoch'] == E]
+    assert erros
+    output = [json.loads(line) for line in capsys.readouterr().out.splitlines()
+              if line.strip()]
+    assert any(row.get('type') == 'refusal' and
+               row.get('reason') == 'exposicao_moeda_erro' for row in output)
+
+
+@pytest.mark.asyncio
+async def test_runner_check_exposicao_antes_da_compra(tmp_path, monkeypatch, capsys):
+    """A ordem observada deve ser exposição, reserva e então compra."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    from engine.storage import exposicao_moeda
+
+    eventos = []
+    original_exposicao = exposicao_moeda.verifica_exposicao_moeda
+
+    def espiao_exposicao(*args, **kwargs):
+        symbol = next((value for value in (*args, *kwargs.values())
+                       if isinstance(value, str) and value.startswith('frx')), None)
+        eventos.append(('exposicao', symbol))
+        return original_exposicao(*args, **kwargs)
+
+    original_reserva = runner.prepare_demo_reservation
+
+    async def espiao_reserva(*args, **kwargs):
+        symbol = next((value for value in (*args, *kwargs.values())
+                       if isinstance(value, str) and value.startswith('frx')), None)
+        eventos.append(('reserva', symbol))
+        return await original_reserva(*args, **kwargs)
+
+    monkeypatch.setattr(exposicao_moeda, 'verifica_exposicao_moeda', espiao_exposicao)
+    monkeypatch.setattr(runner, 'prepare_demo_reservation', espiao_reserva)
+    E = 1000800
+    E2 = E + 900
+    feeds, rx_schedule, bar_schedule = _feeds_por_edge(E, E2)
+    excl = ('frxAUDCAD,frxAUDCHF,frxAUDNZD,frxAUDUSD,frxEURAUD,'
+            'frxEURCAD,frxEURCHF,frxEURGBP,frxEURJPY,frxEURNZD,'
+            'frxGBPAUD,frxGBPCAD,frxGBPCHF,frxGBPJPY,frxGBPNZD,'
+            'frxGBPUSD,frxNZDJPY,frxNZDUSD,frxUSDCAD,frxUSDCHF,'
+            'frxUSDJPY,frxUSDMXN,frxUSDPLN')
+    on_buy_erros = []
+    def on_buy(req):
+        symbol = req['buy'].removeprefix('p-')
+        eventos.append(('compra', symbol))
+
+    _, buy_at, _ = await _run_opcao_c(
+        tmp_path, monkeypatch, capsys, feeds=feeds, rx_schedule=rx_schedule,
+        bar_schedule=bar_schedule,
+        poc_overrides={804: dict(status='open', is_sold=0),
+                       805: dict(status='open', is_sold=0)},
+        extra_argv=('--perfil-demo-96', '--max-minutes', '25',
+                    '--universo-forex-25', '--excluir-symbols', excl),
+        stop_at_clock=E2 + 120, on_buy=on_buy, on_buy_erros=on_buy_erros)
+    assert len(buy_at) == 2
+    assert on_buy_erros == []
+    assert not any(event == ('compra', None) for event in eventos)
+    for symbol in ('frxAUDJPY', 'frxEURUSD'):
+        exposure_index = next((i for i, event in enumerate(eventos)
+                               if event == ('exposicao', symbol)), None)
+        reservation_index = next((i for i, event in enumerate(eventos)
+                                  if event == ('reserva', symbol)), None)
+        purchase_index = next((i for i, event in enumerate(eventos)
+                               if event[0] == 'compra' and event[1] == symbol), None)
+        assert exposure_index is not None
+        assert reservation_index is not None
+        assert purchase_index is not None
+        assert exposure_index < reservation_index < purchase_index
