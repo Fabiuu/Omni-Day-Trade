@@ -100,7 +100,13 @@ function CandleChart({ candles }: { candles: Candle[] }) {
   // rodada 1 do front novo); linha de PRECO DE ENTRADA nao existe:
   // sem campo verificado em contrato_aberto, nao se inventa.
   // NENHUM preco simulado.
-  const W = 736, H = 182, padL = 6, padR = 52, padT = 8, padB = 16;
+  // ui/painel-novo (rodada 2): viewBox 736x396 = aspecto do plot
+  // (~862x464 no palco 1364x768), para as velas preencherem a altura
+  // do grafico como na referencia (antes 736x182: o SVG letterbox
+  // deixava as velas numa faixa fina no meio do plot). Rotulos de
+  // preco do eixo Y removidos (nao existem na referencia); o ultimo
+  // preco segue no cabecalho (.v7-source) e os horarios embaixo.
+  const W = 736, H = 396, padL = 6, padR = 8, padT = 8, padB = 16;
   const n = candles.length;
   if (n === 0) return null;
   const hi = Math.max(...candles.map(c => c[2]));
@@ -114,7 +120,6 @@ function CandleChart({ candles }: { candles: Candle[] }) {
   return <svg className="v7-candles" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Candles M15 reais">
     {ticks.map((p, i) => <g key={i}>
       <line x1={padL} x2={W - padR} y1={y(p)} y2={y(p)} stroke="rgba(148,163,184,.20)" strokeWidth="1" />
-      <text x={W - padR + 4} y={y(p) + 3} fontSize="8" fill="#a7aac5">{p.toFixed(5)}</text>
     </g>)}
     {[0, Math.floor(n / 2), n - 1].map(i => <text key={i} x={x(i)} y={H - 3} fontSize="8" fill="#a7aac5" textAnchor="middle">{t(candles[i][0])}</text>)}
     {candles.map((c, i) => {

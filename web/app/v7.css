@@ -15,7 +15,7 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-modes{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:700}
 .v7-toggle-conta{display:flex;border:1px solid rgba(255,255,255,.22);border-radius:9px;overflow:hidden;background:#27273b}
 .v7-toggle-conta button{min-height:26px;padding:4px 12px;border:0;border-radius:0;background:transparent;color:#a7aac5;font-weight:700;font-size:10px;cursor:pointer}
-.v7-toggle-conta button.on{background:linear-gradient(135deg,#7d8aa5,#5b6b84);color:#fff}
+.v7-toggle-conta button.on{background:linear-gradient(135deg,#3d4459,#2c3247);color:#fff}
 .v7-modes>.v7-readonly{background:#8c3150;font-size:9px}
 /* ui/painel-novo: barra de estatisticas — 10 celulas, sem icones
    (icones removidos; celulas redistribuidas
@@ -23,7 +23,7 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-stats{grid-column:1/-1;grid-row:4;display:flex;align-items:stretch;padding:8px 6px}
 .v7-stats>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 6px;border-right:1px solid rgba(148,163,184,.25);min-width:0;text-align:center}
 .v7-stats>div:last-child{border:none}
-.v7-stats small{display:block;font-size:9px;letter-spacing:.08em;line-height:12px}
+.v7-stats small{display:block;font-size:10px;letter-spacing:.08em;line-height:12px}
 .v7-stats b{font-size:13px;line-height:16px;white-space:nowrap;font-weight:700}
 .v7-neg{color:#ff6d8e}
 /* ui/painel-novo: colunas fixas de agentes (6 + 6, com o cartao de
@@ -48,18 +48,19 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 /* ui/painel-novo: cabecalho central (saldo | consenso | sessoes | hoje).
    Sem caixa de vidro (como na referencia: os elementos flutuam sobre
    o fundo); numeros grandes em Inter 800, nao Orbitron. */
-.v7-centro-head{grid-column:2;grid-row:2;display:flex;align-items:center;gap:18px;padding:6px 10px;background:transparent;border:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.v7-centro-head{grid-column:2;grid-row:2;position:relative;display:flex;align-items:center;gap:18px;padding:6px 10px;background:transparent;border:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 .v7-ch-bloco{display:flex;flex-direction:column;gap:2px}
 .v7-ch-bloco.direita{text-align:right}
 .v7-ch-bloco small{font-size:9px;letter-spacing:.12em;color:var(--muted)}
 .v7-ch-bloco b{font:800 28px OmniInter,system-ui,sans-serif;color:#eef0ff}
-.v7-ch-consenso{flex:1;display:flex;flex-direction:column;gap:4px;align-items:center;min-width:0}
+.v7-ch-consenso{position:absolute;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;align-items:center;min-width:0}
+.v7-ch-sessoes{margin-left:auto}
 .v7-ch-consenso small{font-size:9px;letter-spacing:.12em;color:var(--muted)}
-.v7-ch-consenso b{font:800 44px OmniInter,system-ui,sans-serif;color:#eef0ff;line-height:1}
+.v7-ch-consenso b{font:800 48px OmniInter,system-ui,sans-serif;color:#eef0ff;line-height:1}
 .v7-consenso-dir{font-size:20px;font-weight:800;letter-spacing:.04em}
 .v7-consenso-dir.call{color:#2dd4bf}
 .v7-consenso-dir.put{color:#fb7185}
-.v7-consenso-barra{display:flex;width:100%;max-width:340px;height:8px;border-radius:5px;overflow:hidden}
+.v7-consenso-barra{display:flex;width:100%;max-width:170px;height:6px;border-radius:5px;overflow:hidden}
 .v7-consenso-barra span{display:block;height:100%}
 .v7-consenso-barra span.teal{background:#43d17c}
 .v7-consenso-barra span.red{background:#ff5d7e}
@@ -73,7 +74,8 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-chip.call{color:#54f3a5;border-color:rgba(67,209,124,.5);background:rgba(67,209,124,.12)}
 .v7-chip.put{color:#ff6d8e;border-color:rgba(255,93,126,.5);background:rgba(255,93,126,.12)}
 .v7-chart-head>.v7-source{margin-left:auto;color:#a9b8bf;font-size:11px}
-.v7-plot{position:relative;min-height:0;flex:1;display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(0deg,transparent 0px,transparent 41px,rgba(148,163,184,.10) 42px);border-bottom:1px solid rgba(148,163,184,.20);overflow:hidden}
+.v7-chart-head>.v7-chip{margin-left:auto}
+.v7-plot{position:relative;min-height:0;flex:1;display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(0deg,transparent 0px,transparent 41px,rgba(148,163,184,.10) 42px),repeating-linear-gradient(90deg,transparent 0px,transparent 87px,rgba(148,163,184,.08) 88px);border-bottom:1px solid rgba(148,163,184,.20);overflow:hidden}
 /* ui/painel-novo: globo raster recortado da referencia (data URI —
    o conector GitHub so empurra UTF-8; o PNG original esta em
    web/public/globo.png). Posicao/tamanho da referencia. */
@@ -178,8 +180,8 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-indices small,.v7-noticias small{font-size:9px}
 .v7-noticias .warning{color:#e5be7d}
 .v7-noticias .positive{color:#68dfab}
-.v7-pausa{background:#4a3f23!important;border-color:#a68d4f!important;color:#f0dfa8;font-weight:700}
-.v7-pausa:hover:not(:disabled){background:#5c4f2d!important}
+.v7-pausa{background:#232a3d!important;border-color:rgba(148,163,184,.45)!important;color:#e6e9f2;font-weight:700}
+.v7-pausa:hover:not(:disabled){background:#2e3548!important}
 .v7-parar{background:#8c2f45!important;border-color:#d76d85!important;color:#ffd9e1;font-weight:700}
 .v7-parar:hover:not(:disabled){background:#a83a53!important}
 .v7-dialog-back{position:fixed;inset:0;z-index:80;background:rgba(4,5,13,.72);display:flex;align-items:center;justify-content:center}
