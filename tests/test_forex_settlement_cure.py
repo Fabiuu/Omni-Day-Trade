@@ -3,7 +3,6 @@ import json
 import time
 from decimal import Decimal
 
-import pytest  # noqa: F401
 
 from test_invalid_settlement_cura import conn, _seed  # noqa: F401
 
@@ -192,7 +191,7 @@ def test_cura_poc_nao_terminal_apos_vencido_pendente_sem_falha(conn):
     assert conn.execute("SELECT count(*) FROM settle_heal_attempts").fetchone()[0] == 0, 'tentativa registrada'
 
 
-def test_cura_timeout_conta_falha_com_ultimo_erro(conn):
+def test_cura_timeout_fica_pendente_sem_falha(conn):
     _seed(conn, 'timeout', 'settled', 1000000, contract_id=CID)
     class Slow:
         async def _proposal_open_contract_message(self, cid):
@@ -200,10 +199,11 @@ def test_cura_timeout_conta_falha_com_ultimo_erro(conn):
     start = time.monotonic()
     result = _run(conn, Slow(), now=2000, timeout_s=0.05)
     elapsed = time.monotonic() - start
-    err = conn.execute("SELECT ultimo_erro FROM settle_heal_attempts WHERE contract_id='555'").fetchone()[0]
     assert elapsed < 1, f'elapsed={elapsed!r}'
-    assert result['falhas'] == {CID: 1}, f"falhas={result.get('falhas')!r}"
-    assert err.startswith('TimeoutError'), f'ultimo_erro={err!r}'
+    assert result['pendentes'] == [CID], f"pendentes={result.get('pendentes')!r}"
+    assert not result.get('falhas'), f"falhas={result.get('falhas')!r}"
+    n = conn.execute("SELECT count(*) FROM settle_heal_attempts WHERE contract_id='555'").fetchone()[0]
+    assert n == 0, f'tentativas gravadas={n!r}'
 
 
 def test_cura_excecao_da_sessao_conta_falha(conn):

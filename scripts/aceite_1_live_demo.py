@@ -7338,6 +7338,10 @@ def _sonda_session_factory_demo(args):
     return _fabrica
 
 
+# Teto do aclose da cura no shutdown, 2 sessoes de 5 s cada.
+ACLOSE_TIMEOUT_S = 6.0
+
+
 def _cura_session_factory_demo(args):
     if getattr(args, 'expected_env', None) != 'demo':
         return None
@@ -16214,6 +16218,21 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             if _settle_tasks:
                 await asyncio.gather(*_settle_tasks,
                                      return_exceptions=True)
+            # Cura (sessao propria): runner cancelado e aclose antes do resto.
+            try:
+                if _cura_runner is not None and _cura_runner.task is not None \
+                        and not _cura_runner.task.done():
+                    _cura_runner.task.cancel()
+                    await asyncio.gather(_cura_runner.task,
+                                         return_exceptions=True)
+            except Exception:
+                pass
+            try:
+                if _cura_manager is not None:
+                    await asyncio.wait_for(_cura_manager.aclose(),
+                                           ACLOSE_TIMEOUT_S)
+            except Exception:
+                pass
             # v22x37a (decisão registrada): tasks de background NAO ficam
             # vivas atras do fechamento da sessao - refresh do stooq
             # e warm-up de boot com cancel+gather no shutdown.
@@ -16227,19 +16246,6 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _preaquece_task, _rodizio_task,
                                 _saude_task, _semente_task, _cot_task)
                   if _t is not None], return_exceptions=True)
-            try:
-                if _cura_runner is not None and _cura_runner.task is not None \
-                        and not _cura_runner.task.done():
-                    _cura_runner.task.cancel()
-                    await asyncio.gather(_cura_runner.task,
-                                         return_exceptions=True)
-            except Exception:
-                pass
-            try:
-                if _cura_manager is not None:
-                    await _cura_manager.aclose()
-            except Exception:
-                pass
             # Ultimo estado de saude (marcas em memoria) vai ao arquivo no
             # shutdown limpo; o loop de 60 s ja foi cancelado acima.
             flush_saude_final(work_root)

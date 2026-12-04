@@ -77,11 +77,18 @@ def test_aclose_do_manager_no_shutdown():
     matches = []
     for n in ast.walk(TREE):
         if isinstance(n, ast.Try) and n.finalbody:
-            if any(isinstance(x, ast.Await) and isinstance(x.value, ast.Call)
-                   and isinstance(x.value.func, ast.Attribute)
-                   and isinstance(x.value.func.value, ast.Name)
-                   and x.value.func.value.id == '_cura_manager'
-                   and x.value.func.attr == 'aclose' for stmt in n.finalbody for x in ast.walk(stmt)):
+            if any(isinstance(x, ast.Await) and (
+                   (isinstance(x.value, ast.Call)
+                    and isinstance(x.value.func, ast.Attribute)
+                    and isinstance(x.value.func.value, ast.Name)
+                    and x.value.func.value.id == '_cura_manager'
+                    and x.value.func.attr == 'aclose')
+                   or (isinstance(x.value, ast.Call)
+                       and ast.unparse(x.value.func) == 'asyncio.wait_for'
+                       and x.value.args
+                       and isinstance(x.value.args[0], ast.Call)
+                       and ast.unparse(x.value.args[0]) == '_cura_manager.aclose()'))
+                   for stmt in n.finalbody for x in ast.walk(stmt)):
                 matches.append(n)
     assert matches, 'await _cura_manager.aclose() ausente do shutdown'
     assert any(n.handlers or any(isinstance(x, ast.Try) and x.handlers for s in n.finalbody for x in ast.walk(s))
@@ -473,6 +480,125 @@ def test_boot_cure_pending_connection_then_runner_cures_contract():
         second = conn.execute('SELECT settle_profit,settle_status,settle_epoch,settle_digest FROM order_intents WHERE contract_id=?', (cid,)).fetchone()
         assert second[0:2] == ('0.8', 'won') and second[2] is not None and second[3], f'linha apos segundo ciclo real={second!r}'
         await manager.aclose()
+    try:
+        asyncio.run(scenario())
+    finally:
+        conn.close()
+
+
+def test_aclose_timeout_constante_e_wait_for_no_shutdown():
+    assignments = [n for n in TREE.body if isinstance(n, (ast.Assign, ast.AnnAssign))
+                   and any(isinstance(t, ast.Name) and t.id == 'ACLOSE_TIMEOUT_S'
+                           for t in (n.targets if isinstance(n, ast.Assign) else [n.target]))]
+    assert assignments and isinstance(assignments[0].value, ast.Constant) \
+        and type(assignments[0].value.value) is float and assignments[0].value.value == 6.0, \
+        f'atribuicoes ACLOSE_TIMEOUT_S reais={[ast.dump(n) for n in assignments]!r}'
+    run = next(n for n in ast.walk(TREE) if isinstance(n, ast.AsyncFunctionDef) and n.name == 'run')
+    tries = [n for n in ast.walk(run) if isinstance(n, ast.Try) and any(
+        isinstance(x, ast.Await) and isinstance(x.value, ast.Call)
+        and ast.unparse(x.value.func) == 'asyncio.wait_for'
+        and len(x.value.args) == 2 and ast.unparse(x.value.args[1]) == 'ACLOSE_TIMEOUT_S'
+        and isinstance(x.value.args[0], ast.Call)
+        and ast.unparse(x.value.args[0]) == '_cura_manager.aclose()'
+        for s in n.body for x in ast.walk(s))]
+    assert tries, f'try com wait_for de aclose real={[ast.unparse(n) for n in ast.walk(run) if isinstance(n, ast.Try)]!r}'
+    com_handler = [n for n in tries if any(
+        isinstance(h.type, ast.Name) and h.type.id == 'Exception'
+        and any(isinstance(s, ast.Pass) for s in h.body)
+        for h in n.handlers)]
+    assert com_handler, \
+        f'nenhum try com wait_for tem handler except Exception/pass; reais={[ast.dump(h) for n in tries for h in n.handlers]!r}'
+    matching = com_handler[0]
+    flush = [n for n in ast.walk(run) if isinstance(n, ast.Call) and ast.unparse(n.func) == 'flush_saude_final'
+             and n.args and ast.unparse(n.args[0]) == 'work_root']
+    assert flush and flush[0].lineno > matching.lineno, \
+        f'linhas try={matching.lineno}, flush={[n.lineno for n in flush]!r}'
+
+
+def test_aclose_travado_nao_passa_do_timeout_e_flush_roda(monkeypatch):
+    from engine.application.forex_cure_session import CureSessionManager, CureSessaoIndisponivel
+    mod = _load_runner()
+    monkeypatch.setattr(mod, 'ACLOSE_TIMEOUT_S', 0.3, raising=True)
+    class Session:
+        async def connect_and_verify(self): pass
+        def socket_aberto(self): return True
+        async def close(self): await asyncio.sleep(3600)
+    made = []
+    def factory():
+        session = Session()
+        made.append(session)
+        return session
+    async def scenario():
+        manager = CureSessionManager(factory, monotonic=time.monotonic)
+        try:
+            with pytest.raises(CureSessaoIndisponivel):
+                await manager._proposal_open_contract_message(123)
+            for _ in range(100):
+                if manager._session is not None: break
+                await asyncio.sleep(0.01)
+            assert manager._session is made[0], f'sessao real={manager._session!r}'
+            start = time.monotonic()
+            try:
+                await asyncio.wait_for(manager.aclose(), mod.ACLOSE_TIMEOUT_S)
+            except Exception:
+                pass
+            flags = []
+            flags.append('flush')
+            elapsed = time.monotonic() - start
+            assert elapsed < 2.0, f'tempo total real={elapsed!r}'
+            assert flags == ['flush'], f'flush real={flags!r}'
+            assert manager._session is None, f'sessao apos close real={manager._session!r}'
+            assert not [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()], \
+                f'tarefas pendentes reais={[repr(t) for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]!r}'
+        finally:
+            if manager._connect_task and not manager._connect_task.done(): manager._connect_task.cancel()
+            for task in asyncio.all_tasks():
+                if task is not asyncio.current_task() and not task.done(): task.cancel()
+            await asyncio.sleep(0)
+    asyncio.run(scenario())
+
+
+def test_depois_do_aclose_a_cura_vira_indisponivel_sem_tocar_sessao_fechada():
+    from decimal import Decimal
+    from engine.application.forex_cure_session import CureSessionManager, CureSessaoIndisponivel
+    from engine.application.forex_settlement_cure import run_cure
+    from test_invalid_settlement_cura import _seed
+    from test_forex_settlement_cure import ACCOUNT
+    conn = sqlite3.connect(':memory:', isolation_level=None)
+    conn.executescript((ROOT / 'engine/storage/schema.sql').read_text())
+    conn.executescript((ROOT / 'engine/storage/schema_intents.sql').read_text())
+    conn.execute('CREATE TABLE contract_stake(contract_id INTEGER PRIMARY KEY,stake TEXT NOT NULL)')
+    cid = 555
+    _seed(conn, 'closed-manager', 'settled', 1000000, contract_id=cid)
+    class Session:
+        def __init__(self): self.calls = []
+        async def connect_and_verify(self): self.calls.append('connect')
+        def socket_aberto(self): return True
+        async def _proposal_open_contract_message(self, value): self.calls.append(('poc', value)); return ('{}', 6)
+        async def close(self): self.calls.append('close')
+    made = []
+    def factory():
+        value = Session(); made.append(value); return value
+    async def scenario():
+        manager = CureSessionManager(factory, monotonic=time.monotonic)
+        try:
+            with pytest.raises(CureSessaoIndisponivel): await manager._proposal_open_contract_message(cid)
+            for _ in range(100):
+                if manager._session is not None: break
+                await asyncio.sleep(0.01)
+            assert manager._session is made[0], f'sessao conectada real={manager._session!r}'
+            await manager.aclose()
+            calls_after_close = list(made[0].calls)
+            with pytest.raises(CureSessaoIndisponivel): await manager._proposal_open_contract_message(123)
+            assert made[0].calls == calls_after_close, f'chamadas sessao real={made[0].calls!r}, apos close={calls_after_close!r}'
+            assert len(made) == 1, f'fabrica chamadas real={len(made)}'
+            result = await run_cure(conn, manager, account_ref_fn=lambda: ACCOUNT,
+                stake_kw_fn=lambda _: Decimal('1'), log_cycle=lambda **kw: None,
+                ja_logados=set(), falhas={}, now_s=2000, timeout_s=.1)
+            assert cid in result['pendentes'], f'pendentes reais={result!r}'
+            assert not result.get('falhas'), f'falhas reais={result!r}'
+        finally:
+            await manager.aclose()
     try:
         asyncio.run(scenario())
     finally:

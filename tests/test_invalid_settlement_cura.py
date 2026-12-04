@@ -308,7 +308,6 @@ def test_cura_usa_date_expiry_se_nao_ha_sell_time(conn):
 def test_t12_rearm_sem_sell_time_grava_trio_completo_com_origem_read_at(tmp_path):
     from test_buy_latch_durable import _unknown_intent_with_latch, _ro_result
     from engine.execution.buy_latch import RearmEvidence
-    from engine.application.forex_settlement_heal import heal_incomplete_settlements  # noqa: F401
     port, s, t, c, key = _unknown_intent_with_latch(tmp_path)
     c.isolation_level = None
     evidence = _ro_result(s, 555)
