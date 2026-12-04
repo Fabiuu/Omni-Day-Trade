@@ -1,23 +1,23 @@
 # Núcleo do motor. Versões fixadas e conferidas no PyPI em 2026-11-05.
 websockets==17.4
-fastapi==0.162.0
+fastapi==0.165.0
 # opentelemetry-api: transitivo do fastapi (>=1.44.0). 1.46.0 quebra get_logger() (12 testes); mesma versao de constraints.txt e requirements-aceite1.txt.
-opentelemetry-api==1.45.2
-uvicorn==0.54.0
-pydantic==2.14.3
-pydantic-settings==2.16.2
-httpx==0.28.1
+opentelemetry-api==1.45.3
+uvicorn==0.55.0
+pydantic==2.14.4
+pydantic-settings==2.16.3
+httpx==0.29.0
 jsonschema==4.26.0  # validacao de schema do collector_health (import de topo em engine/); puxa attrs, referencing, rpds-py (wheel win_amd64 cp313), jsonschema-specifications
 
 # Indicadores (tarefas 03 e 04). pandas-ta exige Python >= 3.12.
-numpy==2.2.6
+numpy==2.5.5
 pandas==2.3.3
-numba==0.61.2
+numba==0.68.1
 pandas-ta==0.4.71b0
 
 cryptography>=42.0  # B4: AES-GCM do backup (AEAD)
 tzdata==2026.6  # v22x35.1: America/Sao_Paulo no Windows (sem base do SO)
 
 # Google Drive API (v22x36b-drive): upload do backup criptografado
-google-api-python-client==2.187.0
-google-auth-oauthlib==1.2.3
+google-api-python-client==2.202.0
+google-auth-oauthlib==1.5.0
