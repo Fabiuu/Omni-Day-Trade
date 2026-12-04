@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { haltView } from '../lib/halt-painel';
-import { rotuloRobo } from '../lib/frescor-painel';
+import { rotuloRobo, heartbeatVivo, aplicaPoll } from '../lib/frescor-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
 // quando a API local nao existe (Vercel) - ultimo trade, votos,
 // heartbeat e resultado REAIS; a fiacao e a que a UI v7 reusa.
@@ -211,6 +211,7 @@ export default function ForexStatusPanel() {
     return()=>{disposed=true;clearInterval(t);};
   },[]);
   const [data,setData]=useState<Status|null>(null);
+  const [reconectando,setReconectando]=useState(false);
   const [connection,setConnection]=useState('Conectando');
   const [candlesView,setCandlesView]=useState<CandlesView|null>(null);
   // v22x28 (decisão registrada): PARAR TUDO = decisão registrada. Local: cria
@@ -267,8 +268,8 @@ export default function ForexStatusPanel() {
   useEffect(()=>{
     let disposed=false; let active:AbortController|null=null;
     async function refresh(){
-      active?.abort();active=new AbortController();const control=active;
-      const timer=setTimeout(()=>control.abort(),4500);
+      if(active)return; active=new AbortController();const control=active;
+      const timer=setTimeout(()=>control.abort(),8000);
       // v22x12 (decisão registrada): o painel da direita segue o runner
       // CONTINUO (cycle-log real, /api/continuo/status); sem ele, cai
       // para o journal do ensaio (/api/forex/status). Mesma validacao.
@@ -292,7 +293,7 @@ export default function ForexStatusPanel() {
             fetch('/api/forex/relay/status',{cache:'no-store',signal:control.signal}),
             fetch('/api/forex/relay/trades?limit=50',{cache:'no-store',signal:control.signal})]);
             if(r1.ok&&r2.ok){const sj=await r1.json();const tj=await r2.json();
-              const v2=adaptRelayStatus(sj,tj,symbol,Date.now()/1000);
+              const v2=adaptRelayStatus(sj,tj,symbol,nowMs/1000);
               if(v2&&v2.schema_version===1&&v2.agents.length===11){value=v2;setUltimoSinal(p=>(p===null||v2.heartbeat_ts_epoch>p)?v2.heartbeat_ts_epoch:p);fonte=v2.status==='observed'?'Relay DEMO · votos reais (heartbeat vivo)':'Relay DEMO · ultimo registro';
                 // v22x28: candles/stats do MESMO heartbeat.
                 const cv=adaptRelayCandles(sj,symbol);
@@ -302,13 +303,13 @@ export default function ForexStatusPanel() {
           const v1=await response.json();
           if(v1.schema_version!==1||v1.symbol!==symbol||!Array.isArray(v1.agents)||v1.agents.length!==11||v1.conta!==null&&v1.conta!=='DEMO')throw new Error('invalid');
           value=v1;fonte='Fonte local conectada';}
-        if(!disposed){setData(value);setConnection(fonte);}
-      }catch{if(!disposed){setData(null);setConnection('Sem conexão. Reconectando');}}
-      finally{clearTimeout(timer);}
+        if(!disposed){const next=aplicaPoll({dado:data,reconectando},{sucesso:true,dado:value});setData(next.dado);setReconectando(next.reconectando);setConnection(fonte);}
+      }catch{if(!disposed){const next=aplicaPoll({dado:data,reconectando},{sucesso:false,dado:null});setData(next.dado);setReconectando(next.reconectando);setConnection('Reconectando');}}
+      finally{clearTimeout(timer);if(active===control)active=null;}
     }
     const visivel=()=>{if(!document.hidden)refresh();};
     document.addEventListener('visibilitychange',visivel);
-    setData(null);setConnection('Conectando');refresh();
+    setConnection('Conectando');refresh();
     const interval=setInterval(()=>{if(!document.hidden)refresh();},FX_POLL_MS);
     return()=>{disposed=true;active?.abort();clearInterval(interval);document.removeEventListener('visibilitychange',visivel);};
   },[symbol]);
@@ -340,7 +341,7 @@ export default function ForexStatusPanel() {
   const agents=(data?.agents||unavailable);
   const porId: Record<string,Agent> = {};
   agents.forEach(a=>{porId[a.id]=a;});
-  const observed=data?.status==='observed';
+  const observed=data?.source==='relay' ? heartbeatVivo(data.heartbeat_ts_epoch,nowMs/1000) : data?.status==='observed';
   const voters=agents.filter(a=>a.role==='vote');
   const call=voters.filter(a=>observed&&a.status==='observed'&&a.direction==='CALL').length;
   const put=voters.filter(a=>observed&&a.status==='observed'&&a.direction==='PUT').length;
@@ -468,7 +469,7 @@ export default function ForexStatusPanel() {
     <div className="v7-screen">
       <header className="v7-top">
         <div className="v7-brand"><img className="v7-brand-icon" src="/apple-touch-icon.png" alt=""/><div><b>Omni Day Trade</b></div></div>
-        <div className="v7-pill" role="status"><span className={pillDot} aria-hidden="true"/> {pillTxt}</div>
+        <div className="v7-pill" role="status"><span className={pillDot} aria-hidden="true"/> {pillTxt}{reconectando&&<small> · Reconectando</small>}</div>
         <div className="v7-modes">
           <div className="v7-toggle-conta" role="group" aria-label="Conta">
             <button type="button" className={contaAtual==='DEMO'?'on':''} onClick={()=>onToggleConta('DEMO')} title="Conta DEMO — um clique; a troca para REAL entra no PR de proteções em REAL.">DEMO</button>

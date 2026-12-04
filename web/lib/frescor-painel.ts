@@ -32,3 +32,14 @@ export function rotuloRobo(e: EntradaRotuloRobo): RotuloRobo {
   }
   return { texto: `ROBÔ · ${e.execucaoPermitida ? 'LIGADO' : 'PAUSADO'}`, semConexao: false };
 }
+
+export function heartbeatVivo(ts: number | null | undefined, agora: number, limite = 900): boolean {
+  return typeof ts === 'number' && Number.isFinite(ts) && agora - ts < limite;
+}
+
+export interface EstadoPoll<T> { dado: T | null; reconectando: boolean }
+export function aplicaPoll<T>(estadoAnterior: EstadoPoll<T>, resultado: { sucesso: boolean; dado: T | null }): EstadoPoll<T> {
+  return resultado.sucesso
+    ? { dado: resultado.dado, reconectando: false }
+    : { dado: estadoAnterior.dado, reconectando: true };
+}
