@@ -140,90 +140,62 @@ async def fake_sleep(d):
     await asyncio.sleep(0)
 
 
-async def test_runner_recusa_quando_funcao_nega(shared_db_fixture, tmp_path, capsys):
-    """Teste 1: runner recusa compra quando flag de exposição de moeda está ativa."""
-    # Setup com flag de exposição de moeda ativa
-    os.environ['ODT_FLAG_EXPOSICAO_MOEDA'] = '1'
-    
-    # Injetar decisão/signal para frxGBPUSD CALL (conflita com frxEURUSD CALL existente)
-    conn = sqlite3.connect(shared_db_fixture)
-    
-    # Criar signal para frxGBPUSD CALL
-    conn.execute("""
-        INSERT INTO signals (symbol, epoch, regime, indicators, conta)
-        VALUES ('frxGBPUSD', 1000771, 'test', '{}', 'DEMO')
-    """)
-    signal_id = conn.execute("SELECT last_insert_rowid()").fetchone()[0]
-    
-    # Criar decisão para frxGBPUSD CALL
-    conn.execute("""
-        INSERT INTO decisions (signal_id, direction, payout, duration_s, approved, stake, reasons, conta)
-        VALUES (?, 'CALL', 1.0, 900, 1, 1.0, '[]', 'DEMO')
-    """, (signal_id,))
-    conn.commit()
-    conn.close()
-    
-    # Configurar relogio fake e factories
-    kw = factories()
-    kw.update(sleep=fake_sleep, utc=lambda: clock['t'], monotonic=lambda: clock['t'], now_ms=lambda: int(clock['t'] * 1000))
-    
-    # Executar runner com frxGBPUSD CALL (conflito de moeda com frxEURUSD CALL existente)
-    args = base_args(tmp_path, ['--symbols', 'frxGBPUSD'])
-    
-    # Técnica: injetar decision/signal no sqlite e usar feed custom mínimo
-    # (evita chamadas reais ao broker quando harness não suporta compra)
-    
-    rc = await runner.run(argv=args, **kw)
-    
-    # Verificar saída JSON
+async def test_runner_recusa_quando_funcao_nega(tmp_path, monkeypatch, capsys):
+    """Com flag ativa, dois ciclos reais recusam a segunda compra por moeda."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    from engine.storage import exposicao_moeda
+
+    chamadas = []
+    verifica_original = exposicao_moeda.verifica_exposicao_moeda
+
+    def espiao(*args, **kwargs):
+        chamadas.append((args, kwargs))
+        return verifica_original(*args, **kwargs)
+
+    monkeypatch.setattr(exposicao_moeda, 'verifica_exposicao_moeda', espiao)
+    E = 1000800
+    E2 = E + 900
+    feeds = {s: fx._BatchFeed([E - 120], last_rx=E - 33) for s in runner.PAIRS}
+    rx_schedule = (E-33, E-3, E+2, E+32, E2-33, E2-3, E2+2, E2+32)
+    code, buy_at, out = await fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds=feeds,
+        rx_schedule=rx_schedule, bar_schedule=((E2 - 33, E + 780),),
+        poc_overrides={804: dict(status='open', is_sold=0),
+                       805: dict(status='open', is_sold=0)},
+        extra_argv=('--perfil-demo-96', '--max-minutes', '25', '--symbols',
+                    'frxEURUSD,frxGBPUSD'),
+        stop_at_clock=E2 + 120)
+
+    assert code == 4 and out['status'] == 'stopped_by_owner'
+    assert 'startup_drain' in out and out['startup_drain'] == []
+    assert len(buy_at) == 1 and E <= buy_at[0] < E + 2
+    with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
+        estados = dict(conn.execute(
+            "SELECT s.symbol, oi.state FROM order_intents oi "
+            "JOIN decisions d ON d.id=oi.decision_id "
+            "JOIN signals s ON s.id=d.signal_id "
+            "WHERE oi.contract_id IS NOT NULL").fetchall())
+        gbp_intents = conn.execute(
+            "SELECT COUNT(*) FROM order_intents oi "
+            "JOIN decisions d ON d.id=oi.decision_id "
+            "JOIN signals s ON s.id=d.signal_id "
+            "WHERE s.symbol='frxGBPUSD'").fetchone()[0]
+    assert estados == {'frxEURUSD': 'bought_unrecorded'}
+    assert gbp_intents == 0
+
     captured = capsys.readouterr()
-    output_lines = captured.out.strip().split('\n')
-    
-    # Encontrar linha final com orders_sent
-    orders_sent = None
-    for line in output_lines:
-        if line.strip():
-            try:
-                data = json.loads(line)
-                if 'orders_sent' in data:
-                    orders_sent = data['orders_sent']
-                    break
-            except json.JSONDecodeError:
-                continue
-    
-    # Asserts OBRIGATORIOS
-    assert orders_sent == 0, f"orders_sent deve ser 0, mas foi {orders_sent}"
-    
-    # Verificar pelo menos 1 refusal com motivo 'exposicao_moeda'
-    refusal_found = False
-    for line in output_lines:
-        if line.strip():
-            try:
-                data = json.loads(line)
-                if data.get('type') == 'refusal' and data.get('reason') == 'exposicao_moeda':
-                    refusal_found = True
-                    break
-            except json.JSONDecodeError:
-                continue
-    
-    assert refusal_found, "Deve haver pelo menos 1 refusal com motivo 'exposicao_moeda'"
-    
-    # Verificar pelo menos 1 cycle com gate_reason 'exposicao_moeda'
-    cycle_found = False
-    for line in output_lines:
-        if line.strip():
-            try:
-                data = json.loads(line)
-                if data.get('type') == 'cycle' and data.get('gate_reason') == 'exposicao_moeda':
-                    cycle_found = True
-                    break
-            except json.JSONDecodeError:
-                continue
-    
-    assert cycle_found, "Deve haver pelo menos 1 cycle com gate_reason 'exposicao_moeda'"
-    
-    # Limpar flag
-    del os.environ['ODT_FLAG_EXPOSICAO_MOEDA']
+    output_lines = [line for line in captured.out.splitlines() if line.strip()]
+    json_rows = [json.loads(line) for line in output_lines]
+    assert any(row.get('type') == 'refusal' and
+               row.get('reason') == 'exposicao_moeda' for row in json_rows)
+    cycle_log = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
+    cycle_rows = [json.loads(line) for line in cycle_log.splitlines() if line.strip()]
+    assert any(row.get('gate_reason') == 'exposicao_moeda' and
+               row.get('symbol') == 'frxGBPUSD' for row in cycle_rows)
+    assert len(chamadas) == 2
+    assert sum(1 for args, kwargs in chamadas if 'frxGBPUSD' in args or
+               'frxGBPUSD' in kwargs.values()) == 1
+    assert all('USD' in repr((args, kwargs)) for args, kwargs in chamadas)
 
 
 @pytest.mark.asyncio
