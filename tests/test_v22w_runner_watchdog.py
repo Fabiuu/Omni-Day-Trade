@@ -3,6 +3,7 @@
 # de intent preservado (o watchdog nunca toca no SQLite - a
 # reconciliacao acontece dentro do runner relancado).
 import json
+import os
 from pathlib import Path
 
 from scripts import runner_watchdog
@@ -23,6 +24,54 @@ def _run_fake(resultados, chamadas):
 def _le_log(path):
     return [json.loads(l) for l in
             path.read_text(encoding='utf-8').splitlines()]
+
+
+def _sitecustomize_fake_ws(directory):
+    """Instala uma sonda WS local deterministica apenas no filho real."""
+    code = '''import asyncio
+import json
+import os
+try:
+    from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
+    SYMBOLS = sorted(set(FOREX_UNIVERSE_20261112) | {'frxEURUSD', 'frxGBPUSD', 'frxUSDJPY'})
+except Exception:
+    SYMBOLS = ['frxEURUSD', 'frxGBPUSD', 'frxUSDJPY']
+MODE = os.environ.get('ODT_FAKE_WS_MODO')
+class _FakeWS:
+    def __init__(self):
+        self.queue = asyncio.Queue()
+    async def __aenter__(self):
+        return self
+    async def __aexit__(self, *args):
+        return False
+    async def send(self, payload):
+        request = json.loads(payload)
+        rid = request['req_id']
+        if 'trading_times' in request:
+            opened = {'open': ['00:00:00'], 'close': ['23:59:59']} if MODE == 'open' else {'open': ['--'], 'close': ['--']}
+            response = {'msg_type': 'trading_times', 'req_id': rid,
+                        'echo_req': {'req_id': rid, 'trading_times': request['trading_times']},
+                        'trading_times': {'markets': [{'submarkets': [{'symbols': [
+                            {'underlying_symbol': sym, 'times': opened} for sym in SYMBOLS
+                        ]}]}]}}
+        elif 'active_symbols' in request:
+            response = {'msg_type': 'active_symbols', 'req_id': 13,
+                        'echo_req': {'req_id': 13, 'active_symbols': 'brief'},
+                        'active_symbols': [{'underlying_symbol': sym,
+                            'exchange_is_open': 1 if MODE == 'open' else 0,
+                            'is_trading_suspended': 0} for sym in SYMBOLS]}
+        else:
+            return
+        await self.queue.put(json.dumps(response))
+    async def recv(self):
+        return await self.queue.get() if not self.queue.empty() else await asyncio.Future()
+def _connect(*args, **kwargs):
+    return _FakeWS()
+import websockets.asyncio.client as _wac
+_wac.connect = _connect
+'''
+    directory.mkdir(parents=True, exist_ok=True)
+    (directory / 'sitecustomize.py').write_text(code, encoding='utf-8')
 
 
 def test_saida_limpa_nunca_relanca(tmp_path):
@@ -262,10 +311,15 @@ def test_runner_real_rc_de_seguranca_nao_relanca(tmp_path):
     import sys
     script = str(Path(__file__).resolve().parents[1]
                  / 'scripts' / 'aceite_1_live_demo.py')
+    fake_ws_dir = tmp_path / 'fake-ws-open'
+    _sitecustomize_fake_ws(fake_ws_dir)
     chamadas = []
 
     def _run_real(cmd):
-        proc = subprocess.run(cmd, capture_output=True, timeout=120)
+        env = {**os.environ,
+               'PYTHONPATH': str(fake_ws_dir) + os.pathsep + os.environ.get('PYTHONPATH', ''),
+               'ODT_FAKE_WS_MODO': 'open'}
+        proc = subprocess.run(cmd, capture_output=True, timeout=120, env=env)
         chamadas.append(proc.returncode)
         return proc
 
@@ -276,6 +330,34 @@ def test_runner_real_rc_de_seguranca_nao_relanca(tmp_path):
         sleep=lambda s: None, run=_run_real)
     assert rc == 3 and chamadas == [2]
     assert _le_log(log)[-1]['event'] == 'escalate_manual_review'
+
+
+def test_runner_market_closed_rc0_nao_relanca(tmp_path):
+    import subprocess
+    import sys
+    script = str(Path(__file__).resolve().parents[1]
+                 / 'scripts' / 'aceite_1_live_demo.py')
+    fake_ws_dir = tmp_path / 'fake-ws-closed'
+    _sitecustomize_fake_ws(fake_ws_dir)
+    chamadas = []
+
+    def _run_real(cmd):
+        env = {**os.environ,
+               'PYTHONPATH': str(fake_ws_dir) + os.pathsep + os.environ.get('PYTHONPATH', ''),
+               'ODT_FAKE_WS_MODO': 'closed'}
+        proc = subprocess.run(cmd, capture_output=True, timeout=120, env=env)
+        chamadas.append(proc.returncode)
+        return proc
+
+    log = tmp_path / 'w.jsonl'
+    rc = runner_watchdog.main(
+        ['--log', str(log), '--max-relaunches', '9',
+         '--', sys.executable, script, '--aceite1-live-demo'],
+        sleep=lambda s: None, run=_run_real)
+    eventos = [e['event'] for e in _le_log(log)]
+    assert rc == 0, f'rc obtido: {rc}'
+    assert chamadas == [0], f'chamadas obtidas: {chamadas}'
+    assert 'escalate_manual_review' not in eventos, f'eventos obtidos: {eventos}'
 
 
 def test_child_log_recebe_saida_do_filho(tmp_path):
