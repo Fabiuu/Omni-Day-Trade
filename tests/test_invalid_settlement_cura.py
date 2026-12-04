@@ -627,7 +627,7 @@ def test_heal_nao_cria_tabela_sem_linhas_incompletas(conn):
     assert count==0, f'tabela settle_heal_attempts real: {count!r}'
 
 
-@pytest.mark.parametrize(('status','profit','expected'), [('won',0.9,'won'),('lost',-0.5,'lost'),('sold',0.5,'won'),('sold',-0.5,'lost'),('sold',0,'tie'),('won',0.0,'won')])
+@pytest.mark.parametrize(('status','profit','expected'), [('won',0.9,'won'),('lost',-0.5,'lost'),('sold',0.5,'won'),('sold',-0.5,'lost'),('sold',0,'tie'),('won',0.0,'tie')])
 def test_helper_terminal_e_profit_canonico(status, profit, expected):
     from engine.application.forex_settle_trio import derive_settle_trio
     got=derive_settle_trio(intent_key='key',contract_id=555,status=status,is_sold=True,profit=profit,sell_time=1700000121)

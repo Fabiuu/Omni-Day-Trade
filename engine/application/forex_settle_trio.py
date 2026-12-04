@@ -14,9 +14,7 @@ def derive_settle_trio(*, intent_key, contract_id, status, is_sold, profit,
         canonical = format(value.normalize(), 'f')
     except (InvalidOperation, ValueError, TypeError):
         return None
-    settled_status = status
-    if status == 'sold':
-        settled_status = 'won' if value > 0 else 'lost' if value < 0 else 'tie'
+    settled_status = 'won' if value > 0 else 'lost' if value < 0 else 'tie'
     for candidate, origin in ((sell_time, 'sell_time'), (date_expiry, 'date_expiry')):
         if candidate is None:
             continue
