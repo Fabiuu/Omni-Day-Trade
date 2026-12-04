@@ -1,5 +1,6 @@
 """Testes TDD para hook item16 no runner - rodada 1 de 4."""
 import asyncio
+import importlib.util
 import json
 import os
 import sqlite3
@@ -10,6 +11,11 @@ from unittest.mock import MagicMock, AsyncMock
 import pytest
 
 import scripts.aceite_1_live_demo as runner
+
+_FD = Path(__file__).with_name('test_aceite1_fixes_driver.py')
+_spec = importlib.util.spec_from_file_location('aceite1_fixes_harness', _FD)
+fx = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fx)
 
 
 @pytest.fixture
@@ -218,3 +224,53 @@ async def test_runner_recusa_quando_funcao_nega(shared_db_fixture, tmp_path, cap
     
     # Limpar flag
     del os.environ['ODT_FLAG_EXPOSICAO_MOEDA']
+
+
+@pytest.mark.asyncio
+async def test_runner_flag_off_comportamento_inalterado(tmp_path, monkeypatch, capsys):
+    """Com flag ausente, dois ciclos reais compram sem consultar o hook."""
+    monkeypatch.delenv('ODT_FLAG_EXPOSICAO_MOEDA', raising=False)
+    from engine.storage import exposicao_moeda
+
+    chamadas = []
+    verifica_original = exposicao_moeda.verifica_exposicao_moeda
+
+    def espiao(*args, **kwargs):
+        chamadas.append((args, kwargs))
+        return verifica_original(*args, **kwargs)
+
+    monkeypatch.setattr(exposicao_moeda, 'verifica_exposicao_moeda', espiao)
+    E = 1000800
+    E2 = E + 900
+    feeds = {s: fx._BatchFeed([E - 120], last_rx=E - 33) for s in runner.PAIRS}
+    rx_schedule = (E-33, E-3, E+2, E+32, E2-33, E2-3, E2+2, E2+32)
+    code, buy_at, out = await fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds=feeds,
+        rx_schedule=rx_schedule, bar_schedule=((E2 - 33, E + 780),),
+        poc_overrides={804: dict(status='open', is_sold=0),
+                       805: dict(status='open', is_sold=0)},
+        extra_argv=('--perfil-demo-96', '--max-minutes', '25', '--symbols',
+                    'frxEURUSD,frxGBPUSD'),
+        stop_at_clock=E2 + 120)
+
+    # Saida bounded com 2 contratos abertos via STOP do dono.
+    # rc 3/manual_review_unknown exigiria deadline --max-minutes em monotonic REAL (:10573/:12055), inviavel em teste.
+    assert code == 4 and out['status'] == 'stopped_by_owner'
+    assert 'startup_drain' in out and out['startup_drain'] == []
+    assert len(buy_at) == 2
+    assert E <= buy_at[0] < E + 2
+    assert E2 <= buy_at[1] < E2 + 2
+    with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
+        estados = dict(conn.execute(
+            "SELECT s.symbol, oi.state FROM order_intents oi "
+            "JOIN decisions d ON d.id=oi.decision_id "
+            "JOIN signals s ON s.id=d.signal_id "
+            "WHERE oi.contract_id IS NOT NULL").fetchall())
+    assert estados == {'frxEURUSD': 'bought_unrecorded',
+                       'frxGBPUSD': 'bought_unrecorded'}
+    cycle_log = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
+    cycle_rows = [json.loads(line) for line in cycle_log.splitlines() if line.strip()]
+    assert any(row.get('gate_reason') == 'par_ocupado_contrato_aberto'
+               and row.get('symbol') == 'frxEURUSD' for row in cycle_rows)
+    assert 'exposicao_moeda' not in cycle_log
+    assert chamadas == []
