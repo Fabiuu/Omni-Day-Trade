@@ -1,4 +1,4 @@
-import pytest
+import pytest  # noqa: F401
 
 from engine.application.forex_settle_trio import derive_settle_trio
 

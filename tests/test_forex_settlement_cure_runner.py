@@ -4,7 +4,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
-from test_invalid_settlement_cura import conn, _seed
+from test_invalid_settlement_cura import conn, _seed  # noqa: F401
 CID = 555
 ACCOUNT = 'dot-' + 'a' * 32
 

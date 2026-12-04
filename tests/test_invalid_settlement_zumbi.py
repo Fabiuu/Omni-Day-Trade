@@ -1,12 +1,12 @@
-import sqlite3
+import sqlite3  # noqa: F401
 
 import pytest
 
-from test_invalid_settlement_cura import conn, _seed
+from test_invalid_settlement_cura import conn, _seed  # noqa: F401
 from engine.execution.buy_latch import RearmEvidence
 from test_forex_session_net_risk import risk
 from test_buy_latch_durable import _ro_result, _unknown_intent_with_latch
-from test_buy_port_offline import run
+from test_buy_port_offline import run  # noqa: F401
 
 
 PAIRS = {'frxEURUSD': 'eur', 'frxGBPUSD': 'gbp', 'frxUSDJPY': 'jpy'}

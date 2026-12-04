@@ -3,9 +3,9 @@ import json
 import time
 from decimal import Decimal
 
-import pytest
+import pytest  # noqa: F401
 
-from test_invalid_settlement_cura import conn, _seed
+from test_invalid_settlement_cura import conn, _seed  # noqa: F401
 
 
 CID = 555

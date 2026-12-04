@@ -1,6 +1,6 @@
 import logging
 
-from test_invalid_settlement_cura import conn, _seed
+from test_invalid_settlement_cura import conn, _seed  # noqa: F401
 
 
 def _run(conn, caplog, *, now=1700000000):
