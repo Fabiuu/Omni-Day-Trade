@@ -50,6 +50,7 @@ from engine.application.dispatch_multi_ciclo import executar_borda_async
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.confidence_calibration import mapa_isotonic
 from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
+from engine.application.forex_settlement_cure import run_cure, CureRunner
 from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent, ReservedDemoIntent, persist_demo_recusa_api_no_buy
 from engine.data.deriv_janela_oferta import forex_duracao_curta_bloqueada as _janela_oferta_bloqueada
 from engine.application.forex_demo_dispatch_ledger import persist_demo_dry_no_buy
@@ -11708,12 +11709,37 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             log_cycle(gate_reason='par_bloqueado_manual_review',
                       result='universo_reduzido',
                       excluidos=sorted(_excl_boot))
+        _cura_runner = None
+        if not getattr(args, 'real_somente_leitura', False):
+            _cura_logados = set()
+            _cura_falhas = {}
+            async def _cura_uma_vez(conn=conn, session=session, ref=ref):
+                await run_cure(
+                    conn, session, account_ref_fn=lambda: ref,
+                    stake_kw_fn=lambda cid: stake_kw(conn, cid),
+                    log_cycle=log_cycle, ja_logados=_cura_logados,
+                    falhas=_cura_falhas, timeout_s=2.0,
+                    now_s=now_ms() / 1000)
+            _cura_runner = CureRunner(_cura_uma_vez)
         drain_report = await _drain_unsettled_contracts(
             conn=conn, session=session, ref=ref, risk=risk, work_root=work_root,
             utc=utc, now_ms=now_ms, sleep=sleep, stop_flag=stop_flag,
             refusals=refusals, log_cycle=log_cycle,
             code_hash=args.code_hash or '0' * 40, symbols=symbols,
             conta=_conta_args(args))
+        if _cura_runner is not None:
+            try:
+                await run_cure(
+                    conn, session, account_ref_fn=lambda: ref,
+                    stake_kw_fn=lambda cid: stake_kw(conn, cid),
+                    log_cycle=log_cycle, ja_logados=_cura_logados,
+                    falhas=_cura_falhas, timeout_s=2.0,
+                    now_s=now_ms() / 1000, total_timeout_s=3.0)
+            except Exception as _cura_exc:
+                import logging
+                logging.getLogger(__name__).debug(
+                    'invalid_settlement_cura_boot_erro erro_tipo=%s',
+                    type(_cura_exc).__name__)
         # ACK do espelho: linhas da outbox sem ACK (restart no meio) sao
         # reconciliadas antes do primeiro ciclo.
         _ack_espelhos(conn, work_root, conta=_conta_args(args),
@@ -13095,6 +13121,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _comprando = False  # v22x37b: fim do
                             # tail de compra
                             return 'stop_borda'
+                    if _cura_runner is not None:
+                        _cura_runner.launch()
                     if _demo96_paralelo or _multi_3b: # 3B: settle em task separada por contrato (o dono/assistente)
                         # v22x36zj: a liquidacao vira task paralela e o ciclo
                         # SEGUE para a borda seguinte (96 buys/dia). O desfecho

@@ -7,14 +7,17 @@ import json
 import time
 from decimal import Decimal, InvalidOperation
 
-from engine.application.forex_settlement_heal import heal_incomplete_settlements
+from engine.application.forex_settlement_heal import DURACAO_MAX_S, heal_incomplete_settlements
 from engine.application.forex_settle_trio import derive_settle_trio
 from engine.data.deriv_demo_reconciliation import parse_demo_poc_settlement, DemoSettlementEvidence
 
 
 async def run_cure(conn, session, *, account_ref_fn, stake_kw_fn, log_cycle,
-                   ja_logados, falhas=None, now_s=None, timeout_s=2.0):
+                   ja_logados, falhas=None, now_s=None, timeout_s=2.0,
+                   total_timeout_s=None):
     if type(timeout_s) not in (int, float) or type(timeout_s) is bool or timeout_s <= 0:
+        raise ValueError('invalid_timeout')
+    if total_timeout_s is not None and (type(total_timeout_s) not in (int, float) or type(total_timeout_s) is bool or total_timeout_s <= 0):
         raise ValueError('invalid_timeout')
     rows = conn.execute("SELECT idempotency_key,contract_id,settle_profit,settle_epoch,settle_digest,settle_status FROM order_intents WHERE state IN ('settled','unknown','bought_unrecorded','bought') AND contract_id IS NOT NULL").fetchall()
     candidates = [row[1] for row in rows if None in row[2:] and type(row[1]) is int and row[1] > 0]
@@ -22,9 +25,33 @@ async def run_cure(conn, session, *, account_ref_fn, stake_kw_fn, log_cycle,
     pending_notices = {}
     intent_keys = {row[1]: row[0] for row in rows if type(row[1]) is int and row[1] > 0}
     observed = int((time.time() if now_s is None else now_s) * 1000)
+    if not candidates:
+        return {'curados': [], 'pendentes': [], 'sem_prova': []}
+    due_candidates = []
     for cid in candidates:
+        row = conn.execute('SELECT created_ms FROM order_intents WHERE contract_id=?', (cid,)).fetchone()
+        created_ms = row[0] if row else None
+        if type(created_ms) is int and created_ms > 0 and observed - created_ms < DURACAO_MAX_S * 1000:
+            collected[cid] = dict(contract_id=cid, status='open', is_sold=0,
+                date_expiry=created_ms // 1000 + DURACAO_MAX_S, read_at_ms=observed)
+        else:
+            due_candidates.append(cid)
+    if not due_candidates:
+        return {'curados': [], 'pendentes': sorted(candidates), 'sem_prova': []}
+    t0 = time.monotonic()
+    for cid in due_candidates:
+        if total_timeout_s is not None and time.monotonic() - t0 >= total_timeout_s:
+            row = conn.execute('SELECT created_ms FROM order_intents WHERE contract_id=?', (cid,)).fetchone()
+            created_ms = row[0] if row and type(row[0]) is int and row[0] > 0 else 0
+            collected[cid] = dict(contract_id=cid, status='open', is_sold=0,
+                date_expiry=created_ms // 1000 + DURACAO_MAX_S, read_at_ms=observed)
+            continue
         try:
-            raw, request_id = await asyncio.wait_for(session._proposal_open_contract_message(cid), timeout=timeout_s)
+            wait_timeout = timeout_s
+            if total_timeout_s is not None:
+                remaining = total_timeout_s - (time.monotonic() - t0)
+                wait_timeout = min(timeout_s, max(0.001, remaining))
+            raw, request_id = await asyncio.wait_for(session._proposal_open_contract_message(cid), timeout=wait_timeout)
             created = conn.execute('SELECT created_ms,order_id,ask_price FROM order_intents WHERE contract_id=?', (cid,)).fetchone()
             reserved_ms = created[0]
             stake = stake_kw_fn(cid)
