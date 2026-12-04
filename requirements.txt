@@ -1,6 +1,8 @@
 # Núcleo do motor. Versões fixadas e conferidas no PyPI em 2026-11-05.
 websockets==17.4
 fastapi==0.162.0
+# opentelemetry-api: transitivo do fastapi (>=1.44.0). 1.46.0 quebra get_logger() (12 testes); mesma versao de constraints.txt e requirements-aceite1.txt.
+opentelemetry-api==1.45.2
 uvicorn==0.54.0
 pydantic==2.14.3
 pydantic-settings==2.16.2
