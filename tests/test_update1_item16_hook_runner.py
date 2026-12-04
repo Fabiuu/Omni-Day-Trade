@@ -2,11 +2,9 @@
 import asyncio
 import importlib.util
 import json
-import os
 import sqlite3
 import time
 from pathlib import Path
-from unittest.mock import MagicMock, AsyncMock
 
 import pytest
 import tests.test_aceite1_live_dry_run as dry
