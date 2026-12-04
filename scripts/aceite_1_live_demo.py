@@ -7342,6 +7342,17 @@ def _sonda_session_factory_demo(args):
 ACLOSE_TIMEOUT_S = 6.0
 
 
+def _cura_aclose_timeout_log(exc):
+    try:
+        print(json.dumps({
+            'status': 'cura_aclose_timeout',
+            'gate_reason': 'invalid_settlement_cura_aclose_timeout',
+            'erro_classe': type(exc).__name__,
+        }, sort_keys=True, allow_nan=False))
+    except Exception:
+        pass
+
+
 def _cura_session_factory_demo(args):
     if getattr(args, 'expected_env', None) != 'demo':
         return None
@@ -16231,6 +16242,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 if _cura_manager is not None:
                     await asyncio.wait_for(_cura_manager.aclose(),
                                            ACLOSE_TIMEOUT_S)
+            except asyncio.TimeoutError as _exc:
+                _cura_aclose_timeout_log(_exc)
             except Exception:
                 pass
             # v22x37a (decisão registrada): tasks de background NAO ficam
