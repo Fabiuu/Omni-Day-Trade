@@ -7,9 +7,15 @@ import json
 import time
 from decimal import Decimal, InvalidOperation
 
-from engine.application.forex_settlement_heal import DURACAO_MAX_S, heal_incomplete_settlements
+from engine.application.forex_settlement_heal import (
+    CARENCIA_NAO_TERMINAL_S, DURACAO_MAX_S, heal_incomplete_settlements, inicio_prazo_s,
+)
 from engine.application.forex_settle_trio import derive_settle_trio
 from engine.data.deriv_demo_reconciliation import parse_demo_poc_settlement, DemoSettlementEvidence
+from engine.data.deriv_demo_readonly import DemoReadOnlyError
+from engine.application.forex_cure_session import CureSessaoIndisponivel, CureOrcamentoEsgotado, CureLeituraIndisponivel
+
+SEM_LEITURA_ESCALADA_S = 7200
 
 
 async def run_cure(conn, session, *, account_ref_fn, stake_kw_fn, log_cycle,
@@ -22,6 +28,7 @@ async def run_cure(conn, session, *, account_ref_fn, stake_kw_fn, log_cycle,
     rows = conn.execute("SELECT idempotency_key,contract_id,settle_profit,settle_epoch,settle_digest,settle_status FROM order_intents WHERE state IN ('settled','unknown','bought_unrecorded','bought') AND contract_id IS NOT NULL").fetchall()
     candidates = [row[1] for row in rows if None in row[2:] and type(row[1]) is int and row[1] > 0]
     collected = {}
+    sem_leitura_ciclo = set()
     pending_notices = {}
     intent_keys = {row[1]: row[0] for row in rows if type(row[1]) is int and row[1] > 0}
     observed = int((time.time() if now_s is None else now_s) * 1000)
@@ -109,6 +116,15 @@ async def run_cure(conn, session, *, account_ref_fn, stake_kw_fn, log_cycle,
                 collected[cid] = dict(contract_id=cid, status='open', is_sold=0,
                     date_expiry=created[0] // 1000 + 900, read_at_ms=observed)
         except Exception as exc:
+            if isinstance(exc, (CureSessaoIndisponivel, CureOrcamentoEsgotado, asyncio.TimeoutError, DemoReadOnlyError, OSError)):
+                collected[cid] = CureLeituraIndisponivel(type(exc).__name__)
+                sem_leitura_ciclo.add(cid)
+                dedup = ('sem_leitura', cid)
+                if dedup not in ja_logados:
+                    pending_notices.setdefault(cid, []).append((dedup, dict(
+                        gate_reason='invalid_settlement_cura_sem_leitura', contract_id=cid,
+                        erro_tipo=type(exc).__name__)))
+                continue
             logging.getLogger(__name__).debug('invalid_settlement_cure_erro erro_tipo=%s contract_id=%s', type(exc).__name__, cid)
             collected[cid] = exc
 
@@ -120,6 +136,25 @@ async def run_cure(conn, session, *, account_ref_fn, stake_kw_fn, log_cycle,
 
     result = heal_incomplete_settlements(conn, fetch_contract=fetch_contract, log_cycle=log_cycle,
         ja_logados=ja_logados, timeout_s=timeout_s, falhas=falhas, now_s=now_s)
+    now = time.time() if now_s is None else now_s
+    for cid in result.get('pendentes', []):
+        if cid in sem_leitura_ciclo:
+            intent = conn.execute('SELECT order_id,created_ms FROM order_intents WHERE contract_id=?', (cid,)).fetchone()
+            order_id, created_ms = intent if intent else (None, None)
+            inicio = inicio_prazo_s(conn, order_id, created_ms)
+            if inicio is not None:
+                elapsed = now - (inicio + CARENCIA_NAO_TERMINAL_S)
+                if elapsed > SEM_LEITURA_ESCALADA_S:
+                    elapsed_s = int(elapsed)
+                    dedup = ('sem_leitura_prolongada', cid, int(elapsed // SEM_LEITURA_ESCALADA_S))
+                    if dedup not in ja_logados:
+                        log_cycle(gate_reason='invalid_settlement_sem_leitura_prolongada',
+                            contract_id=cid, sem_leitura_ha_s=elapsed_s)
+                        ja_logados.add(dedup)
+        for dedup, notice in pending_notices.get(cid, []):
+            if dedup not in ja_logados:
+                log_cycle(**notice)
+                ja_logados.add(dedup)
     for cid in result.get('curados', []):
         for dedup, notice in pending_notices.get(cid, []):
             if dedup not in ja_logados:

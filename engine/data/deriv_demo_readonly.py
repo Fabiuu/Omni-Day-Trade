@@ -12,10 +12,35 @@ import hmac
 import time
 import re
 import ssl
+import threading
+from collections import deque
 from engine.data import deriv_demo_common as common
 
 APP_ID = '34YSM5ltRRCowl5WA0J7w'
 PAIRS = frozenset({'frxEURUSD','frxGBPUSD','frxUSDJPY'})
+
+_ENVIOS = {}
+_ENVIOS_LOCK = threading.Lock()
+_JANELA_ENVIOS_S = 60.0
+
+def _registra_envio(account_pin):
+    try:
+        with _ENVIOS_LOCK:
+            agora = time.monotonic()
+            balde = _ENVIOS.setdefault(account_pin, deque())
+            balde.append(agora)
+            while balde and balde[0] <= agora - _JANELA_ENVIOS_S:
+                balde.popleft()
+    except Exception:
+        pass
+
+def _envios_tamanho(account_pin) -> int:
+    try:
+        with _ENVIOS_LOCK:
+            balde = _ENVIOS.get(account_pin)
+            return len(balde) if balde is not None else 0
+    except Exception:
+        return 0
 
 
 class DemoReadOnlyError(RuntimeError):
@@ -236,6 +261,7 @@ class DemoReadOnlySession:
         self.__expected_env=expected_environment
         self.__provider=token_provider
         self.__pin=account_pin
+        self.__account_pin=account_pin
         self.__http=http_factory
         self.__socket=socket_factory
         self.__log=log
@@ -249,6 +275,15 @@ class DemoReadOnlySession:
         self.__conectado_em=None
         self.__receipt=None
         self.__lock=asyncio.Lock()
+
+    def envios_recentes(self, janela_s=60.0) -> int:
+        try:
+            limite = time.monotonic() - janela_s
+            with _ENVIOS_LOCK:
+                balde = _ENVIOS.get(self.__account_pin)
+                return sum(1 for t in balde if t > limite) if balde else 0
+        except Exception:
+            return 0
 
     @staticmethod
     def __valida_stake(stake):
@@ -446,6 +481,7 @@ class DemoReadOnlySession:
         common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
         self.__rid+=1
         req=dict(payload,req_id=self.__rid)
+        _registra_envio(self.__account_pin)
         await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
         self.__ultimo_trafego=time.time()
         self.__guard(generation,ws)
@@ -618,6 +654,7 @@ class DemoReadOnlySession:
                 rid=self.__rid
                 req={'proposal_open_contract':1,'contract_id':contract_id,
                      'req_id':rid}
+                _registra_envio(self.__account_pin)
                 await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
                 self.__guard(generation,ws)
                 raw=await asyncio.wait_for(ws.recv(),15)
@@ -654,6 +691,7 @@ class DemoReadOnlySession:
                 self.__rid+=1
                 rid=self.__rid
                 req={'portfolio':1,'req_id':rid}
+                _registra_envio(self.__account_pin)
                 await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
                 self.__guard(generation,ws)
                 raw=await asyncio.wait_for(ws.recv(),15)
@@ -690,6 +728,7 @@ class DemoReadOnlySession:
                 self.__rid+=1
                 rid=self.__rid
                 req={'time':1,'req_id':rid}
+                _registra_envio(self.__account_pin)
                 await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
                 self.__guard(generation,ws)
                 raw=await asyncio.wait_for(ws.recv(),15)
@@ -732,6 +771,7 @@ class DemoReadOnlySession:
                          'offset':0,'sort':'DESC','req_id':rid}
                 else:
                     req={'profit_table':1,'req_id':rid}
+                _registra_envio(self.__account_pin)
                 await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
                 self.__guard(generation,ws)
                 raw=await asyncio.wait_for(ws.recv(),15)

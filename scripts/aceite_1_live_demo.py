@@ -51,6 +51,7 @@ from engine.application.candidatos_borda import montar_candidatos
 from engine.data.confidence_calibration import mapa_isotonic
 from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
 from engine.application.forex_settlement_cure import run_cure, CureRunner
+from engine.application.forex_cure_session import CureSessionManager
 from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent, ReservedDemoIntent, persist_demo_recusa_api_no_buy
 from engine.data.deriv_janela_oferta import forex_duracao_curta_bloqueada as _janela_oferta_bloqueada
 from engine.application.forex_demo_dispatch_ledger import persist_demo_dry_no_buy
@@ -7337,6 +7338,32 @@ def _sonda_session_factory_demo(args):
     return _fabrica
 
 
+def _cura_session_factory_demo(args):
+    if getattr(args, 'expected_env', None) != 'demo':
+        return None
+    _stake = _stake_config_ler(Path(getattr(args, 'work_root', '') or '.'))[0]
+    if getattr(args, 'synthetic_r100', False):
+        _fx_extra = _fx_universo = None
+        _syn = SYNTHETIC_SYMBOLS
+    elif getattr(args, 'universo_forex_25', False):
+        from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
+        _fx_extra = FOREX_UNIVERSE_20261112 - PAIRS
+        _fx_universo = FOREX_UNIVERSE_20261112
+        _syn = None
+    else:
+        _fx_extra = _fx_universo = _syn = None
+
+    def _fabrica():
+        return DemoReadOnlySession(
+            token_provider=_windows_token(args.service, args.username),
+            account_pin=args.pin, stake=_stake,
+            expected_environment='demo', extra_symbols=_syn,
+            forex_extra=_fx_extra,
+            reserve_universe=(_fx_universo if _fx_universo is not None
+                              else _syn))
+    return _fabrica
+
+
 def _saude_marca(fonte, ok, erro, lat_s):
     """Marca saude em MEMORIA (sem disco, sem lock); nunca levanta."""
     try:
@@ -10597,6 +10624,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
               monotonic=time.monotonic, utc=time.time, feed_pump=_feed_pump,
               now_ms=_utc_ms, feeds_factory=None, market_probe=None,
               official_calendar_factory=None):
+    _cura_manager = None
+    _cura_runner = None
     parser = argparse.ArgumentParser(prog='aceite_1_live_demo')
     parser.add_argument('--aceite1-live-demo', action='store_true')
     parser.add_argument('--aceite1-feed-smoke', action='store_true')
@@ -11713,14 +11742,29 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         if not getattr(args, 'real_somente_leitura', False):
             _cura_logados = set()
             _cura_falhas = {}
-            async def _cura_uma_vez(conn=conn, session=session, ref=ref):
+            _fab = _cura_session_factory_demo(args)
+            if _fab is not None:
+                def _cura_log(**kw):
+                    try:
+                        log_cycle(gate_reason='invalid_settlement_cura_sessao', **kw)
+                    except Exception:
+                        pass
+                _cura_manager = CureSessionManager(
+                    _fab, monotonic=monotonic,
+                    uso_compra_60s=(lambda: session.envios_recentes(60.0)
+                                    if hasattr(session, 'envios_recentes') else 0),
+                    log=_cura_log)
+            async def _cura_uma_vez(conn=conn, ref=ref):
+                if _cura_manager is None:
+                    return
                 await run_cure(
-                    conn, session, account_ref_fn=lambda: ref,
+                    conn, _cura_manager, account_ref_fn=lambda: ref,
                     stake_kw_fn=lambda cid: stake_kw(conn, cid),
                     log_cycle=log_cycle, ja_logados=_cura_logados,
                     falhas=_cura_falhas, timeout_s=2.0,
                     now_s=now_ms() / 1000)
-            _cura_runner = CureRunner(_cura_uma_vez)
+            if _cura_manager is not None:
+                _cura_runner = CureRunner(_cura_uma_vez)
         drain_report = await _drain_unsettled_contracts(
             conn=conn, session=session, ref=ref, risk=risk, work_root=work_root,
             utc=utc, now_ms=now_ms, sleep=sleep, stop_flag=stop_flag,
@@ -11730,7 +11774,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         if _cura_runner is not None:
             try:
                 await run_cure(
-                    conn, session, account_ref_fn=lambda: ref,
+                    conn, _cura_manager, account_ref_fn=lambda: ref,
                     stake_kw_fn=lambda cid: stake_kw(conn, cid),
                     log_cycle=log_cycle, ja_logados=_cura_logados,
                     falhas=_cura_falhas, timeout_s=2.0,
@@ -16183,6 +16227,19 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _preaquece_task, _rodizio_task,
                                 _saude_task, _semente_task, _cot_task)
                   if _t is not None], return_exceptions=True)
+            try:
+                if _cura_runner is not None and _cura_runner.task is not None \
+                        and not _cura_runner.task.done():
+                    _cura_runner.task.cancel()
+                    await asyncio.gather(_cura_runner.task,
+                                         return_exceptions=True)
+            except Exception:
+                pass
+            try:
+                if _cura_manager is not None:
+                    await _cura_manager.aclose()
+            except Exception:
+                pass
             # Ultimo estado de saude (marcas em memoria) vai ao arquivo no
             # shutdown limpo; o loop de 60 s ja foi cancelado acima.
             flush_saude_final(work_root)
