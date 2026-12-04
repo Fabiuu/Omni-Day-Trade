@@ -50,6 +50,8 @@ from engine.application.dispatch_multi_ciclo import executar_borda_async
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.confidence_calibration import mapa_isotonic
 from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
+from engine.application.forex_settlement_cure import run_cure, CureRunner
+from engine.application.forex_cure_session import CureSessionManager
 from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent, ReservedDemoIntent, persist_demo_recusa_api_no_buy
 from engine.data.deriv_janela_oferta import forex_duracao_curta_bloqueada as _janela_oferta_bloqueada
 from engine.application.forex_demo_dispatch_ledger import persist_demo_dry_no_buy
@@ -7336,6 +7338,47 @@ def _sonda_session_factory_demo(args):
     return _fabrica
 
 
+# Teto do aclose da cura no shutdown, 2 sessoes de 5 s cada.
+ACLOSE_TIMEOUT_S = 6.0
+
+
+def _cura_aclose_timeout_log(exc):
+    try:
+        print(json.dumps({
+            'status': 'cura_aclose_timeout',
+            'gate_reason': 'invalid_settlement_cura_aclose_timeout',
+            'erro_classe': type(exc).__name__,
+        }, sort_keys=True, allow_nan=False))
+    except Exception:
+        pass
+
+
+def _cura_session_factory_demo(args):
+    if getattr(args, 'expected_env', None) != 'demo':
+        return None
+    _stake = _stake_config_ler(Path(getattr(args, 'work_root', '') or '.'))[0]
+    if getattr(args, 'synthetic_r100', False):
+        _fx_extra = _fx_universo = None
+        _syn = SYNTHETIC_SYMBOLS
+    elif getattr(args, 'universo_forex_25', False):
+        from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
+        _fx_extra = FOREX_UNIVERSE_20261112 - PAIRS
+        _fx_universo = FOREX_UNIVERSE_20261112
+        _syn = None
+    else:
+        _fx_extra = _fx_universo = _syn = None
+
+    def _fabrica():
+        return DemoReadOnlySession(
+            token_provider=_windows_token(args.service, args.username),
+            account_pin=args.pin, stake=_stake,
+            expected_environment='demo', extra_symbols=_syn,
+            forex_extra=_fx_extra,
+            reserve_universe=(_fx_universo if _fx_universo is not None
+                              else _syn))
+    return _fabrica
+
+
 def _saude_marca(fonte, ok, erro, lat_s):
     """Marca saude em MEMORIA (sem disco, sem lock); nunca levanta."""
     try:
@@ -10596,6 +10639,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
               monotonic=time.monotonic, utc=time.time, feed_pump=_feed_pump,
               now_ms=_utc_ms, feeds_factory=None, market_probe=None,
               official_calendar_factory=None):
+    _cura_manager = None
+    _cura_runner = None
     parser = argparse.ArgumentParser(prog='aceite_1_live_demo')
     parser.add_argument('--aceite1-live-demo', action='store_true')
     parser.add_argument('--aceite1-feed-smoke', action='store_true')
@@ -11708,12 +11753,52 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             log_cycle(gate_reason='par_bloqueado_manual_review',
                       result='universo_reduzido',
                       excluidos=sorted(_excl_boot))
+        _cura_runner = None
+        if not getattr(args, 'real_somente_leitura', False):
+            _cura_logados = set()
+            _cura_falhas = {}
+            _fab = _cura_session_factory_demo(args)
+            if _fab is not None:
+                def _cura_log(**kw):
+                    try:
+                        log_cycle(gate_reason='invalid_settlement_cura_sessao', **kw)
+                    except Exception:
+                        pass
+                _cura_manager = CureSessionManager(
+                    _fab, monotonic=monotonic,
+                    uso_compra_60s=(lambda: session.envios_recentes(60.0)
+                                    if hasattr(session, 'envios_recentes') else 0),
+                    log=_cura_log)
+            async def _cura_uma_vez(conn=conn, ref=ref):
+                if _cura_manager is None:
+                    return
+                await run_cure(
+                    conn, _cura_manager, account_ref_fn=lambda: ref,
+                    stake_kw_fn=lambda cid: stake_kw(conn, cid),
+                    log_cycle=log_cycle, ja_logados=_cura_logados,
+                    falhas=_cura_falhas, timeout_s=2.0,
+                    now_s=now_ms() / 1000)
+            if _cura_manager is not None:
+                _cura_runner = CureRunner(_cura_uma_vez)
         drain_report = await _drain_unsettled_contracts(
             conn=conn, session=session, ref=ref, risk=risk, work_root=work_root,
             utc=utc, now_ms=now_ms, sleep=sleep, stop_flag=stop_flag,
             refusals=refusals, log_cycle=log_cycle,
             code_hash=args.code_hash or '0' * 40, symbols=symbols,
             conta=_conta_args(args))
+        if _cura_runner is not None:
+            try:
+                await run_cure(
+                    conn, _cura_manager, account_ref_fn=lambda: ref,
+                    stake_kw_fn=lambda cid: stake_kw(conn, cid),
+                    log_cycle=log_cycle, ja_logados=_cura_logados,
+                    falhas=_cura_falhas, timeout_s=2.0,
+                    now_s=now_ms() / 1000, total_timeout_s=3.0)
+            except Exception as _cura_exc:
+                import logging
+                logging.getLogger(__name__).debug(
+                    'invalid_settlement_cura_boot_erro erro_tipo=%s',
+                    type(_cura_exc).__name__)
         # ACK do espelho: linhas da outbox sem ACK (restart no meio) sao
         # reconciliadas antes do primeiro ciclo.
         _ack_espelhos(conn, work_root, conta=_conta_args(args),
@@ -13095,6 +13180,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _comprando = False  # v22x37b: fim do
                             # tail de compra
                             return 'stop_borda'
+                    if _cura_runner is not None:
+                        _cura_runner.launch()
                     if _demo96_paralelo or _multi_3b: # 3B: settle em task separada por contrato (o dono/assistente)
                         # v22x36zj: a liquidacao vira task paralela e o ciclo
                         # SEGUE para a borda seguinte (96 buys/dia). O desfecho
@@ -16142,6 +16229,23 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             if _settle_tasks:
                 await asyncio.gather(*_settle_tasks,
                                      return_exceptions=True)
+            # Cura (sessao propria): runner cancelado e aclose antes do resto.
+            try:
+                if _cura_runner is not None and _cura_runner.task is not None \
+                        and not _cura_runner.task.done():
+                    _cura_runner.task.cancel()
+                    await asyncio.gather(_cura_runner.task,
+                                         return_exceptions=True)
+            except Exception:
+                pass
+            try:
+                if _cura_manager is not None:
+                    await asyncio.wait_for(_cura_manager.aclose(),
+                                           ACLOSE_TIMEOUT_S)
+            except asyncio.TimeoutError as _exc:
+                _cura_aclose_timeout_log(_exc)
+            except Exception:
+                pass
             # v22x37a (decisão registrada): tasks de background NAO ficam
             # vivas atras do fechamento da sessao - refresh do stooq
             # e warm-up de boot com cancel+gather no shutdown.

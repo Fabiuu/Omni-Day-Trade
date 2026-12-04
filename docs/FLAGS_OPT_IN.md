@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 124; no perfil: 33; com nota: 18.
+- flags lidas no codigo: 128; no perfil: 33; com nota: 18.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -115,11 +115,15 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_SELETOR_SOMBRA_SIMBOLOS | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SINTESE_RAPIDA_PRIMEIRO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_SINTESE_TIMEOUT_ROTA_S | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
+| ODT_SONDA_CID | - | scripts/sonda_poc_cross_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SONDA_GUARDA_SESSAO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SONDA_PAUSA_CONTRATO | - | scripts/aceite_1_live_demo.py | 3 | Pausa da sonda entre contratos (fora do perfil) | Remover a flag |
 | ODT_SONDA_PAUSA_CURTA | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SONDA_PAYOUT_ROD | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
+| ODT_SONDA_PIN | - | scripts/sonda_poc_cross_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_SONDA_SERVICE | - | scripts/sonda_poc_cross_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SONDA_SESSAO_PROPRIA | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 0 | (sem nota) | (sem nota) |
+| ODT_SONDA_USERNAME | - | scripts/sonda_poc_cross_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_STAKE_CADEIA | - | engine/ops/flags_update1.py | 1 | (sem nota) | (sem nota) |
 | ODT_STOOQ_FNG | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 6 | (sem nota) | (sem nota) |
 | ODT_TETO_FALLBACK_E12 | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |

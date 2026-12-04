@@ -65,3 +65,7 @@ engine/orchestrator.py:_run_forex_directional_cycle:1 | legado best-effort sem q
 engine/orchestrator.py:run_cycle:1 | legado best-effort sem queda para outro caminho
 engine/ui/ws_server.py:handler:1 | legado best-effort sem queda para outro caminho
 engine/application/omni_app_bootstrap.py:_labels_llm:1 | CM fora do Windows/ilegivel: cai para env/llm-labels.json legado por desenho (fail-soft documentado; fail-closed so no SemConfigLLM final)
+engine/application/forex_cure_session.py:_close_once:1 | fechar a sessao da cura e best-effort; falha ao fechar nunca vira falha de cura nem bloqueia o shutdown
+engine/application/forex_cure_session.py:_connect:1 | fechar o candidato que falhou ao conectar e best-effort; o erro da conexao ja foi tratado com backoff e log invalid_settlement_cura_sessao
+engine/application/forex_cure_session.py:aclose:1 | encerramento da sessao da cura e best-effort; shutdown nunca pode travar nem levantar
+engine/data/deriv_demo_readonly.py:_registra_envio:1 | contador de envios nunca levanta nem bloqueia o send (requisito 3 do dono 13:50:56); se falhar, so deixa de contar
