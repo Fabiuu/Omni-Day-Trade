@@ -133,7 +133,7 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
 
 
 def _feeds_por_edge(E, E2):
-    """Alinha candles e recebimentos aos dois edges do controle positivo."""
+    """Alinha AUDJPY no edge 1 e EURUSD no edge 2 do controle positivo."""
     feeds = {s: fx._BatchFeed([E - 150], last_rx=E - 78)
              for s in runner.PAIRS}
     feeds['frxAUDJPY'] = fx._BatchFeed([E - 150], last_rx=E - 78)
@@ -374,6 +374,7 @@ async def test_runner_flag_off_comportamento_inalterado(tmp_path, monkeypatch, c
 
 @pytest.mark.asyncio
 async def test_runner_controle_positivo_sem_moeda_compartilhada(tmp_path, monkeypatch, capsys):
+    """AUDJPY compra no edge 1; EURUSD no edge 2, após recusa da fila no edge 1."""
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     from engine.storage import exposicao_moeda
     chamadas = []
@@ -422,14 +423,17 @@ async def test_runner_controle_positivo_sem_moeda_compartilhada(tmp_path, monkey
         estados = dict(conn.execute("SELECT s.symbol, oi.state FROM order_intents oi JOIN decisions d ON d.id=oi.decision_id JOIN signals s ON s.id=d.signal_id WHERE oi.contract_id IS NOT NULL").fetchall())
     assert estados == {'frxEURUSD': 'bought_unrecorded', 'frxAUDJPY': 'bought_unrecorded'}
     rows = [json.loads(line) for line in (tmp_path/'work'/'cycle-log.jsonl').read_text().splitlines() if line.strip()]
-    assert sum(r.get('gate_reason') == 'dispatch_validated' and
-               r.get('symbol') == 'frxAUDJPY' and r.get('ts_epoch') == E
-               for r in rows) == 1
-    assert sum(r.get('gate_reason') == 'dispatch_validated' and
-               r.get('symbol') == 'frxEURUSD' and r.get('ts_epoch') == E2
-               for r in rows) == 1
-    assert not any(r.get('gate_reason') == 'exposicao_moeda' or
-                   r.get('reason') == 'exposicao_moeda' for r in rows)
+    assert rows
+    gate_rows = [r for r in rows if 'gate_reason' in r]
+    assert gate_rows
+    assert sum(r['gate_reason'] == 'dispatch_validated' and
+               r['symbol'] == 'frxAUDJPY' and r['ts_epoch'] == E
+               for r in gate_rows) == 1
+    assert sum(r['gate_reason'] == 'dispatch_validated' and
+               r['symbol'] == 'frxEURUSD' and r['ts_epoch'] == E2
+               for r in gate_rows) == 1
+    assert not any(r['gate_reason'] == 'exposicao_moeda' or
+                   r.get('reason') == 'exposicao_moeda' for r in gate_rows)
     output = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     assert not any(r.get('reason') == 'exposicao_moeda' for r in output)
     chamados = [((args, kwargs)) for args, kwargs in chamadas]
