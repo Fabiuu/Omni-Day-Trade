@@ -78,6 +78,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/application/composer.py` [sem-import]: Partida do composer de producao em modo DEMO. SEM Deriv, SEM rede, SEM ordens. {bloco2 classe D, proposta 28/11: composer DEMO offline (lifecycle); falta fiacao ao runner antes de ativar [HIP]}
 - `engine/application/drive_oauth.py` [sem-import]: Autorizacao OAuth do Google Drive (backup criptografado). {classe A, reclassificado 28/11: alcancavel de scripts/run_backup_daily.py, scripts/run_backup.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
 - `engine/application/forex_collection_materializer.py` [sem-import]: Observed directional collection -> existing signal/decision/journal, NO_BUY. {bloco2 classe E, proposta 28/11: materializa coleta NO_BUY para ensaio; fora do runtime}
+- `engine/application/forex_cure_session.py`: Sessao isolada e limitada para consultas de cura Forex (DEMO, so leitura, conecta em fundo).
 - `engine/application/forex_decision_evidence.py`: Preparatory evidence binding only. No client, reservation or execution grant.
 - `engine/application/forex_decision_quote.py`: Inert first bridge cut: exact persisted decision -> read-only quote only.
 - `engine/application/forex_dedicated_demo_session.py` [sem-import]: Pin explícito de sessão DEMO dedicada para Deriv. {bloco2 classe E, proposta 28/11: pin de sessao DEMO dos aceites 2/3; harness}
@@ -94,6 +95,9 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/application/forex_demo_stop_server.py`: Dedicated DEMO stop server; OFF by default; loopback only; UI->owner authentication NOT solved (loopback only); never alters legacy routes; 
 - `engine/application/forex_demo_terminal.py`: Explicit atomic DEMO terminal application, no network or auto-retry.
 - `engine/application/forex_observed_cycle.py` [sem-import]: Persistent NO_BUY cycle observations. No host hook or execution eligibility. {bloco2 classe E, proposta 28/11: ciclo NO_BUY observado; ensaio}
+- `engine/application/forex_settle_trio.py`: Canonical settlement evidence shared by recovery paths.
+- `engine/application/forex_settlement_cure.py`: Consulta POC e cura sincronizada (run_cure, CureRunner); recebe a sessao da cura, nunca a de compra.
+- `engine/application/forex_settlement_heal.py`: Cura offline e injetavel de settlements incompletos; nunca acessa rede.
 - `engine/application/omni_app_bootstrap.py` [sem-import]: v22x35.1 (dono, opcao a): bootstrap do app INSTALADO na {classe A, reclassificado 28/11: usado pelo instalador atual (ops/painel/omni-tray.ps1 linha 54 roda python -m engine.application.omni_app_bootstrap --install-dir); o grafo de imports nao via essa entrada}
 - `engine/application/session_binding.py` [sem-import]: Validacao de CONSISTENCIA/SCHEMA do binding de sessao (preparatorio, puro, sem rede). {bloco2 classe D, proposta 28/11: validacao de binding preparatoria; falta o consumidor real (buy_port prototipo)}
 - `engine/application/sources_runner.py` [sem-import]: Runner READ-ONLY do fluxo de fontes pos-corte (ticks publicos -> writer -> velas locais). Sem Executor, {classe A 28/11: consumido por _wrap_numeric_learning e pelo relay atras de ODT_ANTI_OVERFIT (OFF por padrao, so por ordem apos o DRY); antes B, proposta: runner read-only do fluxo de fontes pos-corte; candidato a ativar [HIP]}
