@@ -616,11 +616,17 @@ def test_escalada_usa_mesma_fonte_do_heal_epoch_open_vs_created_ms(conn):
         assert 901 in healed.get('pendentes', []), f'now={now!r}, falhas reais={failures!r}, resultado={healed!r}'
         if expected_failures is not None:
             assert failures.get(901) == expected_failures, f'now={now!r}, falhas reais={failures!r}, resultado={healed!r}'
+    conn.execute('DELETE FROM settle_heal_attempts WHERE contract_id=?', ('901',))
+    attempts = conn.execute('SELECT COUNT(*) FROM settle_heal_attempts WHERE contract_id=?', ('901',)).fetchone()[0]
+    assert attempts == 0, f'contador de setup antes da escalada voltou com valor real={attempts!r}'
     class Broken:
         async def _proposal_open_contract_message(self, cid): raise _mod().CureSessaoIndisponivel()
     boundary = inicio + CARENCIA_NAO_TERMINAL_S + window
+    wrong_clock_boundary = (created_ms // 1000 +
+        __import__('engine.application.forex_settlement_heal', fromlist=['DURACAO_MAX_S']).DURACAO_MAX_S +
+        CARENCIA_NAO_TERMINAL_S + window)
     for now, should_alert in ((boundary, False), (boundary + 1, True),
-        (epoch_open + __import__('engine.application.forex_settlement_heal', fromlist=['DURACAO_MAX_S']).DURACAO_MAX_S + CARENCIA_NAO_TERMINAL_S + window + 1, False)):
+                              (wrong_clock_boundary + 1, False), (boundary + 400, True)):
         logs=[]; logged=set()
         result=asyncio.run(cure.run_cure(conn, Broken(), account_ref_fn=lambda: ACCOUNT,
             stake_kw_fn=lambda cid: Decimal('1'), log_cycle=lambda **kw: logs.append(kw),
@@ -632,4 +638,4 @@ def test_escalada_usa_mesma_fonte_do_heal_epoch_open_vs_created_ms(conn):
         assert not any(x.get('gate_reason') == 'invalid_settlement_cura_falha' for x in logs)
         if alerts:
             assert set(alerts[0]) == {'gate_reason','contract_id','sem_leitura_ha_s'}
-            assert alerts[0]['sem_leitura_ha_s'] == window + 1
+            assert alerts[0]['sem_leitura_ha_s'] == now - (inicio + CARENCIA_NAO_TERMINAL_S)

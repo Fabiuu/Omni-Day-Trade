@@ -79,7 +79,7 @@ def test_falha_1_a_3_loga_uma_vez_por_contagem(conn):
     from engine.application.forex_settlement_cure import run_cure
     results=[]
     for _ in range(4):
-        asyncio.run(run_cure(conn, FakeSession(error=TimeoutError()), account_ref_fn=lambda: ACCOUNT,
+        asyncio.run(run_cure(conn, FakeSession(error=RuntimeError('leitura_desconhecida')), account_ref_fn=lambda: ACCOUNT,
             stake_kw_fn=lambda cid: Decimal('1'), log_cycle=lambda **kw: calls.append(kw), ja_logados=logged, now_s=2000))
     expected=[{'gate_reason':'invalid_settlement_cura_falha','contract_id':CID,'falhas':n} for n in (1,2,3)]
     expected.append({'gate_reason':'invalid_settlement_sem_prova','contract_id':CID})
@@ -92,11 +92,11 @@ def test_dedup_nao_repete_log_com_mesmo_ja_logados(conn):
     _seed(conn, 'dedup', 'settled', 1000000, contract_id=CID)
     from engine.application.forex_settlement_cure import run_cure
     calls=[]; logged=set()
-    asyncio.run(run_cure(conn, FakeSession(error=TimeoutError()), account_ref_fn=lambda: ACCOUNT,
+    asyncio.run(run_cure(conn, FakeSession(error=RuntimeError('leitura_desconhecida')), account_ref_fn=lambda: ACCOUNT,
         stake_kw_fn=lambda cid: Decimal('1'), log_cycle=lambda **kw: calls.append(kw), ja_logados=logged, now_s=2000))
     dedup=('cura_falha',CID,1)
     logged.add(dedup)
-    asyncio.run(run_cure(conn, FakeSession(error=TimeoutError()), account_ref_fn=lambda: ACCOUNT,
+    asyncio.run(run_cure(conn, FakeSession(error=RuntimeError('leitura_desconhecida')), account_ref_fn=lambda: ACCOUNT,
         stake_kw_fn=lambda cid: Decimal('1'), log_cycle=lambda **kw: calls.append(kw), ja_logados=logged, now_s=2000))
     failure_calls=[call for call in calls if call.get('gate_reason') == 'invalid_settlement_cura_falha']
     assert [call for call in failure_calls if call.get('falhas') == 1] == [{'gate_reason':'invalid_settlement_cura_falha','contract_id':CID,'falhas':1}], f'chamadas reais={calls!r}'
@@ -166,7 +166,7 @@ def test_sem_preco_loga_e_fica_pendente(conn):
     calls=[]; from engine.application.forex_settlement_cure import run_cure
     result=None
     for _ in range(4):
-        result=asyncio.run(run_cure(conn, FakeSession(error=TimeoutError()), account_ref_fn=lambda: ACCOUNT,
+        result=asyncio.run(run_cure(conn, FakeSession(error=RuntimeError('leitura_desconhecida')), account_ref_fn=lambda: ACCOUNT,
             stake_kw_fn=lambda cid: Decimal('1'), log_cycle=lambda **kw: calls.append(kw), ja_logados=set(), now_s=2000))
     assert result['sem_preco'] == [CID] and result['pendentes'] == [CID], f'resultado real={result!r}'
     expected=[{'gate_reason':'invalid_settlement_cura_falha','contract_id':CID,'falhas':n} for n in (1,2,3)]
@@ -184,7 +184,11 @@ def test_cura_com_timeout_nao_passa_de_timeout_s(conn):
         log_cycle=lambda **kw: None, ja_logados=set(), now_s=2000, timeout_s=.2))
     elapsed=time.monotonic()-start
     assert elapsed < 1, f'elapsed real={elapsed!r}'
-    assert result.get('falhas', {}).get(CID) == 1, f'resultado real={result!r}'
+    assert CID in result['pendentes'], f'resultado real={result!r}'
+    assert result.get('falhas', {}) == {}, f'resultado real={result!r}'
+    table_exists = conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='settle_heal_attempts'").fetchone()
+    attempts = conn.execute('SELECT COUNT(*) FROM settle_heal_attempts').fetchone()[0] if table_exists else None
+    assert attempts in (None, 0), f'settle_heal_attempts real={attempts!r}; tabela_existente={bool(table_exists)!r}'
 
 
 def test_varias_pendencias_lentas_nao_acumulam_tasks(conn):
