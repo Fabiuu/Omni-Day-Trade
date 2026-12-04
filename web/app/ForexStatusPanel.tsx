@@ -96,7 +96,10 @@ function BackupLinha() {
 
 function CandleChart({ candles }: { candles: Candle[] }) {
   // v22x28: candles M15 REAIS (epoch, open, high, low, close), SVG
-  // puro. Ultimo fechamento = linha tracejada; NENHUM preco simulado.
+  // puro. Sem linha tracejada de ultimo fechamento (removida na
+  // rodada 1 do front novo); linha de PRECO DE ENTRADA nao existe:
+  // sem campo verificado em contrato_aberto, nao se inventa.
+  // NENHUM preco simulado.
   const W = 736, H = 182, padL = 6, padR = 52, padT = 8, padB = 16;
   const n = candles.length;
   if (n === 0) return null;
@@ -105,8 +108,7 @@ function CandleChart({ candles }: { candles: Candle[] }) {
   const range = hi - lo || 1;
   const x = (i: number) => padL + (i + 0.5) * ((W - padL - padR) / n);
   const y = (p: number) => padT + (1 - (p - lo) / range) * (H - padT - padB);
-  const bw = Math.max(2, ((W - padL - padR) / n) * 0.6);
-  const last = candles[n - 1][4];
+  const bw = Math.max(2, ((W - padL - padR) / n) * 0.75);
   const t = (e: number) => new Date(e * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => lo + f * range);
   return <svg className="v7-candles" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Candles M15 reais">
@@ -125,13 +127,16 @@ function CandleChart({ candles }: { candles: Candle[] }) {
         <rect x={x(i) - bw / 2} y={topo} width={bw} height={alt} fill={cor} />
       </g>;
     })}
-    {/* STUB (item 4, §6 nº 5): a linha tracejada e o ULTIMO FECHAMENTO,
-        como hoje. A linha de PRECO DE ENTRADA ("entrada 2.30114" da
-        referencia) precisa de um campo verificado em contrato_aberto
-        (hoje so existem direction/stake/payout/contract_id/vencimento);
-        sem campo, nao se inventa a linha. Listado no PR. */}
-    <line x1={padL} x2={W - padR} y1={y(last)} y2={y(last)} stroke="#cbd5e1" strokeWidth="1" strokeDasharray="5,4" />
-    <text x={W - padR + 4} y={y(last) - 4} fontSize="8" fill="#e9e9fa" fontWeight="700">{last.toFixed(5)}</text>
+  </svg>;
+}
+
+// ui/painel-novo (rodada 1): icone do agente como ARCO PARCIAL
+// (~270°, gap no topo), nao anel fechado — so contorno, glifo
+// dentro, cor por currentColor (tom call/put/neutro do span).
+function ArcoAgente({ glifo }: { glifo: string }) {
+  return <svg width="100%" height="100%" viewBox="0 0 30 30" aria-hidden="true">
+    <circle cx="15" cy="15" r="13.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="63.6 21.2" transform="rotate(-45 15 15)" strokeLinecap="round" />
+    <text x="15" y="15" textAnchor="middle" dominantBaseline="central" fontSize="13" fill="currentColor">{glifo}</text>
   </svg>;
 }
 
@@ -404,10 +409,10 @@ export default function ForexStatusPanel() {
   function cartaoAgente(id:string,lado:'esq'|'dir'){
     const a=porId[id];
     if(!a)return null;
-    // anel fino colorido pela direcao (teal CALL, rosa PUT, cinza resto)
+    // arco parcial colorido pela direcao (teal CALL, rosa PUT, cinza resto)
     const obs=observed&&a.status==='observed';
     const tom=obs&&a.direction==='CALL'?'call':obs&&a.direction==='PUT'?'put':'neutro';
-    const ico=<span className={'v7-agente-ico '+tom} aria-hidden="true">{GLIFO[a.name]||'○'}</span>;
+    const ico=<span className={'v7-agente-ico '+tom} aria-hidden="true"><ArcoAgente glifo={GLIFO[a.name]||'○'} /></span>;
     const txt=<span className="v7-agente-txt"><b>{a.name}</b><small>{ROTULO_CURTO[a.name]||a.role}</small></span>;
     // ui/painel-novo (restaura v7-pets, discreto): motivo (reason_code)
     // e peso no tooltip do cartao — a tela principal nao muda nada
@@ -466,7 +471,7 @@ export default function ForexStatusPanel() {
         <article className="v7-agente v7-glass dir" key="quorum">
           <span className="v7-agente-bolha">{quorumTxt}</span>
           <span className="v7-agente-txt"><b>Consenso</b><small>Quorum</small></span>
-          <span className="v7-agente-ico" aria-hidden="true">◐</span>
+          <span className="v7-agente-ico" aria-hidden="true"><ArcoAgente glifo="◐" /></span>
         </article>
       </aside>
 

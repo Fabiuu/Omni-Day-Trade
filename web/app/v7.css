@@ -31,12 +31,12 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-agentes{grid-row:2/4;display:flex;flex-direction:column;gap:9px;min-height:0;min-width:0;padding-top:13px}
 .v7-agentes.esq{grid-column:1}
 .v7-agentes.dir{grid-column:3}
-.v7-agentes-head{font:10px OmniOrbitron,system-ui;letter-spacing:.06em;color:#cbd5e1;text-align:center;margin:0}
+.v7-agentes-head{font:700 10px OmniInter,system-ui,sans-serif;letter-spacing:.06em;color:#cbd5e1;text-align:center;margin:0}
 .v7-agente{flex:0 0 51px;height:51px;display:flex;align-items:center;gap:8px;padding:6px 10px;min-height:0}
-.v7-agente-ico{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:transparent;border:1.5px solid #94a3b8;color:#cbd5e1;font-size:13px;flex-shrink:0}
-.v7-agente-ico.call{border-color:#2dd4bf;color:#2dd4bf}
-.v7-agente-ico.put{border-color:#fb7185;color:#fb7185}
-.v7-agente-ico.neutro{border-color:#94a3b8;color:#cbd5e1}
+.v7-agente-ico{width:30px;height:30px;display:flex;align-items:center;justify-content:center;background:transparent;color:#cbd5e1;font-size:13px;flex-shrink:0}
+.v7-agente-ico.call{color:#2dd4bf}
+.v7-agente-ico.put{color:#fb7185}
+.v7-agente-ico.neutro{color:#cbd5e1}
 .v7-agente-txt{display:flex;flex-direction:column;min-width:0;flex:1;gap:1px}
 .v7-agente-txt b{font-size:11px;line-height:13px}
 .v7-agente-txt small{font-size:9px;line-height:11px;color:var(--muted)}
@@ -67,7 +67,7 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-ch-sessoes small{font-size:10px;letter-spacing:.2em;color:#8b93b8}
 .v7-chart{grid-column:2;grid-row:3;padding:10px;display:flex;flex-direction:column}
 .v7-chart-head{display:flex;align-items:center;gap:12px}
-.v7-par{font:15px OmniOrbitron,system-ui;color:#eef0ff}
+.v7-par{font:700 15px OmniInter,system-ui,sans-serif;color:#eef0ff}
 .v7-m15{font-size:9px;color:#d1b9f4;border:1px solid rgba(255,255,255,.22);border-radius:6px;padding:2px 6px}
 .v7-chip{font-size:10px;font-weight:700;padding:3px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.22)}
 .v7-chip.call{color:#54f3a5;border-color:rgba(67,209,124,.5);background:rgba(67,209,124,.12)}
