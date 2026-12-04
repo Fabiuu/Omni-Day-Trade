@@ -12,6 +12,22 @@ CARENCIA_NAO_TERMINAL_S = 900
 DURACAO_MAX_S = 900
 
 
+def inicio_prazo_s(conn, order_id, created_ms) -> int | None:
+    expiry = None
+    if type(order_id) in (int, str) and order_id:
+        try:
+            found = conn.execute('SELECT epoch_open FROM orders WHERE id=?', (order_id,)).fetchone()
+            if found and type(found[0]) is int and found[0] > 0:
+                expiry = found[0]
+        except Exception as exc:
+            logging.getLogger(__name__).debug('invalid_settlement_heal_fallback fonte=epoch_open erro_tipo=%s contract_id=%s', type(exc).__name__, order_id)
+    if expiry is not None:
+        return expiry + DURACAO_MAX_S
+    if type(created_ms) is int and created_ms > 0:
+        return created_ms // 1000 + DURACAO_MAX_S
+    return None
+
+
 def _stake_decimal(valor) -> Decimal | None:
     if type(valor) not in (int, float, str) or type(valor) is bool:
         return None
@@ -55,6 +71,10 @@ def heal_incomplete_settlements(conn, *, fetch_contract, log_cycle, ja_logados,
             except Exception as exc:
                 error = exc
 
+            if error is not None and getattr(error, 'sem_leitura', False) is True:
+                result['pendentes'].append(cid)
+                continue
+
             valid_identity = (type(payload) is dict and type(payload.get('contract_id')) is int
                               and payload.get('contract_id') == cid)
             terminal = (valid_identity and type(payload.get('is_sold')) in (int,bool)
@@ -84,16 +104,7 @@ def heal_incomplete_settlements(conn, *, fetch_contract, log_cycle, ja_logados,
             if valid_identity and not terminal and payload.get('status') not in ('won','lost','sold'):
                 expiry = payload.get('date_expiry')
                 if type(expiry) is not int or expiry <= 0:
-                    expiry = None
-                    if type(order_id) in (int,str) and order_id:
-                        try:
-                            found = conn.execute('SELECT epoch_open FROM orders WHERE id=?',(order_id,)).fetchone()
-                            if found and type(found[0]) is int and found[0] > 0:
-                                expiry = found[0] + DURACAO_MAX_S
-                        except Exception as exc:
-                            logging.getLogger(__name__).debug('invalid_settlement_heal_fallback fonte=epoch_open erro_tipo=%s contract_id=%s', type(exc).__name__, cid)
-                    if expiry is None and type(created_ms) is int and created_ms > 0:
-                        expiry = created_ms // 1000 + DURACAO_MAX_S
+                    expiry = inicio_prazo_s(conn, order_id, created_ms)
                 if expiry is not None and now <= expiry + CARENCIA_NAO_TERMINAL_S:
                     cache[cid] = 0
                     result['pendentes'].append(cid)
