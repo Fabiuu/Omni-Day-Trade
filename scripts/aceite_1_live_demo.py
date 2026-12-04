@@ -9993,6 +9993,28 @@ async def _tokei_scan(*, calendar_factory, utc):
     return 0
 
 
+def _motivo_fim_terminal(outcome, deadline_atingido, em_excecao):
+    _motivo_fim = outcome or 'no_signal_documented'
+    if em_excecao:
+        _motivo_fim = 'error'
+    _fortes = ('shutdown_endpoint', 'stopped_by_owner', 'halt_sistema',
+               'manual_review_unknown', 'manual_review_reconnect_diverged',
+               'stop_failed_manual_review', 'session_failed',
+               'feed_pump_failed', 'error')
+    if deadline_atingido and _motivo_fim not in _fortes:
+        _motivo_fim = 'deadline'
+    if _motivo_fim not in (
+            'deadline', 'shutdown_endpoint', 'stopped_by_owner',
+            'halt_sistema', 'settled', 'market_closed',
+            'feed_unavailable_persistent', 'feed_pump_failed',
+            'manual_review_unknown', 'manual_review_reconnect_diverged',
+            'dry_dispatch_validated', 'session_failed', 'error',
+            'stop_failed_manual_review', 'no_signal_documented',
+            'desconhecido'):
+        _motivo_fim = 'desconhecido'
+    return _motivo_fim
+
+
 class _RelogioParado:
     """v22k (decisão registrada): detector de relogio PARADO.
 
@@ -10932,6 +10954,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'par_trocado_de', 'par_trocado_para',
             'par_trocado_votos_proprios', 'par_troca_recusada',
             'par_troca_recusa_motivo', 'executadas',
+            'motivo_fim', 'aguardava_settle', 'segundos_desde_borda',
+            'segundos_aguardando_settle',
         'bloqueadas', 'sombras', 'recusados', 'gate_chamadas',
             # v22x4 hotfix 9b (decisão registrada): classe + codigo engine
             # + frames basename:linha de excecao em gate de
@@ -12111,6 +12135,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         orders_unknown = 0
         winner_conf = None
         outcome = 'no_signal_documented'
+        _ultima_borda_mono = monotonic()
+        _motivo_fim_emitido = False
+        _deadline_atingido = False
+        _aguardou_settle = False
+        _seg_borda_no_prazo = None
+        _t_espera_ini = None
+        _seg_aguardando = None
         # v22m (Driver v22m test_10): divergencia do gate pos-reconnect
         # ENCERRA o run (manual_review) — o break do seam sai do for de
         # simbolos; esta guarda encerra o while na mesma iteracao.
@@ -15270,7 +15301,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # ---- fim de _pipeline_pares; o ciclo de bordas segue ----
             while not stop_flag['stop'] and not _divergencia_reconnect:
                 _mono = monotonic()
-                if _mono >= deadline or _guarda.passo(_mono):
+                if _mono >= deadline:
+                    _deadline_atingido = True
+                    if _seg_borda_no_prazo is None:
+                        _seg_borda_no_prazo = max(
+                            0, int(monotonic() - _ultima_borda_mono))
+                    break
+                if _guarda.passo(_mono):
                     break
                 # v22x36zx (decisão registrada): virada do dia GMT = caches
                 # diarios frios - re-aquece UMA vez por dia, aqui no
@@ -15299,6 +15336,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         log_cycle=log_cycle)
                 entry_s = (math.floor(utc_borda() / DURATION_S)
                            + 1) * DURATION_S
+                _ultima_borda_mono = monotonic()
                 # v22g (Driver 11:24): sem o guard, apos um skip o while
                 # recomputa a MESMA borda enquanto utc nao a cruza e
                 # repete o skip a cada ~10s no mesmo ciclo.
@@ -15324,6 +15362,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # Janela de entrada INTACTA (mesmo wait_s total).
                     await _sleep_fatiado(wait_s, stop_flag, sleep)
                 if stop_flag['stop'] or monotonic() >= deadline:
+                    if monotonic() >= deadline:
+                        _deadline_atingido = True
+                        if _seg_borda_no_prazo is None:
+                            _seg_borda_no_prazo = max(
+                                0, int(monotonic() - _ultima_borda_mono))
                     break
                 _feed_pub(phase='window_open', entry_s=entry_s)
                 if os.environ.get('ODT_RESUMO_FINAL') == '1':
@@ -16012,6 +16055,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # liquidar vira bought_unrecorded para o drain do proximo
             # boot (mesmo caminho do crash).
             if _settle_tasks:
+                _aguardou_settle = bool(
+                    _deadline_atingido and any(not t.done() for t in _settle_tasks))
+                if _aguardou_settle:
+                    _t_espera_ini = monotonic()
                 # Espera cooperativa: a cada fatia a task principal
                 # dorme (a suite avanca o relogio pelas tasks de
                 # settlement) e honra stop. Com stop pedido, sai e
@@ -16022,6 +16069,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     if not _pend or stop_flag['stop']:
                         break
                     await _sleep_fatiado(2, stop_flag, sleep)
+                if _t_espera_ini is not None:
+                    _seg_aguardando = max(
+                        0, int(monotonic() - _t_espera_ini))
                 # v22x37r: o done() da task precede o done-callback que
                 # preenche _settle_desfechos (call_soon). Um passo do loop
                 # deixa os callbacks ja agendados rodarem antes da leitura.
@@ -16048,6 +16098,26 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                            else 'stop_failed_manual_review')
         finally:
             stop_flag['stop'] = True
+            try:
+                _motivo_fim = _motivo_fim_terminal(
+                    outcome, _deadline_atingido, sys.exc_info()[0] is not None)
+                _aguardava = bool(_motivo_fim == 'deadline' and
+                                  (_aguardou_settle or
+                                   any(not t.done() for t in _settle_tasks) or
+                                   _compras_borda > len(_settle_desfechos)))
+                log_cycle(motivo_fim=_motivo_fim,
+                          aguardava_settle=_aguardava,
+                          segundos_desde_borda=(
+                              _seg_borda_no_prazo if _seg_borda_no_prazo is not None
+                              else max(0, int(monotonic() - locals().get(
+                                  '_ultima_borda_mono', monotonic())))),
+                          segundos_aguardando_settle=(
+                              _seg_aguardando if _seg_aguardando is not None
+                              else max(0, int(monotonic() - _t_espera_ini))
+                              if _t_espera_ini is not None else 0))
+                _motivo_fim_emitido = True
+            except Exception:
+                pass
             if os.environ.get('ODT_RESUMO_FINAL') == '1':
                 _resumo_fecha_parada(
                     log_cycle, str(locals().get('outcome') or 'parada'))
@@ -16202,6 +16272,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     except DemoReadOnlyError:
         return _emit('session_failed', orders_sent=0)
     except Exception as exc:
+        if not locals().get('_motivo_fim_emitido', False):
+            try:
+                log_cycle(motivo_fim='error', aguardava_settle=False,
+                          segundos_desde_borda=max(
+                              0, int(monotonic() - locals().get(
+                                  '_ultima_borda_mono', monotonic()))))
+                _motivo_fim_emitido = True
+            except Exception:
+                pass
         diag = _sanitize_exc(exc, roots=(work_root,
                                          Path(__file__).resolve().parent.parent))
         try:
