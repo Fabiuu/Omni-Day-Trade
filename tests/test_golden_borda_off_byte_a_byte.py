@@ -81,8 +81,10 @@ T0 = float(BORDA - 960)
 # (frxAUDJPY PUT, contrato 22361801119) -> settled com 1 ordem.
 # Re-pinado apos ordenar rows do db por conteudo (digest nao depende
 # mais da ordem de insercao, que varia com o scheduling async).
-DIGEST_ESPERADO = ('2f18b1de7bef746b0a3fbbaa94e7b7f742a707f'
-                   '3c4d64db0251ccbff900513e8')
+# Re-pinado em 04/12: motivo_fim adicionado ao cycle-log (linha unica no fim da
+# sessao). Sem essa linha o digest e o pre-cirurgia 2f18b1de7bef746b0a3fbbaa94e7b7f742a707f3c4d64db0251ccbff900513e8.
+DIGEST_ESPERADO = ('75cac72261e17499a7cc7496af24838e9337b0ad'
+                   'bc0e95176d6f08d100cc1229')
 
 
 class FeedFixture:
