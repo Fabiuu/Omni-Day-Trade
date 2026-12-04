@@ -55,8 +55,8 @@ class _FakeWS:
                             {'underlying_symbol': sym, 'times': opened} for sym in SYMBOLS
                         ]}]}]}}
         elif 'active_symbols' in request:
-            response = {'msg_type': 'active_symbols', 'req_id': 13,
-                        'echo_req': {'req_id': 13, 'active_symbols': 'brief'},
+            response = {'msg_type': 'active_symbols', 'req_id': rid,
+                        'echo_req': {'req_id': rid, 'active_symbols': 'brief'},
                         'active_symbols': [{'underlying_symbol': sym,
                             'exchange_is_open': 1 if MODE == 'open' else 0,
                             'is_trading_suspended': 0} for sym in SYMBOLS]}
@@ -67,8 +67,9 @@ class _FakeWS:
         return await self.queue.get() if not self.queue.empty() else await asyncio.Future()
 def _connect(*args, **kwargs):
     return _FakeWS()
-import websockets.asyncio.client as _wac
-_wac.connect = _connect
+if MODE in ('open', 'closed'):
+    import websockets.asyncio.client as _wac
+    _wac.connect = _connect
 '''
     directory.mkdir(parents=True, exist_ok=True)
     (directory / 'sitecustomize.py').write_text(code, encoding='utf-8')
@@ -358,6 +359,17 @@ def test_runner_market_closed_rc0_nao_relanca(tmp_path):
     assert rc == 0, f'rc obtido: {rc}'
     assert chamadas == [0], f'chamadas obtidas: {chamadas}'
     assert 'escalate_manual_review' not in eventos, f'eventos obtidos: {eventos}'
+
+
+def test_injecao_fake_ws_nao_vaza_para_codigo_de_producao():
+    raiz = Path(__file__).resolve().parents[1]
+    arquivos = (p for pasta in ('engine', 'scripts', 'web')
+                for p in (raiz / pasta).rglob('*.py'))
+    proibidas = ('ODT_FAKE_WS_MODO', 'sitecustomize')
+    infracoes = [f'{arquivo}: {termo}' for arquivo in arquivos
+                 for termo in proibidas
+                 if termo in arquivo.read_text(encoding='utf-8')]
+    assert not infracoes, 'Mecanismo fake vazou para producao: ' + ', '.join(infracoes)
 
 
 def test_child_log_recebe_saida_do_filho(tmp_path):
