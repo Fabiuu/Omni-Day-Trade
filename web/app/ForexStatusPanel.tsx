@@ -35,8 +35,6 @@ const roster = [
   ['multiround_debate','Hibana','vote'],['risk_debate','Mamoru','vote'],
 ];
 const unavailable = roster.map(([id,name,role]) => ({id,name,role,status:'unavailable',direction:null,confidence:null,reason_code:null,peso:null}));
-const percent=(n:number|null|undefined)=>typeof n==='number' ? `${(n*100).toFixed(0)}%` : 'Indisponível';
-
 // f9w (decisão registrada): intervalo por env de build, default 5000
 // inalterado; subir reduz RAM/CPU do renderer (medir antes).
 const FX_POLL_MS = Number(process.env.NEXT_PUBLIC_PAINEL_POLL_MS) || 5000;
@@ -55,34 +53,12 @@ export function onToggleConta(conta: 'REAL' | 'DEMO'): 'stub' {
   return 'stub';
 }
 
-// ui/painel-novo: globo wireframe (SVG, sem imagem binaria — o
-// conector GitHub nao empurra binario; o globo e recriado em vetor
-// com a mesma posicao/tamanho/cores da referencia). Grade + contorno
-// das Americas estilizado; atras dos candles, sem dado.
-function GloboSvg() {
-  return <svg className="v7-globo" viewBox="0 0 400 400" aria-hidden="true">
-    <defs>
-      <clipPath id="globoClip"><circle cx="200" cy="200" r="188" /></clipPath>
-      <radialGradient id="globoGlow" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stopColor="#3b82f6" stopOpacity="0.28" />
-        <stop offset="100%" stopColor="#3b82f6" stopOpacity="0" />
-      </radialGradient>
-    </defs>
-    <circle cx="200" cy="200" r="188" fill="url(#globoGlow)" />
-    <g clipPath="url(#globoClip)" stroke="rgba(148,163,184,.38)" strokeWidth="1" fill="none">
-      <line x1="200" y1="12" x2="200" y2="388" />
-      <line x1="12" y1="200" x2="388" y2="200" />
-      <line x1="12" y1="120" x2="388" y2="120" />
-      <line x1="12" y1="280" x2="388" y2="280" />
-      <ellipse cx="200" cy="200" rx="62" ry="188" />
-      <ellipse cx="200" cy="200" rx="124" ry="188" />
-      <ellipse cx="200" cy="200" rx="172" ry="188" />
-    </g>
-    <path d="M 82 132 C 110 96, 168 82, 214 88 C 258 93, 292 108, 298 132 C 302 152, 282 168, 262 176 C 244 182, 228 186, 214 198 C 202 208, 194 222, 200 236 C 206 250, 222 248, 230 258 C 236 268, 224 282, 216 296 C 208 312, 206 336, 214 356 C 220 372, 232 380, 240 368 C 250 352, 262 330, 282 308 C 298 290, 306 272, 300 254 C 294 238, 272 232, 258 224 C 244 216, 232 208, 224 196 C 216 184, 214 168, 226 156 C 240 142, 262 138, 276 146 C 288 152, 296 146, 292 134 C 288 122, 268 118, 246 116 C 210 112, 160 118, 132 128 C 108 136, 88 140, 82 132 Z"
-      fill="none" stroke="rgba(165,180,252,.75)" strokeWidth="1.2" strokeLinejoin="round" />
-    <circle cx="200" cy="200" r="188" fill="none" stroke="rgba(148,163,184,.5)" strokeWidth="1.5" />
-  </svg>;
-}
+// ui/painel-novo: globo raster recortado da referencia
+// (docs/design/referencia-front-novo-FINAL-20261130.jpg). O PNG
+// (web/public/globo.png) nao pode ir pelo conector GitHub (so
+// UTF-8); a imagem vai embutida como data URI no CSS (.v7-globo).
+// Recorte: wireframe do mapa-mundi, fundo transparente, linha de
+// entrada da referencia removida; atras dos candles, sem dado.
 
 // ui/painel-novo: linha de backup do rodape. Le /api/backup/status
 // (PC local); sem a rota (Vercel) ou com erro, nao renderiza nada.
@@ -135,7 +111,7 @@ function CandleChart({ candles }: { candles: Candle[] }) {
   const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => lo + f * range);
   return <svg className="v7-candles" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Candles M15 reais">
     {ticks.map((p, i) => <g key={i}>
-      <line x1={padL} x2={W - padR} y1={y(p)} y2={y(p)} stroke="#9d6ac022" strokeWidth="1" />
+      <line x1={padL} x2={W - padR} y1={y(p)} y2={y(p)} stroke="rgba(148,163,184,.20)" strokeWidth="1" />
       <text x={W - padR + 4} y={y(p) + 3} fontSize="8" fill="#a7aac5">{p.toFixed(5)}</text>
     </g>)}
     {[0, Math.floor(n / 2), n - 1].map(i => <text key={i} x={x(i)} y={H - 3} fontSize="8" fill="#a7aac5" textAnchor="middle">{t(candles[i][0])}</text>)}
@@ -154,7 +130,7 @@ function CandleChart({ candles }: { candles: Candle[] }) {
         referencia) precisa de um campo verificado em contrato_aberto
         (hoje so existem direction/stake/payout/contract_id/vencimento);
         sem campo, nao se inventa a linha. Listado no PR. */}
-    <line x1={padL} x2={W - padR} y1={y(last)} y2={y(last)} stroke="#d1b9f4" strokeWidth="1" strokeDasharray="5,4" />
+    <line x1={padL} x2={W - padR} y1={y(last)} y2={y(last)} stroke="#cbd5e1" strokeWidth="1" strokeDasharray="5,4" />
     <text x={W - padR + 4} y={y(last) - 4} fontSize="8" fill="#e9e9fa" fontWeight="700">{last.toFixed(5)}</text>
   </svg>;
 }
@@ -413,18 +389,25 @@ export default function ForexStatusPanel() {
   const pillTxt=rotRobo.semConexao?rotRobo.texto:(offerResume?'Robô pausado · Forex 15 min':observed?'Robô operando · Forex 15 min':'Robô · Forex 15 min');
   const pillDot=rotRobo.semConexao?'v7-pill-dot ambar':offerResume?'v7-pill-dot ambar':'v7-pill-dot';
 
+  // ui/painel-novo (decisão 15:29): a coluna mostra SO o numero
+  // (ex.: 0.68), como na referencia — sem "CALL · 68%". A cor do
+  // numero carrega a direcao ao vivo (teal CALL, rosa PUT).
   function bolha(a:Agent){
     const obs=observed&&a.status==='observed';
-    if(a.role==='gate')return <span className="v7-agente-bolha">Gate</span>;
-    if(a.role==='confidence_modifier')return <span className="v7-agente-bolha">Ajuste</span>;
-    if(a.role==='filter')return <span className="v7-agente-bolha">{obs?'Filtro':'Filtro · aguardando'}</span>;
-    if(obs&&a.direction)return <span className={'v7-agente-bolha '+(a.direction==='CALL'?'call':'put')}>{a.direction} · {percent(a.confidence)}</span>;
+    if(a.role==='gate')return <span className="v7-agente-bolha">Filtro</span>;
+    if(a.role==='confidence_modifier')return <span className="v7-agente-bolha">ajuste</span>;
+    if(a.role==='filter')return <span className="v7-agente-bolha">Filtro</span>;
+    if(obs&&typeof a.confidence==='number')return <span className={'v7-agente-bolha num '+(a.direction==='CALL'?'call':a.direction==='PUT'?'put':'')}>{a.confidence.toFixed(2)}</span>;
+    if(obs&&a.direction)return <span className={'v7-agente-bolha num '+(a.direction==='CALL'?'call':'put')}>—</span>;
     return <span className="v7-agente-bolha">Indisponível</span>;
   }
   function cartaoAgente(id:string,lado:'esq'|'dir'){
     const a=porId[id];
     if(!a)return null;
-    const ico=<span className="v7-agente-ico" aria-hidden="true">{GLIFO[a.name]||'○'}</span>;
+    // anel fino colorido pela direcao (teal CALL, rosa PUT, cinza resto)
+    const obs=observed&&a.status==='observed';
+    const tom=obs&&a.direction==='CALL'?'call':obs&&a.direction==='PUT'?'put':'neutro';
+    const ico=<span className={'v7-agente-ico '+tom} aria-hidden="true">{GLIFO[a.name]||'○'}</span>;
     const txt=<span className="v7-agente-txt"><b>{a.name}</b><small>{ROTULO_CURTO[a.name]||a.role}</small></span>;
     return <article key={a.id} className={'v7-agente v7-glass'+(lado==='dir'?' dir':'')}>
       {lado==='esq'?<>{ico}{txt}{bolha(a)}</>:<>{bolha(a)}{txt}{ico}</>}
@@ -450,11 +433,10 @@ export default function ForexStatusPanel() {
         <polyline points="0,90 30,70 60,78 90,50 120,58 150,30 180,38 200,18" stroke="rgba(67,209,124,.5)" />
         <polyline points="0,100 40,88 80,92 120,76 160,84 200,66" stroke="rgba(255,93,126,.45)" />
       </g>
-      <text x="6" y="14" fontSize="8" fill="rgba(167,170,197,.7)" letterSpacing="2">TENDÊNCIAS</text>
     </svg>
     <div className="v7-screen">
       <header className="v7-top">
-        <div className="v7-brand"><img className="v7-brand-icon" src="/apple-touch-icon.png" alt=""/><div><b>Omni Day Trade</b><small>Trade · Analyze · Evolve</small></div></div>
+        <div className="v7-brand"><img className="v7-brand-icon" src="/apple-touch-icon.png" alt=""/><div><b>Omni Day Trade</b></div></div>
         <div className="v7-pill" role="status"><span className={pillDot} aria-hidden="true"/> {pillTxt}</div>
         <div className="v7-modes">
           <div className="v7-toggle-conta" role="group" aria-label="Conta">
@@ -481,9 +463,9 @@ export default function ForexStatusPanel() {
         </article>
       </aside>
 
-      <div className="v7-centro-head v7-glass">
+      <div className="v7-centro-head">
         <div className="v7-ch-bloco"><small>SALDO DEMO</small><b className={saldoAntigo?'v7-saldo-antigo':undefined}>{saldo!==null?`$${saldo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`:'sem dado'}</b></div>
-        <div className="v7-ch-consenso"><small>CONSENSO</small><b>{consensoTxt}</b>
+        <div className="v7-ch-consenso"><small>CONSENSO</small><b>{consensoConf!==null&&consensoDir?<>{consensoConf.toFixed(2).replace('.',',')} <span className={'v7-consenso-dir '+(consensoDir==='CALL'?'call':'put')}>{consensoDir}</span></>:'aguardando'}</b>
           {consensoConf!==null&&consensoDir?<div className="v7-consenso-barra" role="img" aria-label={`Consenso ${consensoTxt}`}><span className={consensoDir==='CALL'?'teal':'red'} style={{width:`${Math.round(consensoConf*100)}%`}}/><span className={consensoDir==='CALL'?'red':'teal'} style={{width:`${Math.round((1-consensoConf)*100)}%`}}/></div>:<div className="v7-consenso-barra vazia"><span style={{width:'100%'}}/></div>}
         </div>
         <div className="v7-ch-sessoes"><small>NY&nbsp;&nbsp;LDN&nbsp;&nbsp;TKY</small></div>
@@ -498,7 +480,7 @@ export default function ForexStatusPanel() {
           <span className="v7-source" role="status">{ultimoClose!==null?ultimoClose.toFixed(5):''}</span>
         </div>
         <div className="v7-plot">
-          <GloboSvg/>
+          <div className="v7-globo" aria-hidden="true" />
           {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b><span>Próximo passo: {haltInfo.next}</span></div>
           :data?.real_somente_leitura?<div className="v7-halt-minimal" role="status"><b>CONTA REAL · SOMENTE LEITURA</b><span>Liquidando contrato REAL aberto. Nenhuma compra nova na conta REAL sem clique. Volta sozinho para DEMO.</span></div>
           :offerResume?<div className="v7-halt-minimal" role="alert"><b>MOTOR PAUSADO</b><span>Retome no botão RETOMAR. Nenhuma operação nova é aberta.</span></div>:null}
@@ -525,7 +507,7 @@ export default function ForexStatusPanel() {
       <footer className="v7-footer">
         <span className="v7-footer-erros">● Erros do motor: {errosTxt} · {relayTxt}{feedAtrasoTxt?` · feed ${feedAtrasoTxt}`:''}</span>
         <svg className="v7-onda" viewBox="0 0 220 24" aria-hidden="true">
-          <polyline points="0,12 10,6 20,16 30,8 40,14 50,5 60,15 70,9 80,13 90,6 100,16 110,8 120,14 130,5 140,15 150,9 160,13 170,6 180,16 190,8 200,14 210,6 220,12" fill="none" stroke="rgba(139,92,246,.55)" strokeWidth="1.2" />
+          <polyline points="0,12 10,6 20,16 30,8 40,14 50,5 60,15 70,9 80,13 90,6 100,16 110,8 120,14 130,5 140,15 150,9 160,13 170,6 180,16 190,8 200,14 210,6 220,12" fill="none" stroke="rgba(45,212,191,.55)" strokeWidth="1.2" />
         </svg>
         <span className="v7-footer-dir"><BackupLinha/><b>{VERSAO.curto} · {contaAtual}</b></span>
       </footer>
