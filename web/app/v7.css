@@ -18,7 +18,7 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-toggle-conta button.on{background:linear-gradient(135deg,#8c4cdb,#55269b);color:#fff}
 .v7-modes>.v7-readonly{background:#8c3150;font-size:9px}
 /* ui/painel-novo: barra de estatisticas — 10 celulas, sem icones
-   (ordem do Fabin 13:24 BRT: icones removidos; celulas redistribuidas
+   (icones removidos; celulas redistribuidas
    simetricas e centralizadas, com o mesmo vidro). */
 .v7-stats{grid-column:1/-1;grid-row:4;display:flex;align-items:stretch;padding:8px 6px}
 .v7-stats>div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:0 6px;border-right:1px solid #a59ac333;min-width:0;text-align:center}
@@ -77,6 +77,7 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-footer-alerta{color:#fbbf24}
 .v7-brand-icon{width:37px;height:37px;border-radius:50%;object-fit:cover}
 .v7-saldo-antigo{opacity:.6}
+.v7-saldo-hora{font-size:9px;opacity:.75}
 /* Paineis anteriores (agora na engrenagem, /config): cartoes em fluxo
    normal, sem posicao de grade do painel antigo. */
 .v7-score,.v7-history{padding:14px;display:flex;flex-direction:column;gap:14px;min-width:0;overflow:hidden}

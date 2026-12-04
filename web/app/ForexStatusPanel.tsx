@@ -41,7 +41,7 @@ const percent=(n:number|null|undefined)=>typeof n==='number' ? `${(n*100).toFixe
 // inalterado; subir reduz RAM/CPU do renderer (medir antes).
 const FX_POLL_MS = Number(process.env.NEXT_PUBLIC_PAINEL_POLL_MS) || 5000;
 
-// ui/painel-novo (item 4, ordem do Fabin 13:22 BRT 2026-12-04):
+// ui/painel-novo (item 4, decisão do dono):
 // o botao DEMO | REAL do topo e UM clique, sem confirmacao e sem
 // etapas extras. Este hook e a UNICA funcao do toggle: o clique chama
 // onToggleConta('REAL'|'DEMO') e nada mais. A ligacao com as rotas
@@ -354,7 +354,7 @@ export default function ForexStatusPanel() {
   const put=voters.filter(a=>observed&&a.status==='observed'&&a.direction==='PUT').length;
   // v22x36f (fila Driver item 3): 8 votantes de direcao (Raiden fora,
   // e filtro); indisponiveis = votantes sem CALL/PUT observado.
-  // Quorum (§6 nº 1, regra do Fabin 30/11): dado REAL, nunca enfeite —
+  // Quorum (§6 nº 1, decisão do dono): dado REAL, nunca enfeite —
   // mostra observados/votantes reais (hoje /8), no mesmo cartao.
   const quorumTxt=`${call+put}/8`;
   // v22x23 (decisão registrada): no caminho relay os rotulos vem SO do
@@ -383,6 +383,7 @@ export default function ForexStatusPanel() {
   const saldo=(ehRelay?(observed&&typeof data?.saldo_demo==='number'?data.saldo_demo:null):(candlesView?.status==='observed'&&typeof candlesView?.saldo_demo==='number'?candlesView.saldo_demo:null));
   const saldoTs=(ehRelay?(typeof data?.saldo_demo_ts==='number'?data?.saldo_demo_ts:null):(typeof candlesView?.saldo_demo_ts==='number'?candlesView?.saldo_demo_ts:null));
   const saldoAntigo=saldo!==null&&saldoTs!==null&&(Date.now()/1000-saldoTs)>600;
+  const saldoHora=saldoTs!==null?new Date(saldoTs*1000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):null;
   const payoutAtual=(()=>{const c=data?.contrato_aberto;const b=data?.ultimo_buy;
     const p=(c&&typeof c.payout==='number')?c.payout:(b&&typeof b.payout==='number')?b.payout:null;
     return (ehRelay&&!observed)?null:p;})();
@@ -506,7 +507,7 @@ export default function ForexStatusPanel() {
       </article>
 
       <div className="v7-stats v7-glass">
-        <div><small>SALDO ATUAL</small><b className={saldoAntigo?'v7-saldo-antigo':undefined}>{saldo!==null?`$${saldo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`:'sem dado'}</b></div>
+        <div><small>SALDO ATUAL</small><b className={saldoAntigo?'v7-saldo-antigo':undefined}>{saldo!==null?`$${saldo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`:'sem dado'}</b>{saldo!==null&&saldoHora!==null&&<small className="v7-saldo-hora">{saldoAntigo?'antigo · ':''}atualizado às {saldoHora}</small>}</div>
         <div><small>PAYOUT ATUAL</small><b>{payoutAtual!==null?payoutAtual.toFixed(2).replace('.',','):'sem dado'}</b></div>
         <div><small>RESULTADO DIA</small><b className={stats&&stats.resultado_dia!==null&&stats.resultado_dia<0?'v7-neg':undefined}>{stats&&stats.resultado_dia!==null?moneyBR(stats.resultado_dia):'sem dado'}</b></div>
         <div><small>TRADES DIA</small><b>{stats&&stats.trades_dia!==null?String(stats.trades_dia):'sem dado'}</b></div>

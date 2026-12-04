@@ -524,7 +524,7 @@ export function OperacaoSection() {
     <div className="v7-cfg-sub"><h3>Operação</h3><p>Regras de entrada e o par em exibição no painel.</p></div>
     <div className="v7-cfg-secao">
       <div className="v7-cfg-row">
-        <div><h3>Remover entradas forçadas</h3><p>Conta atual: {conta}. Vale a partir da próxima borda. Desligado por padrão (ordem do Fabin).</p></div>
+        <div><h3>Remover entradas forçadas</h3><p>Conta atual: {conta}. Vale a partir da próxima borda. Desligado por padrão.</p></div>
         <div className="v7-cfg-ctl">
           <span className="v7-conn-status">{remover ? '● Ligado' : '○ Desligado'}</span>
           <button type="button" className={'v7-switch' + (remover ? ' on' : '')} role="switch" aria-checked={remover} aria-label="Remover entradas forçadas" onClick={alternarRemover} />
@@ -606,8 +606,8 @@ export function StakeSection() {
   </>;
 }
 
-// ui/painel-novo: limites de perda manuais (decisao do Fabin 10:09 BRT
-// 04/12). STUB — itens 30/31, sem endpoint.
+// ui/painel-novo: limites de perda manuais.
+// STUB — itens 30/31, sem endpoint.
 export function LimitesSection() {
   return <>
     <div className="v7-cfg-sub"><h3>Limites de perda</h3><p>Limite da sessão e limite diário, manuais.</p></div>
