@@ -35,6 +35,9 @@ const roster = [
   ['multiround_debate','Hibana','vote'],['risk_debate','Mamoru','vote'],
 ];
 const unavailable = roster.map(([id,name,role]) => ({id,name,role,status:'unavailable',direction:null,confidence:null,reason_code:null,peso:null}));
+// ui/painel-novo (rodada 3, item 9): onda do rodape = barras verticais
+// (como a forma de onda da referencia), alturas fixas e deterministicas.
+const ONDA_ALTURAS = [6,10,14,8,16,12,7,15,10,18,9,13,6,11,17,8,14,10,7,16,12,9,15,8,13,17,10,6,14,11,8,16,12,9,15,7,13,10,17,8,12,6,14,9];
 // f9w (decisão registrada): intervalo por env de build, default 5000
 // inalterado; subir reduz RAM/CPU do renderer (medir antes).
 const FX_POLL_MS = Number(process.env.NEXT_PUBLIC_PAINEL_POLL_MS) || 5000;
@@ -53,12 +56,11 @@ export function onToggleConta(conta: 'REAL' | 'DEMO'): 'stub' {
   return 'stub';
 }
 
-// ui/painel-novo: globo raster recortado da referencia
-// (docs/design/referencia-front-novo-FINAL-20261130.jpg). O PNG
-// (web/public/globo.png) nao pode ir pelo conector GitHub (so
-// UTF-8); a imagem vai embutida como data URI no CSS (.v7-globo).
-// Recorte: wireframe do mapa-mundi, fundo transparente, linha de
-// entrada da referencia removida; atras dos candles, sem dado.
+// ui/painel-novo (rodada 3, item 1): globo raster LIMPO — so o
+// mapa-mundi em wireframe. A tracejada da 'entrada' (linhas 258-259)
+// e os pedacos de velas (tracos brancos verticais) que estavam
+// queimados no recorte da referencia foram apagados do PNG
+// (web/public/globo.png -> data URI no CSS). Sem dado inventado.
 
 // ui/painel-novo: linha de backup do rodape. Le /api/backup/status
 // (PC local); sem a rota (Vercel) ou com erro, nao renderiza nada.
@@ -91,7 +93,9 @@ function BackupLinha() {
         ? 'Backup ok há ' + haQuanto(estado.ultimo_ok_ts)
         : 'Backup: aguardando o primeiro';
   const drive = estado.drive === 'conectado' ? ' · Drive conectado' : ' · Drive não conectado';
-  return <span className={estado.alerta === true ? 'v7-footer-alerta' : undefined}>{texto + drive}</span>;
+  // ui/painel-novo (rodada 3, item 9): o backup mora numa pilula de
+  // vidro do rodape (como na referencia); sem dado, nao renderiza nada.
+  return <span className={'v7-footer-pill'+(estado.alerta === true ? ' v7-footer-alerta' : '')}>{texto + drive}</span>;
 }
 
 function CandleChart({ candles }: { candles: Candle[] }) {
@@ -135,13 +139,15 @@ function CandleChart({ candles }: { candles: Candle[] }) {
   </svg>;
 }
 
-// ui/painel-novo (rodada 1): icone do agente como ARCO PARCIAL
-// (~270°, gap no topo), nao anel fechado — so contorno, glifo
-// dentro, cor por currentColor (tom call/put/neutro do span).
+// ui/painel-novo (rodada 1 + 3, item 4): icone do agente como ARCO
+// PARCIAL (~270°, gap no topo), nao anel fechado — so contorno, glifo
+// PEQUENO dentro (fontSize 10, como na referencia), cor por
+// currentColor. A cor e da COLUNA (teal na esquerda, vermelho/rosa na
+// direita), nao da direcao ao vivo — igual a referencia.
 function ArcoAgente({ glifo }: { glifo: string }) {
   return <svg width="100%" height="100%" viewBox="0 0 30 30" aria-hidden="true">
     <circle cx="15" cy="15" r="13.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="63.6 21.2" transform="rotate(-45 15 15)" strokeLinecap="round" />
-    <text x="15" y="15" textAnchor="middle" dominantBaseline="central" fontSize="13" fill="currentColor">{glifo}</text>
+    <text x="15" y="15" textAnchor="middle" dominantBaseline="central" fontSize="10" fill="currentColor">{glifo}</text>
   </svg>;
 }
 
@@ -399,57 +405,65 @@ export default function ForexStatusPanel() {
   const pillTxt=rotRobo.semConexao?rotRobo.texto:(offerResume?'Robô pausado · Forex 15 min':observed?'Robô operando · Forex 15 min':'Robô · Forex 15 min');
   const pillDot=rotRobo.semConexao?'v7-pill-dot ambar':offerResume?'v7-pill-dot ambar':'v7-pill-dot';
 
-  // ui/painel-novo (decisão 15:29): a coluna mostra SO o numero
-  // (ex.: 0.68), como na referencia — sem "CALL · 68%". A cor do
-  // numero carrega a direcao ao vivo (teal CALL, rosa PUT).
-  function bolha(a:Agent){
+  // ui/painel-novo (decisão 15:29 + rodada 3, item 4): a coluna mostra
+  // SO o numero (ex.: 0.68), como na referencia — sem "CALL · 68%".
+  // A cor do numero e da COLUNA (teal na esquerda, vermelho/rosa na
+  // direita), como na referencia; a direcao ao vivo segue no tooltip
+  // do cartao. Rotulos (Filtro/ajuste/Indisponivel) nao tem cor.
+  function bolha(a:Agent, lado:'esq'|'dir'){
     const obs=observed&&a.status==='observed';
     if(a.role==='gate')return <span className="v7-agente-bolha">Filtro</span>;
     if(a.role==='confidence_modifier')return <span className="v7-agente-bolha">ajuste</span>;
     if(a.role==='filter')return <span className="v7-agente-bolha">Filtro</span>;
-    if(obs&&typeof a.confidence==='number')return <span className={'v7-agente-bolha num '+(a.direction==='CALL'?'call':a.direction==='PUT'?'put':'')}>{a.confidence.toFixed(2)}</span>;
-    if(obs&&a.direction)return <span className={'v7-agente-bolha num '+(a.direction==='CALL'?'call':'put')}>—</span>;
+    if(obs&&typeof a.confidence==='number')return <span className={'v7-agente-bolha num '+(lado==='esq'?'esq':'dir')}>{a.confidence.toFixed(2)}</span>;
+    if(obs&&a.direction)return <span className={'v7-agente-bolha num '+(lado==='esq'?'esq':'dir')}>—</span>;
     return <span className="v7-agente-bolha">Indisponível</span>;
   }
   function cartaoAgente(id:string,lado:'esq'|'dir'){
     const a=porId[id];
     if(!a)return null;
-    // arco parcial colorido pela direcao (teal CALL, rosa PUT, cinza resto)
-    const obs=observed&&a.status==='observed';
-    const tom=obs&&a.direction==='CALL'?'call':obs&&a.direction==='PUT'?'put':'neutro';
-    const ico=<span className={'v7-agente-ico '+tom} aria-hidden="true"><ArcoAgente glifo={GLIFO[a.name]||'○'} /></span>;
+    // ui/painel-novo (rodada 3, item 4): arco colorido pela COLUNA
+    // (teal na esquerda, vermelho/rosa na direita), como na referencia.
+    const ico=<span className={'v7-agente-ico '+(lado==='esq'?'esq':'dir')} aria-hidden="true"><ArcoAgente glifo={GLIFO[a.name]||'○'} /></span>;
     const txt=<span className="v7-agente-txt"><b>{a.name}</b><small>{ROTULO_CURTO[a.name]||a.role}</small></span>;
     // ui/painel-novo (restaura v7-pets, discreto): motivo (reason_code)
     // e peso no tooltip do cartao — a tela principal nao muda nada
     // visualmente; o detalhe completo mora na engrenagem (/config).
+    const obs=observed&&a.status==='observed';
     const titulo=[a.name,
       obs&&a.direction?`${a.direction}${typeof a.confidence==='number'?' · '+a.confidence.toFixed(2):''}`:null,
       obs&&a.reason_code?`motivo: ${a.reason_code}`:null,
       a.peso!=null?`peso ${a.peso}`:null].filter(Boolean).join(' · ');
     return <article key={a.id} className={'v7-agente v7-glass'+(lado==='dir'?' dir':'')} title={titulo}>
-      {lado==='esq'?<>{ico}{txt}{bolha(a)}</>:<>{bolha(a)}{txt}{ico}</>}
+      {lado==='esq'?<>{ico}{txt}{bolha(a,lado)}</>:<>{bolha(a,lado)}{txt}{ico}</>}
     </article>;
   }
 
   return <section className="v7" aria-label="Omni Day Trade, painel Forex">
     <div className="v7-stage"><div className="v7-art" aria-hidden="true"/>
+    {/* ui/painel-novo (rodada 3, item 10): decoracao esquerda = rede de
+        pontos teal (como na referencia), discreta. */}
     <svg className="v7-deco-malha" viewBox="0 0 220 130" aria-hidden="true">
-      <g stroke="rgba(148,163,184,.22)" strokeWidth="1" fill="none">
-        <path d="M10 120 L60 70 L110 95 L170 40 L210 60 M60 70 L95 30 L140 60 M110 95 L150 120 M95 30 L140 60 L170 40" />
-        <circle cx="10" cy="120" r="3" fill="rgba(148,163,184,.3)" stroke="none" />
-        <circle cx="60" cy="70" r="3" fill="rgba(148,163,184,.3)" stroke="none" />
-        <circle cx="110" cy="95" r="3" fill="rgba(148,163,184,.3)" stroke="none" />
-        <circle cx="170" cy="40" r="3" fill="rgba(148,163,184,.3)" stroke="none" />
-        <circle cx="210" cy="60" r="3" fill="rgba(148,163,184,.3)" stroke="none" />
-        <circle cx="95" cy="30" r="3" fill="rgba(148,163,184,.3)" stroke="none" />
-        <circle cx="140" cy="60" r="3" fill="rgba(148,163,184,.3)" stroke="none" />
+      <g stroke="rgba(45,212,191,.32)" strokeWidth="1" fill="none">
+        <path d="M15 115 L60 70 L105 95 L160 45 L205 65 M60 70 L95 30 L140 60 M105 95 L150 120 M95 30 L140 60 L160 45 M15 115 L40 80 M150 120 L205 65 M40 80 L95 30" />
+      </g>
+      <g fill="rgba(45,212,191,.75)">
+        <circle cx="15" cy="115" r="3" /><circle cx="60" cy="70" r="3" /><circle cx="105" cy="95" r="3" /><circle cx="160" cy="45" r="3" /><circle cx="205" cy="65" r="3" /><circle cx="95" cy="30" r="3" /><circle cx="140" cy="60" r="3" /><circle cx="150" cy="120" r="3" /><circle cx="40" cy="80" r="2.5" />
       </g>
     </svg>
+    {/* ui/painel-novo (rodada 3, item 10): decoracao direita = grafico
+        de area com eixos (como na referencia), discreto. */}
     <svg className="v7-deco-tend" viewBox="0 0 200 110" aria-hidden="true">
-      <g fill="none" strokeWidth="1.4">
-        <polyline points="0,90 30,70 60,78 90,50 120,58 150,30 180,38 200,18" stroke="rgba(67,209,124,.5)" />
-        <polyline points="0,100 40,88 80,92 120,76 160,84 200,66" stroke="rgba(255,93,126,.45)" />
+      <g stroke="rgba(148,163,184,.30)" strokeWidth="1" fill="none">
+        <line x1="28" y1="8" x2="28" y2="92" /><line x1="28" y1="92" x2="196" y2="92" />
       </g>
+      <g fill="rgba(148,163,184,.55)" fontSize="7" fontFamily="OmniInter,system-ui,sans-serif">
+        <text x="24" y="32" textAnchor="end">15%</text><text x="24" y="58" textAnchor="end">10%</text><text x="24" y="84" textAnchor="end">5%</text>
+        <text x="40" y="104" textAnchor="middle">Jan</text><text x="85" y="104" textAnchor="middle">Mar</text><text x="130" y="104" textAnchor="middle">Mai</text><text x="175" y="104" textAnchor="middle">Jul</text>
+      </g>
+      <path d="M28,78 L55,60 L82,66 L110,44 L138,52 L165,28 L192,34 L192,92 L28,92 Z" fill="rgba(45,212,191,.12)" stroke="none" />
+      <polyline points="28,78 55,60 82,66 110,44 138,52 165,28 192,34" fill="none" stroke="rgba(45,212,191,.55)" strokeWidth="1.4" />
+      <polyline points="28,86 55,76 82,80 110,64 138,70 165,54 192,58" fill="none" stroke="rgba(148,163,184,.4)" strokeWidth="1" />
     </svg>
     <div className="v7-screen">
       <header className="v7-top">
@@ -472,21 +486,28 @@ export default function ForexStatusPanel() {
       </aside>
       <aside className="v7-agentes dir" aria-label="Contra e filtros">
         <h2 className="v7-agentes-head">CONTRA E FILTROS</h2>
-        {COL_DIR.map(id=>cartaoAgente(id,'dir'))}
+        {/* ui/painel-novo (rodada 3, item 5): ordem da referencia —
+            Raiden, Tokei, Azathoth, Atlas, Consenso, Yami (o Consenso
+            vem ANTES do Yami). O 'contra' (Yami) e pulado no map e
+            renderizado depois do cartao de Consenso. */}
+        {COL_DIR.map(id=>id==='contra'?null:cartaoAgente(id,'dir'))}
         <article className="v7-agente v7-glass dir" key="quorum">
-          <span className="v7-agente-bolha">{quorumTxt}</span>
+          <span className="v7-agente-bolha num dir">{quorumTxt}</span>
           <span className="v7-agente-txt"><b>Consenso</b><small>Quorum</small></span>
-          <span className="v7-agente-ico" aria-hidden="true"><ArcoAgente glifo="◐" /></span>
+          <span className="v7-agente-ico dir" aria-hidden="true"><ArcoAgente glifo="◐" /></span>
         </article>
+        {cartaoAgente('contra','dir')}
       </aside>
 
       <div className="v7-centro-head">
-        <div className="v7-ch-bloco"><small>SALDO DEMO</small><b className={saldoAntigo?'v7-saldo-antigo':undefined}>{saldo!==null?`$${saldo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`:'sem dado'}</b></div>
-        <div className="v7-ch-consenso"><small>CONSENSO</small><b>{consensoConf!==null&&consensoDir?<>{consensoConf.toFixed(2).replace('.',',')} <span className={'v7-consenso-dir '+(consensoDir==='CALL'?'call':'put')}>{consensoDir}</span></>:'aguardando'}</b>
+        <div className="v7-ch-bloco"><small>SALDO DEMO</small><b className={saldo===null?'espera':saldoAntigo?'v7-saldo-antigo':undefined}>{saldo!==null?`$${saldo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`:'sem dado'}</b></div>
+        <div className="v7-ch-consenso"><small>CONSENSO</small><b className={consensoConf!==null&&consensoDir?undefined:'espera'}>{consensoConf!==null&&consensoDir?<>{consensoConf.toFixed(2).replace('.',',')} <span className={'v7-consenso-dir '+(consensoDir==='CALL'?'call':'put')}>{consensoDir}</span></>:'aguardando'}</b>
           {consensoConf!==null&&consensoDir?<div className="v7-consenso-barra" role="img" aria-label={`Consenso ${consensoTxt}`}><span className={consensoDir==='CALL'?'teal':'red'} style={{width:`${Math.round(consensoConf*100)}%`}}/><span className={consensoDir==='CALL'?'red':'teal'} style={{width:`${Math.round((1-consensoConf)*100)}%`}}/></div>:<div className="v7-consenso-barra vazia"><span style={{width:'100%'}}/></div>}
         </div>
-        <div className="v7-ch-sessoes"><small>NY&nbsp;&nbsp;LDN&nbsp;&nbsp;TKY</small></div>
-        <div className="v7-ch-bloco direita"><small>HOJE</small><b className={stats&&stats.resultado_dia!==null&&stats.resultado_dia<0?'v7-neg':undefined}>{stats&&stats.resultado_dia!==null?moneyBR(stats.resultado_dia):'sem dado'}</b></div>
+        {/* ui/painel-novo (rodada 3, item 7): sessoes maiores e mais
+            apagadas, espacadas, como na referencia. */}
+        <div className="v7-ch-sessoes"><small>NY LDN TKY</small></div>
+        <div className="v7-ch-bloco direita"><small>HOJE</small><b className={stats&&stats.resultado_dia!==null?(stats.resultado_dia<0?'v7-neg':undefined):'espera'}>{stats&&stats.resultado_dia!==null?moneyBR(stats.resultado_dia):'sem dado'}</b></div>
       </div>
 
       <article className="v7-chart v7-glass">
@@ -521,12 +542,17 @@ export default function ForexStatusPanel() {
         <div title="Parada automática desligada em DEMO"><small>PARADA AUTO</small><b>desligada</b></div>
       </div>
 
+      {/* ui/painel-novo (rodada 3, item 9): rodape em pilulas de vidro
+          (como na referencia): erros + onda numa pilula longa, Backup e
+          versao em pilulas separadas a direita. */}
       <footer className="v7-footer">
-        <span className="v7-footer-erros">● Erros do motor: {errosTxt} · {relayTxt}{feedAtrasoTxt?` · feed ${feedAtrasoTxt}`:''}</span>
-        <svg className="v7-onda" viewBox="0 0 220 24" aria-hidden="true">
-          <polyline points="0,12 10,6 20,16 30,8 40,14 50,5 60,15 70,9 80,13 90,6 100,16 110,8 120,14 130,5 140,15 150,9 160,13 170,6 180,16 190,8 200,14 210,6 220,12" fill="none" stroke="rgba(45,212,191,.55)" strokeWidth="1.2" />
-        </svg>
-        <span className="v7-footer-dir"><BackupLinha/><b>{VERSAO.curto} · {contaAtual}</b></span>
+        <span className="v7-footer-pill v7-footer-pill-erros">
+          <span className="v7-footer-erros">● Erros do motor: {errosTxt} · {relayTxt}{feedAtrasoTxt?` · feed ${feedAtrasoTxt}`:''}</span>
+          <svg className="v7-onda" viewBox="0 0 440 24" preserveAspectRatio="none" aria-hidden="true">
+            {ONDA_ALTURAS.map((h,i)=>(<line key={i} x1={i*10+5} x2={i*10+5} y1={12-h/2} y2={12+h/2} stroke="rgba(45,212,191,.55)" strokeWidth="1.4" />))}
+          </svg>
+        </span>
+        <span className="v7-footer-dir"><BackupLinha/><b className="v7-footer-pill">{VERSAO.curto} · {contaAtual}</b></span>
       </footer>
     </div>
     {confirmStop&&<div className="v7-dialog-back" role="presentation" onClick={()=>!stopBusy&&setConfirmStop(false)}><div className="v7-dialog v7-glass" role="alertdialog" aria-modal="true" aria-label="Confirmar parada de tudo" onClick={e=>e.stopPropagation()}><h2>■ PARAR TUDO</h2><p>{ehRelay?'Enfileirar comando STOP assinado (HMAC) no relay. O motor Windows cria STOP_DONO persistente no próximo polling e para de abrir operações DEMO.':'Criar STOP_DONO no app local. O launcher interrompe o contínuo DEMO no próximo ciclo (<=5s) e não abre novas operações.'}</p><p>Contrato eventualmente aberto liquida até o fim (settlement não é cancelado).</p><div className="v7-dialog-actions"><button type="button" className="v7-parar" disabled={stopBusy} onClick={()=>pararTudo(ehRelay)}>{stopBusy?'Enviando…':'Confirmar parada'}</button><button type="button" disabled={stopBusy} onClick={()=>setConfirmStop(false)}>Cancelar</button></div></div></div>}
