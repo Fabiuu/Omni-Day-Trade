@@ -603,3 +603,59 @@ def test_depois_do_aclose_a_cura_vira_indisponivel_sem_tocar_sessao_fechada():
         asyncio.run(scenario())
     finally:
         conn.close()
+
+
+def test_timeout_do_aclose_emite_log_sem_payload(capsys):
+    runner = _load_runner()
+    runner._cura_aclose_timeout_log(TimeoutError('x'))
+    output = capsys.readouterr().out
+    import json
+    payload = json.loads(output)
+    expected = {
+        'status': 'cura_aclose_timeout',
+        'gate_reason': 'invalid_settlement_cura_aclose_timeout',
+        'erro_classe': 'TimeoutError',
+    }
+    assert payload.keys() == expected.keys(), f'chaves reais={payload.keys()!r}'
+    assert payload == expected, f'payload real={payload!r}'
+    assert not {'mensagem', 'message', 'args'} & payload.keys(), f'chaves de payload real={payload.keys()!r}'
+
+
+def test_timeout_do_aclose_log_ignora_falha_de_print(monkeypatch):
+    runner = _load_runner()
+    called = {'value': False}
+
+    def falha_print(*args, **kwargs):
+        called['value'] = True
+        raise RuntimeError('stdout indisponivel')
+
+    monkeypatch.setattr('builtins.print', falha_print)
+    try:
+        result = runner._cura_aclose_timeout_log(TimeoutError('x'))
+    except Exception as exc:
+        assert False, f'excecao real propagada={exc!r}'
+    assert result is None, f'retorno real={result!r}'
+    assert called['value'] is True, f'print chamado real={called["value"]!r}'
+
+
+def test_timeout_do_aclose_tem_handler_especifico_antes_do_generico():
+    tries = [n for n in ast.walk(TREE) if isinstance(n, ast.Try) and any(
+        isinstance(x, ast.Await) and isinstance(x.value, ast.Call)
+        and ast.unparse(x.value.func) == 'asyncio.wait_for'
+        and x.value.args and ast.unparse(x.value.args[0]) == '_cura_manager.aclose()'
+        for stmt in n.body for x in ast.walk(stmt))]
+    assert tries, 'try do shutdown real ausente'
+    handlers = next((n.handlers for n in tries if any(
+        h.type is not None and ast.unparse(h.type) == 'asyncio.TimeoutError' for h in n.handlers)),
+        tries[0].handlers)
+    timeout_i = next((i for i, h in enumerate(handlers) if h.type is not None
+                      and ast.unparse(h.type) == 'asyncio.TimeoutError'), None)
+    generic_i = next((i for i, h in enumerate(handlers) if h.type is not None
+                      and ast.unparse(h.type) == 'Exception'), None)
+    assert timeout_i is not None, f'handlers reais={[(ast.unparse(h.type) if h.type else None) for h in handlers]!r}'
+    assert generic_i is not None and timeout_i < generic_i, f'ordem real={[(ast.unparse(h.type) if h.type else None) for h in handlers]!r}'
+    assert any(isinstance(c, ast.Call) and ast.unparse(c.func) == '_cura_aclose_timeout_log'
+               for stmt in handlers[timeout_i].body for c in ast.walk(stmt)), \
+        f'handler timeout real={ast.dump(handlers[timeout_i])}'
+    assert any(isinstance(n, ast.Constant) and n.value == 'invalid_settlement_cura_aclose_timeout'
+               for n in ast.walk(TREE)), 'gate_reason ausente do modulo'
