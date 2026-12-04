@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 338; alcancaveis das raizes: 187; sem import alcancavel: 151.
+- modulos engine: 338; alcancaveis das raizes: 188; sem import alcancavel: 150.
 
 ## Modulos sem import alcancavel
 
@@ -149,7 +149,6 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/storage/carimbo_flags.py | 31 | faltando ligacao | so testes importam | 0 | 2 | 1 |
 | engine/storage/continuo_status.py | 384 | faltando ligacao | so outros sem-import importam: engine/api/continuo_readonly.py, engine/api/painel_estatico.py | 2 | 5 | 2 |
 | engine/storage/criterio_desligar.py | 159 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/storage/exposicao_moeda.py | 136 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/storage/flags_episodio.py | 175 | faltando ligacao | so outros sem-import importam: engine/storage/carimbo_flags.py | 1 | 3 | 3 |
 | engine/storage/forex_demo_state.py | 63 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 2 | 2 |
 | engine/storage/forex_shadow_json_export.py | 33 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 3 | 2 |
@@ -164,19 +163,19 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 167; o calculo acima achou 151.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 167; o calculo acima achou 150.
 - so na lista (hoje alcancaveis ou removidos): engine/application/candidatos_borda.py, engine/application/dispatch_multi_ciclo.py, engine/application/execucao_plano.py, engine/application/reserva_plano.py, engine/data/confidence_calibration.py, engine/data/fed_demo_window.py, engine/data/gdelt_doc.py, engine/data/latencia_medicao.py, engine/data/multi_par_politica.py, engine/data/plano_borda.py, engine/data/revisao_semanal.py, engine/ops/ciclo_preso.py, engine/ops/flags_update1.py, engine/relay/resource_guard.py, engine/risk/stake_cadeia.py, engine/storage/medidor_acerto.py, engine/storage/medidor_estatistica.py
-- so no calculo: engine/storage/exposicao_moeda.py
+- so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
 
 ## Contagem por classe mecanica
 
 - ativo via script: 33
-- faltando ligacao: 85
+- faltando ligacao: 84
 - ferramenta: 18
 - incompleto: 15
 
 ## Modulos alcancaveis (resumo)
 
-187 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
+188 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
 
