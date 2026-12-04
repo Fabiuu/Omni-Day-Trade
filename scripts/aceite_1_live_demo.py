@@ -36,6 +36,7 @@ from engine.data.deriv_demo_readonly import DemoReadOnlySession, DemoReadOnlyErr
 from engine.storage.panel_json import append_panel_cycle_json_debounced
 from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.storage import streak_stake
+from engine.storage import exposicao_moeda as _exp_moeda
 from engine.data.agent_learning import banda_vol_alta
 from engine.data.dolar_contexto_medicao import (
     le_flag_dolar_amplo_medicao, mede_dolar_contexto)
@@ -12429,6 +12430,34 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   **_broker_stamps(view))
                         _entries_puladas.add(entry_s)
                         return 'retry_borda'
+                    # Ordem do dono: validar exposição antes de reservar; falha fecha.
+                    if _exp_moeda.le_flag_exposicao_moeda():
+                        try:
+                            _permitido_exp, _motivo_exp = _exp_moeda.verifica_exposicao_moeda(
+                                _db_da_conta(args.db_path,
+                                             getattr(args, 'expected_env', 'demo')),
+                                _conta_args(args), symbol, direction)
+                        except Exception as _exp_exc:
+                            refusals.record(reason='exposicao_moeda_erro')
+                            log_cycle(symbol=symbol, direction=direction,
+                                      approved=True,
+                                      gate_reason='exposicao_moeda_erro',
+                                      **_diag_exc(_exp_exc))
+                            _marca_decisao_abortada(conn, did,
+                                                    'exposicao_moeda_erro')
+                            _comprando = False
+                            _entries_puladas.add(entry_s)
+                            return 'retry_borda'
+                        if not _permitido_exp:
+                            refusals.record(reason='exposicao_moeda')
+                            log_cycle(symbol=symbol, direction=direction,
+                                      approved=True,
+                                      gate_reason='exposicao_moeda')
+                            _marca_decisao_abortada(conn, did,
+                                                    'exposicao_moeda')
+                            _comprando = False
+                            _entries_puladas.add(entry_s)
+                            return 'retry_borda'
                     _res_t0 = monotonic()
                     # v22x37d (decisão registrada): a partir da reserva a task
                     # fica protegida do teto E-8 (mesma regra da compra

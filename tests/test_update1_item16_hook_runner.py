@@ -569,3 +569,495 @@ async def test_runner_check_exposicao_antes_da_compra(tmp_path, monkeypatch, cap
         assert reservation_index is not None, eventos
         assert purchase_index is not None
         assert exposure_index < reservation_index < purchase_index
+
+
+
+def test_runner_conta_args_mapeia_demo_e_real():
+    import argparse
+    assert runner._conta_args(argparse.Namespace(expected_env='real')) == 'REAL'
+    assert runner._conta_args(argparse.Namespace(expected_env='demo')) == 'DEMO'
+    assert runner._conta_args(argparse.Namespace()) == 'DEMO'
+
+
+@pytest.mark.asyncio
+async def test_runner_hook_usa_conta_do_run(tmp_path, monkeypatch, capsys):
+    """O hook usa a conta resolvida pelo runner no mesmo schedule positivo."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    monkeypatch.setattr(runner, '_conta_args', lambda args: 'REAL')
+    from engine.storage import exposicao_moeda
+    chamadas = []
+    original = exposicao_moeda.verifica_exposicao_moeda
+
+    def espiao(*args, **kwargs):
+        chamadas.append((args, kwargs))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(exposicao_moeda, 'verifica_exposicao_moeda', espiao)
+    E = 1000800
+    E2 = E + 900
+    feeds, rx_schedule, bar_schedule = _feeds_por_edge(E, E2)
+    excl = ('frxAUDCAD,frxAUDCHF,frxAUDNZD,frxAUDUSD,frxEURAUD,'
+            'frxEURCAD,frxEURCHF,frxEURGBP,frxEURJPY,frxEURNZD,'
+            'frxGBPAUD,frxGBPCAD,frxGBPCHF,frxGBPJPY,frxGBPNZD,'
+            'frxGBPUSD,frxNZDJPY,frxNZDUSD,frxUSDCAD,frxUSDCHF,'
+            'frxUSDJPY,frxUSDMXN,frxUSDPLN')
+    await _run_opcao_c(
+        tmp_path, monkeypatch, capsys, feeds=feeds, rx_schedule=rx_schedule,
+        bar_schedule=bar_schedule,
+        poc_overrides={804: dict(status='open', is_sold=0),
+                       805: dict(status='open', is_sold=0)},
+        extra_argv=('--perfil-demo-96', '--max-minutes', '25',
+                    '--universo-forex-25', '--excluir-symbols', excl),
+        stop_at_clock=E2 + 120)
+    assert len(chamadas) >= 1
+    assert all(len(args) >= 2 and args[1] == 'REAL'
+               for args, _kwargs in chamadas)
+
+
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112 as _T8_FOREX_UNIVERSE_20261112
+from engine.data.deriv_demo_readonly import PAIRS as _T8_PAIRS
+
+
+_T8_DRY = Path(__file__).with_name('test_aceite1_live_dry_run.py')
+_t8_spec = importlib.util.spec_from_file_location('aceite1_dry_harness_t8', _T8_DRY)
+_t8_dry = importlib.util.module_from_spec(_t8_spec)
+_t8_spec.loader.exec_module(_t8_dry)
+
+_T8_FIX = Path(__file__).with_name('test_aceite1_fixes_driver.py')
+_t8_spec_f = importlib.util.spec_from_file_location('aceite1_fixes_harness_t8', _T8_FIX)
+_t8_fix = importlib.util.module_from_spec(_t8_spec_f)
+_t8_spec_f.loader.exec_module(_t8_fix)
+
+_T8_E = 1000800
+_T8_UNIV25 = sorted(_T8_FOREX_UNIVERSE_20261112)
+
+class _t8_FeedCandle(_t8_fix._BatchFeed):
+    """_BatchFeed do harness sempre com a barra T-120 da borda
+    corrente (referencia de voto do universo 25), canal fresco e
+    open/close na barra (o _lado_ultimo_candle_fechado do fallback
+    le esses campos)."""
+
+    def __init__(self):
+        super().__init__([], last_rx=None)
+
+    def snapshot(self, now_epoch, now_mono):
+        borda = int(now_epoch // 900) * 900 + 900
+        if (not self.batch.closed
+                or self.batch.closed[-1].epoch != borda - 120):
+            self.batch.closed = []
+            self.append_bar(borda - 120)
+            bar = self.batch.closed[-1]
+            bar.open = 1.0
+            bar.close = 1.1  # candle de alta => CALL
+        self.last_candles_rx = now_epoch
+        return super().snapshot(now_epoch, now_mono)
+
+def _t8_session_factory_fx(ws_holder):
+    # Espelho do _t8_dry._session_factory_with, mas com o universo forex 25
+    # (forex_extra) - sem ele a sessao so conhece _T8_PAIRS e a proposal de
+    # leitura do boot (validar_stake) morre em PROPOSAL_SCOPE no 1o par
+    # nao-_T8_PAIRS, falhando a sessao em definitivo (mesmo modo de falha
+    # do _t8_dry 22:45, comentado em deriv_demo_readonly.py).
+    def factory(args):
+        async def token():
+            return 'pat_' + 'a' * 64
+
+        def socket_factory(url):
+            class Ctx:
+                async def __aenter__(self):
+                    ws = _t8_dry._wire_socket()
+                    ws_holder['ws'] = ws
+                    return ws
+
+                async def __aexit__(self, *a):
+                    pass
+            return Ctx()
+        return _t8_dry.DemoReadOnlySession(
+            token_provider=token, account_pin='DOT_TEST',
+            http_factory=_t8_dry.FakeHttp, socket_factory=socket_factory,
+            forex_extra=_T8_FOREX_UNIVERSE_20261112 - _T8_PAIRS)
+    return factory
+
+def _t8_kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=None,
+            travar=True, **extra):
+    kw = _t8_fix._integration_kwargs(tmp_path, monkeypatch, ws_holder, clock,
+                                 False)
+    kw['session_factory'] = _t8_session_factory_fx(ws_holder)
+    kw['feeds_factory'] = lambda: {s: _t8_FeedCandle() for s in _T8_UNIV25}
+    kw['argv'] = kw['argv'] + ['--universo-forex-25', '--perfil-demo-96',
+                               '--par-validado-dry', 'frxEURUSD']
+    if estado is None:
+        estado = {'compras': 0}
+
+    async def fake_sleep_travado(d):
+        # Como a do harness (d==1 nao avanca), mas TRAVA o clock em
+        # _T8_E-8,5 ATE a primeira compra: a janela da borda nao fecha
+        # enquanto o cenario se desenrola e o teto do driver fica
+        # deterministico. Sem a liberacao, o pacing pos-ciclo gira
+        # para sempre com o clock preso (o run nunca sai).
+        if d != 1:
+            if travar and not estado['compras']:
+                clock['t'] = min(clock['t'] + max(d, 0.001), _T8_E - 8.5)
+            else:
+                clock['t'] += max(d, 0.001)
+        # Yield real de 1ms: o responder fake precisa de tempo de loop
+        # para atender a proposal (sleep(0) puro o faminta).
+        # v22x37zz28n: cedencias sem timer real (no Windows sleep(0.001)
+        # vira ~15,6 ms e muda a ordem das rodadas).
+        for _ in range(8):
+            await asyncio.sleep(0)
+
+    kw['sleep'] = fake_sleep_travado
+    # v22x36zj (mesmo motivo do _run_opcao_b): o _utc_ms global
+    # (receipt/settle/stop do dono) segue o relogio fake - com o
+    # relogio real a compra sai mas o desfecho nao registra
+    # (orders_unknown / manual_review_unknown).
+    monkeypatch.setattr(runner, '_utc_ms', lambda: int(clock['t'] * 1000))
+    kw.update(extra)
+    return kw
+
+def _t8_le_ciclo_log(tmp_path):
+    arq = tmp_path / 'work' / 'cycle-log.jsonl'
+    return [json.loads(l) for l in arq.read_text().splitlines() if l.strip()]
+
+async def _t8_responder_buy_lento(ws_holder, stop_flag, clock, atraso=2.0,
+                               estado=None):
+    # _responder do harness com a resposta do BUY atrasada (segura a
+    # compra em voo alem do teto _T8_E-8 do driver). estado['compras']
+    # conta os BUYs recebidos (libera a trava do clock no fake_sleep).
+    from websockets.server import ServerProtocol
+    from websockets.protocol import OPEN
+    server = ServerProtocol(state=OPEN)
+    state = {}
+    consumed = 0
+    while not stop_flag['stop']:
+        ws = ws_holder.get('ws')
+        if ws is None:
+            await asyncio.sleep(0.005)
+            continue
+        if ws is not state.get('ws_vivo'):
+            state['ws_vivo'] = ws
+            consumed = 0
+        while consumed < len(ws.transport.sent):
+            server.receive_data(ws.transport.sent[consumed])
+            consumed += 1
+            for ev in server.events_received():
+                if not isinstance(ev.data, (str, bytes)):
+                    continue
+                req = json.loads(ev.data)
+                rid = req.get('req_id')
+                if 'proposal_open_contract' in req:
+                    base = state.get('buy_time', int(clock['t']) - 915)
+                    reply = dict(req_id=rid,
+                                 msg_type='proposal_open_contract',
+                                 echo_req=req,
+                                 proposal_open_contract=dict(
+                                     contract_id=req['contract_id'],
+                                     status='won', is_sold=1, buy_price=1,
+                                     sell_price=1.9, purchase_time=base,
+                                     sell_time=base + 900,
+                                     transaction_ids=dict(buy=901,
+                                                          sell=902)))
+                elif 'balance' in req:
+                    reply = dict(req_id=rid, msg_type='balance',
+                                 echo_req=req,
+                                 balance=dict(balance=10000,
+                                              currency='USD'))
+                elif 'proposal' in req:
+                    reply = dict(req_id=rid, msg_type='proposal',
+                                 echo_req=req,
+                                 proposal=dict(id='p1', ask_price=1,
+                                               payout=1.9))
+                elif 'buy' in req:
+                    if estado is not None:
+                        estado['compras'] += 1
+                    await asyncio.sleep(atraso)
+                    state['buy_time'] = int(clock['t'])
+                    reply = dict(req_id=rid, msg_type='buy', echo_req=req,
+                                 buy=dict(contract_id=804, buy_price=1))
+                elif 'profit_table' in req:
+                    base = state.get('buy_time', int(clock['t']) - 915)
+                    reply = dict(req_id=rid, msg_type='profit_table',
+                                 profit_table=dict(count=1, transactions=[
+                                     dict(contract_id=804,
+                                          transaction_id=902, buy_price=1,
+                                          sell_price=1.9,
+                                          purchase_time=base,
+                                          sell_time=base + 896)]))
+                else:
+                    continue
+                sp = ServerProtocol(state=OPEN)
+                sp.send_text(json.dumps(reply).encode())
+                for chunk in sp.data_to_send():
+                    ws.data_received(chunk)
+        await asyncio.sleep(0.005)
+
+@pytest.mark.asyncio
+async def test_t8_copia_timer_e8_cancela_pipeline_lento(
+        tmp_path, monkeypatch, capsys):
+    # Clock em _T8_E-60: as fases de voto CABEM no orcamento (v22x36h:
+    # restante 55s >= 25s de especialistas - mais perto do _T8_E-8 o gate
+    # de orcamento pula as fases e o cenario nao existe). O PRIMEIRO
+    # voto lento avanca o clock para _T8_E-7,5 (alem do _T8_E-8): na fatia de
+    # 1s REAL seguinte o driver ve _teto_pipe == 0 e CANCELA a task
+    # no meio do voto; o fallback despacha o EURUSD (pre-coletado,
+    # calendario do fixture) com gatilho timer_e8.
+    ws_holder = {}
+    clock = {'t': _T8_E - 60}
+    stop_flag = {'stop': False}
+    chamadas_llm = []
+    base_role = _t8_dry._make_role_inputs(clock)
+
+    async def role(symbol, **kw_):
+        kw_.pop('extra_symbols', None)
+        return await base_role(symbol, **kw_)
+
+    estado = {'compras': 0}
+
+    class LlmLento:
+        async def complete(self, system, user, model):
+            chamadas_llm.append(model)
+            if system == 'ping':
+                # O ping do boot responde na hora: sem ele o LLM
+                # nasce "indisponivel" e os votos abstem INSTANTANEAMENTE
+                # (pipeline fecha em <0,5s e o timer nunca dispara).
+                return '{}'
+            if not estado.get('avancou'):
+                # O voto lento "consome" o restante da janela: o clock
+                # fake cruza o _T8_E-8 DURANTE o voto (em producao e o
+                # clock real que cruza; o efeito no driver e o mesmo).
+                estado['avancou'] = True
+                clock['t'] = _T8_E - 7.5
+            await asyncio.sleep(2.0)
+            raise RuntimeError('llm lento (devia ter sido cancelado)')
+
+    # SEM trava no clock: o dispatch exige utc em [_T8_E, _T8_E+5] (janela de
+    # entrada); a espera-janela do fallback leva o clock de _T8_E-7,5 a _T8_E
+    # e o despacho cai na janela.
+    kw = _t8_kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
+                 travar=False, llm_factory=lambda args: LlmLento())
+    monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
+    responder = asyncio.ensure_future(
+        _t8_responder_buy_lento(ws_holder, stop_flag, clock, atraso=0,
+                             estado=estado))
+    try:
+        code = await runner.run(**kw)
+    finally:
+        stop_flag['stop'] = True
+        responder.cancel()
+    # O stdout mistura eventos (LLM_UNAVAILABLE_STARTUP etc.) com o
+    # JSON final: vale a ULTIMA linha.
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == 0 and out['status'] == 'settled', out
+    assert out['orders_sent'] == 1
+    # O pipeline chegou a votar (chamadas alem do ping do boot).
+    assert len(chamadas_llm) > 1
+    linhas = _t8_le_ciclo_log(tmp_path)
+    # Regra nova (decisão registrada): fallback sem voto da borda nao compra.
+    assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
+                   for l in linhas), linhas
+    fb = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
+    assert fb, linhas
+    # A PROVA do timer: o driver marcou o gatilho timer_e8 (teto _T8_E-8
+    # com pipeline pendente -> cancel). O no_quorum da rodada cortada
+    # PODE aparecer (o engine converte o cancel em abstencao, v22u:
+    # erro/timeout de agente vira abstencao, nunca trava a decisao) -
+    # quem distingue o corte e o gatilho, nao a ausencia do no_quorum.
+    assert fb[0]['fallback_gatilho'] == 'timer_e8'
+
+
+@pytest.mark.asyncio
+async def test_forcado_passa_pelo_hook_exposicao_moeda(
+        tmp_path, monkeypatch, capsys):
+    # Clock em _T8_E-60: as fases de voto CABEM no orcamento (v22x36h:
+    # restante 55s >= 25s de especialistas - mais perto do _T8_E-8 o gate
+    # de orcamento pula as fases e o cenario nao existe). O PRIMEIRO
+    # voto lento avanca o clock para _T8_E-7,5 (alem do _T8_E-8): na fatia de
+    # 1s REAL seguinte o driver ve _teto_pipe == 0 e CANCELA a task
+    # no meio do voto; o fallback despacha o EURUSD (pre-coletado,
+    # calendario do fixture) com gatilho timer_e8.
+    ws_holder = {}
+    clock = {'t': _T8_E - 60}
+    stop_flag = {'stop': False}
+    chamadas_llm = []
+    base_role = _t8_dry._make_role_inputs(clock)
+
+    async def role(symbol, **kw_):
+        kw_.pop('extra_symbols', None)
+        return await base_role(symbol, **kw_)
+
+    estado = {'compras': 0}
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    from engine.storage import exposicao_moeda
+    eventos = []
+    original_exposicao = exposicao_moeda.verifica_exposicao_moeda
+
+    def espiao_exposicao(*args, **kwargs):
+        simbolo = args[2] if len(args) > 2 else None
+        retorno = original_exposicao(*args, **kwargs)
+        eventos.append(('hook', simbolo, retorno))
+        return retorno
+
+    original_reserva = runner.prepare_demo_reservation
+
+    async def espiao_reserva(*args, **kwargs):
+        eventos.append(('reserva',))
+        return await original_reserva(*args, **kwargs)
+
+    monkeypatch.setattr(exposicao_moeda, 'verifica_exposicao_moeda', espiao_exposicao)
+    monkeypatch.setattr(runner, 'prepare_demo_reservation', espiao_reserva)
+
+    class LlmLento:
+        async def complete(self, system, user, model):
+            chamadas_llm.append(model)
+            if system == 'ping':
+                # O ping do boot responde na hora: sem ele o LLM
+                # nasce "indisponivel" e os votos abstem INSTANTANEAMENTE
+                # (pipeline fecha em <0,5s e o timer nunca dispara).
+                return '{}'
+            if not estado.get('avancou'):
+                # O voto lento "consome" o restante da janela: o clock
+                # fake cruza o _T8_E-8 DURANTE o voto (em producao e o
+                # clock real que cruza; o efeito no driver e o mesmo).
+                estado['avancou'] = True
+                clock['t'] = _T8_E - 7.5
+            await asyncio.sleep(2.0)
+            raise RuntimeError('llm lento (devia ter sido cancelado)')
+
+    # SEM trava no clock: o dispatch exige utc em [_T8_E, _T8_E+5] (janela de
+    # entrada); a espera-janela do fallback leva o clock de _T8_E-7,5 a _T8_E
+    # e o despacho cai na janela.
+    kw = _t8_kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
+                 travar=False, llm_factory=lambda args: LlmLento())
+    monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
+    responder = asyncio.ensure_future(
+        _t8_responder_buy_lento(ws_holder, stop_flag, clock, atraso=0,
+                             estado=estado))
+    try:
+        code = await runner.run(**kw)
+    finally:
+        stop_flag['stop'] = True
+        responder.cancel()
+    # O stdout mistura eventos (LLM_UNAVAILABLE_STARTUP etc.) com o
+    # JSON final: vale a ULTIMA linha.
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == 0 and out['status'] == 'settled', out
+    assert out['orders_sent'] == 1
+    # O pipeline chegou a votar (chamadas alem do ping do boot).
+    assert len(chamadas_llm) > 1
+    linhas = _t8_le_ciclo_log(tmp_path)
+    # Regra nova (decisão registrada): fallback sem voto da borda nao compra.
+    assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
+                   for l in linhas), linhas
+    fb = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
+    assert fb, linhas
+    # A PROVA do timer: o driver marcou o gatilho timer_e8 (teto _T8_E-8
+    # com pipeline pendente -> cancel). O no_quorum da rodada cortada
+    # PODE aparecer (o engine converte o cancel em abstencao, v22u:
+    # erro/timeout de agente vira abstencao, nunca trava a decisao) -
+    # quem distingue o corte e o gatilho, nao a ausencia do no_quorum.
+    assert fb[0]['fallback_gatilho'] == 'timer_e8'
+    hooks = [e for e in eventos if e[0] == 'hook']
+    reservas = [e for e in eventos if e[0] == 'reserva']
+    simbolos_comprados = [l.get('symbol') for l in linhas
+                          if l.get('gate_reason') == 'dispatch_validated']
+    # base medida com a flag OFF (rodada r3n40): 2 compras, 2 dispatch_validated, ambas frxEURUSD; o hook nao pode mudar isso quando permite
+    assert estado['compras'] == 2, (estado, linhas)
+    assert estado['compras'] == len(simbolos_comprados), (estado, linhas)
+    assert simbolos_comprados == ['frxEURUSD', 'frxEURUSD'], (simbolos_comprados, linhas)
+    bordas = [int(l['ts_epoch']) // 900 for l in linhas
+              if l.get('gate_reason') == 'dispatch_validated']
+    assert len(bordas) == 2 and len(set(bordas)) == 2, (bordas, linhas)
+    assert all(bordas.count(borda) < 2 for borda in bordas), (bordas, linhas)
+    assert any(e[1] == 'frxEURUSD' for e in hooks), (eventos, linhas)
+    assert all(e[2][0] is True for e in hooks), (hooks, linhas)
+    assert len(hooks) >= len(reservas), (hooks, reservas, linhas)
+    indices_reservas = [i for i, e in enumerate(eventos) if e[0] == 'reserva']
+    for indice_reserva in indices_reservas:
+        anteriores_relevantes = [e for e in eventos[:indice_reserva]
+                                 if e[0] in ('hook', 'reserva')]
+        assert anteriores_relevantes, (eventos, linhas)
+        assert anteriores_relevantes[-1][0] == 'hook' and anteriores_relevantes[-1][1] == 'frxEURUSD', (eventos, linhas)
+    for simbolo in simbolos_comprados:
+        chamadas_simbolo = [i for i, e in enumerate(eventos)
+                            if e[0] == 'hook' and e[1] == simbolo]
+        assert chamadas_simbolo, (simbolo, eventos, linhas)
+        assert chamadas_simbolo[0] < eventos.index(reservas[0]), (simbolo, eventos, linhas)
+
+
+@pytest.mark.asyncio
+@pytest.mark.timeout(100)
+async def test_forcado_recusado_pelo_hook_nao_compra(
+        tmp_path, monkeypatch, capsys):
+    ws_holder = {}
+    clock = {'t': _T8_E - 60}
+    stop_flag = {'stop': False}
+    chamadas_llm = []
+    base_role = _t8_dry._make_role_inputs(clock)
+
+    async def role(symbol, **kw_):
+        kw_.pop('extra_symbols', None)
+        return await base_role(symbol, **kw_)
+
+    estado = {'compras': 0}
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    from engine.storage import exposicao_moeda
+    eventos = []
+
+    def espiao_exposicao(*args, **kwargs):
+        simbolo = args[2] if len(args) > 2 else None
+        retorno = (False, 'x')
+        eventos.append(('hook', simbolo, retorno))
+        return retorno
+
+    original_reserva = runner.prepare_demo_reservation
+
+    async def espiao_reserva(*args, **kwargs):
+        eventos.append(('reserva',))
+        return await original_reserva(*args, **kwargs)
+
+    monkeypatch.setattr(exposicao_moeda, 'verifica_exposicao_moeda', espiao_exposicao)
+    monkeypatch.setattr(runner, 'prepare_demo_reservation', espiao_reserva)
+
+    class LlmLento:
+        async def complete(self, system, user, model):
+            chamadas_llm.append(model)
+            if system == 'ping':
+                return '{}'
+            if not estado.get('avancou'):
+                estado['avancou'] = True
+                clock['t'] = _T8_E - 7.5
+            await asyncio.sleep(2.0)
+            raise RuntimeError('llm lento (devia ter sido cancelado)')
+
+    kw = _t8_kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
+                    travar=False, llm_factory=lambda args: LlmLento())
+    kw['argv'][kw['argv'].index('--max-minutes') + 1] = '1'
+    monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
+    responder = asyncio.ensure_future(
+        _t8_responder_buy_lento(ws_holder, stop_flag, clock, atraso=0,
+                                estado=estado))
+    try:
+        code = await runner.run(**kw)
+    finally:
+        stop_flag['stop'] = True
+        responder.cancel()
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    linhas = _t8_le_ciclo_log(tmp_path)
+    assert code == 8 and out.get('status') == 'no_signal_documented', (code, out, linhas)
+    assert len(chamadas_llm) > 1, (chamadas_llm, linhas)
+    fb = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
+    if fb:
+        assert fb[0].get('fallback_gatilho') == 'timer_e8', (fb, linhas)
+    assert estado['compras'] == 0, (estado, linhas)
+    assert not any(l.get('gate_reason') == 'dispatch_validated' for l in linhas), linhas
+    assert any(l.get('gate_reason') == 'exposicao_moeda' for l in linhas), linhas
+    hooks = [e for e in eventos if e[0] == 'hook']
+    assert len(hooks) >= 1, (eventos, linhas)
+    assert not any(e[0] == 'reserva' for e in eventos), (eventos, linhas)
+    exposicoes_por_borda = {}
+    for linha in linhas:
+        if linha.get('gate_reason') == 'exposicao_moeda':
+            borda = linha['ts_epoch'] // 900
+            exposicoes_por_borda[borda] = exposicoes_por_borda.get(borda, 0) + 1
+    assert max(exposicoes_por_borda.values(), default=0) == 1, (exposicoes_por_borda, linhas)
