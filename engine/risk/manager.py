@@ -256,7 +256,7 @@ class RiskManager:
             if net-Decimal(reserved_usd)-1 < -10:reasons.append('forex_session_reserved_exposure')
         return not reasons,reasons
 
-    def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None):
+    def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None, on_fora_janela=None):
         """Read existing F16 inside caller-owned write transaction, no commit.
 
         Scope strings are caller bindings, NOT broker/session authentication.
@@ -291,17 +291,28 @@ class RiskManager:
         if any(type(v) is not int or not 0<v<=2**53 for v in (session_start_ms,day_start_ms)):
             raise ValueError('invalid_window')
         require_intent_schema(conn)
-        rows=conn.execute("SELECT scope,state,ask_price,created_ms,settle_profit,settle_epoch,settle_digest,settle_status FROM order_intents WHERE scope IN ("+','.join('?'*len(pair_scopes))+")",tuple(pair_scopes.values())).fetchall()
-        active=[];net=Decimal(0)
+        rows=conn.execute("SELECT scope,state,ask_price,created_ms,settle_profit,settle_epoch,settle_digest,settle_status,contract_id,idempotency_key FROM order_intents WHERE scope IN ("+','.join('?'*len(pair_scopes))+")",tuple(pair_scopes.values())).fetchall()
+        active=[];net=Decimal(0); fora=[]; sem_prova=[]
         with localcontext() as ctx:
             ctx.prec=400
-            for scope,state,ask,created,profit,epoch,digest,status in rows:
+            for scope,state,ask,created,profit,epoch,digest,status,contract_id,intent_key in rows:
                 if state=='resolved_no_buy':continue
                 if type(ask) not in (int,float) or ask!=1:raise ValueError('invalid_fixed_stake')
                 if type(created) is not int or created<=0:raise ValueError('invalid_created_ms')
                 if state in ('intent','unknown','bought_unrecorded','bought'):
                     active.append(scope);continue
-                if state!='settled':raise ValueError('invalid_intent_state')
+                if state not in ('settled','settled_sem_prova'):raise ValueError('invalid_intent_state')
+                trio=(type(profit) is str and bool(profit) and type(epoch) is int and epoch>0
+                      and type(digest) is str and bool(digest) and status in ('won','lost','tie'))
+                if not trio and created < session_start_ms:
+                    ident=contract_id or intent_key
+                    if contract_id is not None:
+                        fora.append(ident)
+                        if on_fora_janela is not None:on_fora_janela(ident)
+                    continue
+                if state=='settled_sem_prova' or not trio:
+                    if contract_id is None:raise ValueError('invalid_settlement')
+                    sem_prova.append(contract_id);net-=Decimal(ask);continue
                 if (type(profit) is not str or not profit or len(profit)>100
                         or type(epoch) is not int or epoch<=0 or type(digest) is not str or not digest
                         or status not in ('won','lost','tie')):raise ValueError('invalid_settlement')
@@ -311,8 +322,11 @@ class RiskManager:
                 if status=='tie' and value!=0:raise ValueError('invalid_tie_profit')
                 if created>=session_start_ms and epoch*1000>=max(session_start_ms,day_start_ms):net+=value
         if len(active)!=len(set(active)):raise ValueError('duplicate_active_pair')
-        return dict(net_pnl_usd=str(net),reserved_usd=len(active),
+        result=dict(net_pnl_usd=str(net),reserved_usd=len(active),
                     active_pairs=tuple(p for p in pair_scopes if pair_scopes[p] in active))
+        if fora:result['fora_janela_invalidos']=tuple(fora)
+        if sem_prova:result['sem_prova']=tuple(sem_prova)
+        return result
 
     def reserve_forex_intent(self, conn, *, pair_scopes, session_start_ms, day_start_ms,
                              symbol, decision_id, proposal_id, created_ms,

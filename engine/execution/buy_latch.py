@@ -233,6 +233,7 @@ def rearm(ic, evidence, *, snap) -> None:
     """Rearme durável. Uma transacao BEGIN IMMEDIATE: valida vinculos, liquida a PROPRIA intent e limpa o latch.
     Divergencia, duplicidade ou outras pendencias mantem o latch."""
     from engine.execution.readonly_adapter import ReadResult
+    from engine.application.forex_settle_trio import derive_settle_trio, settle_digest
     if not isinstance(evidence, RearmEvidence):
         raise RearmRefused("evidence_not_typed")
     if evidence.outcome != "bought_settled":
@@ -241,8 +242,17 @@ def rearm(ic, evidence, *, snap) -> None:
     if (not isinstance(r, ReadResult) or r.op != "contract" or r.found is not True or len(r.payload) != 1
             or type(evidence.contract_id) is not int or evidence.contract_id <= 0):
         raise RearmRefused("read_result_invalid_or_not_found")
-    cid, status, _profit, is_sold = r.payload[0]
-    if cid != evidence.contract_id or status not in ("won", "lost", "sold") or is_sold is not True:
+    contract_row = r.payload[0]
+    if type(contract_row) not in (tuple, list) or len(contract_row) not in (4, 5):
+        raise RearmRefused("contract_payload_invalid")
+    cid, status, _profit, is_sold = contract_row[:4]
+    sell_time = contract_row[4] if len(contract_row) == 5 else None
+    if cid != evidence.contract_id:
+        raise RearmRefused("contract_not_terminal_or_mismatch")
+    trio = derive_settle_trio(intent_key=evidence.intent_key, contract_id=cid, status=status,
+                              is_sold=is_sold, profit=_profit, sell_time=sell_time,
+                              read_at_ms=r.read_at_ms)
+    if trio is None:
         raise RearmRefused("contract_not_terminal_or_mismatch")
     if snap is None or (r.account_hash, r.scope, r.generation, r.session_uid, r.db_identity, r.cut_epoch,
                         r.schema_version) != (snap.account_hash, snap.scope, snap.generation, snap.session_uid,
@@ -282,8 +292,12 @@ def rearm(ic, evidence, *, snap) -> None:
             raise RearmRefused("contract_unknown_no_verified_correlation")
         if ccid != evidence.contract_id:
             raise RearmRefused("intent_contract_divergent")
-        n = ic.execute("UPDATE order_intents SET state='settled', contract_id=? WHERE idempotency_key=? AND scope=?"
-                       " AND state=?", (evidence.contract_id, evidence.intent_key, scope, st)).rowcount
+        settle_status, settle_profit, settle_epoch = trio['status'], trio['profit'], trio['epoch']
+        settlement_digest = settle_digest('rearm', intent_key=evidence.intent_key, contract_id=cid,
+                                          status=settle_status, profit=settle_profit,
+                                          epoch=settle_epoch, origin=trio['origin'])
+        n = ic.execute("UPDATE order_intents SET state='settled', contract_id=?,settle_profit=?,settle_status=?,settle_epoch=?,settle_digest=? WHERE idempotency_key=? AND scope=? AND state=?",
+                       (evidence.contract_id, settle_profit, settle_status, settle_epoch, settlement_digest, evidence.intent_key, scope, st)).rowcount
         digest = hashlib.sha256(f"{evidence.intent_key}|{evidence.contract_id}|{generation}".encode()).hexdigest()
         n2 = ic.execute("UPDATE buy_port_latch SET state='clear', rearm_ms=?, rearm_digest=? WHERE id=1",
                         (time.time_ns() // 1_000_000, digest)).rowcount
