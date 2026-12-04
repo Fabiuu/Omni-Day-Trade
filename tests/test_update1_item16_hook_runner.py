@@ -865,6 +865,7 @@ async def test_t8_copia_timer_e8_cancela_pipeline_lento(
 
 
 @pytest.mark.asyncio
+@pytest.mark.timeout(100)
 async def test_forcado_passa_pelo_hook_exposicao_moeda(
         tmp_path, monkeypatch, capsys):
     # Clock em _T8_E-60: as fases de voto CABEM no orcamento (v22x36h:
