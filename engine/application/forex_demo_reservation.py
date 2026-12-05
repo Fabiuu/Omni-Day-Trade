@@ -47,6 +47,8 @@ async def prepare_demo_reservation(*,enabled=False,conn=None,quote_port=None,ris
         args=evidence_provider()
         if type(args) is not dict or 'conn' in args:
             raise ReservationPreparationError('current_evidence_provider_required')
+        if type(risk) is RiskManager and getattr(risk,'forex_cfg',None) is not None:
+            args=dict(args,stake_usd=risk.forex_cfg.stake_usd)
         return bind_decision_evidence(conn=conn,extra_symbols=extra_symbols,
                                       forex_symbols=forex_symbols,**args)
     before=bind()

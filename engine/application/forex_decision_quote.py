@@ -14,7 +14,13 @@ class QuotePreparationError(RuntimeError):
     pass
 
 
-def _decision(conn, decision_id, extra_symbols=None, forex_symbols=None):
+def _valid_stake(stake_usd):
+    if type(stake_usd) is not Decimal or not stake_usd.is_finite() or stake_usd<=0:
+        raise QuotePreparationError('invalid_stake')
+
+
+def _decision(conn, decision_id, extra_symbols=None, forex_symbols=None, stake_usd=Decimal("1")):
+    _valid_stake(stake_usd)
     if type(decision_id) is not int or decision_id<=0:
         raise QuotePreparationError('exact_decision_id_required')
     # Opt-in Driver v15 (sintetico 24/7): extra_symbols ADITIVO e disjunto do
@@ -41,7 +47,7 @@ def _decision(conn, decision_id, extra_symbols=None, forex_symbols=None):
     row=tuple(rows[0])
     if (row[2] not in valid_symbols or type(row[3]) is not int
             or row[3]<=0 or row[4] not in {'CALL','PUT'} or row[6]!=900 or row[7]!=1
-            or Decimal(str(row[8]))!=1):
+            or Decimal(str(row[8]))!=stake_usd):
         raise QuotePreparationError('persisted_decision_not_demo_quote_scope')
     payout=Decimal(str(row[5]))
     if not payout.is_finite() or payout<=0:
@@ -49,7 +55,8 @@ def _decision(conn, decision_id, extra_symbols=None, forex_symbols=None):
     return row
 
 
-async def prepare_decision_quote(*, enabled=False, conn=None, decision_id=None, quote_port=None):
+async def prepare_decision_quote(*, enabled=False, conn=None, decision_id=None, quote_port=None, stake_usd=Decimal("1")):
+    _valid_stake(stake_usd)
     if type(enabled) is not bool:
         raise QuotePreparationError('strict_boolean_required')
     base=dict(execution_allowed=False,purchase_allowed=False,orders_sent=0,environment='demo')
@@ -57,15 +64,15 @@ async def prepare_decision_quote(*, enabled=False, conn=None, decision_id=None, 
         return dict(base,status='disabled')
     if type(quote_port) is not DemoReadOnlySession:
         raise QuotePreparationError('verified_readonly_port_required')
-    before=_decision(conn,decision_id)
+    before=_decision(conn,decision_id,stake_usd=stake_usd)
     quote=await quote_port.proposal(symbol=before[2],direction=before[4])
-    if _decision(conn,decision_id)!=before:
+    if _decision(conn,decision_id,stake_usd=stake_usd)!=before:
         raise QuotePreparationError('decision_changed_during_quote')
     if (quote.get('can_buy') is not False or quote.get('environment')!='demo'
             or quote.get('symbol')!=before[2] or quote.get('direction')!=before[4]
-            or quote.get('duration_s')!=900 or Decimal(str(quote.get('ask_price')))!=1):
+            or quote.get('duration_s')!=900 or Decimal(str(quote.get('ask_price')))!=stake_usd):
         raise QuotePreparationError('quote_scope_mismatch')
     digest=hashlib.sha256(json.dumps(before,allow_nan=False,separators=(',',':')).encode()).hexdigest()
     return dict(base,status='quote_only_prepared',decision_id=before[0],signal_id=before[1],
-        decision_digest=digest,symbol=before[2],direction=before[4],duration_s=900,stake='1',
+        decision_digest=digest,symbol=before[2],direction=before[4],duration_s=900,stake=str(stake_usd),
         quote=quote,needs_execution_bridge=True,needs_source_and_risk_revalidation=True)
