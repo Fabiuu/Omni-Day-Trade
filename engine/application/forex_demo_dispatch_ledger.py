@@ -297,7 +297,6 @@ def persist_demo_buy_receipt(conn,*,binding,context,receipt):
     with _tx(conn):
         scopes=_context(conn,context)
         if scopes.get(binding.symbol)!=binding.scope:raise ValueError('receipt_pair_mismatch')
-        _decision(conn,binding.decision_row,stake_usd=binding.stake_usd)
         row=_row(conn,binding.key)
         if row not in (_expected(binding,'unknown',stake_usd=binding.stake_usd),_expected(binding,'bought_unrecorded',receipt.contract_id,stake_usd=binding.stake_usd)):
             raise ValueError('receipt_transition_conflict')

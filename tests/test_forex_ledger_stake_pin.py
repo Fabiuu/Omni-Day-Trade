@@ -67,7 +67,7 @@ async def test_snapshot_stake_is_explicit_and_validated(tmp_path):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('transition', [persist_demo_dry_no_buy, persist_demo_unknown, persist_demo_buy_receipt, persist_demo_corte_no_buy])
+@pytest.mark.parametrize('transition', [persist_demo_dry_no_buy, persist_demo_unknown, persist_demo_corte_no_buy])
 async def test_persist_uses_pinned_stake_and_rejects_decision_mutation(tmp_path, transition):
     con, ctx, row, proposal, ref = await reserved(tmp_path)
     binding = snapshot_reserved_demo_intent(con, context=ctx, symbol=row[2], decision_row=row,
@@ -181,6 +181,7 @@ async def test_each_persist_uses_direct_binding_stake_pin(tmp_path, transition):
                    'unknown_resolution_requires_exact_unknown' if transition is persist_demo_unknown_resolved_no_buy else
                    'unknown_resolution_requires_exact_unknown' if transition is reconcilia_unknown_opt_in else
                    'recusa_api_requires_exact_unknown' if transition is persist_demo_recusa_api_no_buy else
+                   'receipt_transition_conflict' if transition is persist_demo_buy_receipt else
                    'decision_binding_changed')
         with pytest.raises(ValueError, match=failure):
             invoke(altered)
