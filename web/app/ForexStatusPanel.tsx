@@ -360,6 +360,11 @@ export default function ForexStatusPanel() {
   const offerResume=!haltInfo&&((observed&&data?.estado_robo==='pausado')||pauseFromCommand);
   // decisão registrada: sem dado ou heartbeat velho = SEM CONEXAO, nunca estado velho.
   const rotRobo=rotuloRobo({temDado:data!==null,ehRelay,vivo:observed,estado:estadoRobo,execucaoPermitida:data?.execution_allowed,ultimoSinalEpoch:ehRelay&&typeof (data as any)?.heartbeat_ts_epoch==='number'?(data as any).heartbeat_ts_epoch:ultimoSinal});
+  // ui/painel-novo (restaura rótulos de honestidade, decisão registrada):
+  // deriv/token honesto: no caminho local o journal e readonly, entao o
+  // status Deriv/token NAO e comprovado; no relay vem do heartbeat
+  // (conta_demo_autenticada). Mesma logica do painel v7.
+  const derivRotulo=ehRelay?(data?.conta_demo_autenticada===true?'DEMO autenticada (relay)':data?.conta_demo_autenticada===false?'DEMO sem saldo confirmado':'Sem dado do relay'):'Não comprovado (readonly)';
   // Conta em uso: DEMO, salvo REAL somente leitura (liquidando
   // contrato REAL aberto). O toggle chama onToggleConta (STUB).
   const contaAtual=data?.real_somente_leitura?'REAL':(data?.conta??'DEMO');
@@ -469,7 +474,7 @@ export default function ForexStatusPanel() {
     <div className="v7-screen">
       <header className="v7-top">
         <div className="v7-brand"><img className="v7-brand-icon" src="/apple-touch-icon.png" alt=""/><div><b>Omni Day Trade</b></div></div>
-        <div className="v7-pill" role="status"><span className={pillDot} aria-hidden="true"/> {pillTxt}{reconectando&&<small> · Reconectando</small>}</div>
+        <div className="v7-pill" role="status" title="Estado real do motor."><span className={pillDot} aria-hidden="true"/> {pillTxt}{reconectando&&<small> · Reconectando</small>}</div>
         <div className="v7-modes">
           <div className="v7-toggle-conta" role="group" aria-label="Conta">
             <button type="button" className={contaAtual==='DEMO'?'on':''} onClick={()=>onToggleConta('DEMO')} title="Conta DEMO — um clique; a troca para REAL entra no PR de proteções em REAL.">DEMO</button>
@@ -492,7 +497,11 @@ export default function ForexStatusPanel() {
             vem ANTES do Yami). O 'contra' (Yami) e pulado no map e
             renderizado depois do cartao de Consenso. */}
         {COL_DIR.map(id=>id==='contra'?null:cartaoAgente(id,'dir'))}
-        <article className="v7-agente v7-glass dir" key="quorum">
+        {/* ui/painel-novo (restaura rótulos de honestidade): o quorum
+            real observado e 11 agentes, 8 votam — o numero no arco e
+            X/8 (votantes de direcao observados). Tooltip, sem mudar o
+            visual da referencia. */}
+        <article className="v7-agente v7-glass dir" key="quorum" title="11 agentes · 8 votam">
           <span className="v7-agente-bolha num dir">{quorumTxt}</span>
           <span className="v7-agente-txt"><b>Consenso</b><small>Quorum</small></span>
           <span className="v7-agente-ico dir" aria-hidden="true"><ArcoAgente glifo="◐" /></span>
@@ -553,7 +562,7 @@ export default function ForexStatusPanel() {
             {ONDA_ALTURAS.map((h,i)=>(<line key={i} x1={i*10+5} x2={i*10+5} y1={12-h/2} y2={12+h/2} stroke="rgba(45,212,191,.55)" strokeWidth="1.4" />))}
           </svg>
         </span>
-        <span className="v7-footer-dir"><BackupLinha/><b className="v7-footer-pill">{VERSAO.curto} · {contaAtual}</b></span>
+        <span className="v7-footer-dir"><BackupLinha/><b className="v7-footer-pill" title={derivRotulo}>{VERSAO.curto} · {contaAtual}</b></span>
       </footer>
     </div>
     {confirmStop&&<div className="v7-dialog-back" role="presentation" onClick={()=>!stopBusy&&setConfirmStop(false)}><div className="v7-dialog v7-glass" role="alertdialog" aria-modal="true" aria-label="Confirmar parada de tudo" onClick={e=>e.stopPropagation()}><h2>■ PARAR TUDO</h2><p>{ehRelay?'Enfileirar comando STOP assinado (HMAC) no relay. O motor Windows cria STOP_DONO persistente no próximo polling e para de abrir operações DEMO.':'Criar STOP_DONO no app local. O launcher interrompe o contínuo DEMO no próximo ciclo (<=5s) e não abre novas operações.'}</p><p>Contrato eventualmente aberto liquida até o fim (settlement não é cancelado).</p><div className="v7-dialog-actions"><button type="button" className="v7-parar" disabled={stopBusy} onClick={()=>pararTudo(ehRelay)}>{stopBusy?'Enviando…':'Confirmar parada'}</button><button type="button" disabled={stopBusy} onClick={()=>setConfirmStop(false)}>Cancelar</button></div></div></div>}
