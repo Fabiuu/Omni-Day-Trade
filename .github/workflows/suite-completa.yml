@@ -30,7 +30,7 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - name: install test dependencies
         run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
-      - name: suite inteira (gate: vermelho se B>0)
+      - name: "suite inteira (gate: vermelho se B>0)"
         continue-on-error: true
         env:
           RUN_TESTS_TIMEOUT: '2400'
