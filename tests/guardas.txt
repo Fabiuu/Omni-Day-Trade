@@ -71,6 +71,7 @@ tests/test_guarda_lock_unico.py
 tests/test_guarda_lock_unico_coletor.py
 tests/test_guarda_partida_news_db.py
 tests/test_guarda_pin_literal.py
+tests/test_guarda_transport_legado_sem_import.py
 tests/test_guardas_lista_completa.py
 tests/test_higiene_arvore_real_config.py
 tests/test_higiene_keyring_falso.py

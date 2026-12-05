@@ -67,6 +67,7 @@ GUARDAS_ESTATICAS=(
   tests/test_guarda_lock_unico_coletor.py
   tests/test_guarda_partida_news_db.py
   tests/test_guarda_pin_literal.py
+  tests/test_guarda_transport_legado_sem_import.py
   tests/test_relay_contrato_schema.py
 )
 "$PY" -m pytest -q -p no:cacheprovider "${GUARDAS_ESTATICAS[@]}" || falha "guardas estaticas falharam"
