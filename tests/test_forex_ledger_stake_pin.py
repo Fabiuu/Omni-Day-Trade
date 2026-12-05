@@ -56,7 +56,7 @@ async def test_snapshot_stake_is_explicit_and_validated(tmp_path):
     binding = snapshot_reserved_demo_intent(con, context=ctx, symbol=row[2], decision_row=row,
         proposal_id=proposal, now_ms=NOW, stake_usd=Decimal('2.35'))
     assert binding.stake_usd == Decimal('2.35')
-    with pytest.raises(ValueError, match='decision_binding_changed'):
+    with pytest.raises(TypeError):
         snapshot_reserved_demo_intent(con, context=ctx, symbol=row[2], decision_row=row, proposal_id=proposal, now_ms=NOW)
     with pytest.raises(ValueError, match='decision_binding_changed'):
         snapshot_reserved_demo_intent(con, context=ctx, symbol=row[2], decision_row=row, proposal_id=proposal, now_ms=NOW, stake_usd=Decimal('1'))

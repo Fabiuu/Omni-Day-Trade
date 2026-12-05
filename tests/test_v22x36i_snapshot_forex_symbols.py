@@ -1,6 +1,7 @@
 """v22x36i: snapshot da reserva aceita o universo frx25 (forex_symbols)."""
 import sqlite3
 from contextlib import contextmanager
+from decimal import Decimal
 
 import pytest
 
@@ -38,7 +39,7 @@ def test_par_frx25_sem_forex_symbols_continua_recusado(monkeypatch):
     with pytest.raises(ValueError, match='decision_binding_changed'):
         led.snapshot_reserved_demo_intent(
             con, context=None, symbol='frxAUDCHF', decision_row=ROW,
-            proposal_id='p1', now_ms=NOW)
+            proposal_id='p1', now_ms=NOW, stake_usd=Decimal('1'))
 
 
 def test_par_frx25_com_forex_symbols_e_aceito(monkeypatch):
@@ -46,5 +47,6 @@ def test_par_frx25_com_forex_symbols_e_aceito(monkeypatch):
     b = led.snapshot_reserved_demo_intent(
         con, context=None, symbol='frxAUDCHF', decision_row=ROW,
         proposal_id='p1', now_ms=NOW,
+        stake_usd=Decimal('1'),
         forex_symbols=frozenset({'frxAUDCHF'}))
     assert b.symbol == 'frxAUDCHF' and b.proposal_id == 'p1'

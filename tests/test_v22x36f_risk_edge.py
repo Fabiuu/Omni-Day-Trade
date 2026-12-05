@@ -6,6 +6,7 @@
 # o risk context DA RESERVA (prepare devolve risk_context, aditivo).
 
 import pytest
+from decimal import Decimal
 
 from engine.application.forex_demo_reservation import prepare_demo_reservation
 from engine.application.forex_demo_dispatch_ledger import (
@@ -45,7 +46,7 @@ async def test_prepare_devolve_o_risk_context_da_reserva(tmp_path):
     # snapshot com o contexto da reserva funciona dentro do frescor
     binding = snapshot_reserved_demo_intent(
         con, context=ctx, symbol=row[2], decision_row=row,
-        proposal_id=proposal, now_ms=NOW)
+        proposal_id=proposal, now_ms=NOW, stake_usd=Decimal('1'))
     assert binding.symbol == row[2]
 
 
@@ -61,7 +62,7 @@ async def test_repro_frescor_estourado_na_virada_da_borda(tmp_path):
     with pytest.raises(ValueError, match='fresh_exact_intent_required'):
         snapshot_reserved_demo_intent(
             con, context=ctx, symbol=row[2], decision_row=row,
-            proposal_id=proposal, now_ms=NOW + 2000)
+            proposal_id=proposal, now_ms=NOW + 2000, stake_usd=Decimal('1'))
 
 
 @pytest.mark.asyncio
@@ -73,4 +74,4 @@ async def test_repro_relogio_para_tras_na_virada(tmp_path):
     with pytest.raises(ValueError, match='fresh_exact_intent_required'):
         snapshot_reserved_demo_intent(
             con, context=ctx, symbol=row[2], decision_row=row,
-            proposal_id=proposal, now_ms=NOW - 1)
+            proposal_id=proposal, now_ms=NOW - 1, stake_usd=Decimal('1'))

@@ -5,6 +5,8 @@ from decimal import Decimal, InvalidOperation
 import re
 from typing import Mapping
 
+from engine.risk.stake_regra import usd_positivo
+
 
 # Fonte: mensagem da API Deriv "stake amount at least 0.35"
 # (https://github.com/deriv-com/python-deriv-api/issues/30); piso conservador,
@@ -40,9 +42,9 @@ def _parse_usd(texto: object, prefixo: str, *, vazio_permitido: bool = False) ->
         valor = Decimal(texto)
     except (InvalidOperation, ValueError):
         raise ValueError(f"{prefixo}: valor decimal inválido") from None
-    if not valor.is_finite():
-        raise ValueError(f"{prefixo}: valor deve ser finito")
-    if valor <= 0:
+    if not usd_positivo(valor):
+        if not valor.is_finite():
+            raise ValueError(f"{prefixo}: valor deve ser finito")
         raise ValueError(f"{prefixo}: valor deve ser maior que zero")
     return valor
 

@@ -26,7 +26,7 @@ import sys
 import time
 import traceback
 from datetime import datetime, timezone, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 if __package__ in (None, ''):
@@ -52,7 +52,7 @@ from engine.data.confidence_calibration import mapa_isotonic
 from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
 from engine.application.forex_settlement_cure import run_cure, CureRunner
 from engine.application.forex_cure_session import CureSessionManager
-from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent, ReservedDemoIntent, persist_demo_recusa_api_no_buy
+from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent, ReservedDemoIntent, persist_demo_recusa_api_no_buy, stake_gravado
 from engine.data.deriv_janela_oferta import forex_duracao_curta_bloqueada as _janela_oferta_bloqueada
 from engine.application.forex_demo_dispatch_ledger import persist_demo_dry_no_buy
 from engine.application.forex_demo_dispatch_ledger import persist_demo_corte_no_buy, persist_demo_unknown_resolved_no_buy
@@ -64,6 +64,7 @@ from engine.data.deriv_demo_write_boundary import StopWriteBoundary
 from engine.data.deriv_demo_reconciliation import DemoSettlementEvidence, achado_unico_na_janela, parse_demo_profit_table, parse_demo_poc_settlement
 from engine.application.forex_demo_dispatch_ledger import stake_kw
 from engine.risk.manager import RiskManager, RiskLimits
+from engine.risk.stake_regra import stake_valido
 from engine.risk.forex_persistent_session import load_or_create_risk_context
 from engine.risk.forex_stake_cfg import abre_cfg_da_sessao
 from engine.risk.forex_perda_dia import net_dia_conta, inicio_dia_brt_s
@@ -5565,7 +5566,7 @@ async def _reconcilia_unknowns_startup(*, conn, session, ref, now_ms,
                                    for x in (symbols or sorted(PAIRS))},
                 now_ms=now_ms(), extra_symbols=_ex, forex_symbols=_fx)
             binding = ReservedDemoIntent(key, scope, proposal_id, row[2], row,
-                                         created_ms)
+                                         created_ms, stake_gravado(row))
             praw, prid = await session._portfolio_message()
             traw, trid = await session._profit_table_message(
                 date_from=created_ms // 1000 - 60)
@@ -5646,7 +5647,7 @@ def _resolve_orfas_sem_ordem(conn, *, now_ms, prova, pair_scopes,
                     conn, pair_scopes=pair_scopes, now_ms=now_ms,
                     extra_symbols=extra_symbols, forex_symbols=forex_symbols)
                 binding = ReservedDemoIntent(key, scope, proposal_id, row[2],
-                                             row, created_ms)
+                                             row, created_ms, stake_gravado(row))
                 if state == 'intent':
                     persist_demo_corte_no_buy(
                         conn, binding=binding, context=ctx, now_ms=now_ms,
@@ -5735,7 +5736,7 @@ async def _drain_unsettled_contracts(*, conn, session, ref, risk, work_root,
                 now_ms=now_ms(), extra_symbols=_ex_risco,
                 forex_symbols=_fx_drain)
             binding = ReservedDemoIntent(key, scope, proposal_id, row[2], row,
-                                         created_ms)
+                                         created_ms, stake_gravado(row))
             ws, guard = session._verified_transport()
             session_guard = (lambda account, sock=None, g=guard:
                              account == ref and g(account, sock))
@@ -8989,10 +8990,20 @@ def _marca_decisao_abortada(conn, decision_id, motivo):
         return False
 
 
+def _stake_igual_decisao(aplicado, decisao):
+    """Stake aplicado (str/num) precisa ser IGUAL ao gravado na decisao, por valor Decimal."""
+    try:
+        return Decimal(str(aplicado)) == decisao
+    except (InvalidOperation, ValueError):
+        return False
+
+
 def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
-                      quorum='sim', desempate=None):
+                      quorum='sim', desempate=None, stake_usd):
     # v22x4 (decisão registrada): quorum='nao' marca a entrada forcada do
     # perfil DEMO 96 em reasons (default 'sim' = linha byte-identica).
+    if not stake_valido(stake_usd):
+        raise ValueError('invalid_stake')
     # decisão registrada: desempate registra a regra que escolheu o lado
     # (maioria/confianca/timemachine) junto da marca quorum=nao.
     if quorum not in ('sim', 'nao'):
@@ -9011,7 +9022,7 @@ def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
         sid = cur.lastrowid
         cur = conn.execute(
             "INSERT INTO decisions(signal_id,direction,payout,duration_s,approved,stake,reasons,conta)"
-            " VALUES(?,?,?,900,1,1,?,'DEMO')", (sid, direction, float(payout), '[' + ','.join(_reasons) + ']'))
+            " VALUES(?,?,?,900,1,?,?,'DEMO')", (sid, direction, float(payout), float(stake_usd), '[' + ','.join(_reasons) + ']'))
         did = cur.lastrowid
     return sid, did
 
@@ -12450,12 +12461,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # recoleta do mesmo par/cycle_id (v22x3).
                         _entries_puladas.add(entry_s)
                         return 'retry_borda'
+                    stake_decisao = risk.forex_cfg.stake_usd
                     now = now_ms()
                     sid, did = _persist_decision(
                         conn, symbol=symbol, direction=direction,
                         payout=float(ratio), epoch=now // 1000, now_ms=now,
                         quorum=('nao' if _quorum_forcado_lado else 'sim'),
-                        desempate=_desempate_motivo)
+                        desempate=_desempate_motivo,
+                        stake_usd=stake_decisao)
                     scope = _scope(symbol, now, did, sid)
                     if (conf_3b is not None
                             and conf_3b.get('confianca_bruta') is not None):
@@ -12705,6 +12718,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         binding = snapshot_reserved_demo_intent(
                             conn, context=ctx, symbol=symbol, decision_row=row,
                             proposal_id=intent[1], now_ms=now_ms(),
+                            stake_usd=stake_decisao,
                             extra_symbols=extra_syms,
                             forex_symbols=_forex_reserva)
                         ws, guard = session._verified_transport()
@@ -12716,7 +12730,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # buy = stake ativo do odt-config (default '1').
                         # Benigno por desenho: o buy preenche ao ask da
                         # proposta (ja validada), price e so o teto.
-                        _stake_atual, _ = _stake_config_ler(work_root)
+                        if getattr(args, 'expected_env', 'demo') != 'real':
+                            _stake_atual = str(stake_decisao)
+                        else:
+                            _stake_atual, _ = _stake_config_ler(work_root)
                         # Item 15 (ordem registrada 03/12): streak de 3
                         # perdas consecutivas = metade do stake ate a
                         # ULTIMA das janelas (1h, 5 edges); NUNCA
@@ -12739,6 +12756,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _stake_atual = streak_stake.aplica(
                                     conn, _stake_atual, agora=utc(),
                                     log=log_cycle, symbol=symbol)
+                                # Bloco DEMO (expected_env != real): streak que muda o
+                                # stake depois do persist recusa o ciclo (fail-closed).
+                                # Intencional ate o desenho do REAL: no REAL este bloco
+                                # nao roda; quem valida o stake la e o guard.
+                                if not _stake_igual_decisao(_stake_atual, stake_decisao):
+                                    refusals.record(reason='streak_stake_diverge')
+                                    log_cycle(symbol=symbol, direction=direction,
+                                              approved=True,
+                                              gate_reason='streak_stake_diverge')
+                                    _marca_decisao_abortada(conn, did, 'streak_stake_diverge')
+                                    return 'retry_borda'
                         # v22x36g (assistente): REAL ligado => o guard
                         # valida ANTES de cada buy (limite atingido ou
                         # qualquer erro PARA o REAL: sem buy) e o price
@@ -12791,7 +12819,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             forex_symbols=_forex_reserva,
                             price=(float(_real_params['stake'])
                                    if _real_params is not None
-                                   else float(_stake_atual)),
+                                   else float(stake_decisao)),
                             # v22d (contrato ): cycle_id CONFIAVEL fixado
                             # no kernel para ESTE intent exato.
                             cycle_id=cycle_id,
