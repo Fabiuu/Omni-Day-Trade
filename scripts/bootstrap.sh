@@ -59,14 +59,15 @@ fi
 
 # 4) Codex CLI em ~/.local (sem sudo); CODEX_HOME separado, login depois (device auth)
 if [ "$CODEX" = 1 ]; then
-  mkdir -p "$HOME/.local" "$HOME/.codex-home"
+  CODEX_HOME="${CODEX_HOME:-$HOME/.codex-odt}"
+  mkdir -p "$HOME/.local" "$CODEX_HOME"
   if [ ! -x "$HOME/.local/bin/codex" ]; then
     log "instalando Codex CLI em ~/.local"
     npm install -g --prefix "$HOME/.local" --no-audit --no-fund --loglevel=error @openai/codex
   fi
   case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) log "adicione ao PATH: export PATH=\$HOME/.local/bin:\$PATH";; esac
   log "codex: $("$HOME/.local/bin/codex" --version 2>/dev/null || echo 'instalado, versao indisponivel')"
-  log "login: CODEX_HOME=\$HOME/.codex-home codex login --device-auth (manual, nunca neste script)"
+  log "login: CODEX_HOME=$CODEX_HOME codex login --device-auth (manual, nunca neste script)"
 fi
 
 # 5) smoke test: 1 arquivo pytest + build web
