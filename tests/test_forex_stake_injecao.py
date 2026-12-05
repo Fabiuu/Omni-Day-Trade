@@ -142,3 +142,12 @@ async def test_host_run_forex_demo_adapter_stake_guard(tmp_path):
             packet_provider=provider,
             forex_stake_usd=1,
         )
+
+
+def test_forex_stake_usd_congelado_no_init():
+    orch = Orchestrator(conn=None, agents=[], forex_stake_usd=Decimal('2.35'))
+    assert orch.forex_stake_usd == Decimal('2.35')
+    with pytest.raises(AttributeError):
+        orch.forex_stake_usd = Decimal('5')
+    with pytest.raises(AttributeError):
+        orch.forex_stake_usd = None

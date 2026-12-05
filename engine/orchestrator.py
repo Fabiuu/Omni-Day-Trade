@@ -158,7 +158,7 @@ class Orchestrator:
         self._forex_phase_state={}
         if forex_stake_usd is not None and type(forex_stake_usd) is not Decimal:
             raise ValueError('forex_stake_invalid')
-        self.forex_stake_usd = forex_stake_usd
+        self._forex_stake_usd = forex_stake_usd
         # Forex proposal adapter (optional, only when forex_directional_enabled)
         self._forex_proposal_adapter = None
         if forex_directional_enabled:
@@ -264,6 +264,10 @@ class Orchestrator:
             except Exception as exc:
                 self._memory_blocked = True
         self._cycle_counter = time.time_ns() // 1_000_000  # único entre reinícios (idempotência do logger)
+
+    @property
+    def forex_stake_usd(self):
+        return self._forex_stake_usd
 
     @property
     def forex_proposal_adapter(self):

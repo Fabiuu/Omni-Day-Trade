@@ -8,11 +8,11 @@ from engine.agents.directional_contract import DirectionalContractError
 from test_directional_selection import S
 
 
-def setup(memory=True,builder=True):
+def setup(memory=True,builder=True,forex_stake_usd=None):
     client=FakeLlmClient('{"direction":"CALL","confidence":0.5,"rationale":"synthesis-fixture"}')
     team=build_team(client,'fake',profile='forex_v1',directional_enabled=True,memory_enabled=memory)
     conn=sqlite3.connect(':memory:') if builder else None
-    orch=Orchestrator(conn=conn,agents=list(reversed(team)),memory_account_ref='fixture-account',clock=lambda:datetime.fromtimestamp(300,timezone.utc))
+    orch=Orchestrator(conn=conn,agents=list(reversed(team)),memory_account_ref='fixture-account',clock=lambda:datetime.fromtimestamp(300,timezone.utc),forex_stake_usd=forex_stake_usd)
     if builder:
         scope=dict(broker='deriv',product='options',contract_family='rise_fall',asset_class='forex',symbol='frxEURUSD',environment='demo',duration_s=900,granularity_s=60,provenance_class='demo_analysis')
         orch.memory_ledger.clock=lambda:100
