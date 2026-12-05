@@ -111,7 +111,7 @@ class DemoDispatchKernel:
                     or cc.get('current_cycle_id')!=self._cycle_id):
                 raise ValueError('dispatch_cycle_mismatch')
         evidence=bind_dispatch_evidence(conn=self._conn,extra_symbols=self._extra,
-                                        forex_symbols=self._forex,**args)
+                                        forex_symbols=self._forex,**dict(args,stake_usd=self._binding.stake_usd))
         data=json.loads(evidence.canonical_json)
         if (tuple(data['persisted_row'])!=self._binding.decision_row
                 or evidence.symbol!=self._binding.symbol or args['now_ms']!=now):

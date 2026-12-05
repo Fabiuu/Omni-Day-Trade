@@ -64,6 +64,8 @@ async def test_demo_apos_perda_o_proximo_buy_mantem_o_stake(
     work = tmp_path / 'work'
     work.mkdir()
     zf.ac._stake_config_gravar(work, ativo='3.5')
+    # o stake da DEMO vem da engrenagem (forex_cfg), nao do odt-config
+    monkeypatch.setenv('ODT_FOREX_STAKE_USD', '3.5')
     mock1 = zf._Mock([('DOT_TEST', 'demo')], stake=3.5)
     zf._instala(monkeypatch, mock1)
     code1, buy1, _ = await fx._boot_opcao_b(tmp_path, monkeypatch, capsys,

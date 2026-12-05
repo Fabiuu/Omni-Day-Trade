@@ -84,7 +84,7 @@ def _bind_decision_evidence(*,conn,decision_id,scope,records,received_mono,now_m
         source_stamps,role_inputs,now_ms,entry_ms,candle_asof_ms,dispatch_window,
         extra_symbols=None,cycle_anchor_mono=None,cycle_context=None,
         forced_quorum_demo96=None,forex_symbols=None,official_gate=None,
-        vol_gate=None, tokei_factor=1.0, stake_usd=Decimal("1")):
+        vol_gate=None, tokei_factor=1.0, stake_usd):
     """No I/O except exact DB SELECT. Validate again at every later boundary.
 
     Timing reproduces existing runner's final60s/candle60s limits only.
