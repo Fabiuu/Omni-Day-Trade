@@ -15,6 +15,7 @@ CODEX = os.path.join(H, '.local', 'bin', 'codex')
 PRONTO = os.path.join(ROOT, 'codex_pronto.py')
 QUOTA = re.compile(r"usage limit|hit your .{0,40}limit|rate.?limit|too many requests|\b429\b|insufficient_quota|quota (exceeded|exhausted)|limit (has been )?reached", re.I)
 DEFAULT_WAIT = 3600
+MAX_WAIT = 86400
 AUTH_CFG = re.compile(r"unauthorized|\b401\b|\b403\b|not logged in|please log in|codex login|trusted directory|skip-git-repo-check|invalid (api )?key|authentication|auth(orization)? (failed|error)|config(uration)? (error|invalid)|failed to load config", re.I)
 SECRET_PATTERNS = [
     re.compile(r"sk-[A-Za-z0-9_-]{8,}"),
@@ -63,6 +64,15 @@ def wait_from(text):
     if m:
         n = int(m.group(1)); u = m.group(2).lower()
         return n * {'minute': 60, 'hour': 3600, 'day': 86400}[u]
+    # Fuso: a mensagem do Codex nao traz fuso; assumimos a hora local do host. Erro de fuso nao trava nada:
+    # main limita a espera a MAX_WAIT (24h), entao o nativo e re-testado de qualquer jeito.
+    d = re.search(r"try again at ([A-Z][a-z]{2}) (\d{1,2})(?:st|nd|rd|th)?, (\d{4}) (\d{1,2}):(\d{2}) (AM|PM)", text)
+    if d:
+        try:
+            alvo = time.mktime(time.strptime('%s %s %s %s:%s %s' % (d.group(1), d.group(2), d.group(3), d.group(4), d.group(5), d.group(6)), '%b %d %Y %I:%M %p'))
+            return max(60, int(alvo - time.time()))
+        except ValueError:
+            pass
     return DEFAULT_WAIT
 
 def run(cmd, env, stdin_path, cwd=None):
@@ -155,8 +165,9 @@ def main():
                     log('nativo saiu rc!=0 SEM padrao de cota: NAO troco; ' + reason)
                     return rc
             else:
-                w = wait_from(out)
+                w = min(wait_from(out), MAX_WAIT)
                 save({'modo': 'fcc', 'desde': time.time(), 'retry_ts': time.time() + w, 'motivo': 'cota_nativa'})
+                log('proxima tentativa do nativo em %s UTC (teto %ds)' % (datetime.fromtimestamp(time.time() + w, timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), MAX_WAIT))
                 log('TROCA nativo -> FCC (127.0.0.1:8082): erro de cota detectado; volta a tentar o nativo em %ds ; %s' % (w, motivo(rc, out)))
         if not fcc_up():
             detail = ('; ' + fallback_motivo) if fallback_motivo else ''

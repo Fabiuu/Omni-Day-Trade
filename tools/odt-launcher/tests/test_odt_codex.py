@@ -319,6 +319,49 @@ def test_exec_em_repo_roda_na_raiz_sem_flag(tmp_path, monkeypatch):
         finish(sock, thread)
 
 
+def test_wait_from_le_data_absoluta_do_texto_real(tmp_path, monkeypatch):
+    m, home, marker, sock, thread = harness(tmp_path, monkeypatch)
+    texto = "You\u2019ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at Jan 3rd, 2027 12:20 AM."
+    esperado = int(time.mktime(time.strptime('Jan 03 2027 12:20 AM', '%b %d %Y %I:%M %p')) - time.time())
+    assert m.wait_from(texto) > 86400
+    assert abs(m.wait_from(texto) - esperado) <= 5
+    finish(sock, thread)
+
+
+def test_wait_from_data_proxima():
+    m = importlib.util.module_from_spec(importlib.util.spec_from_file_location('wait_from_module', SOURCE))
+    m.__spec__.loader.exec_module(m)
+    local = time.localtime(time.time() + 3 * 3600)
+    texto = 'try again at %s %d, %d %02d:%02d %s' % (
+        time.strftime('%b', local),
+        int(time.strftime('%d', local)),
+        int(time.strftime('%Y', local)),
+        int(time.strftime('%I', local)),
+        int(time.strftime('%M', local)),
+        time.strftime('%p', local),
+    )
+    assert 10500 <= m.wait_from(texto) <= 10800
+
+
+def test_cota_com_data_longe_tem_teto_de_24h_e_loga(tmp_path, monkeypatch):
+    m, home, marker, sock, thread = harness(
+        tmp_path,
+        monkeypatch,
+        "You\u2019ve hit your usage limit. Upgrade to Plus to continue using Codex (https://chatgpt.com/explore/plus), or try again at Jan 3rd, 2027 12:20 AM.",
+        1,
+    )
+    try:
+        assert invoke(m, tmp_path, monkeypatch) == 0
+        state = json.loads((home / '.odt-launcher/estado.json').read_text())
+        assert state['modo'] == 'fcc'
+        assert 86300 <= state['retry_ts'] - time.time() <= 86400
+        assert marker.exists()
+        log = read_log(home)
+        assert 'proxima tentativa do nativo em' in log and 'teto 86400s' in log
+    finally:
+        finish(sock, thread)
+
+
 def test_exec_com_C_respeita_o_alvo(tmp_path, monkeypatch):
     fora = tmp_path / 'fora'
     fora.mkdir()
