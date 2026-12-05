@@ -50,7 +50,7 @@ export function envRelay() {
   const url = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const segredo = process.env.ODT_RELAY_HMAC_SECRET || '';
-  return url && key && segredo ? { url, key, segredo } : null;
+  return url && key && segredo.trim() ? { url, key, segredo } : null;
 }
 
 export async function enfileirar(env: {url: string; key: string; segredo: string},

@@ -28,3 +28,45 @@ test('hora em BRT (UTC-3)', () => {
   assert.equal(lib.horaBRT(1796018400), '03:00'); // 2026-11-30T06:00:00Z
   assert.equal(lib.horaBRT(0), null);
 });
+
+// Contrato para a implementação de produção: aplicaPoll(estadoAnterior, { sucesso, dado })
+// retorna { dado, reconectando }; falha preserva o dado e sucesso o substitui.
+test('heartbeat recente permanece vivo', () => {
+  const agora = 1_800_000_000;
+  for (const atraso of [5, 60, 899]) {
+    const real = lib.heartbeatVivo(agora - atraso, agora);
+    assert.equal(real, true, `heartbeat com atraso ${atraso}: esperado true, recebido ${real}`);
+  }
+});
+
+test('heartbeat no limite ou antigo está caído', () => {
+  const agora = 1_800_000_000;
+  for (const atraso of [900, 1200]) {
+    const real = lib.heartbeatVivo(agora - atraso, agora);
+    assert.equal(real, false, `heartbeat com atraso ${atraso}: esperado false, recebido ${real}`);
+  }
+});
+
+test('heartbeat ausente está caído', () => {
+  const agora = 1_800_000_000;
+  for (const ts of [null, undefined]) {
+    const real = lib.heartbeatVivo(ts, agora);
+    assert.equal(real, false, `heartbeat ${String(ts)}: esperado false, recebido ${real}`);
+  }
+});
+
+test('poll falho preserva dado bom e sucesso posterior atualiza', () => {
+  const anterior = { dado: { preco: 123.45 }, reconectando: false };
+  const aposFalha = lib.aplicaPoll(anterior, { sucesso: false, dado: null });
+  assert.deepEqual(aposFalha.dado, anterior.dado,
+    `poll falho deve preservar dado anterior; recebido ${JSON.stringify(aposFalha.dado)}`);
+  assert.equal(aposFalha.reconectando, true,
+    `poll falho deve ligar reconectando; recebido ${aposFalha.reconectando}`);
+
+  const novoDado = { preco: 124.00 };
+  const aposSucesso = lib.aplicaPoll(aposFalha, { sucesso: true, dado: novoDado });
+  assert.deepEqual(aposSucesso.dado, novoDado,
+    `poll sucesso deve substituir dado; recebido ${JSON.stringify(aposSucesso.dado)}`);
+  assert.equal(aposSucesso.reconectando, false,
+    `poll sucesso deve desligar reconectando; recebido ${aposSucesso.reconectando}`);
+});

@@ -6,7 +6,7 @@ import unittest
 ROOT=Path(__file__).parents[1]
 class PreviewTruthTests(unittest.TestCase):
     def test_status_is_unknown_without_boolean_and_connection(self):
-        source=(ROOT/'web/app/home-client.tsx').read_text()
+        source=(ROOT/'web/app/config/config-extras.tsx').read_text()  # reapontado p/ engrenagem, lote aprovado 04/12
         self.assertNotIn("running ?? true",source)
         self.assertIn("connected && typeof data['Hoje']?.running === 'boolean'",source)
         self.assertIn("Estado desconhecido / Sem conexão",source)

@@ -95,7 +95,7 @@ def test_rota_api_saude_painel_estatico(tmp_path):
 def test_aviso_front_le_api_saude():
     src = open('web/app/SaudeAviso.tsx', encoding='utf-8').read()
     assert "/api/saude" in src and 'data-testid="acesso-host"' in src
-    assert '<SaudeAviso />' in open('web/app/home-client.tsx', encoding='utf-8').read()
+    assert '<SaudeAviso />' in open('web/app/config/config-extras.tsx', encoding='utf-8').read()  # reapontado p/ engrenagem, lote aprovado 04/12
 
 
 def test_chave_extra_ultima_excecao_e_tolerada(tmp_path):
