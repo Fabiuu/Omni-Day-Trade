@@ -65,6 +65,7 @@ from engine.data.deriv_demo_reconciliation import DemoSettlementEvidence, achado
 from engine.application.forex_demo_dispatch_ledger import stake_kw
 from engine.risk.manager import RiskManager, RiskLimits
 from engine.risk.forex_persistent_session import load_or_create_risk_context
+from engine.risk.forex_stake_cfg import abre_cfg_da_sessao
 from engine.storage.forex_operation_json import load_operation, save_operation
 from engine.orchestrator import Orchestrator
 from engine.agents.team import build_team
@@ -93,6 +94,12 @@ DURATION_S = CONTRATO_DURACAO_S
 # do runner para R_100. PAIRS segue pinada e o default (sem a flag) e
 # byte-identico ao comportamento forex anterior.
 SYNTHETIC_SYMBOLS = frozenset({'R_100'})
+
+
+def _forex_cfg_boot():
+    def emit(linha):
+        print(json.dumps(dict(forex_cfg_log=linha), ensure_ascii=False), file=sys.stderr, flush=True)
+    return abre_cfg_da_sessao(os.environ, emit)
 
 
 def _runner_symbols(args):
@@ -11275,7 +11282,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         conn = _abre_conn_runner(_db_da_conta(
             args.db_path, getattr(args, 'expected_env', 'demo')))
         conn_real_leitura = None
-        risk = RiskManager(RiskLimits(), journal_conn=conn, intent_conn=conn, scope=ref)
+        risk = RiskManager(RiskLimits(), journal_conn=conn, intent_conn=conn, scope=ref,
+                           forex_cfg=_forex_cfg_boot())
 
         stop_flag = {'stop': False}
         holder = {'boundary': None, 'ctx': None}
@@ -11885,7 +11893,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             ref = 'dot-' + hmac.new(local_key, ('deriv:demo:' + args.pin).encode(),
                                     hashlib.sha256).hexdigest()[:32]
             risk = RiskManager(RiskLimits(), journal_conn=conn,
-                               intent_conn=conn, scope=ref)
+                               intent_conn=conn, scope=ref,
+                               forex_cfg=_forex_cfg_boot())
             _conta_par = ('DEMO'
                           if (auth.get('account_type') == 'demo')
                           else None)

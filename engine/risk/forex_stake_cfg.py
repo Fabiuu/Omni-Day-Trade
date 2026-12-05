@@ -109,3 +109,68 @@ def abre_cfg_da_sessao(env: Mapping[str, str], emit) -> ForexCfg:
     if cfg.limite_perda_sessao_usd is None and cfg.limite_perda_diaria_usd is None:
         emit("limite de perda: DESLIGADO")
     return cfg
+
+
+async def resolve_minimo_stake(
+    symbol,
+    *,
+    contracts_for,
+    proposal_teste,
+    emit,
+    reserva=DERIV_MINIMO_STAKE_USD,
+):
+    """Resolve o menor stake conhecido, consultando fontes em ordem segura."""
+
+    def decimal_positivo(valor):
+        if isinstance(valor, bool) or not isinstance(valor, (int, float, str, Decimal)):
+            return None
+        try:
+            resultado = Decimal(str(valor).strip())
+        except (InvalidOperation, ValueError):
+            return None
+        return resultado if resultado.is_finite() and resultado > 0 else None
+
+    try:
+        resposta = await contracts_for(symbol)
+        if not isinstance(resposta, Mapping) or resposta.get("error"):
+            raise ValueError("resposta invalida")
+        dados = resposta.get("contracts_for")
+        disponiveis = dados.get("available") if isinstance(dados, Mapping) else None
+        valores = []
+        if isinstance(disponiveis, (list, tuple)):
+            for contrato in disponiveis:
+                if not isinstance(contrato, Mapping) or contrato.get("contract_type") not in ("CALL", "PUT"):
+                    continue
+                valor = decimal_positivo(contrato.get("min_stake"))
+                if valor is not None:
+                    valores.append(valor)
+        if not valores:
+            raise ValueError("minimo ausente")
+        minimo = max(valores)
+    except Exception as exc:
+        emit(f"forex_minimo_stake: contracts_for indisponivel ({type(exc).__name__})")
+    else:
+        emit(f"forex_minimo_stake: fonte=contracts_for valor={minimo}")
+        return minimo, "contracts_for"
+
+    try:
+        resposta = await proposal_teste(symbol, Decimal("0.01"))
+        erro = resposta.get("error") if isinstance(resposta, Mapping) else None
+        mensagem = erro.get("message") if isinstance(erro, Mapping) else None
+        correspondencia = re.search(r"at least ([0-9]+(?:\.[0-9]+)?)", mensagem) if isinstance(mensagem, str) else None
+        if correspondencia is None:
+            raise ValueError("minimo ausente")
+        minimo = decimal_positivo(correspondencia.group(1))
+        if minimo is None:
+            raise ValueError("minimo invalido")
+    except Exception as exc:
+        emit(f"forex_minimo_stake: proposal indisponivel ({type(exc).__name__})")
+    else:
+        emit(f"forex_minimo_stake: fonte=proposal valor={minimo}")
+        return minimo, "proposal"
+
+    minimo = decimal_positivo(reserva)
+    if minimo is None:
+        raise ValueError("reserva deve ser um decimal positivo")
+    emit(f"forex_minimo_stake: fonte=reserva valor={minimo}")
+    return minimo, "reserva"
