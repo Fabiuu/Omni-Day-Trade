@@ -536,6 +536,15 @@ export default function ForexStatusPanel() {
         </div>
       </article>
 
+      {/* ui/painel-novo (#153, 21e7d5d): a referencia tem 2 grupos de 3
+          icones nas pontas da barra de stats (esq.: grafico, prancheta,
+          montanhas; dir.: lista, circulo-seta, nuvem). Avaliados e NAO
+          restaurados: nenhum tem dado/funcao real no preview. Relay, feed
+          e erros ja aparecem no rodape (v7-footer); backup so existe no PC
+          local (BackupLinha rende nada sem dado); nao ha view de logs nem
+          funcao de navegacao que justifique os demais. Icone sem dado real
+          nao entra fingindo (ordem do Fabin). Se surgir funcao real, o
+          icone entra com dado. */}
       <div className="v7-stats v7-glass">
         <div><small>SALDO ATUAL</small><b className={saldoAntigo?'v7-saldo-antigo':undefined}>{saldo!==null?`$${saldo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`:'sem dado'}</b>{saldo!==null&&saldoHora!==null&&<small className="v7-saldo-hora">{saldoAntigo?'antigo · ':''}atualizado às {saldoHora}</small>}</div>
         <div><small>PAYOUT ATUAL</small><b>{payoutAtual!==null?payoutAtual.toFixed(2).replace('.',','):'sem dado'}</b></div>
