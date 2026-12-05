@@ -9,7 +9,7 @@ import math
 import pathlib
 
 REPO = pathlib.Path(__file__).resolve().parent.parent
-TSX = (REPO / 'web' / 'app' / 'ForexStatusPanel.tsx').read_text()
+TSX = (REPO / 'web' / 'app' / 'config' / 'config-extras.tsx').read_text()  # reapontado p/ engrenagem, lote aprovado 04/12
 CSS = (REPO / 'web' / 'app' / 'v7.css').read_text()
 
 W, H = 760.0, 178.0

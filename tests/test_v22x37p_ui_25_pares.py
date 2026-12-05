@@ -33,7 +33,7 @@ def test_rotas_web_tem_os_25_e_nao_a_lista_fixa_de_3():
         if 'candles' not in rel:  # status/continuo ficam autocontidos (harness de paridade copia so o route.ts)
             assert set(re.findall(r"'(frx[A-Z]{6})'", txt)) == ref, rel
         assert "'frxEURUSD','frxGBPUSD','frxUSDJPY'" not in txt.replace(' ', ''), rel
-    painel = (RAIZ / 'web' / 'app' / 'ForexStatusPanel.tsx').read_text(encoding='utf-8')
+    painel = (RAIZ / 'web' / 'app' / 'config' / 'config-extras.tsx').read_text(encoding='utf-8')  # reapontado p/ engrenagem, lote aprovado 04/12
     assert 'FOREX_PARES.map' in painel
 
 
