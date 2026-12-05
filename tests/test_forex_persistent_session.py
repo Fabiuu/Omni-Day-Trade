@@ -3,7 +3,6 @@ import pytest
 from engine.execution.executor import install_intent_schema
 from engine.risk.forex_persistent_session import load_or_create_risk_context
 from engine.risk.forex_control import set_kill
-from test_forex_session_net_risk import risk
 
 DAY=86400000
 PAIRS={p:'dot-'+'a'*32+':forex:'+p for p in ('frxEURUSD','frxGBPUSD','frxUSDJPY')}

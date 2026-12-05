@@ -11,7 +11,6 @@ from engine.risk.forex_streak import install_streak
 from engine.risk.manager import RiskLimits, RiskManager
 from test_forex_executor_stake import _executor
 from test_forex_intent_exposure import PAIRS, seed
-from test_forex_decision_evidence import NOW
 from test_forex_settlement import DAY, DIGEST, update
 
 

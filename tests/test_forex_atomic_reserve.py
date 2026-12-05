@@ -7,9 +7,8 @@ from engine.risk.forex_stake_cfg import ForexCfg
 from engine.execution.executor import install_intent_schema
 from test_forex_session_net_risk import risk
 from test_forex_intent_exposure import PAIRS,seed as raw_seed
-from engine.risk.forex_control import install_control,set_kill,read_control
+from engine.risk.forex_control import install_control,set_kill
 from engine.risk.forex_streak import install_streak,record_settlement
-from engine.execution.executor import _tx
 DAY=86_400_000
 
 def seed(c,key,**kwargs):

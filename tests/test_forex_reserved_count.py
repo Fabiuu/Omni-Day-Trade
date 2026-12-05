@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from engine.execution.executor import install_intent_schema
-from test_forex_intent_exposure import PAIRS, project, seed
+from test_forex_intent_exposure import project, seed
 from test_forex_session_net_risk import risk
 
 
