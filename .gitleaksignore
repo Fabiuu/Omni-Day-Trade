@@ -61,3 +61,6 @@ vendor/TradingAgents/tests/test_fred.py:generic-api-key:261
 vendor/ai-hedge-fund/hedge_fund/tui/test_home.py:generic-api-key:55
 # fixture sintetico sk_live em teste adversarial (mesmo padrao ja ignorado em bb3c3cb6:1554); ocorrencia mais antiga so detectada pelo gitleaks 8.24.3
 96728a56cccd71da1e35341d794004329c87fbe0:tests/test_f3_telemetry_v4.py:stripe-access-token:772
+# tools/odt-launcher: segredos FAKE de fixture do teste de redacao (so ocorrencias exatas)
+c1fdf7f778488c3b6e4d2555369e3bcaa4e237d0:tools/odt-launcher/tests/test_odt_codex.py:generic-api-key:117
+c1fdf7f778488c3b6e4d2555369e3bcaa4e237d0:tools/odt-launcher/tests/test_odt_codex.py:generic-api-key:159
