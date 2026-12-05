@@ -87,10 +87,11 @@ async def test_teto_dois_contratos_pula_borda_com_motivo(
         bar_schedule=((E2 - 33, E2 - 120), (E3 - 33, E3 - 120)),
         poc_overrides=tarde,
         extra_argv=('--perfil-demo-96', '--max-minutes', '32'))
-    assert len(buy_at) == 2, buy_at
+    clog = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
+    # diagnostico permanente (#165): na falha mostra o cycle-log (gate_reason).
+    assert len(buy_at) == 2, (buy_at, clog[-3000:])
     assert E <= buy_at[0] < E + 2
     assert E2 <= buy_at[1] < E2 + 2
-    clog = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
     assert 'exposicao_maxima_2' in clog
     assert '"contratos_abertos": 2' in clog
     intents = _intents(tmp_path / 'a.sqlite')
