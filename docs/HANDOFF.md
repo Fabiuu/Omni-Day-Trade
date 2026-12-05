@@ -49,7 +49,7 @@ Regras novas dos workers: (1) todo prompt comeca com `cd` no worktree certo + `g
 
 ## Rito de merge (1 PR por vez)
 1 hook verde; 2 diff completo ao dono + OK; 3 commit novo (nunca amend; md5 do omni-keys.env + git status antes); 4 `bash scripts/pre_pr.sh` (arvore limpa, sem pipe; precisa do venv do worktree); 5 push; 6 PR com label `precisa-ok`; 7 CI; 8 junit B=0; 9 tirar a label via API so apos CI verde + junit B=0 + md5 igual ao diff aprovado; 10 comentario no PR; 11 squash sem --admin; 12 pull da base, patch-id, md5, grep PII; 13 apagar branch local+remota; 14 comentario de prova na issue 59 (PRs da main); 15 Diario e Quadro.
-Baseline: md5 de ~/omni-keys.env = f809390c0cd556f210178e4678d5283c. Core-h: corte 20:45 EST no Codespace (nao se aplica ao Cloud Shell).
+Baseline: guarde o md5 de ~/omni-keys.env só localmente (não registrado aqui). Core-h: corte 20:45 EST no Codespace (nao se aplica ao Cloud Shell).
 
 ## Estado da ~/fila e ~/logs
 /workspaces/fila e /workspaces/logs estao VAZIAS (checado 20:25). Nao ha ~/fila nem ~/logs no HOME. Nada a migrar.
