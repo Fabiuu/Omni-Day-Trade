@@ -13,6 +13,7 @@ T="npx tsc $IC --module commonjs --target es2022 --skipLibCheck"
 $T app/api/forex/stop/route.ts app/api/forex/relay/trades/route.ts app/api/auth/confirm/route.ts lib/panel-auth.ts --outDir /tmp/auth-build
 $T app/api/forex/stop/route.ts lib/panel-auth.ts --outDir /tmp/route-build
 $T app/api/forex/real-site/intencao/route.ts app/api/forex/real-site/confirmar/route.ts app/api/forex/real-site/desativar/route.ts lib/panel-auth.ts lib/relay-real.ts --outDir /tmp/route-build
+$T app/api/forex/relay/command/route.ts lib/relay-real.ts lib/panel-auth.ts lib/panel-errors-server.ts --outDir /tmp/relay-build
 $T middleware.ts lib/panel-auth.ts app/api/auth/google/route.ts app/api/auth/callback/route.ts --outDir /tmp/v22x31-auth-build
 $T --jsx preserve middleware.ts lib/panel-auth.ts app/api/auth/google/route.ts app/api/auth/callback/route.ts --outDir /tmp/v22x36-auth-build
 export NODE_PATH="$PWD/node_modules"
