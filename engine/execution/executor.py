@@ -563,7 +563,7 @@ class Executor:
         key = f"{scope}:decision:{decision_id}"
         try:
             if forex:
-                if ask_price!=1:raise ValueError('forex_fixed_ask_required')
+                if Decimal(str(ask_price))!=self.forex_settlement_context['risk'].forex_cfg.stake_usd:raise ValueError('forex_fixed_ask_required')
                 ctx=self.forex_settlement_context;created_ms=time.time_ns()//1_000_000
                 key=ctx['risk'].reserve_forex_intent(ic,pair_scopes=ctx['pair_scopes'],
                     session_start_ms=ctx['session_start_ms'],day_start_ms=created_ms//86_400_000*86_400_000,
