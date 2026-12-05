@@ -53,8 +53,10 @@ def test_loss_latched_registrado_mas_nao_bloqueia(tmp_path):
         assert st['loss_latched'] is True
         with _tx(c):
             assert read_control(c, 's', DAY + 1600)['loss_latched'] is True
-        # ...mas a reserva PASSA: na DEMO nao ha pausa por limite diario.
-        assert _reserve(c, daily_limit=True) == 'eur:decision:1'
+        # ...a reserva PASSA porque a perda REAL de hoje (intents liquidadas) e 0: o latch so
+        # registra; quem bloqueia e a perda real contra o limite manual (ordem do dono 03:10).
+        acc = {k: 'dot-t:forex:' + v for k, v in PAIRS.items()}
+        assert _reserve(c, daily_limit=True, pair_scopes=acc) == acc['frxEURUSD'] + ':decision:1'
     finally:
         c.close()
 

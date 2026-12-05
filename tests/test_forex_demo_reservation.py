@@ -103,6 +103,14 @@ async def test_guards_pausa_automatica_nao_negam_dispatch_na_demo(tmp_path,mode)
         con.execute('DELETE FROM order_intents')
         con.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state,settle_profit,settle_epoch,settle_digest,settle_status) VALUES('prior',?,99,'p0',1,?,'settled','-10',?,'synthetic','lost')",(scope,NOW-1000,NOW//1000))
     try:
+        if mode=='daily_loss':
+            # limite diario MANUAL (10) configurado bloqueia a reserva (ordem do dono 03:10)
+            with pytest.raises(ValueError,match='forex_daily_net_loss_limit'):await prepare_demo_reservation(**kwargs)
+            assert con.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==0
+            assert not con.in_transaction
+            assert all('buy' not in r for ws in h.sockets for r in ws.sent)
+            assert con.execute("SELECT loss_latched FROM forex_control WHERE session_id='s'").fetchone()[0]==1
+            return
         await prepare_demo_reservation(**kwargs)
         assert con.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==1
         assert not con.in_transaction

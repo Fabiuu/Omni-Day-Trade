@@ -94,9 +94,9 @@ async def test_restart_com_perda_diaria_registra_latch_sem_negar_na_demo(tmp_pat
     h=Harness();port=h.adapter();await port.connect_and_verify()
     kwargs.update(conn=con,quote_port=port)
     try:
-        result=await prepare_demo_reservation(**kwargs)
-        assert result['status']=='local_intent_reserved_no_dispatch'
-        assert con.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==1
+        # limite diario MANUAL (10) configurado bloqueia a reserva (ordem do dono 03:10)
+        with pytest.raises(ValueError,match='forex_daily_net_loss_limit'):await prepare_demo_reservation(**kwargs)
+        assert con.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==0
         assert con.execute('SELECT loss_latched FROM forex_control WHERE session_id=?',(sid,)).fetchone()[0]==1
         assert con.execute('SELECT control_session_id,session_start_ms FROM forex_risk_sessions').fetchone()==(sid,start)
         assert all('buy' not in request for socket in h.sockets for request in socket.sent)

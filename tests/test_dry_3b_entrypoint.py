@@ -4,6 +4,7 @@ ele revelou (v22x38c): a perda do dia no DEMO multi-par mora em scopes
 diario do gate 3B nao barria. Fonte unica _gate_3b_motivo (runner e
 dry usam a MESMA composicao)."""
 import sqlite3
+from engine.risk.forex_perda_dia import inicio_dia_brt_s
 import time
 
 import scripts.aceite_1_live_demo as runner
@@ -59,7 +60,7 @@ def test_gate_3b_motivo_limite_por_compra_e_pausa(tmp_path):
                        scope=REF,
                        forex_cfg=cfg_do_env({'ODT_FOREX_LIMITE_PERDA_SESSAO_USD': '10',
                                              'ODT_FOREX_LIMITE_PERDA_DIARIA_USD': '10'}))  # limite 10 EXPLICITO
-    hoje = int(time.time() // 86400 * 86400)
+    hoje = inicio_dia_brt_s(int(time.time()))
     _seed(conn, REF + ':forex:frxAUDUSD', '-8.50', hoje + 10)
     # -8.5 - 0 reservado - 1 stake = -9.5: a 1a compra CABE.
     assert runner._gate_3b_motivo(conn, risk, REF, tmp_path) is None
@@ -83,7 +84,7 @@ def test_gate_3b_usa_a_stake_configurada(tmp_path):
                        scope=REF,
                        forex_cfg=cfg_do_env({'ODT_FOREX_STAKE_USD': '2.35',
                                              'ODT_FOREX_LIMITE_PERDA_DIARIA_USD': '10'}))
-    hoje = int(time.time() // 86400 * 86400)
+    hoje = inicio_dia_brt_s(int(time.time()))
     _seed(conn, REF + ':forex:frxAUDUSD', '-6.00', hoje + 10)
     # -6 - 0 reservado - 2.35 = -8.35: a 1a compra cabe.
     assert runner._gate_3b_motivo(conn, risk, REF, tmp_path) is None

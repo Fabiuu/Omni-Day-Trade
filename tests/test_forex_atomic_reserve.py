@@ -53,14 +53,14 @@ def test_net_boundary_sem_bloqueio_de_exposure_na_demo(conn):
     assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==3
     assert not conn.in_transaction
 
-def test_net_limit_latched_registrado_mas_nao_bloqueia(conn):
-    # v22x36s (o dono + decisão registrada item 3): na DEMO NAO ha
-    # pausa por limite diario - a reserva passa e o loss_latched fica
-    # REGISTRADO (read_control reporta); a seed segue intacta, sem rollback.
-    seed(conn,'loss',state='settled',profit='-10',epoch=DAY//1000+3)
-    assert reserve_with_limit(conn)=='eur:decision:1'
-    with _tx(conn):assert read_control(conn,'s',DAY+2000)['loss_latched']
-    assert conn.execute('SELECT idempotency_key FROM order_intents ORDER BY rowid').fetchall()==[('loss',),('eur:decision:1',)]
+ACC={'frxEURUSD':'dot-a:forex:frxEURUSD','frxGBPUSD':'dot-a:forex:frxGBPUSD','frxUSDJPY':'dot-a:forex:frxUSDJPY'}
+
+def test_net_limit_latched_registrado_e_bloqueia(conn):
+    # Ordem de limite manual (stake A+): limite configurado (sessao 10 estoura primeiro) BLOQUEIA a reserva
+    # (mesmo caminho da DEMO e REAL); o loss_latched segue registrado; sem rollback da seed.
+    seed(conn,'loss',scope='dot-a:forex:frxEURUSD',state='settled',profit='-10',epoch=DAY//1000+3)
+    with pytest.raises(ValueError,match="forex_session_net_loss_limit"):reserve_with_limit(conn,pair_scopes=ACC)
+    assert conn.execute('SELECT idempotency_key FROM order_intents ORDER BY rowid').fetchall()==[('loss',)]
     assert not conn.in_transaction
 
 def test_replay_after_resolved_no_buy_keeps_primary_key(conn):
@@ -145,21 +145,17 @@ def test_thread_barriers_kill_between_reservations(conn):
     assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==1
 
 
-def test_latch_registrado_reopen_gain_e_utc_sem_bloqueio(conn):
-    # v22x36s (o dono + decisão registrada item 3): o loss_latched e
-    # REGISTRADO (read_control reporta; o rollover UTC limpa) mas NUNCA
-    # bloqueia a reserva na DEMO, nem por conexao reaberta, nem apos o
-    # ganho, nem no dia seguinte.
-    seed(conn,'loss',state='settled',profit='-10',epoch=DAY//1000+3)
-    assert reserve_with_limit(conn)=='eur:decision:1'
+def test_limite_diario_reopen_ganho_e_dia_seguinte(conn):
+    # Ordem de limite manual (stake A+): a perda do dia bloqueia tambem por conexao reaberta;
+    # o ganho no mesmo dia (net) libera; e no dia BRT seguinte a conta reinicia.
+    seed(conn,'loss',scope='dot-a:forex:frxEURUSD',state='settled',profit='-10',epoch=DAY//1000+3)
     path=conn.execute('PRAGMA database_list').fetchone()[2]
     other=sqlite3.connect(path,isolation_level=None)
     try:
-        with _tx(other):assert read_control(other,'s',DAY+2000)['loss_latched']
+        with pytest.raises(ValueError,match="forex_session_net_loss_limit"):reserve_with_limit(other,pair_scopes=ACC)
         other.execute("UPDATE order_intents SET settle_profit='2',settle_status='won' WHERE idempotency_key='loss'")
-        assert reserve_with_limit(other,symbol='frxGBPUSD',decision_id=2)=='gbp:decision:2'
-        assert other.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==2
-        assert reserve_with_limit(other,symbol='frxUSDJPY',created_ms=2*DAY+2000,day_start_ms=2*DAY,decision_id=3)=='jpy:decision:3'
+        assert reserve_with_limit(other,pair_scopes=ACC,symbol='frxGBPUSD',decision_id=2)=='dot-a:forex:frxGBPUSD:decision:2'
+        assert reserve_with_limit(other,pair_scopes=ACC,symbol='frxUSDJPY',created_ms=2*DAY+2000,day_start_ms=2*DAY,decision_id=3)=='dot-a:forex:frxUSDJPY:decision:3'
     finally:other.close()
 
 

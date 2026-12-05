@@ -145,17 +145,10 @@ def persist_demo_unknown(conn,*,binding,context,risk,now_ms,extra_symbols=None,f
         allowed,reasons=risk.check_forex_session(net_pnl_usd=Decimal(exposure['net_pnl_usd']),
             reserved_count=exposure['reserved_count']-1,stake_usd=risk.forex_cfg.stake_usd,
             limite_perda_sessao_usd=risk.forex_cfg.limite_perda_sessao_usd)
+        reasons=list(reasons)+risk.check_forex_limite_diario(conn,pair_scopes=scopes,now_ms=now_ms,reserved_count=exposure["reserved_count"]-1)
         # v22x36q (decisão do dono registrada): idem manager.py -
         # a pause do streak NUNCA bloqueia a DEMO (nem uma ja gravada).
-        # v22x36s (decisão do dono registrada, item 3): idem para o
-        # loss_latched (limite diario) - registrado, nunca bloqueia.
-        # v22x36w (Driver, revisao do 5ff66709): o MESMO filtro da
-        # reserva vale aqui - os 2 bracos do teto de US$10 (net da
-        # sessao e exposicao reservada contra o mesmo teto) NAO
-        # bloqueiam o UNKNOWN pre-BUY na DEMO; sem isto a reserva
-        # aprovava e o UNKNOWN era negado pelo mesmo limite.
-        reasons=[r for r in reasons if r not in
-            ('forex_session_net_loss_limit','forex_session_reserved_exposure')]
+        # Limite de perda manual configurado bloqueia o UNKNOWN (ordem de limite manual, stake A+); vazio=DESLIGADO nao gera razoes.
         reason=('forex_kill_switch' if ctrl['kill']
             else reasons[0] if reasons else None)
         if reason is None:

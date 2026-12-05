@@ -116,6 +116,8 @@ async def test_demo_proposta_execucao_ledger_reconciliacao_decimal(tmp_path, mon
 
 
 def test_limite_desligado_nao_latcha_e_diario_registra_sem_bloquear_demo(tmp_path):
+    ACC = {k: 'dot-e2e:forex:' + v for k, v in PAIRS.items()}  # escopos da MESMA conta
+
     def ledger(limit):
         conn = sqlite3.connect(tmp_path / ("off.sqlite" if limit is None else "daily.sqlite"), isolation_level=None)
         install_intent_schema(conn)
@@ -126,14 +128,14 @@ def test_limite_desligado_nao_latcha_e_diario_registra_sem_bloquear_demo(tmp_pat
             key = f"loss-{index}"
             symbol = tuple(PAIRS)[index % len(PAIRS)]
             seed(conn, key, state="bought", created=DAY + 2000 + index,
-                 ask="2.35", scope=PAIRS[symbol])
+                 ask="2.35", scope=ACC[symbol])
             cid = index + 1
             conn.execute("UPDATE order_intents SET contract_id=? WHERE idempotency_key=?", (cid, key))
             epoch = DAY // 1000 + 3 + index
             with _tx(conn):
                 update(conn, key, Decimal("-2.35"), epoch)
                 out = observe_forex_settlement_in_tx(
-                    conn, manager, control_session_id="s", pair_scopes=PAIRS,
+                    conn, manager, control_session_id="s", pair_scopes=ACC,
                     session_start_ms=DAY + 1000, day_start_ms=DAY, symbol=symbol,
                     idempotency_key=key, contract_id=cid, digest=DIGEST,
                     observed_ms=epoch * 1000,
@@ -146,7 +148,7 @@ def test_limite_desligado_nao_latcha_e_diario_registra_sem_bloquear_demo(tmp_pat
         assert out["control"]["loss_latched"] is False
         manager = _risk()
         key = manager.reserve_forex_intent(
-            conn, pair_scopes=PAIRS, session_start_ms=DAY + 1000,
+            conn, pair_scopes=ACC, session_start_ms=DAY + 1000,
             day_start_ms=DAY, symbol="frxEURUSD", decision_id=99,
             proposal_id="new-proposal", created_ms=DAY + 9000,
             control_session_id="s",
@@ -159,13 +161,14 @@ def test_limite_desligado_nao_latcha_e_diario_registra_sem_bloquear_demo(tmp_pat
     try:
         assert out["net_pnl_usd"] == "-11.75"
         assert out["control"]["loss_latched"] is True
-        key = _risk(None, Decimal("10")).reserve_forex_intent(
-            conn, pair_scopes=PAIRS, session_start_ms=DAY + 1000,
-            day_start_ms=DAY, symbol="frxEURUSD", decision_id=99,
-            proposal_id="new-proposal", created_ms=DAY + 9000,
-            control_session_id="s",
-        )
-        assert key
+        # limite diario MANUAL (10) configurado: perda real de hoje 11.75 BLOQUEIA a reserva
+        with pytest.raises(ValueError, match="forex_daily_net_loss_limit"):
+            _risk(None, Decimal("10")).reserve_forex_intent(
+                conn, pair_scopes=ACC, session_start_ms=DAY + 1000,
+                day_start_ms=DAY, symbol="frxEURUSD", decision_id=99,
+                proposal_id="new-proposal", created_ms=DAY + 9000,
+                control_session_id="s",
+            )
         with _tx(conn):
             assert read_control(conn, "s", DAY + 10000)["loss_latched"] is True
     finally:

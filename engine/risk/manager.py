@@ -10,6 +10,7 @@ from decimal import Decimal
 from engine.execution.executor import require_intent_schema
 from engine.models import Decision
 from engine.risk.forex_stake_cfg import ForexCfg, cfg_do_env
+from engine.risk.forex_perda_dia import net_dia_conta, inicio_dia_brt_s, ref_da_conta
 
 import re
 
@@ -294,6 +295,16 @@ class RiskManager:
             if limite is not None and net-Decimal(reserved_count)*stake_usd-stake_usd < -limite:reasons.append(razao_limite+'_reserved_exposure')
         return not reasons,reasons
 
+    def check_forex_limite_diario(self, conn, *, pair_scopes, now_ms, reserved_count):
+        if self.forex_cfg.limite_perda_diaria_usd is None:
+            return []
+        net = net_dia_conta(conn, ref_da_conta(pair_scopes), inicio_dia_brt_s(now_ms // 1000))
+        _, reasons = self.check_forex_session(
+            net_pnl_usd=net, reserved_count=reserved_count,
+            stake_usd=self.forex_cfg.stake_usd,
+            limite_perda_diaria_usd=self.forex_cfg.limite_perda_diaria_usd)
+        return reasons
+
     def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None, on_fora_janela=None, stake_usd=Decimal("1")):
         """Read existing F16 inside caller-owned write transaction, no commit.
 
@@ -437,22 +448,15 @@ class RiskManager:
             allowed,reasons=self.check_forex_session(net_pnl_usd=Decimal(exposure['net_pnl_usd']),
                 reserved_count=exposure['reserved_count'],stake_usd=self.forex_cfg.stake_usd,
                 limite_perda_sessao_usd=self.forex_cfg.limite_perda_sessao_usd)
+            reasons=list(reasons)+self.check_forex_limite_diario(conn,pair_scopes=pair_scopes,now_ms=created_ms,reserved_count=exposure["reserved_count"])
             # v22x36q (o dono + decisão registrada): na DEMO NAO ha
             # pausa automatica por sequencia de perdas - a pause do
             # streak (inclusive uma JA gravada antes do fix) NUNCA
             # bloqueia a reserva; so o STOP/PARAR TUDO do dono para.
             # O _state acima segue lido para validar a integridade do
             # estado persistido (fail-closed em corrupcao).
-            # v22x36s (o dono + decisão registrada item 3): idem para
-            # o limite de perda diaria - o loss_latched segue REGISTRADO
-            # (observabilidade) mas NUNCA bloqueia a reserva na DEMO; no
-            # REAL o limite diario fica a cargo do real_guard (20:48).
-            # Os dois bracos do limite de perda de US$10 na sessao
-            # (net <= -10 e net-reservado-entrada < -10) sao o MESMO
-            # limite diario da ordem: filtrados aqui, nao bloqueiam.
-            # Outros motivos de sessao seguem bloqueando.
-            reasons=[r for r in reasons if r not in
-                ('forex_session_net_loss_limit','forex_session_reserved_exposure')]
+            # Limite manual configurado bloqueia.
+            # Vazio=DESLIGADO nao gera razoes.
             reason=('forex_kill_switch' if ctrl['kill']
                     else 'active_pair' if symbol in exposure['active_pairs']
                     else reasons[0] if reasons else None)

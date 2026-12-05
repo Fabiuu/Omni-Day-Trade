@@ -66,6 +66,7 @@ from engine.application.forex_demo_dispatch_ledger import stake_kw
 from engine.risk.manager import RiskManager, RiskLimits
 from engine.risk.forex_persistent_session import load_or_create_risk_context
 from engine.risk.forex_stake_cfg import abre_cfg_da_sessao
+from engine.risk.forex_perda_dia import net_dia_conta, inicio_dia_brt_s
 from engine.storage.forex_operation_json import load_operation, save_operation
 from engine.orchestrator import Orchestrator
 from engine.agents.team import build_team
@@ -16465,7 +16466,7 @@ def _gate_3b_motivo(conn, risk, ref, work_root):
             " WHERE state NOT IN ('settled', 'resolved_no_buy')"
             ).fetchone()[0]
         ok, mot = risk.check_forex_session(
-            net_pnl_usd=-_perda_real_hoje_conta(conn, ref),
+            net_pnl_usd=net_dia_conta(conn, ref, inicio_dia_brt_s(int(time.time()))),
             reserved_count=int(at),
             stake_usd=risk.forex_cfg.stake_usd,
             limite_perda_diaria_usd=risk.forex_cfg.limite_perda_diaria_usd)
