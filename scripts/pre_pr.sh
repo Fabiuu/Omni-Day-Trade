@@ -80,5 +80,10 @@ else
   falha "ruff nao instalado: o job f821-f401 do CI roda ruff; instale (pip install ruff, ou pip install --target /tmp/rf ruff) e rode de novo"
 fi
 
+# 7) testes node do web: MESMO script do job web-tests do CI, so se o PR toca web/
+if git diff --name-only "$BASE"...HEAD | grep -q '^web/'; then
+  ( cd web && bash scripts/run_web_tests.sh ) || falha "web-tests (web/scripts/run_web_tests.sh)"
+fi
+
 [ "$FALHAS" -eq 0 ] && echo "pre_pr: OK" && exit 0
 echo "pre_pr: $FALHAS falha(s)" >&2; exit 1
