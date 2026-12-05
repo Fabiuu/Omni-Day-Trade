@@ -13,6 +13,9 @@ LOG = os.path.join(H, 'logs-odt', 'launcher-troca.log')
 NATIVE_HOME = os.path.join(H, '.codex-odt')
 CODEX = os.path.join(H, '.local', 'bin', 'codex')
 PRONTO = os.path.join(ROOT, 'codex_pronto.py')
+BIN_DIR = os.path.join(H, '.local', 'bin')
+NODE = os.path.join(BIN_DIR, 'node')
+FCC_CODEX = os.path.join(ROOT, 'venv', 'bin', 'fcc-codex')
 QUOTA = re.compile(r"usage limit|hit your .{0,40}limit|rate.?limit|too many requests|\b429\b|insufficient_quota|quota (exceeded|exhausted)|limit (has been )?reached", re.I)
 DEFAULT_WAIT = 3600
 MAX_WAIT = 86400
@@ -75,6 +78,18 @@ def wait_from(text):
             pass
     return DEFAULT_WAIT
 
+def binarios_ausentes(caminhos):
+    return [c for c in caminhos if not (os.path.isfile(c) and os.access(c, os.X_OK))]
+
+def env_com_bin(base):
+    env = dict(base)
+    env['PATH'] = BIN_DIR + os.pathsep + env.get('PATH', '')
+    return env
+
+def erro_127(quem, caminhos, rc, out):
+    if rc == 127:
+        log('ERRO ALTO: %s rc=127 (comando nao encontrado); caminhos tentados: %s ; %s' % (quem, ', '.join(caminhos), motivo(rc, out)))
+
 def run(cmd, env, stdin_path, cwd=None):
     tail = []
     with open(stdin_path, 'rb') as fin:
@@ -127,6 +142,9 @@ def prepara_exec(args):
 
 def main():
     args, workdir = prepara_exec(sys.argv[1:])
+    ausentes = binarios_ausentes([CODEX, NODE, FCC_CODEX])
+    if ausentes:
+        log('ERRO ALTO: binario ausente ou sem permissao de execucao: %s (caminhos absolutos fixos no launcher; PATH da sessao nao e usado). Nao ha fallback.' % ', '.join(ausentes)); return 4
     import stat as st
     s0 = os.fstat(0)
     if not (st.S_ISREG(s0.st_mode) and s0.st_size > 0):
@@ -144,12 +162,13 @@ def main():
         fallback_motivo = None
         if use_native:
             status_antes = git_status()
-            env = os.environ.copy(); env['CODEX_HOME'] = NATIVE_HOME
+            env = env_com_bin(os.environ.copy()); env['CODEX_HOME'] = NATIVE_HOME
             if os.environ.get('ODT_SIMULA_COTA') == '1':
                 out = "ERROR: You've hit your usage limit. Try again in 3 hours. (SIMULADO por ODT_SIMULA_COTA=1)\n"
                 sys.stdout.write(out); rc = 1; log('SIMULACAO: nativo "falhou" com erro de cota (nao chamou o ChatGPT)')
             else:
                 rc, out = run([CODEX] + args, env, tmp.name, cwd=workdir)
+                erro_127('nativo', [CODEX, NODE], rc, out)
             if rc == 0:
                 if state.get('modo') == 'fcc':
                     log('VOLTA AO NATIVO: chamada nativa ok, cota renovada'); save({'modo': 'nativo', 'desde': time.time()})
@@ -173,8 +192,9 @@ def main():
             detail = ('; ' + fallback_motivo) if fallback_motivo else ''
             log('ERRO: FCC nao responde em 127.0.0.1:8082 (tmux fcc parado?). Nao ha fallback.' + detail); return 3
         log('executando via FCC (codex_pronto.py -> fcc-codex)')
-        rc, out = run([sys.executable, PRONTO] + args, os.environ.copy(), tmp.name, cwd=workdir)
+        rc, out = run([sys.executable, PRONTO] + args, env_com_bin(os.environ.copy()), tmp.name, cwd=workdir)
         log('FCC terminou rc=%d' % rc)
+        erro_127('FCC', [FCC_CODEX, CODEX, NODE], rc, out)
         return rc
     finally:
         try: os.unlink(tmp.name)
