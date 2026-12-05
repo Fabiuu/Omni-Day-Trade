@@ -56,6 +56,14 @@ async def prepare_demo_reservation(*,enabled=False,conn=None,quote_port=None,ris
             stake=stake_de_valor(row_stake[0])
         except ValueError:
             raise ReservationPreparationError('invalid_stake')
+        cfg=getattr(risk,'forex_cfg',None)
+        if cfg is not None:
+            try:
+                cfg_stake=stake_de_valor(cfg.stake_usd)
+            except ValueError:
+                raise ReservationPreparationError('invalid_stake')
+            if cfg_stake!=stake:
+                raise ReservationPreparationError('stake_cfg_diverge_decisao')
         args=dict(args,stake_usd=stake)
         return bind_decision_evidence(conn=conn,extra_symbols=extra_symbols,
                                       forex_symbols=forex_symbols,**args)

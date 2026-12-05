@@ -6,7 +6,7 @@ import pytest
 from engine.risk.forex_stake_cfg import ForexCfg
 from engine.risk.manager import RiskManager, RiskLimits
 from engine.application.aplicador_contrato import preparar_contrato
-from engine.application.forex_decision_quote import QuotePreparationError
+from engine.application.forex_demo_reservation import ReservationPreparationError
 from test_aplicador_contrato import _setup, _reserva, _kwargs
 
 
@@ -51,7 +51,8 @@ async def test_aplicador_stake_235_decisao_gravada_1_recusa(tmp_path):
         r['stake'] = 2.35
         kw = _kwargs(args, con, port)
         kw['risk'] = _risk235()
-        with pytest.raises(QuotePreparationError, match="persisted_decision_not_demo_quote_scope"):
+        # a reserva recusa cedo quando o stake da decisao difere do cfg do risco.
+        with pytest.raises(ReservationPreparationError, match="stake_cfg_diverge_decisao"):
             await preparar_contrato(r, **kw)
         assert con.execute(
             "SELECT count(*) FROM order_intents WHERE state='intent'"

@@ -4,7 +4,11 @@ from decimal import Decimal
 import pytest
 
 from engine.application.forex_demo_dispatch_ledger import stake_de_valor, stake_gravado
+from engine.application.aplicador_contrato import preparar_contrato
+from engine.application.forex_demo_reservation import ReservationPreparationError
 from test_forex_stake_obrigatorio import _conn, _persist_decision
+from test_forex_stake_aplicador_235 import _risk235
+from test_aplicador_contrato import _setup, _reserva, _kwargs
 
 
 def test_stake_de_valor_aceita_valores_validos():
@@ -73,3 +77,22 @@ def test_reservation_usa_stake_de_valor():
     calls = [node.func.id for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)]
     assert 'stake_gravado' not in calls
     assert 'stake_de_valor' in calls
+
+
+@pytest.mark.asyncio
+async def test_reserva_recusa_cedo_stake_cfg_diverge(tmp_path):
+    args, con, h, port = _setup(tmp_path)
+    await port.connect_and_verify()
+    try:
+        r = _reserva(con)
+        kw = _kwargs(args, con, port)
+        kw['risk'] = _risk235()
+        with pytest.raises(ReservationPreparationError, match='stake_cfg_diverge_decisao'):
+            await preparar_contrato(r, **kw)
+        assert con.execute(
+            "SELECT count(*) FROM order_intents WHERE state='intent'"
+        ).fetchone()[0] == 0
+        assert all('buy' not in msg for msg in h.sockets[0].sent)
+    finally:
+        await port.close()
+        con.close()
