@@ -83,9 +83,22 @@ def cfg_do_env(
     return ForexCfg(stake, limite_sessao, limite_diario, avisos)
 
 
-def abre_cfg_da_sessao(env: Mapping[str, str], emit) -> ForexCfg:
+def abre_cfg_da_sessao(
+    env: Mapping[str, str],
+    emit,
+    *,
+    minimo: Decimal | None = None,
+    fonte_minimo: str | None = None,
+) -> ForexCfg:
+    if minimo is None:
+        minimo = DERIV_MINIMO_STAKE_USD
+        fonte_minimo = "reserva"
+    elif fonte_minimo is None:
+        raise ValueError("fonte_minimo obrigatoria quando minimo e informado")
+
+    emit(f"forex_minimo_stake: fonte={fonte_minimo} valor={minimo}")
     try:
-        cfg = cfg_do_env(env, minimo_stake=DERIV_MINIMO_STAKE_USD)
+        cfg = cfg_do_env(env, minimo_stake=minimo)
     except ValueError as exc:
         emit(f"forex_cfg_recusada: {exc}")
         raise

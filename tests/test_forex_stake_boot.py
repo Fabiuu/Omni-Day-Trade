@@ -20,7 +20,8 @@ def test_abre_cfg_da_sessao_emite_configuracao_padrao_e_limite_desligado():
     assert cfg.stake_usd == Decimal("1")
     assert cfg.limite_perda_sessao_usd is None
     assert cfg.limite_perda_diaria_usd is None
-    assert linhas == [
+    assert linhas[0] == "forex_minimo_stake: fonte=reserva valor=0.35"
+    assert linhas[1:] == [
         "forex_cfg: stake=1 limite_sessao=DESLIGADO limite_diario=DESLIGADO",
         "limite de perda: DESLIGADO",
     ]
@@ -48,9 +49,10 @@ def test_abre_cfg_da_sessao_recusa_stake_abaixo_do_minimo_deriv():
         abre_cfg_da_sessao({"ODT_FOREX_STAKE_USD": "0.34"}, linhas.append)
 
     assert "0.35" in str(erro.value)
-    assert len(linhas) == 1
-    assert linhas[0].startswith("forex_cfg_recusada: ")
-    assert "0.35" in linhas[0]
+    assert linhas[0] == "forex_minimo_stake: fonte=reserva valor=0.35"
+    assert len(linhas) == 2
+    assert linhas[1].startswith("forex_cfg_recusada: ")
+    assert "0.35" in linhas[1]
 
 
 def test_abre_cfg_da_sessao_aceita_stake_no_minimo_deriv():
@@ -59,7 +61,8 @@ def test_abre_cfg_da_sessao_aceita_stake_no_minimo_deriv():
     cfg = abre_cfg_da_sessao({"ODT_FOREX_STAKE_USD": "0.35"}, linhas.append)
 
     assert cfg.stake_usd == Decimal("0.35")
-    assert linhas[0] == (
+    assert linhas[0] == "forex_minimo_stake: fonte=reserva valor=0.35"
+    assert linhas[1] == (
         "forex_cfg: stake=0.35 limite_sessao=DESLIGADO "
         "limite_diario=DESLIGADO"
     )
@@ -72,5 +75,6 @@ def test_abre_cfg_da_sessao_recusa_stake_invalida_e_emite_motivo(stake):
     with pytest.raises(ValueError):
         abre_cfg_da_sessao({"ODT_FOREX_STAKE_USD": stake}, linhas.append)
 
-    assert len(linhas) == 1
-    assert linhas[0].startswith("forex_cfg_recusada: ")
+    assert linhas[0] == "forex_minimo_stake: fonte=reserva valor=0.35"
+    assert len(linhas) == 2
+    assert linhas[1].startswith("forex_cfg_recusada: ")

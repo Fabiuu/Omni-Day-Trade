@@ -96,10 +96,12 @@ DURATION_S = CONTRATO_DURACAO_S
 SYNTHETIC_SYMBOLS = frozenset({'R_100'})
 
 
-def _forex_cfg_boot():
+def _forex_cfg_boot(minimo=None, fonte_minimo=None):
     def emit(linha):
         print(json.dumps(dict(forex_cfg_log=linha), ensure_ascii=False), file=sys.stderr, flush=True)
-    return abre_cfg_da_sessao(os.environ, emit)
+    return abre_cfg_da_sessao(
+        os.environ, emit, minimo=minimo, fonte_minimo=fonte_minimo
+    )
 
 
 def _runner_symbols(args):
