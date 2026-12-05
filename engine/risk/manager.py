@@ -9,6 +9,7 @@ from decimal import Decimal
 
 from engine.execution.executor import require_intent_schema
 from engine.models import Decision
+from engine.risk.forex_stake_cfg import ForexCfg, cfg_do_env
 
 import re
 
@@ -120,6 +121,7 @@ class RiskManager:
         intent_conn: sqlite3.Connection | None = None,
         scope: str | None = None,
         allow_fixture_no_intent_conn: bool = False,
+        forex_cfg=None,
     ) -> None:
         """
         Inicializa o gerente de risco.
@@ -133,6 +135,9 @@ class RiskManager:
                 Sem esta flag, ausência de intent_conn = fail-closed (não operável).
                 ATENÇÃO: sem intent_conn, o guard de intenção está NÃO CONECTADO - sem claim de proteção global.
         """
+        if forex_cfg is not None and type(forex_cfg) is not ForexCfg:
+            raise ValueError("invalid_forex_cfg")
+        self.forex_cfg = forex_cfg if forex_cfg is not None else cfg_do_env({})
         self.limits = limits
         self.journal_conn = journal_conn
         self.intent_conn = intent_conn
@@ -230,7 +235,7 @@ class RiskManager:
             reasons.append("intenção ativa no escopo: compra bloqueada")
         return not reasons, reasons
 
-    def check_forex_session(self, *, net_pnl_usd, reserved_usd, stake_usd=1, limite_perda_sessao_usd=None):
+    def check_forex_session(self, *, net_pnl_usd, reserved_count, stake_usd=1, limite_perda_sessao_usd=None):
         """Pure USD net/session bound, not account proof or an atomic reservation.
 
         Caller must bind DEMO account/session/day and verify the minimum stake.
@@ -245,8 +250,8 @@ class RiskManager:
         else:
             try:_validate_finite_float('net_pnl_usd',net_pnl_usd)
             except (ValueError,OverflowError):raise ValueError('invalid_net_pnl') from None
-        if type(reserved_usd) is not int or not 0<=reserved_usd<=2**53:
-            raise ValueError('invalid_reserved_usd')
+        if type(reserved_count) is not int or not 0<=reserved_count<=2**53:
+            raise ValueError('invalid_reserved_count')
         if type(stake_usd) not in (int,float,Decimal):raise ValueError('invalid_stake_usd')
         if isinstance(stake_usd,Decimal):
             if not stake_usd.is_finite() or stake_usd<=0:raise ValueError('invalid_stake_usd')
@@ -271,7 +276,7 @@ class RiskManager:
             ctx.prec=400
             net=Decimal(net_pnl_usd) if isinstance(net_pnl_usd, Decimal) else Decimal(str(net_pnl_usd))
             if limite is not None and net<=-limite:reasons.append('forex_session_net_loss_limit')
-            if limite is not None and net-Decimal(reserved_usd)*stake_usd-stake_usd < -limite:reasons.append('forex_session_reserved_exposure')
+            if limite is not None and net-Decimal(reserved_count)*stake_usd-stake_usd < -limite:reasons.append('forex_session_reserved_exposure')
         return not reasons,reasons
 
     def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None, on_fora_janela=None, stake_usd=Decimal("1")):
@@ -347,7 +352,7 @@ class RiskManager:
                 if status=='tie' and value!=0:raise ValueError('invalid_tie_profit')
                 if created>=session_start_ms and epoch*1000>=max(session_start_ms,day_start_ms):net+=value
         if len(active)!=len(set(active)):raise ValueError('duplicate_active_pair')
-        result=dict(net_pnl_usd=str(net),reserved_usd=len(active),
+        result=dict(net_pnl_usd=str(net),reserved_count=len(active),
                     active_pairs=tuple(p for p in pair_scopes if pair_scopes[p] in active))
         if fora:result['fora_janela_invalidos']=tuple(fora)
         if sem_prova:result['sem_prova']=tuple(sem_prova)
@@ -405,15 +410,18 @@ class RiskManager:
                     raise ValueError('decision_binding_changed_before_reservation')
             exposure=self.forex_intent_exposure(conn,pair_scopes=pair_scopes,
                 session_start_ms=session_start_ms,day_start_ms=day_start_ms,
-                extra_symbols=extra_symbols,forex_symbols=forex_symbols)
+                extra_symbols=extra_symbols,forex_symbols=forex_symbols,
+                stake_usd=self.forex_cfg.stake_usd)
             if created_ms<session_start_ms:raise ValueError('created_before_session')
             if day_start_ms!=created_ms//86_400_000*86_400_000:raise ValueError('day_start_mismatch')
-            ctrl=observe_net(conn,control_session_id,created_ms,Decimal(exposure['net_pnl_usd']))
+            ctrl=observe_net(conn,control_session_id,created_ms,Decimal(exposure['net_pnl_usd']),
+                limite_perda_diaria_usd=self.forex_cfg.limite_perda_diaria_usd)
             streak,pause=_state(conn,control_session_id)
             last=conn.execute('SELECT max(settled_ms) FROM forex_streak_events WHERE session_id=?',(control_session_id,)).fetchone()[0]
             if last is not None and created_ms<last:raise ValueError('clock_before_settlement')
             allowed,reasons=self.check_forex_session(net_pnl_usd=Decimal(exposure['net_pnl_usd']),
-                reserved_usd=exposure['reserved_usd'])
+                reserved_count=exposure['reserved_count'],stake_usd=self.forex_cfg.stake_usd,
+                limite_perda_sessao_usd=self.forex_cfg.limite_perda_sessao_usd)
             # v22x36q (o dono + decisão registrada): na DEMO NAO ha
             # pausa automatica por sequencia de perdas - a pause do
             # streak (inclusive uma JA gravada antes do fix) NUNCA

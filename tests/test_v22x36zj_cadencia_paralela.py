@@ -6,6 +6,7 @@ proprio; NENHUM limite diario bloqueia a DEMO (removido no 4daa5569,
 decisão registrada. REAL e o caminho sem a flag
 seguem byte-identicos (coberto pelas suites existentes).
 """
+from decimal import Decimal
 import importlib.util
 import json
 import sqlite3
@@ -225,7 +226,8 @@ async def test_sem_limite_diario_bloqueando_demo_e2e(
                                       now_ms=(E - 30) * 1000)
     install_control(conn, ctx.control_session_id, (E - 30) * 1000)
     with _tx(conn):
-        st = observe_net(conn, ctx.control_session_id, (E - 30) * 1000, -15)
+        st = observe_net(conn, ctx.control_session_id, (E - 30) * 1000, -15,
+                        limite_perda_diaria_usd=Decimal("10"))
     assert st['loss_latched'] is True
     conn.close()
     code, buy_at, out = await fx._run_opcao_b(

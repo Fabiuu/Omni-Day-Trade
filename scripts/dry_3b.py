@@ -124,7 +124,7 @@ class _Dry:
     async def aplicar(self, reserva):
         # DRY: NUNCA frame BUY. A intencao fica 'intent' (reservada, SEM
         # frame - expira sem ordem, mesmo contrato do --dry-dispatch),
-        # ativa para o reserved_usd do gate da proxima compra (como uma
+        # ativa para o reserved_count do gate da proxima compra (como uma
         # compra de verdade); a linha prova o que seria comprado.
         self.compras.append(reserva['symbol'])
         self.conn.execute(

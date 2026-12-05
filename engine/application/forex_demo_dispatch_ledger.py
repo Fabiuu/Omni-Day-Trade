@@ -127,14 +127,17 @@ def persist_demo_unknown(conn,*,binding,context,risk,now_ms,extra_symbols=None,f
             raise ValueError('unknown_requires_fresh_exact_intent')
         exposure=risk.forex_intent_exposure(conn,pair_scopes=scopes,
             session_start_ms=context.session_start_ms,day_start_ms=now_ms//MS_PER_DAY*MS_PER_DAY,
-            extra_symbols=extra_symbols,forex_symbols=forex_symbols)
-        ctrl=observe_net(conn,context.control_session_id,now_ms,Decimal(exposure['net_pnl_usd']))
+            extra_symbols=extra_symbols,forex_symbols=forex_symbols,
+            stake_usd=risk.forex_cfg.stake_usd)
+        ctrl=observe_net(conn,context.control_session_id,now_ms,Decimal(exposure['net_pnl_usd']),
+            limite_perda_diaria_usd=risk.forex_cfg.limite_perda_diaria_usd)
         _,pause=_state(conn,context.control_session_id)
         last=conn.execute('SELECT max(settled_ms) FROM forex_streak_events WHERE session_id=?',(context.control_session_id,)).fetchone()[0]
         if last is not None and now_ms<last:raise ValueError('clock_before_settlement')
         # Existing reservation is already included. Do not count the same $1 twice.
         allowed,reasons=risk.check_forex_session(net_pnl_usd=Decimal(exposure['net_pnl_usd']),
-            reserved_usd=exposure['reserved_usd']-1)
+            reserved_count=exposure['reserved_count']-1,stake_usd=risk.forex_cfg.stake_usd,
+            limite_perda_sessao_usd=risk.forex_cfg.limite_perda_sessao_usd)
         # v22x36q (decisão do dono registrada): idem manager.py -
         # a pause do streak NUNCA bloqueia a DEMO (nem uma ja gravada).
         # v22x36s (decisão do dono registrada, item 3): idem para o

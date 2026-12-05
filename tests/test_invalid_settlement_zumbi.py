@@ -31,7 +31,7 @@ def test_zumbi_fora_da_janela_nao_bloqueia_a_projecao(conn):
         result = _project(conn)
     except Exception as e:
         assert False, f'erro real: {e!r}'
-    assert result == dict(net_pnl_usd='2', reserved_usd=1, active_pairs=('frxEURUSD',))
+    assert result == dict(net_pnl_usd='2', reserved_count=1, active_pairs=('frxEURUSD',))
 
 
 def test_zumbi_dentro_da_janela_continua_fail_closed(conn):
@@ -57,7 +57,7 @@ def test_zumbi_fora_da_janela_fica_visivel(conn):
     _seed(conn, 'ativa', 'intent', 2000)
     conn.execute('BEGIN IMMEDIATE')
     result = _project(conn)
-    assert result == dict(net_pnl_usd='2', reserved_usd=1, active_pairs=('frxEURUSD',), fora_janela_invalidos=(777,)), f'valor real: {result!r}'
+    assert result == dict(net_pnl_usd='2', reserved_count=1, active_pairs=('frxEURUSD',), fora_janela_invalidos=(777,)), f'valor real: {result!r}'
 
 
 def test_zumbi_de_2_min_dentro_da_janela_com_contract_id_nao_bloqueia(conn):
@@ -66,7 +66,7 @@ def test_zumbi_de_2_min_dentro_da_janela_com_contract_id_nao_bloqueia(conn):
     _seed(conn, 'ativa', 'intent', 2000)
     conn.execute('BEGIN IMMEDIATE')
     result = _project(conn)
-    assert result['reserved_usd'] == 1, f'valor real: {result!r}'
+    assert result['reserved_count'] == 1, f'valor real: {result!r}'
     assert result['sem_prova'] == (555,), f'valor real: {result!r}'
     assert result['net_pnl_usd'] == '1', f'valor real: {result!r}'
 
@@ -76,7 +76,7 @@ def test_sem_prova_conta_perda_do_buy_price(conn):
     conn.execute('BEGIN IMMEDIATE')
     result = _project(conn)
     assert result['net_pnl_usd'] == '-1', f'valor real: {result!r}'
-    assert result['reserved_usd'] == 0, f'valor real: {result!r}'
+    assert result['reserved_count'] == 0, f'valor real: {result!r}'
     assert result['sem_prova'] == (555,), f'valor real: {result!r}'
 
 

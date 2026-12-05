@@ -14,15 +14,15 @@ PAIRS = {'frxEURUSD': 'eur', 'frxGBPUSD': 'gbp', 'frxUSDJPY': 'jpy'}
 def test_check_forex_session_aceita_stake_decimal_e_limite_manual():
     r = risk()
     assert r.check_forex_session(
-        net_pnl_usd=Decimal('-500'), reserved_usd=0,
+        net_pnl_usd=Decimal('-500'), reserved_count=0,
         stake_usd=Decimal('2.35'), limite_perda_sessao_usd=None,
     ) == (True, [])
     assert r.check_forex_session(
-        net_pnl_usd=Decimal('-10'), reserved_usd=0,
+        net_pnl_usd=Decimal('-10'), reserved_count=0,
         stake_usd=Decimal('2.35'), limite_perda_sessao_usd=Decimal('10'),
     ) == (False, ['forex_session_net_loss_limit', 'forex_session_reserved_exposure'])
     assert r.check_forex_session(
-        net_pnl_usd=Decimal('-7.65'), reserved_usd=0,
+        net_pnl_usd=Decimal('-7.65'), reserved_count=0,
         stake_usd=Decimal('2.35'), limite_perda_sessao_usd=Decimal('10'),
     ) == (True, [])
 
@@ -30,17 +30,17 @@ def test_check_forex_session_aceita_stake_decimal_e_limite_manual():
 def test_check_forex_session_reserva_usa_stake_configurada():
     r = risk()
     _, reasons = r.check_forex_session(
-        net_pnl_usd=Decimal('0'), reserved_usd=9,
+        net_pnl_usd=Decimal('0'), reserved_count=9,
         stake_usd=Decimal('2.35'), limite_perda_sessao_usd=Decimal('10'),
     )
     assert reasons == ['forex_session_reserved_exposure']
     _, reasons = r.check_forex_session(
-        net_pnl_usd=Decimal('0'), reserved_usd=2,
+        net_pnl_usd=Decimal('0'), reserved_count=2,
         stake_usd=Decimal('2.35'), limite_perda_sessao_usd=Decimal('6'),
     )
     assert reasons == ['forex_session_reserved_exposure']
     assert r.check_forex_session(
-        net_pnl_usd=Decimal('0'), reserved_usd=9,
+        net_pnl_usd=Decimal('0'), reserved_count=9,
         stake_usd=Decimal('1'), limite_perda_sessao_usd=Decimal('10'),
     ) == (True, [])
 
@@ -52,7 +52,7 @@ def test_forex_intent_exposure_usa_stake_configurada(conn):
         conn, pair_scopes=PAIRS, session_start_ms=1000, day_start_ms=1000,
         stake_usd=Decimal('2.35'),
     )
-    assert result['reserved_usd'] == 1
+    assert result['reserved_count'] == 1
 
 
 def test_forex_intent_exposure_rejeita_ask_divergente_da_stake(conn):
