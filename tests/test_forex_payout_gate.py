@@ -248,7 +248,6 @@ def live_fixture(monkeypatch, side='CALL', selected='1.72', opposite='1.82', sym
     monkeypatch.setenv('FOREX_MIN_PAYOUT_TOTAL', threshold)
     get_settings.cache_clear()
     orch, client, fake = enabled()
-    orch.forex_stake_usd=Decimal('1')
     clock = {'mono':100., 'wall':NOW}
     session = dict(account_id='DOT95078081',account_type='demo',currency='USD',status='active',endpoint=REQUIRED_ENDPOINT,generation=1)
     requests=[]; order=[]; hooks={}

@@ -31,10 +31,8 @@ def _collected():
 
 
 def _select_orchestrator(stake):
-    orch = Orchestrator.__new__(Orchestrator)
-    orch.conn = sqlite3.connect(":memory:")
+    orch = Orchestrator(conn=sqlite3.connect(":memory:"), agents=[], forex_stake_usd=stake)
     orch.conn.execute("CREATE TABLE journal(ts,kind,payload)")
-    orch.forex_stake_usd = stake
     return orch
 
 
@@ -115,8 +113,7 @@ def _collect_orchestrator(stake):
         numeric_directional_enabled=True,
         memory_enabled=False,
     )
-    orch = Orchestrator(conn=None, agents=team)
-    orch.forex_stake_usd = stake
+    orch = Orchestrator(conn=None, agents=team, forex_stake_usd=stake)
     contexts = {}
     for agent in team:
         if not hasattr(agent, "source_keys"):
