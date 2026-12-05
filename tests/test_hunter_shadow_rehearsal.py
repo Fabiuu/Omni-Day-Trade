@@ -598,22 +598,45 @@ def test_go_tipos_exatos_bool_rejeitado():
 def test_sucesso_conferido_contra_deadline_absoluto(tmp_path, monkeypatch):
     """Validação lenta pós-ACK NUNCA produz ok depois do deadline absoluto
     (sucesso checado no fim, não só no loop pré-ACK)."""
-    import time as _t
+    import time
     root_pai = tmp_path / "pai"
     root_pai.mkdir()
+
+    class FakeClock:
+        def __init__(self):
+            self.t = time.monotonic()
+
+        def monotonic(self):
+            return self.t
+
+        def sleep(self, seconds):
+            self.t += seconds
+
+        def __getattr__(self, name):
+            return getattr(time, name)
+
+    fake = FakeClock()
+
+    def start(root):
+        _write_valid_handshake(root, "rehearsal-off", ack_over={
+            "scan": "off", "cycles_done": 0, "receipts_written": 0,
+            "metrics": []})
+
     owner = r.SessionOwner(root_pai, "off",
                            dict(FAST, safety=1.0, test_hooks={}),
-                           subprocess.Popen)
+                           _fake_factory_com_handshake(start, rc=0))
     valida_real = r._validate_ack
 
     def lenta(ack, session, scan):
-        _t.sleep(1.5)  # estoura o deadline DEPOIS do ACK válido
+        fake.t += 1.5  # estoura o deadline DEPOIS do ACK válido
         return valida_real(ack, session, scan)
 
     monkeypatch.setattr(r, "_validate_ack", lenta)
+    monkeypatch.setattr(r, "time", fake)
     out = owner.collect({"sig": None})
     assert out["status"] == "failed"
     assert "DEADLINE_ABSOLUTO_EXCEDIDO" in out["reason"]
+    assert out["reaped"] is True
 
 
 # --- canário bloqueio 4: ROOT_CAP prevalece sobre ok -------------------------
