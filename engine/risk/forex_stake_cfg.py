@@ -6,6 +6,11 @@ import re
 from typing import Mapping
 
 
+# Fonte: mensagem da API Deriv "stake amount at least 0.35"
+# (https://github.com/deriv-com/python-deriv-api/issues/30); piso conservador,
+# pois a Deriv valida o valor no proposal.
+DERIV_MINIMO_STAKE_USD = Decimal("0.35")
+
 _USD_PATTERN = re.compile(r"\+?(?:\d+(?:\.\d{1,2})?|\.\d{1,2})\Z")
 
 
@@ -67,10 +72,40 @@ def avisos_limites(
     )
 
 
-def cfg_do_env(env: Mapping[str, str]) -> ForexCfg:
+def cfg_do_env(
+    env: Mapping[str, str], *, minimo_stake: Decimal | None = None
+) -> ForexCfg:
     stake_texto = env.get("ODT_FOREX_STAKE_USD", "1")
-    stake = parse_stake_usd(stake_texto)
+    stake = parse_stake_usd(stake_texto, minimo=minimo_stake)
     limite_sessao = parse_limite_usd(env.get("ODT_FOREX_LIMITE_PERDA_SESSAO_USD"))
     limite_diario = parse_limite_usd(env.get("ODT_FOREX_LIMITE_PERDA_DIARIA_USD"))
     avisos = avisos_limites(stake, limite_sessao, limite_diario)
     return ForexCfg(stake, limite_sessao, limite_diario, avisos)
+
+
+def abre_cfg_da_sessao(env: Mapping[str, str], emit) -> ForexCfg:
+    try:
+        cfg = cfg_do_env(env, minimo_stake=DERIV_MINIMO_STAKE_USD)
+    except ValueError as exc:
+        emit(f"forex_cfg_recusada: {exc}")
+        raise
+
+    limite_sessao = (
+        str(cfg.limite_perda_sessao_usd)
+        if cfg.limite_perda_sessao_usd is not None
+        else "DESLIGADO"
+    )
+    limite_diario = (
+        str(cfg.limite_perda_diaria_usd)
+        if cfg.limite_perda_diaria_usd is not None
+        else "DESLIGADO"
+    )
+    emit(
+        f"forex_cfg: stake={cfg.stake_usd} limite_sessao={limite_sessao} "
+        f"limite_diario={limite_diario}"
+    )
+    for aviso in cfg.avisos:
+        emit(f"aviso: {aviso}")
+    if cfg.limite_perda_sessao_usd is None and cfg.limite_perda_diaria_usd is None:
+        emit("limite de perda: DESLIGADO")
+    return cfg
