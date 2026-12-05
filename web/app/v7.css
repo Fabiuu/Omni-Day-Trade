@@ -16,6 +16,25 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-toggle-conta{display:flex;border:1px solid rgba(255,255,255,.22);border-radius:9px;overflow:hidden;background:#27273b}
 .v7-toggle-conta button{min-height:26px;padding:4px 12px;border:0;border-radius:0;background:transparent;color:#a7aac5;font-weight:700;font-size:10px;cursor:pointer}
 .v7-toggle-conta button.on{background:linear-gradient(135deg,#3d4459,#2c3247);color:#fff}
+/* ui/modo-real-avisos: modo REAL ativo no toggle = vermelho (o DEMO
+   ativo segue o .on cinza). Mesma logica do STUB: so visual, o clique
+   continua chamando onToggleConta. */
+.v7-toggle-conta button.on-real{background:linear-gradient(135deg,#8f1d2c,#5b1220);color:#fff;box-shadow:inset 0 0 0 1px rgba(255,77,90,.55)}
+/* ui/modo-real-avisos: faixa "REAL ATIVO" no topo da tela principal.
+   position:absolute (fora do fluxo: nao mexe no grid). O espaco vem do
+   :has() abaixo — so quando a faixa existe (em DEMO ela nao renderiza e
+   a geometria da referencia fica identica). O className de .v7-screen
+   fica estatico por causa da guarda de filhos do grid. */
+.v7-faixa-real{position:absolute;top:0;left:0;right:0;z-index:5;height:20px;display:flex;align-items:center;justify-content:center;gap:6px;background:linear-gradient(90deg,rgba(179,18,31,.88),rgba(120,10,20,.88));border-bottom:1px solid rgba(255,77,90,.65);color:#fff;font-size:10px;font-weight:800;letter-spacing:.14em;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.v7-faixa-real b{font-weight:800}
+.v7-screen:has(> .v7-faixa-real){padding-top:30px}
+/* ui/modo-real-avisos: pilha de aviso reutilizavel (mesmo padrao dos
+   avisos do canto: vidro, canto inferior direito, role=status). O
+   forte e vermelho (reinicio em REAL). Tem botao de fechar, por isso
+   sem pointer-events:none (os avisos sem interacao usam 'none'). */
+.v7-pilha-aviso{position:fixed;right:8px;bottom:36px;z-index:60;display:flex;align-items:center;gap:8px;padding:1px 4px 1px 8px;font-size:10px;line-height:1.4;border-radius:8px;border:1px solid rgba(255,255,255,.22);background:linear-gradient(135deg,rgba(255,255,255,.14),rgba(255,255,255,.03) 55%),rgba(8,10,28,.35);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#a7aac5}
+.v7-pilha-aviso-forte{border-color:rgba(255,77,90,.65);background:linear-gradient(135deg,rgba(179,18,31,.45),rgba(120,10,20,.35));color:#ffd7db}
+.v7-pilha-aviso button{min-height:0;padding:2px 6px;border-radius:6px;font-size:10px;border:0;background:transparent;color:inherit;cursor:pointer}
 .v7-modes>.v7-readonly{background:#8c3150;font-size:9px}
 /* ui/painel-novo: barra de estatisticas — 10 celulas, sem icones
    (icones removidos; celulas redistribuidas
