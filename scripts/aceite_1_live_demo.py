@@ -12756,6 +12756,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _stake_atual = streak_stake.aplica(
                                     conn, _stake_atual, agora=utc(),
                                     log=log_cycle, symbol=symbol)
+                                # Bloco DEMO (expected_env != real): streak que muda o
+                                # stake depois do persist recusa o ciclo (fail-closed).
+                                # Intencional ate o desenho do REAL: no REAL este bloco
+                                # nao roda; quem valida o stake la e o guard.
                                 if not _stake_igual_decisao(_stake_atual, stake_decisao):
                                     refusals.record(reason='streak_stake_diverge')
                                     log_cycle(symbol=symbol, direction=direction,
