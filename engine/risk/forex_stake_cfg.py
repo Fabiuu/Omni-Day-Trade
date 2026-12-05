@@ -5,7 +5,7 @@ from decimal import Decimal, InvalidOperation
 import re
 from typing import Mapping
 
-from engine.risk.stake_regra import stake_valido
+from engine.risk.stake_regra import usd_positivo
 
 
 # Fonte: mensagem da API Deriv "stake amount at least 0.35"
@@ -42,12 +42,10 @@ def _parse_usd(texto: object, prefixo: str, *, vazio_permitido: bool = False) ->
         valor = Decimal(texto)
     except (InvalidOperation, ValueError):
         raise ValueError(f"{prefixo}: valor decimal inválido") from None
-    if not valor.is_finite():
-        raise ValueError(f"{prefixo}: valor deve ser finito")
-    if valor <= 0:
+    if not usd_positivo(valor):
+        if not valor.is_finite():
+            raise ValueError(f"{prefixo}: valor deve ser finito")
         raise ValueError(f"{prefixo}: valor deve ser maior que zero")
-    if not stake_valido(valor):
-        raise ValueError(f"{prefixo}: use um valor decimal válido com até 2 casas")
     return valor
 
 

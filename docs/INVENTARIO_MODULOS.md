@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 345; alcancaveis das raizes: 195; sem import alcancavel: 150.
+- modulos engine: 346; alcancaveis das raizes: 196; sem import alcancavel: 150.
 
 ## Modulos sem import alcancavel
 
@@ -32,7 +32,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/api/painel_readonly_main.py | 102 | ferramenta | entrada propria | 0 | 2 | 5 |
 | engine/api/primeiro_uso.py | 126 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | 1 | 0 | 1 |
 | engine/api/private_server.py | 47 | ferramenta | entrada propria | 0 | 1 | 1 |
-| engine/application/aplicador_contrato.py | 87 | faltando ligacao | so testes importam | 0 | 1 | 1 |
+| engine/application/aplicador_contrato.py | 88 | faltando ligacao | so testes importam | 0 | 2 | 1 |
 | engine/application/composer.py | 175 | faltando ligacao | so testes importam | 0 | 6 | 3 |
 | engine/application/drive_oauth.py | 87 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/ops/backup_drive.py | 2 | 2 | 2 |
 | engine/application/forex_collection_materializer.py | 149 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 3 | 2 |
@@ -177,5 +177,5 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Modulos alcancaveis (resumo)
 
-195 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
+196 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
 

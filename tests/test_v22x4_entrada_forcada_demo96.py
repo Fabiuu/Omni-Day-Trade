@@ -5,6 +5,7 @@
 import sqlite3
 
 import pytest
+from decimal import Decimal
 
 import scripts.aceite_1_live_demo as runner
 
@@ -79,7 +80,7 @@ def test_persist_decision_quorum_nao_marcado():
     sid, did = runner._persist_decision(
         conn, symbol='frxEURUSD', direction='CALL', payout=1.9,
         epoch=1795410900, now_ms=1795410900000, quorum='nao',
-        desempate='timemachine')
+        desempate='timemachine', stake_usd=Decimal('1'))
     row = conn.execute('SELECT stake,reasons,conta FROM decisions WHERE id=?',
                        (did,)).fetchone()
     assert row[0] == 1  # US$1 fixo
@@ -92,7 +93,7 @@ def test_persist_decision_default_byte_identico():
     conn = _conn()
     _, did = runner._persist_decision(
         conn, symbol='frxEURUSD', direction='CALL', payout=1.9,
-        epoch=1795410900, now_ms=1795410900000)
+        epoch=1795410900, now_ms=1795410900000, stake_usd=Decimal('1'))
     row = conn.execute('SELECT reasons FROM decisions WHERE id=?', (did,)).fetchone()
     assert row[0] == '["' + runner.VERSION + '"]'
 
@@ -101,4 +102,4 @@ def test_persist_decision_quorum_invalido():
     with pytest.raises(ValueError):
         runner._persist_decision(
             _conn(), symbol='frxEURUSD', direction='CALL', payout=1.9,
-            epoch=1, now_ms=1000, quorum='talvez')
+            epoch=1, now_ms=1000, quorum='talvez', stake_usd=Decimal('1'))
