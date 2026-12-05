@@ -7,6 +7,7 @@ import sqlite3
 import time
 
 import scripts.aceite_1_live_demo as runner
+from engine.risk.forex_stake_cfg import cfg_do_env
 from engine.risk.manager import RiskLimits, RiskManager
 from scripts.dry_3b import main as dry_main
 
@@ -55,7 +56,9 @@ def test_perda_real_hoje_conta_soma_scopes_por_par(tmp_path):
 def test_gate_3b_motivo_limite_por_compra_e_pausa(tmp_path):
     conn = _conn(tmp_path)
     risk = RiskManager(RiskLimits(), journal_conn=conn, intent_conn=conn,
-                       scope=REF)
+                       scope=REF,
+                       forex_cfg=cfg_do_env({'ODT_FOREX_LIMITE_PERDA_SESSAO_USD': '10',
+                                             'ODT_FOREX_LIMITE_PERDA_DIARIA_USD': '10'}))  # limite 10 EXPLICITO
     hoje = int(time.time() // 86400 * 86400)
     _seed(conn, REF + ':forex:frxAUDUSD', '-8.50', hoje + 10)
     # -8.5 - 0 reservado - 1 stake = -9.5: a 1a compra CABE.

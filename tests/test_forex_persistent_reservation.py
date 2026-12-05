@@ -79,6 +79,10 @@ async def test_restart_com_perda_diaria_registra_latch_sem_negar_na_demo(tmp_pat
     # so serve para obter o escopo real (dot-<hmac>); o intent e trocado
     # por uma perda settled de -10 para a 2a nao colidir na chave.
     args,con,h,port,kwargs=setup(tmp_path);kwargs=persistent(kwargs)
+    from engine.risk.manager import RiskManager,RiskLimits
+    from engine.risk.forex_stake_cfg import cfg_do_env
+    risk10=lambda:RiskManager(RiskLimits(),allow_fixture_no_intent_conn=True,forex_cfg=cfg_do_env({'ODT_FOREX_LIMITE_PERDA_DIARIA_USD':'10'}))  # limite diario 10 EXPLICITO (padrao e sem limite)
+    kwargs['risk']=risk10()
     await port.connect_and_verify()
     await prepare_demo_reservation(**kwargs)
     sid,start=con.execute('SELECT control_session_id,session_start_ms FROM forex_risk_sessions').fetchone()

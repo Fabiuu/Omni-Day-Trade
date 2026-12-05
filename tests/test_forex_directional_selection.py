@@ -90,7 +90,12 @@ def test_scope_and_legacy_direction_rejected():
     with pytest.raises(d.SelectionError):forex({AGENT_IDS[0]:record('BUY')})
 
 
-@pytest.mark.parametrize('stake',[None,0,2,True,'1'])
+@pytest.mark.parametrize('stake',[None,0,-1,True,False,'1','abc','2.35',float('nan'),Decimal('NaN')])
 def test_selector_requires_caller_stake_binding(stake):
     with pytest.raises(d.SelectionError,match='invalid_directional_envelope'):
         forex(trusted_stake=stake)
+
+
+@pytest.mark.parametrize('stake',[1,2,Decimal('2.35')])
+def test_selector_accepts_positive_finite_stake(stake):
+    assert forex(trusted_stake=stake).winner == 'CALL'

@@ -87,6 +87,10 @@ async def test_guards_pausa_automatica_nao_negam_dispatch_na_demo(tmp_path,mode)
     # streak e limite diario NAO bloqueiam a DEMO - a reserva passa e
     # NENHUM buy sai; o loss_latched segue registrado (observabilidade).
     args,con,h,port,kwargs=setup(tmp_path);await port.connect_and_verify()
+    from engine.risk.manager import RiskManager,RiskLimits
+    from engine.risk.forex_stake_cfg import cfg_do_env
+    risk10=lambda:RiskManager(RiskLimits(),allow_fixture_no_intent_conn=True,forex_cfg=cfg_do_env({'ODT_FOREX_LIMITE_PERDA_DIARIA_USD':'10'}))  # limite diario 10 EXPLICITO (padrao e sem limite)
+    if mode=='daily_loss':kwargs['risk']=risk10()
     if mode=='pause':
         con.execute('UPDATE forex_streak_state SET streak=5,pause_until_ms=? WHERE session_id=?',(NOW+3600000,'s'))
     else:

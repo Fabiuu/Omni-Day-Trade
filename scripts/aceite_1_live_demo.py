@@ -16466,7 +16466,8 @@ def _gate_3b_motivo(conn, risk, ref, work_root):
             ).fetchone()[0]
         ok, mot = risk.check_forex_session(
             net_pnl_usd=-_perda_real_hoje_conta(conn, ref),
-            reserved_count=int(at))
+            reserved_count=int(at),
+            limite_perda_diaria_usd=risk.forex_cfg.limite_perda_diaria_usd)
         if not ok:
             return 'limite_diario_' + '_'.join(mot)
     except Exception:

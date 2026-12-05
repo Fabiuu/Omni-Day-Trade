@@ -48,6 +48,7 @@ import scripts.acerto_direcional as ad  # noqa: E402
 from engine.application.candidatos_borda import montar_candidatos  # noqa: E402
 from engine.application.dispatch_multi_ciclo import executar_borda_async  # noqa: E402
 from engine.risk.manager import RiskLimits, RiskManager  # noqa: E402
+from engine.risk.forex_stake_cfg import cfg_do_env  # noqa: E402
 
 REF = 'dot-' + '0' * 32
 SCOPE = REF + ':forex'
@@ -83,7 +84,8 @@ class _Dry:
             runner.SCHEMA_SQL.read_text(encoding='utf-8'))
         runner.install_intent_schema(self.conn)
         self.risk = RiskManager(RiskLimits(), journal_conn=self.conn,
-                                intent_conn=self.conn, scope=REF)
+                                intent_conn=self.conn, scope=REF,
+                                forex_cfg=cfg_do_env({"ODT_FOREX_LIMITE_PERDA_SESSAO_USD": "10", "ODT_FOREX_LIMITE_PERDA_DIARIA_USD": "10"}))
         self.logs_path = Path(logs_dir) / ('cycle-log-%s.jsonl' % cenario)
         self.compras = []
         self.seq = 0

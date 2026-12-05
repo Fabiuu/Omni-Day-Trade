@@ -235,7 +235,7 @@ class RiskManager:
             reasons.append("intenção ativa no escopo: compra bloqueada")
         return not reasons, reasons
 
-    def check_forex_session(self, *, net_pnl_usd, reserved_count, stake_usd=1, limite_perda_sessao_usd=None):
+    def check_forex_session(self, *, net_pnl_usd, reserved_count, stake_usd=1, limite_perda_sessao_usd=None, limite_perda_diaria_usd=None):
         """Pure USD net/session bound, not account proof or an atomic reservation.
 
         Caller must bind DEMO account/session/day and verify the minimum stake.
@@ -271,6 +271,18 @@ class RiskManager:
                 except (ValueError,OverflowError):raise ValueError('invalid_limite_perda_sessao_usd') from None
                 if limite_perda_sessao_usd<=0:raise ValueError('invalid_limite_perda_sessao_usd')
                 limite=Decimal(str(limite_perda_sessao_usd))
+        limite_diario=None
+        if limite_perda_diaria_usd is not None:
+            if type(limite_perda_diaria_usd) not in (int,float,Decimal):raise ValueError('invalid_limite_perda_diaria_usd')
+            if isinstance(limite_perda_diaria_usd,Decimal):
+                if not limite_perda_diaria_usd.is_finite() or limite_perda_diaria_usd<=0:raise ValueError('invalid_limite_perda_diaria_usd')
+                limite_diario=limite_perda_diaria_usd
+            else:
+                try:_validate_finite_float('limite_perda_diaria_usd',limite_perda_diaria_usd)
+                except (ValueError,OverflowError):raise ValueError('invalid_limite_perda_diaria_usd') from None
+                if limite_perda_diaria_usd<=0:raise ValueError('invalid_limite_perda_diaria_usd')
+                limite_diario=Decimal(str(limite_perda_diaria_usd))
+        if limite_diario is not None and (limite is None or limite_diario<limite):limite=limite_diario
         reasons=[]
         with localcontext() as ctx:
             ctx.prec=400

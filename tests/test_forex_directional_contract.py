@@ -1,5 +1,6 @@
 """Forex directional ingress reuses the legacy validator, with explicit policy."""
 import copy
+from decimal import Decimal
 from dataclasses import FrozenInstanceError
 
 import pytest
@@ -81,10 +82,15 @@ def test_binding_profile_and_legacy_not_reinterpreted():
         build(profile='legacy')
 
 
-@pytest.mark.parametrize('stake', [None,0,2,-1,True,'1',float('nan'),float('inf')])
-def test_caller_stake_required_exact_one(stake):
+@pytest.mark.parametrize('stake', [None,0,-1,True,False,'1','abc','2.35',float('nan'),float('inf'),Decimal('NaN')])
+def test_caller_stake_invalid_is_refused(stake):
     with pytest.raises(d.DirectionalContractError,match='invalid_stake'):
         build(trusted_stake=stake)
+
+
+@pytest.mark.parametrize('stake', [1,2,Decimal('2.35')])
+def test_caller_stake_positive_finite_is_accepted(stake):
+    assert build(trusted_stake=stake).stake == stake
 
 
 @pytest.mark.parametrize('duration', [None,0,120,901,True,'900'])

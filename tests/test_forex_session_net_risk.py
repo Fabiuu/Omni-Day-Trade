@@ -34,3 +34,20 @@ def test_existing_class_and_percent_legacy_unchanged():
         ctx.prec=2
         assert r.check_forex_session(net_pnl_usd=-9.000000001,reserved_count=0,limite_perda_sessao_usd=Decimal("10"))[0] is False
         assert ctx.prec==2
+
+
+def test_limite_diario_aceito_e_barra():
+    assert risk().check_forex_session(net_pnl_usd=Decimal("-10"),reserved_count=0,limite_perda_diaria_usd=Decimal("10"))==(False,["forex_session_net_loss_limit","forex_session_reserved_exposure"])
+    assert risk().check_forex_session(net_pnl_usd=Decimal("-8.5"),reserved_count=1,limite_perda_diaria_usd=Decimal("10"))==(False,["forex_session_reserved_exposure"])
+    assert risk().check_forex_session(net_pnl_usd=Decimal("-8.5"),reserved_count=0,limite_perda_diaria_usd=Decimal("10"))==(True,[])
+
+
+@pytest.mark.parametrize('v',(0,-1,"10",True,Decimal("NaN"),float("nan")))
+def test_limite_diario_invalido(v):
+    with pytest.raises(ValueError,match="invalid_limite_perda_diaria_usd"):
+        risk().check_forex_session(net_pnl_usd=0,reserved_count=0,limite_perda_diaria_usd=v)
+
+
+@pytest.mark.parametrize('sessao,diario',[(Decimal("10"),Decimal("5")),(Decimal("5"),Decimal("10"))])
+def test_ambos_limites_vale_o_menor(sessao,diario):
+    assert risk().check_forex_session(net_pnl_usd=Decimal("-5"),reserved_count=0,limite_perda_sessao_usd=sessao,limite_perda_diaria_usd=diario)==(False,["forex_session_net_loss_limit","forex_session_reserved_exposure"])
