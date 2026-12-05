@@ -106,7 +106,7 @@ def test_web_route_e_painel_tem_o_botao_sem_grafico_por_padrao():
     raiz = Path(__file__).resolve().parent.parent / 'web'
     rota = (raiz / 'app/api/forex/relay/command/route.ts').read_text(
         encoding='utf-8')
-    pn = (raiz / 'app/ForexStatusPanel.tsx').read_text(encoding='utf-8')
+    pn = (raiz / 'app/config/config-extras.tsx').read_text(encoding='utf-8')  # reapontado p/ engrenagem, lote aprovado 04/12
     assert "'backtest'" in rota
     assert 'Rodar backtest' in pn
     assert 'useState(false);\n  const [btBusy' in pn  # grafico off

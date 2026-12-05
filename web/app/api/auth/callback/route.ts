@@ -8,7 +8,7 @@
 // Fail-closed: qualquer falha = volta ao login sem cookie.
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { ACCESS_COOKIE, OWNER_EMAIL, REFRESH_COOKIE, VERIFIER_COOKIE } from '../../../../lib/panel-auth';
+import { ACCESS_COOKIE, ownerEmail, REFRESH_COOKIE, VERIFIER_COOKIE } from '../../../../lib/panel-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,12 +40,13 @@ export async function GET(request: NextRequest) {
     });
     try {
       const { data, error } = await sbPkce.auth.exchangeCodeForSession(code);
-      const email = data?.user?.email?.toLowerCase();
+      const email = data?.user?.email;
       const verificado = Boolean(
         data?.user?.email_confirmed_at ||
         (data?.user?.user_metadata && (data.user.user_metadata as Record<string, unknown>).email_verified)
       );
-      if (error || !email || email !== OWNER_EMAIL || !verificado || !data?.session) {
+      const dono = ownerEmail();
+      if (error || !email || !dono || email.trim().toLowerCase() !== dono || !verificado || !data?.session) {
         return NextResponse.redirect(loginUrl);
       }
       const res = NextResponse.redirect(new URL('/', request.url));
@@ -69,8 +70,9 @@ export async function GET(request: NextRequest) {
       token_hash: tokenHash,
       type: type === 'email' ? 'email' : 'magiclink',
     });
-    const email = data?.user?.email?.toLowerCase();
-    if (error || !email || email !== OWNER_EMAIL || !data?.session) {
+    const email = data?.user?.email;
+    const dono = ownerEmail();
+    if (error || !email || !dono || email.trim().toLowerCase() !== dono || !data?.session) {
       return NextResponse.redirect(loginUrl);
     }
     const res = NextResponse.redirect(new URL('/', request.url));

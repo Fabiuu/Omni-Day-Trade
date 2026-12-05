@@ -39,7 +39,7 @@ def test_cache_on_so_nos_assets(tmp_path):
 
 
 def test_defaults_de_polling_inalterados_no_fonte():
-    page = (REPO / 'web' / 'app' / 'home-client.tsx').read_text(encoding='utf-8')
+    page = (REPO / 'web' / 'app' / 'config' / 'config-extras.tsx').read_text(encoding='utf-8')  # reapontado p/ engrenagem, lote aprovado 04/12
     assert 'NEXT_PUBLIC_PAINEL_POLL_MS) || 5000' in page
     assert 'NEXT_PUBLIC_PAINEL_SHADOW_MS) || 10000' in page
     fx = (REPO / 'web' / 'app' / 'ForexStatusPanel.tsx').read_text(
