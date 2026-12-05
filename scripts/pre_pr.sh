@@ -80,8 +80,15 @@ else
   falha "ruff nao instalado: o job f821-f401 do CI roda ruff; instale (pip install ruff, ou pip install --target /tmp/rf ruff) e rode de novo"
 fi
 
-# 7) testes node do web: MESMO script do job web-tests do CI, so se o PR toca web/
-if git diff --name-only "$BASE"...HEAD | grep -q '^web/'; then
+# 7) testes node do web: MESMO script do job web-tests do CI, so se o PR toca web/.
+#    Fail-closed: se o git diff falhar (BASE nao resolve, fetch raso), roda os testes e loga o motivo.
+if DIFF_WEB=$(git diff --name-only "$BASE"...HEAD 2>&1); then
+  if printf '%s\n' "$DIFF_WEB" | grep -q '^web/'; then RODAR_WEB=1; else RODAR_WEB=0; fi
+else
+  echo "pre_pr: AVISO: git diff $BASE...HEAD falhou ($DIFF_WEB); rodando web-tests por seguranca (fail-closed)" >&2
+  RODAR_WEB=1
+fi
+if [ "$RODAR_WEB" -eq 1 ]; then
   ( cd web && bash scripts/run_web_tests.sh ) || falha "web-tests (web/scripts/run_web_tests.sh)"
 fi
 
