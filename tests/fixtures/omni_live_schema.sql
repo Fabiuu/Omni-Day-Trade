@@ -1,4 +1,4 @@
--- Schema vivo do omni.db (RECEPCAO01), extraido 2026-12-02 (so DDL via sqlite_master, sem dados).
+-- Schema vivo do omni.db (host-PC), extraido 2026-12-02 (so DDL via sqlite_master, sem dados).
 -- Fonte de verdade para fixtures: teste que ler coluna/tabela errada quebra na hora.
 -- Regenerar com: SELECT sql FROM sqlite_master WHERE sql IS NOT NULL (somente leitura).
 -- Ordem: tabelas, views, indices, triggers (executavel num banco limpo).
