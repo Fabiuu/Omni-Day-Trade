@@ -12,6 +12,7 @@ import time
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Callable, Awaitable
+from engine.data.stake_json import stake_json
 
 ALLOWED_PAIRS = frozenset({"frxEURUSD", "frxGBPUSD", "frxUSDJPY"})
 ALLOWED_SIDES = frozenset({"CALL", "PUT"})
@@ -68,15 +69,22 @@ class DerivForexProposal:
         session_state: Callable[[], dict | None],
         max_age_s: int = DEFAULT_MAX_AGE_S,
         clock: Callable[[], float] = time.monotonic,
+        *,
+        stake_usd: Decimal,
     ) -> None:
         if type(max_age_s) is not int or max_age_s <= 0 or max_age_s > MAX_MAX_AGE_S:
             raise ValueError("max_age_s must be int 1..10")
         if not callable(clock):
             raise ValueError("clock must be callable")
+        if type(stake_usd) is not Decimal or not stake_usd.is_finite() or stake_usd <= 0:
+            raise ValueError("stake_usd must be positive finite Decimal")
+        if stake_usd != stake_usd.quantize(Decimal("0.01")):
+            raise ValueError("stake_usd must have at most 2 decimals")
         self._transport = transport
         self._session_state = session_state
         self._max_age_s = max_age_s
         self._clock = clock
+        self._stake_usd = stake_usd
         self._req_id = 0
         # Bounded registry of issued quotes keyed by (symbol, side)
         self._issued: dict[tuple[str, str], Quote] = {}
@@ -145,7 +153,7 @@ class DerivForexProposal:
         req_id = self._req_id
         return {
             "proposal": 1,
-            "amount": 1,
+            "amount": stake_json(self._stake_usd),
             "basis": "stake",
             "contract_type": side,
             "currency": "USD",
@@ -201,7 +209,7 @@ class DerivForexProposal:
         if ask is None:
             raise ProposalError("missing_ask_price")
         ask_dec = self._validate_numeric(ask, "ask_price")
-        if ask_dec <= 0 or ask_dec != Decimal("1"):
+        if ask_dec <= 0 or ask_dec != self._stake_usd:
             raise ProposalError("invalid_ask_price")
 
         # payout positive finite <= 100
@@ -288,7 +296,7 @@ class DerivForexProposal:
             account_id=REQUIRED_ACCOUNT_ID,
             symbol=symbol,
             side=side,
-            stake=STAKE,
+            stake=self._stake_usd,
             currency=REQUIRED_CURRENCY,
             duration_s=DURATION_S,
             proposal_id=pid,
@@ -373,7 +381,7 @@ class DerivForexProposal:
         if (quote.account_id != REQUIRED_ACCOUNT_ID or
             quote.symbol != expected_symbol or
             quote.side != expected_side or
-            quote.stake != STAKE or
+            quote.stake != self._stake_usd or
             quote.currency != REQUIRED_CURRENCY or
             quote.duration_s != DURATION_S or
             quote.source != "deriv_proposal" or
@@ -382,7 +390,7 @@ class DerivForexProposal:
 
         # Validate raw numeric fields
         if (quote.ask_price is None or not quote.ask_price.is_finite() or
-            quote.ask_price != Decimal("1") or
+            quote.ask_price != self._stake_usd or
             quote.payout is None or not quote.payout.is_finite() or
             quote.payout <= 0 or quote.payout > Decimal("100") or
             quote.payout_total is None or not quote.payout_total.is_finite() or

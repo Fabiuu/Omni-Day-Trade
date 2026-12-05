@@ -222,6 +222,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/selection_indicators.py` [sem-import]: Indicadores sobre páginas servidas pelo runtime de seleção (frente D, v3).
 - `engine/data/selection_receipt_store.py` [sem-import]: Hook P1 TRANSACIONAL para o recibo de seleção (preparatório, offline).
 - `engine/data/source_registry.py`: Registry of data sources with terms status and enabled defaults.
+- `engine/data/stake_json.py`: Fonte unica do JSON canonico do stake: int quando inteiro (1, nunca 1.0), float caso contrario.
 - `engine/data/stooq_fng.py`: v22x36f Stooq/F&G (DONO, fila; ordem assistente):
 - `engine/data/stream/core.py`: Núcleo do stream público: registry de assinaturas, validação de entrada
 - `engine/data/stream/data.py`: Dados do stream: writer SQLite em lote (contagem OU prazo), agregador

@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 344; alcancaveis das raizes: 194; sem import alcancavel: 150.
+- modulos engine: 345; alcancaveis das raizes: 195; sem import alcancavel: 150.
 
 ## Modulos sem import alcancavel
 
@@ -76,7 +76,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/data/forex_observed_feed.py | 120 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/data/forex_observed_context.py | 1 | 2 | 2 |
 | engine/data/forex_observed_usd.py | 115 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/application/forex_collection_materializer.py | 1 | 1 | 2 |
 | engine/data/forex_prepared_context.py | 60 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 1 | 2 |
-| engine/data/forex_proposal_transport.py | 389 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 1 | 3 |
+| engine/data/forex_proposal_transport.py | 389 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 2 | 3 |
 | engine/data/forex_public_catalog_process.py | 360 | ativo via script | importado por scripts/forex_public_catalog_once.py | 1 | 2 | 2 |
 | engine/data/forex_public_catalog_receipt.py | 208 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/data/forex_public_catalog_process.py | 1 | 1 | 2 |
 | engine/data/forex_universe_contract.py | 112 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/data/forex_public_catalog_receipt.py | 1 | 1 | 2 |
@@ -177,5 +177,5 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Modulos alcancaveis (resumo)
 
-194 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
+195 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
 
