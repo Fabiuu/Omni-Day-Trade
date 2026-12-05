@@ -91,6 +91,98 @@ async def test_quote_proposal_stake_scope():
         await port.close(); con.close()
 
 
+def test_materializer_passa_stake_explicito_ao_envelope_em_begin_e_call(monkeypatch):
+    con = sqlite3.connect(':memory:')
+    con.executescript('''CREATE TABLE signals(id INTEGER PRIMARY KEY,symbol,epoch,regime,indicators);
+        CREATE TABLE decisions(id INTEGER PRIMARY KEY,signal_id,direction,payout,duration_s,approved,stake,reasons);
+        CREATE TABLE journal(ts,kind,payload);''')
+    from test_forex_demo_host import fixture, NOW
+    from types import SimpleNamespace
+    import engine.application.forex_collection_materializer as module
+    _, _, packet_for = fixture()
+    packet = packet_for('frxEURUSD')
+    original = module.build_directional_vote
+    seen = []
+
+    def recorder(*a, **k):
+        seen.append(k.get('trusted_stake'))
+        return original(*a, **k)
+
+    monkeypatch.setattr(module, 'build_directional_vote', recorder)
+    capture = ObservedForexCapture(con, stake_usd=Decimal('2.35'))
+    scope = capture.begin(packet, now_ms=NOW*1000, now_mono=100)['trusted_scope']
+    assert seen == [Decimal('2.35')]
+
+    def call_recorder(*a, **k):
+        seen.append(k.get('trusted_stake'))
+        return SimpleNamespace(agents=[])
+
+    monkeypatch.setattr(module, 'build_directional_vote', call_recorder)
+    for name in ('audit_news_evidence','audit_observed_indicators','audit_observed_calendar','audit_observed_usd'):
+        monkeypatch.setattr(module, name, lambda *a, **k: {})
+    common = dict(scope=scope, collected={'records': {}, 'received_mono': {}},
+        selection_result='HOLD', reason='fixture', phase='final', observed_ms=NOW*1000,
+        now_mono=100, timing=packet['timing'], role_inputs={}, metrics={})
+    capture(**dict(common, payout={'payout_is_live': True, 'ask_price': 2.35, 'payout_total': '1.85'}))
+    assert seen == [Decimal('2.35'), Decimal('2.35')]
+    con.close()
+
+
+def test_evidence_passa_stake_explicito_ao_select(monkeypatch):
+    args = evidence_fixture()
+    args['conn'].execute('UPDATE decisions SET stake=2.35 WHERE id=1')
+    args['stake_usd'] = Decimal('2.35')
+    import engine.application.forex_decision_evidence as module
+    original = module.select
+    seen = []
+
+    def recorder(records, **k):
+        seen.append(k.get('trusted_stake'))
+        return original(records, **k)
+
+    monkeypatch.setattr(module, 'select', recorder)
+    bind_decision_evidence(**args)
+    assert seen == [Decimal('2.35')]
+    args['conn'].close()
+
+
+@pytest.mark.parametrize('stake', [
+    pytest.param(Decimal('0'), id='zero'),
+    pytest.param(Decimal('-1'), id='neg_1'),
+    pytest.param(Decimal('-0.01'), id='neg_0_01'),
+    pytest.param(Decimal('NaN'), id='nan'),
+    pytest.param(Decimal('Infinity'), id='inf'),
+    pytest.param(Decimal('-Infinity'), id='neg_inf'),
+])
+def test_valid_stake_recusa_zero_negativo_nan_e_infinito(stake):
+    from engine.application.forex_decision_quote import _valid_stake
+    with pytest.raises(QuotePreparationError, match='invalid_stake'):
+        _valid_stake(stake)
+
+
+@pytest.mark.parametrize('stake', [
+    pytest.param(1, id='int_1'),
+    pytest.param(1.0, id='float_1_0'),
+    pytest.param(2.35, id='float_2_35'),
+    pytest.param('2.35', id='str_2_35'),
+    pytest.param(None, id='none'),
+])
+def test_valid_stake_recusa_tipo_nao_decimal(stake):
+    from engine.application.forex_decision_quote import _valid_stake
+    with pytest.raises(QuotePreparationError, match='invalid_stake'):
+        _valid_stake(stake)
+
+
+@pytest.mark.parametrize('stake', [
+    pytest.param(Decimal('0.01'), id='decimal_0_01'),
+    pytest.param(Decimal('1'), id='decimal_1'),
+    pytest.param(Decimal('2.35'), id='decimal_2_35'),
+])
+def test_valid_stake_aceita_decimal_positivo_finito(stake):
+    from engine.application.forex_decision_quote import _valid_stake
+    assert _valid_stake(stake) is None
+
+
 def test_evidence_binds_explicit_stake():
     args = evidence_fixture()
     args['conn'].execute('UPDATE decisions SET stake=2.35 WHERE id=1')
@@ -102,6 +194,20 @@ def test_evidence_binds_explicit_stake():
 
 @pytest.mark.parametrize('stake', [2.35, '2.35', 1.0, Decimal('0')])
 def test_evidence_rejects_invalid_stake_type_or_value(stake):
+    args = evidence_fixture(); args['stake_usd'] = stake
+    with pytest.raises(ValueError, match='invalid_stake'):
+        bind_decision_evidence(**args)
+    args['conn'].close()
+
+
+@pytest.mark.parametrize('stake', [
+    pytest.param(Decimal('-1'), id='neg_1'),
+    pytest.param(Decimal('-0.01'), id='neg_0_01'),
+    pytest.param(Decimal('NaN'), id='nan'),
+    pytest.param(Decimal('Infinity'), id='inf'),
+    pytest.param(Decimal('-Infinity'), id='neg_inf'),
+])
+def test_evidence_rejects_negative_nan_and_infinite_stake(stake):
     args = evidence_fixture(); args['stake_usd'] = stake
     with pytest.raises(ValueError, match='invalid_stake'):
         bind_decision_evidence(**args)
