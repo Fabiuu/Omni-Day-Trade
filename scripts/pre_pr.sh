@@ -70,6 +70,8 @@ GUARDAS_ESTATICAS=(
   tests/test_guarda_pin_literal.py
   tests/test_guarda_stake_privado_sem_escrita.py
   tests/test_guarda_transport_legado_sem_import.py
+  tests/test_guarda_workflows_yaml.py::test_workflows_yaml_parseiam
+  tests/test_guarda_workflows_yaml.py::test_workflow_yaml_quebrado_e_detectado
   tests/test_relay_contrato_schema.py
   tests/test_forex_host_context_roles.py
   tests/test_pin_opentelemetry_api.py

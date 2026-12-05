@@ -74,6 +74,7 @@ tests/test_guarda_pre_pr_nodeids_existem.py
 tests/test_guarda_pin_literal.py
 tests/test_guarda_stake_privado_sem_escrita.py
 tests/test_guarda_transport_legado_sem_import.py
+tests/test_guarda_workflows_yaml.py
 tests/test_guardas_lista_completa.py
 tests/test_higiene_arvore_real_config.py
 tests/test_higiene_keyring_falso.py
