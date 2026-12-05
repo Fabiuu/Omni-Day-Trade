@@ -8,6 +8,7 @@ from decimal import Decimal
 import hashlib
 import json
 from engine.data.deriv_demo_readonly import DemoReadOnlySession
+from engine.risk.stake_regra import stake_valido
 
 
 class QuotePreparationError(RuntimeError):
@@ -15,11 +16,11 @@ class QuotePreparationError(RuntimeError):
 
 
 def _valid_stake(stake_usd):
-    if type(stake_usd) is not Decimal or not stake_usd.is_finite() or stake_usd<=0:
+    if not stake_valido(stake_usd):
         raise QuotePreparationError('invalid_stake')
 
 
-def _decision(conn, decision_id, extra_symbols=None, forex_symbols=None, stake_usd=Decimal("1")):
+def _decision(conn, decision_id, extra_symbols=None, forex_symbols=None, *, stake_usd):
     _valid_stake(stake_usd)
     if type(decision_id) is not int or decision_id<=0:
         raise QuotePreparationError('exact_decision_id_required')
@@ -55,7 +56,7 @@ def _decision(conn, decision_id, extra_symbols=None, forex_symbols=None, stake_u
     return row
 
 
-async def prepare_decision_quote(*, enabled=False, conn=None, decision_id=None, quote_port=None, stake_usd=Decimal("1")):
+async def prepare_decision_quote(*, enabled=False, conn=None, decision_id=None, quote_port=None, stake_usd):
     _valid_stake(stake_usd)
     if type(enabled) is not bool:
         raise QuotePreparationError('strict_boolean_required')

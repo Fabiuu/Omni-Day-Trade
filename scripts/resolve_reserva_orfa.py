@@ -32,6 +32,7 @@ import json
 import sqlite3
 import sys
 import time
+from decimal import Decimal
 from pathlib import Path
 
 TERMINAIS = ('settled', 'resolved_no_buy', 'no_signal')
@@ -71,7 +72,7 @@ def prova_ciclo(cycle_log, cycle_id):
 def resolve(db_path, key, cycle_id, cycle_log):
     """Resolve UMA reserva orfa com prova. Devolve (status, motivo)."""
     from engine.application.forex_demo_dispatch_ledger import (
-        ReservedDemoIntent, persist_demo_corte_no_buy)
+        ReservedDemoIntent, persist_demo_corte_no_buy, stake_gravado)
     from engine.risk.forex_persistent_session import (
         load_or_create_risk_context)
     from engine.risk.forex_streak import VALID_SYMBOLS
@@ -101,6 +102,16 @@ def resolve(db_path, key, cycle_id, cycle_log):
         if dec is None:
             return ('erro', 'decisao_ausente')
         symbol = dec[2]
+        try:
+            stake = stake_gravado(dec)
+        except ValueError:
+            return ('erro', 'stake_invalido')
+        try:
+            ask = Decimal(str(row[3])).quantize(Decimal("0.01"))
+        except ArithmeticError:
+            return ('erro', 'stake_diverge_ask_price')
+        if ask != stake:
+            return ('erro', 'stake_diverge_ask_price')
         partes = scope.rsplit(':', 2)
         if len(partes) != 3 or partes[2] != symbol:
             return ('erro', 'escopo_fora_do_formato')
@@ -121,7 +132,7 @@ def resolve(db_path, key, cycle_id, cycle_log):
                  if symbol not in VALID_SYMBOLS
                  and symbol.startswith('frx') else None)
         binding = ReservedDemoIntent(key, scope, proposal_id, symbol,
-                                     dec, created_ms)
+                                     dec, created_ms, stake)
         ok = persist_demo_corte_no_buy(
             conn, binding=binding, context=ctx,
             now_ms=int(time.time() * 1000), forex_symbols=forex)

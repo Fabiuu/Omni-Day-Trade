@@ -22,7 +22,7 @@ class ReservedDemoIntent:
     symbol: str
     decision_row: tuple=field(repr=False)
     created_ms: int
-    stake_usd: Decimal=Decimal("1")
+    stake_usd: Decimal
 
 
 
@@ -85,7 +85,18 @@ def _row(conn,key):
         FROM order_intents WHERE idempotency_key=?''',(key,)).fetchone()
 
 
-def snapshot_reserved_demo_intent(conn,*,context,symbol,decision_row,proposal_id,now_ms,extra_symbols=None,forex_symbols=None,stake_usd=Decimal("1")):
+def stake_gravado(decision_row):
+    """Stake gravado na decisao (coluna stake, indice 8), validado pela MESMA regra do _valid_stake. Nunca assume 1."""
+    from engine.application.forex_decision_quote import _valid_stake, QuotePreparationError
+    try:
+        stake=Decimal(str(decision_row[8]))
+        _valid_stake(stake)
+    except (ArithmeticError,IndexError,TypeError,QuotePreparationError):
+        raise ValueError('invalid_stake')
+    return stake
+
+
+def snapshot_reserved_demo_intent(conn,*,context,symbol,decision_row,proposal_id,now_ms,stake_usd,extra_symbols=None,forex_symbols=None):
     """Snapshot a fresh exact local reservation. Does not make it dispatchable."""
     if type(stake_usd) is not Decimal or not stake_usd.is_finite() or stake_usd<=0:
         raise ValueError('invalid_stake')

@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from decimal import Decimal
 import pytest
 from engine.application.forex_demo_reservation import prepare_demo_reservation
 from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent,persist_demo_unknown,persist_demo_buy_receipt
@@ -19,7 +20,7 @@ async def reserved(tmp_path):
     ref=scope.split(':forex:')[0];scopes={p:ref+':forex:'+p for p in ('frxEURUSD','frxGBPUSD','frxUSDJPY')}
     ctx=load_or_create_risk_context(con,pair_scopes=scopes,now_ms=NOW)
     row=con.execute('SELECT d.id,d.signal_id,s.symbol,s.epoch,d.direction,d.payout,d.duration_s,d.approved,d.stake FROM decisions d JOIN signals s ON s.id=d.signal_id WHERE d.id=1').fetchone()
-    binding=snapshot_reserved_demo_intent(con,context=ctx,symbol=row[2],decision_row=row,proposal_id=proposal,now_ms=NOW)
+    binding=snapshot_reserved_demo_intent(con,context=ctx,symbol=row[2],decision_row=row,proposal_id=proposal,now_ms=NOW,stake_usd=Decimal('1'))
     return con,ctx,binding,ref
 
 

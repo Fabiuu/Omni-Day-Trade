@@ -2,6 +2,7 @@ import copy
 import json
 import sqlite3
 from datetime import datetime,timezone
+from decimal import Decimal
 import pytest
 from engine.jobs.forex_demo_host import run_forex_demo
 from engine.application.forex_decision_quote import _decision
@@ -40,7 +41,7 @@ async def test_actual_collection_receipts_local_ids_and_unverified_no_buy(tmp_pa
             assert not item['execution_allowed'] and not item['purchase_allowed'] and item['orders_sent']==0
             assert not item['account_identity_verified'] and item['environment']=='demo'
             assert len(item['receipt_digest'])==64 and item['input_digests']
-            with pytest.raises(Exception):_decision(con,did)
+            with pytest.raises(Exception):_decision(con,did,stake_usd=Decimal('1'))
         assert not result['execution_allowed']
     finally:con.close()
 

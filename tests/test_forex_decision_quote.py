@@ -1,5 +1,6 @@
 import sqlite3
 import pytest
+from decimal import Decimal
 from engine.application.forex_decision_quote import prepare_decision_quote,QuotePreparationError
 from test_deriv_new_demo_readonly import Harness
 
@@ -19,7 +20,7 @@ def database():
 async def test_off_does_not_read_database_port_or_ids():
     class Bomb:
         def __getattribute__(self,name):raise AssertionError('off touched')
-    result=await prepare_decision_quote(conn=Bomb(),quote_port=Bomb(),decision_id=Bomb())
+    result=await prepare_decision_quote(conn=Bomb(),quote_port=Bomb(),decision_id=Bomb(),stake_usd=Decimal('1'))
     assert result==dict(status='disabled',execution_allowed=False,purchase_allowed=False,orders_sent=0,environment='demo')
 
 
@@ -28,8 +29,8 @@ async def test_exact_id_not_symbol_epoch_match_and_no_buy():
     h=Harness();s=h.adapter();con=database()
     await s.connect_and_verify()
     try:
-        first=await prepare_decision_quote(enabled=True,conn=con,decision_id=1,quote_port=s)
-        second=await prepare_decision_quote(enabled=True,conn=con,decision_id=2,quote_port=s)
+        first=await prepare_decision_quote(enabled=True,conn=con,decision_id=1,quote_port=s,stake_usd=Decimal('1'))
+        second=await prepare_decision_quote(enabled=True,conn=con,decision_id=2,quote_port=s,stake_usd=Decimal('1'))
         assert (first['direction'],second['direction'])==('CALL','PUT')
         assert first['decision_digest']!=second['decision_digest']
         assert first['status']==second['status']=='quote_only_prepared'
@@ -51,7 +52,7 @@ async def test_bad_persisted_scope_no_quote(change):
     elif change=='approved':con.execute('UPDATE decisions SET approved=0')
     elif change=='missing':con.execute('DELETE FROM decisions')
     with pytest.raises(QuotePreparationError):
-        await prepare_decision_quote(enabled=True,conn=con,decision_id=True if change=='id' else 1,quote_port=s)
+        await prepare_decision_quote(enabled=True,conn=con,decision_id=True if change=='id' else 1,quote_port=s,stake_usd=Decimal('1'))
     assert h.sockets==[] and h.rest==[]
     con.close()
 
@@ -62,7 +63,7 @@ async def test_decision_mutated_while_quote_waited_is_rejected():
     h.on_recv=lambda:con.execute("UPDATE decisions SET direction='PUT' WHERE id=1")
     try:
         with pytest.raises(QuotePreparationError,match='decision_changed_during_quote'):
-            await prepare_decision_quote(enabled=True,conn=con,decision_id=1,quote_port=s)
+            await prepare_decision_quote(enabled=True,conn=con,decision_id=1,quote_port=s,stake_usd=Decimal('1'))
         assert len(h.sockets[0].sent)==1 and 'buy' not in h.sockets[0].sent[0]
     finally:await s.close();con.close()
 
@@ -70,4 +71,4 @@ async def test_decision_mutated_while_quote_waited_is_rejected():
 @pytest.mark.asyncio
 async def test_fake_quote_port_not_accepted_as_verified_session():
     with pytest.raises(QuotePreparationError,match='verified_readonly_port_required'):
-        await prepare_decision_quote(enabled=True,conn=database(),decision_id=1,quote_port=object())
+        await prepare_decision_quote(enabled=True,conn=database(),decision_id=1,quote_port=object(),stake_usd=Decimal('1'))

@@ -52,7 +52,7 @@ from engine.data.confidence_calibration import mapa_isotonic
 from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
 from engine.application.forex_settlement_cure import run_cure, CureRunner
 from engine.application.forex_cure_session import CureSessionManager
-from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent, ReservedDemoIntent, persist_demo_recusa_api_no_buy
+from engine.application.forex_demo_dispatch_ledger import snapshot_reserved_demo_intent, ReservedDemoIntent, persist_demo_recusa_api_no_buy, stake_gravado
 from engine.data.deriv_janela_oferta import forex_duracao_curta_bloqueada as _janela_oferta_bloqueada
 from engine.application.forex_demo_dispatch_ledger import persist_demo_dry_no_buy
 from engine.application.forex_demo_dispatch_ledger import persist_demo_corte_no_buy, persist_demo_unknown_resolved_no_buy
@@ -5565,7 +5565,7 @@ async def _reconcilia_unknowns_startup(*, conn, session, ref, now_ms,
                                    for x in (symbols or sorted(PAIRS))},
                 now_ms=now_ms(), extra_symbols=_ex, forex_symbols=_fx)
             binding = ReservedDemoIntent(key, scope, proposal_id, row[2], row,
-                                         created_ms)
+                                         created_ms, stake_gravado(row))
             praw, prid = await session._portfolio_message()
             traw, trid = await session._profit_table_message(
                 date_from=created_ms // 1000 - 60)
@@ -5646,7 +5646,7 @@ def _resolve_orfas_sem_ordem(conn, *, now_ms, prova, pair_scopes,
                     conn, pair_scopes=pair_scopes, now_ms=now_ms,
                     extra_symbols=extra_symbols, forex_symbols=forex_symbols)
                 binding = ReservedDemoIntent(key, scope, proposal_id, row[2],
-                                             row, created_ms)
+                                             row, created_ms, stake_gravado(row))
                 if state == 'intent':
                     persist_demo_corte_no_buy(
                         conn, binding=binding, context=ctx, now_ms=now_ms,
@@ -5735,7 +5735,7 @@ async def _drain_unsettled_contracts(*, conn, session, ref, risk, work_root,
                 now_ms=now_ms(), extra_symbols=_ex_risco,
                 forex_symbols=_fx_drain)
             binding = ReservedDemoIntent(key, scope, proposal_id, row[2], row,
-                                         created_ms)
+                                         created_ms, stake_gravado(row))
             ws, guard = session._verified_transport()
             session_guard = (lambda account, sock=None, g=guard:
                              account == ref and g(account, sock))
@@ -12705,6 +12705,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         binding = snapshot_reserved_demo_intent(
                             conn, context=ctx, symbol=symbol, decision_row=row,
                             proposal_id=intent[1], now_ms=now_ms(),
+                            stake_usd=risk.forex_cfg.stake_usd,
                             extra_symbols=extra_syms,
                             forex_symbols=_forex_reserva)
                         ws, guard = session._verified_transport()

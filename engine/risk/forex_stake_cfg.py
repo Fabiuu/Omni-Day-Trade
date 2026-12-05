@@ -5,6 +5,8 @@ from decimal import Decimal, InvalidOperation
 import re
 from typing import Mapping
 
+from engine.risk.stake_regra import stake_valido
+
 
 # Fonte: mensagem da API Deriv "stake amount at least 0.35"
 # (https://github.com/deriv-com/python-deriv-api/issues/30); piso conservador,
@@ -44,6 +46,8 @@ def _parse_usd(texto: object, prefixo: str, *, vazio_permitido: bool = False) ->
         raise ValueError(f"{prefixo}: valor deve ser finito")
     if valor <= 0:
         raise ValueError(f"{prefixo}: valor deve ser maior que zero")
+    if not stake_valido(valor):
+        raise ValueError(f"{prefixo}: use um valor decimal válido com até 2 casas")
     return valor
 
 

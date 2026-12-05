@@ -60,7 +60,7 @@ def test_quote_decision_stake_scope():
     con = database()
     con.execute('UPDATE decisions SET stake=2.35 WHERE id=1')
     with pytest.raises(QuotePreparationError, match='persisted_decision_not_demo_quote_scope'):
-        _decision(con, 1)
+        _decision(con, 1, stake_usd=Decimal('1'))
     assert _decision(con, 1, stake_usd=Decimal('2.35'))[0] == 1
     con.close()
 
@@ -76,7 +76,8 @@ async def test_quote_proposal_stake_scope():
     port.proposal = proposal
     try:
         with pytest.raises(QuotePreparationError, match='persisted_decision_not_demo_quote_scope'):
-            await prepare_decision_quote(enabled=True, conn=con, decision_id=1, quote_port=port)
+            await prepare_decision_quote(enabled=True, conn=con, decision_id=1, quote_port=port,
+                                         stake_usd=Decimal('1'))
         result = await prepare_decision_quote(enabled=True, conn=con, decision_id=1, quote_port=port,
                                               stake_usd=Decimal('2.35'))
         assert result['status'] == 'quote_only_prepared' and result['stake'] == '2.35'
