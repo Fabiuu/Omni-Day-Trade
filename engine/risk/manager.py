@@ -444,8 +444,8 @@ class RiskManager:
             if reason:result=ReservationDenied(reason)
             else:
                 scope=pair_scopes[symbol];result=f'{scope}:decision:{decision_id}'
-                conn.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state) VALUES(?,?,?,?,1,?,'intent')",
-                    (result,scope,decision_id,proposal_id,created_ms))
+                conn.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state) VALUES(?,?,?,?,?,?,'intent')",
+                    (result,scope,decision_id,proposal_id,float(self.forex_cfg.stake_usd),created_ms))
         if isinstance(result,ReservationDenied):raise ValueError(result.reason)
         return result
 

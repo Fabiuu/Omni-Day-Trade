@@ -344,6 +344,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/risk/forex_control.py`: Offline persistent controls. Caller supplies isolated DB, not account proof.
 - `engine/risk/forex_persistent_session.py`: Explicit isolated-DB startup binding. No client/auth/order/automatic restart.
 - `engine/risk/forex_settlement.py`: Offline observer for a canonical F16 settlement in the caller's transaction.
+- `engine/risk/forex_stake_cfg.py`: Cfg congelada da sessao forex (stake decimal ate 2 casas e limites de perda manuais opcionais), minimo Deriv resolvido (contracts_for/proposal/reserva) e avisos de log. Unica fonte da stake: launcher, RiskManager e executor leem daqui. Sem rede, sem ordem.
 - `engine/risk/forex_streak.py`: Offline observed-settlement order, not broker order or account authority.
 - `engine/risk/forex_strict_database.py` [sem-import]: Explicit new DEMO risk DB provisioning and strict restart, no host wiring.
 - `engine/risk/manager.py`: Gerente de risco: regras duras que nenhum agente quebra.
