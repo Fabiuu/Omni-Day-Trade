@@ -72,12 +72,24 @@ GUARDAS_ESTATICAS=(
 "$PY" -m pytest -q -p no:cacheprovider "${GUARDAS_ESTATICAS[@]}" || falha "guardas estaticas falharam"
 
 # 6) ruff F821/F401 nos .py alterados (mesmo escopo do job f821-f401 do CI)
-if ! "$PY" -m ruff --version >/dev/null 2>&1 && [ -d /tmp/rf ]; then export PYTHONPATH="/tmp/rf${PYTHONPATH:+:$PYTHONPATH}"; fi
+if ! "$PY" -m ruff --version >/dev/null 2>&1; then for RF in /tmp/rf "$HOME/.local/ruff"; do if [ -d "$RF" ]; then export PYTHONPATH="$RF${PYTHONPATH:+:$PYTHONPATH}"; "$PY" -m ruff --version >/dev/null 2>&1 && break; fi; done; fi
 if "$PY" -m ruff --version >/dev/null 2>&1; then
   mapfile -t PYS < <(git diff --name-only --diff-filter=d "$BASE"...HEAD | grep '\.py$')
   [ "${#PYS[@]}" -eq 0 ] || "$PY" -m ruff check --select F821,F401 "${PYS[@]}" || falha "ruff"
 else
-  falha "ruff nao instalado: o job f821-f401 do CI roda ruff; instale (pip install ruff, ou pip install --target /tmp/rf ruff) e rode de novo"
+  falha "ruff nao instalado: o job f821-f401 do CI roda ruff; instale (pip install ruff, ou pip install --target ~/.local/ruff ruff (tambem aceito: /tmp/rf)) e rode de novo"
+fi
+
+# 7) testes node do web: MESMO script do job web-tests do CI, so se o PR toca web/.
+#    Fail-closed: se o git diff falhar (BASE nao resolve, fetch raso), roda os testes e loga o motivo.
+if DIFF_WEB=$(git diff --name-only "$BASE"...HEAD 2>&1); then
+  if printf '%s\n' "$DIFF_WEB" | grep -q '^web/'; then RODAR_WEB=1; else RODAR_WEB=0; fi
+else
+  echo "pre_pr: AVISO: git diff $BASE...HEAD falhou ($DIFF_WEB); rodando web-tests por seguranca (fail-closed)" >&2
+  RODAR_WEB=1
+fi
+if [ "$RODAR_WEB" -eq 1 ]; then
+  ( cd web && bash scripts/run_web_tests.sh ) || falha "web-tests (web/scripts/run_web_tests.sh)"
 fi
 
 [ "$FALHAS" -eq 0 ] && echo "pre_pr: OK" && exit 0
