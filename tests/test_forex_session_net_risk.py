@@ -37,8 +37,8 @@ def test_existing_class_and_percent_legacy_unchanged():
 
 
 def test_limite_diario_aceito_e_barra():
-    assert risk().check_forex_session(net_pnl_usd=Decimal("-10"),reserved_count=0,limite_perda_diaria_usd=Decimal("10"))==(False,["forex_session_net_loss_limit","forex_session_reserved_exposure"])
-    assert risk().check_forex_session(net_pnl_usd=Decimal("-8.5"),reserved_count=1,limite_perda_diaria_usd=Decimal("10"))==(False,["forex_session_reserved_exposure"])
+    assert risk().check_forex_session(net_pnl_usd=Decimal("-10"),reserved_count=0,limite_perda_diaria_usd=Decimal("10"))==(False,["forex_daily_net_loss_limit","forex_daily_reserved_exposure"])
+    assert risk().check_forex_session(net_pnl_usd=Decimal("-8.5"),reserved_count=1,limite_perda_diaria_usd=Decimal("10"))==(False,["forex_daily_reserved_exposure"])
     assert risk().check_forex_session(net_pnl_usd=Decimal("-8.5"),reserved_count=0,limite_perda_diaria_usd=Decimal("10"))==(True,[])
 
 
@@ -48,6 +48,15 @@ def test_limite_diario_invalido(v):
         risk().check_forex_session(net_pnl_usd=0,reserved_count=0,limite_perda_diaria_usd=v)
 
 
-@pytest.mark.parametrize('sessao,diario',[(Decimal("10"),Decimal("5")),(Decimal("5"),Decimal("10"))])
-def test_ambos_limites_vale_o_menor(sessao,diario):
-    assert risk().check_forex_session(net_pnl_usd=Decimal("-5"),reserved_count=0,limite_perda_sessao_usd=sessao,limite_perda_diaria_usd=diario)==(False,["forex_session_net_loss_limit","forex_session_reserved_exposure"])
+def test_ambos_limites_sao_recusados():
+    with pytest.raises(ValueError,match="limites_sessao_e_diario_exclusivos"):
+        risk().check_forex_session(net_pnl_usd=Decimal("-5"),reserved_count=0,limite_perda_sessao_usd=Decimal("10"),limite_perda_diaria_usd=Decimal("5"))
+
+
+def test_gate_exposicao_usa_a_stake():
+    from engine.risk.forex_stake_cfg import cfg_do_env
+    cfg=cfg_do_env({"ODT_FOREX_STAKE_USD":"2.35","ODT_FOREX_LIMITE_PERDA_DIARIA_USD":"10"})
+    r=RiskManager(RiskLimits(),allow_fixture_no_intent_conn=True,forex_cfg=cfg)
+    args=dict(net_pnl_usd=Decimal("-6"),reserved_count=1,limite_perda_diaria_usd=Decimal("10"))
+    assert r.check_forex_session(**args,stake_usd=Decimal("2.35"))==(False,["forex_daily_reserved_exposure"])
+    assert r.check_forex_session(**args,stake_usd=Decimal("1"))==(True,[])

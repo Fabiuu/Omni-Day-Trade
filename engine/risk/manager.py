@@ -243,6 +243,8 @@ class RiskManager:
         Accepts EXACT Decimal in addition to int/float, finite bounded abs <= 1e9.
         """
         from decimal import Decimal, localcontext
+        if limite_perda_sessao_usd is not None and limite_perda_diaria_usd is not None:
+            raise ValueError('limites_sessao_e_diario_exclusivos')
         if type(net_pnl_usd) not in (int,float,Decimal):raise ValueError('invalid_net_pnl')
         if isinstance(net_pnl_usd, Decimal):
             if not net_pnl_usd.is_finite() or net_pnl_usd.copy_abs() > 10**9:
@@ -282,13 +284,14 @@ class RiskManager:
                 except (ValueError,OverflowError):raise ValueError('invalid_limite_perda_diaria_usd') from None
                 if limite_perda_diaria_usd<=0:raise ValueError('invalid_limite_perda_diaria_usd')
                 limite_diario=Decimal(str(limite_perda_diaria_usd))
-        if limite_diario is not None and (limite is None or limite_diario<limite):limite=limite_diario
+        if limite_diario is not None:limite=limite_diario
+        razao_limite='forex_daily' if limite_diario is not None else 'forex_session'
         reasons=[]
         with localcontext() as ctx:
             ctx.prec=400
             net=Decimal(net_pnl_usd) if isinstance(net_pnl_usd, Decimal) else Decimal(str(net_pnl_usd))
-            if limite is not None and net<=-limite:reasons.append('forex_session_net_loss_limit')
-            if limite is not None and net-Decimal(reserved_count)*stake_usd-stake_usd < -limite:reasons.append('forex_session_reserved_exposure')
+            if limite is not None and net<=-limite:reasons.append(razao_limite+'_net_loss_limit')
+            if limite is not None and net-Decimal(reserved_count)*stake_usd-stake_usd < -limite:reasons.append(razao_limite+'_reserved_exposure')
         return not reasons,reasons
 
     def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None, on_fora_janela=None, stake_usd=Decimal("1")):

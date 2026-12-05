@@ -70,10 +70,31 @@ def test_gate_3b_motivo_limite_por_compra_e_pausa(tmp_path):
         " ('k2',? ,2,'p2',1,?,'intent')",
         (REF + ':forex:frxEURUSD', hoje * 1000))
     assert runner._gate_3b_motivo(conn, risk, REF, tmp_path) == (
-        'limite_diario_forex_session_reserved_exposure')
+        'limite_diario_forex_daily_reserved_exposure')
     # PAUSAR pela fonte unica vence tudo.
     (tmp_path / 'PAUSA_NORMAL').touch()
     assert runner._gate_3b_motivo(conn, risk, REF, tmp_path) == 'pausa_normal'
+    conn.close()
+
+
+def test_gate_3b_usa_a_stake_configurada(tmp_path):
+    conn = _conn(tmp_path)
+    risk = RiskManager(RiskLimits(), journal_conn=conn, intent_conn=conn,
+                       scope=REF,
+                       forex_cfg=cfg_do_env({'ODT_FOREX_STAKE_USD': '2.35',
+                                             'ODT_FOREX_LIMITE_PERDA_DIARIA_USD': '10'}))
+    hoje = int(time.time() // 86400 * 86400)
+    _seed(conn, REF + ':forex:frxAUDUSD', '-6.00', hoje + 10)
+    # -6 - 0 reservado - 2.35 = -8.35: a 1a compra cabe.
+    assert runner._gate_3b_motivo(conn, risk, REF, tmp_path) is None
+    conn.execute(
+        "INSERT INTO order_intents(idempotency_key,scope,decision_id,"
+        "proposal_id,ask_price,created_ms,state) VALUES"
+        " ('k2',? ,2,'p2',2.35,?,'intent')",
+        (REF + ':forex:frxEURUSD', hoje * 1000))
+    # -6 - 2.35 - 2.35 = -10.7 estoura; com stake 1 (bug) daria -9 e liberaria.
+    assert runner._gate_3b_motivo(conn, risk, REF, tmp_path) == (
+        'limite_diario_forex_daily_reserved_exposure')
     conn.close()
 
 
