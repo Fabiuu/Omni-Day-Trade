@@ -9,6 +9,8 @@ EXTRAS = (
     'test_arquivos_rastreados_sem_git.py',
     'test_filtros_path_posix.py',
     'test_relay_contrato_schema.py',
+    'test_forex_host_context_roles.py',
+    'test_pin_opentelemetry_api.py',
 )
 
 

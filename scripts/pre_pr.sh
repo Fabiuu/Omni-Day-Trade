@@ -66,10 +66,17 @@ GUARDAS_ESTATICAS=(
   tests/test_guarda_lock_unico.py
   tests/test_guarda_lock_unico_coletor.py
   tests/test_guarda_partida_news_db.py
+  tests/test_guarda_pre_pr_nodeids_existem.py
   tests/test_guarda_pin_literal.py
   tests/test_guarda_stake_privado_sem_escrita.py
   tests/test_guarda_transport_legado_sem_import.py
   tests/test_relay_contrato_schema.py
+  tests/test_forex_host_context_roles.py
+  tests/test_pin_opentelemetry_api.py
+  tests/test_forex_demo_host.py::test_static_host_has_no_order_import_or_invocation
+  tests/test_forex_public_catalog_receipt.py::test_no_essential_asserts_and_import_surface
+  tests/test_panel_receiver_fixture.py::test_no_effect_imports
+  tests/test_personal_app_readiness.py::test_no_effect_import_surface
 )
 "$PY" -m pytest -q -p no:cacheprovider "${GUARDAS_ESTATICAS[@]}" || falha "guardas estaticas falharam"
 
