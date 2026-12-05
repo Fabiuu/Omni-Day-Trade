@@ -53,6 +53,7 @@ function resetEnv() {
   process.env.SUPABASE_URL = 'https://proj.supabase.co';
   process.env.SUPABASE_ANON_KEY = 'anon-teste';
   delete process.env.PANEL_BASE_URL;
+  process.env.PANEL_OWNER_EMAIL = 'dono@exemplo.com'; // v22x37d: dono vem do ambiente (16:28:31)
 }
 function reqGoogle() {
   return { url: 'https://painel/api/auth/google', cookies: makeJar(), nextUrl: { searchParams: { get: () => null } } };

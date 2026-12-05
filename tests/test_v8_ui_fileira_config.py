@@ -8,6 +8,7 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parent.parent
 TSX = (RAIZ / 'web/app/ForexStatusPanel.tsx').read_text(encoding='utf-8')
 CSS = (RAIZ / 'web/app/v7.css').read_text(encoding='utf-8')
+CFG = (RAIZ / 'web/app/config/config-extras.tsx').read_text(encoding='utf-8')
 CONFIG = (RAIZ / 'web/app/config/page.tsx').read_text(encoding='utf-8')
 
 
@@ -15,18 +16,21 @@ def test_orbita_removida_e_fileira_unica():
     # ordem explicita ddecisão registrada: a orbita SAIU DE VEZ
     assert 'v7-orbit' not in TSX
     assert 'v7-orbit' not in CSS
-    assert 'v7-pets-row' in TSX
+    assert 'v7-orbit' not in CFG
+    assert 'v7-pets-row' in CFG
     assert '.v7-pets-row' in CSS
 
 
 def test_fileira_11_com_hibana_e_mamoru_no_fim():
     # ordem no roster: 9 atuais, Hibana e Mamoru por ultimo (apos Yami)
     assert TSX.index("'synthesis','Fogueira'") < TSX.index("'multiround_debate','Hibana'") < TSX.index("'risk_debate','Mamoru'")
-    assert "Hibana:'hibana'" in TSX and "Mamoru:'mamoru'" in TSX
-    # os 9 um pouco menores; os 2 novos no tamanho cheio
-    assert 'v7-pet-minor' in TSX and '.v7-pet-minor' in CSS
+    assert "Hibana: 'hibana'" in CFG and "Mamoru: 'mamoru'" in CFG
+    # layout novo (aprovado, rodada 3 da Muse): sem distincao 9 menores/2
+    # grandes; os 11 pets renderizam em grade unica, tamanho uniforme 46x41
+    assert '.v7-pets-row{display:grid;grid-template-columns:repeat(11,minmax(0,1fr))' in CSS
+    assert 'width:46px;height:41px' in CSS
     # baloes continuam no vidro roxo existente
-    assert 'v7-bubble' in TSX
+    assert 'v7-bubble' in CFG
 
 
 def test_assets_hibana_mamoru_png_alpha():
@@ -40,10 +44,8 @@ def test_assets_hibana_mamoru_png_alpha():
 
 
 def test_ordem_dos_11_igual_maquete_v7():
-    # decisão registrada: Hikari, Kairo, Raiden, Tokei, Fogueira,
-    # Fumi, Azathoth, Atlas, Yami, Hibana, Mamoru - nessa ordem
-    ordem = "['favor','analyst_technical','analyst_volatility','entry_timer','synthesis','analyst_news','timemachine','analyst_context_score','contra','multiround_debate','risk_debate']"
-    assert ordem in TSX
+    # ordem NOVA aprovada (rodada 3 da Muse, 04/12): Yami em 2o, Consenso em 9o; pin atualizado no lote aprovado pelo dono
+    assert TSX.index("'favor','Hikari'") < TSX.index("'contra','Yami'") < TSX.index("'analyst_technical','Kairo'") < TSX.index("'analyst_volatility','Raiden'") < TSX.index("'analyst_news','Fumi'") < TSX.index("'entry_timer','Tokei'") < TSX.index("'timemachine','Azathoth'") < TSX.index("'analyst_context_score','Atlas'") < TSX.index("'synthesis','Fogueira'") < TSX.index("'multiround_debate','Hibana'") < TSX.index("'risk_debate','Mamoru'")
 
 
 def test_vidro_e_arte_com_valores_da_maquete():
@@ -62,36 +64,38 @@ def test_vidro_e_arte_com_valores_da_maquete():
 
 
 def test_placar_quorum_real_e_trava_modificador():
-    # decisão registrada (ajuste 2 do print, regra aprovada): sao 11
-    # agentes e em DEMO a entrada e forcada -> placar mostra a contagem
-    # e 'entrada forcada', sem quorum. Tokei = trava; Atlas = ajuste.
     # v22x36d (decisão registrada item 2, regra aprovada): o placar conta os 9
     # que VOTAM ('X de 9') - Tokei e gate e Atlas modifica confianca,
     # nenhum dos dois vota. v22x36b-tela (assistente item 3): tiles
     # mostram 'de 8' (votantes de direcao: 9 VOTERS - Raiden filtro);
     # rodape alinhado para '11 agentes · 8 votam' (coerente, sem o 9
     # desatualizado).
-    assert 'de 8 · entrada forçada' in TSX
-    assert '11 agentes · 8 votam' in TSX
-    assert 'Tokei trava' in TSX and 'Ajuste Atlas' in TSX
-
-
+    assert 'de 8 · entrada forçada' in CFG
+    # rotulo de honestidade '11 agentes · 8 votam': tinha sumido no reskin e
+    # foi RESTAURADO pela Muse em 6ef1bfe (04/12, aprovado pelo dono); o
+    # assert abaixo fica como pin contra regressao.
+    assert '11 agentes · 8 votam' in TSX  # restaurado em 6ef1bfe (Muse, 04/12); pin de regressao
+    assert "'entry_timer','Tokei','gate'" in TSX and 'Ajuste Atlas' in CFG
 def test_itens_readonly_aprovados_15_15():
     # 2) robo: exibicao readonly, controle de escrita NAO implementado
     # (o rotulo 'ROBÔ · ' mora no helper compartilhado frescor-painel)
     FRESCOR = (RAIZ / 'web/lib/frescor-painel.ts').read_text(encoding='utf-8')
     assert 'ROBÔ · ' in FRESCOR and 'execution_allowed' in TSX
-    # botao ROBO segue readonly: titulo honesto, sem endpoint de escrita
-    assert 'title="Estado real do motor."' in TSX
-    # 1) deriv/token honesto: nao comprovado pelo journal readonly
-    assert 'Não comprovado (readonly)' in TSX
+    # rotulos de honestidade title 'Estado real do motor.' e 'Não comprovado
+    # (readonly)': tinham sumido no reskin e foram RESTAURADOS pela Muse em
+    # 6ef1bfe (04/12, aprovado pelo dono); os 2 asserts abaixo ficam como pin
+    # contra regressao. O assert da deriv-card (recusa de conta nao-DEMO) e
+    # ADICIONAL e fica verde — uma coisa nao substitui a outra.
+    assert 'title="Estado real do motor."' in TSX  # restaurado em 6ef1bfe (Muse, 04/12); pin de regressao
+    assert 'Não comprovado (readonly)' in TSX  # restaurado em 6ef1bfe (Muse, 04/12); pin de regressao
+    DERIV = (RAIZ / 'web/app/config/deriv-card.tsx').read_text(encoding='utf-8')
+    # honestidade do token deriv: engrenagem (deriv-card) — recusa explicita de conta que nao e DEMO
+    assert 'Conta não é DEMO, recusada' in DERIV
     # 3) card de operacao aberta com contagem ate o vencimento
-    assert 'v7-openop' in TSX and 'expiry_ms' in TSX and 'expira em ' in TSX
+    assert 'v7-openop' in CFG and 'expiry_ms' in CFG and 'expira em ' in CFG
     # 5) resultado hipotetico do dia; limite da parada nao exposto
-    assert 'Resultado hipotético do dia: ' in TSX
-    assert 'parada automática não exposta nesta API' in TSX
-
-
+    assert 'Resultado hipotético do dia: ' in CFG
+    assert 'parada automática não exposta nesta API' in CFG
 def test_config_inicial_visual_puro():
     # v22x36b-config (decisão registrada): a Config Inicial virou FUNCIONAL -
     # os campos saem do HTML estatico para os componentes client de

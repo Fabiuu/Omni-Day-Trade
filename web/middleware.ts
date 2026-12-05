@@ -11,7 +11,7 @@
 // sem refresh (guards continuam exigindo getUser válido).
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { ACCESS_COOKIE, OWNER_EMAIL, REFRESH_COOKIE } from './lib/panel-auth';
+import { ACCESS_COOKIE, ownerEmail, REFRESH_COOKIE } from './lib/panel-auth';
 
 // Exp do JWT (sem verificar assinatura - a verificação real continua
 // sendo o getUser server-side nos guards; aqui é só para decidir se
@@ -46,8 +46,9 @@ export async function middleware(request: NextRequest) {
   let novoRefresh = '';
   try {
     const { data, error } = await sb.auth.refreshSession({ refresh_token: refresh });
-    const email = data?.user?.email?.toLowerCase();
-    if (error || !data?.session || email !== OWNER_EMAIL) {
+    const email = data?.user?.email;
+    const dono = ownerEmail();
+    if (error || !data?.session || !dono || (email || '').trim().toLowerCase() !== dono) {
       // Refresh inválido/expirado ou não é o dono: limpa os cookies.
       const res = NextResponse.next();
       res.cookies.set(ACCESS_COOKIE, '', { ...OPTS, maxAge: 0 });

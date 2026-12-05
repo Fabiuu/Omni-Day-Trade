@@ -4,7 +4,7 @@
 // não vazar se um e-mail existe.
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { OWNER_EMAIL } from '../../../../lib/panel-auth';
+import { ownerEmail } from '../../../../lib/panel-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,7 +21,8 @@ export async function POST(request: NextRequest) {
   } catch {
     return NextResponse.json({ detail: 'Pedido inválido' }, { status: 400 });
   }
-  if (email && email === OWNER_EMAIL) {
+  const dono = ownerEmail();
+  if (dono && email && email.trim().toLowerCase() === dono) {
     const base = (process.env.PANEL_BASE_URL || 'https://seu-painel.vercel.app').replace(/\/+$/, '');
     const sb = createClient(url, anon, { auth: { autoRefreshToken: false, persistSession: false } });
     try {

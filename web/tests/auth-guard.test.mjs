@@ -61,6 +61,7 @@ function resetEnv() {
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   delete process.env.ODT_RELAY_HMAC_SECRET;
   process.env.OMNIDAYT_DEMO_STOP_BRIDGE = '1';
+  process.env.PANEL_OWNER_EMAIL = 'dono@exemplo.com'; // v22x37d: dono vem do ambiente (16:28:31)
 }
 function reqSemSessao(headers = {}) {
   return {
