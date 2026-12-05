@@ -6,7 +6,7 @@ Input provider must recover current source observations, not copied old receipts
 import json
 from decimal import Decimal
 from engine.application.forex_decision_evidence import bind_decision_evidence
-from engine.application.forex_demo_dispatch_ledger import stake_gravado
+from engine.application.forex_demo_dispatch_ledger import stake_de_valor
 from engine.data.deriv_demo_readonly import DemoReadOnlySession
 from engine.risk.manager import RiskManager
 
@@ -53,7 +53,7 @@ async def prepare_demo_reservation(*,enabled=False,conn=None,quote_port=None,ris
         if row_stake is None:
             raise ReservationPreparationError('persisted_decision_missing')
         try:
-            stake=stake_gravado((None,)*8+(row_stake[0],))
+            stake=stake_de_valor(row_stake[0])
         except ValueError:
             raise ReservationPreparationError('invalid_stake')
         args=dict(args,stake_usd=stake)

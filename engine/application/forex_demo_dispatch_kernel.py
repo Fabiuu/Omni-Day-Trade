@@ -110,6 +110,8 @@ class DemoDispatchKernel:
             if (type(cc) is not dict or cc.get('cycle_id')!=self._cycle_id
                     or cc.get('current_cycle_id')!=self._cycle_id):
                 raise ValueError('dispatch_cycle_mismatch')
+        if 'stake_usd' in args and args['stake_usd']!=self._binding.stake_usd:
+            raise ValueError('stake_mismatch_binding')
         evidence=bind_dispatch_evidence(conn=self._conn,extra_symbols=self._extra,
                                         forex_symbols=self._forex,**dict(args,stake_usd=self._binding.stake_usd))
         data=json.loads(evidence.canonical_json)
