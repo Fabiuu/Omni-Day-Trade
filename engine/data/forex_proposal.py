@@ -89,6 +89,10 @@ class DerivForexProposal:
         # Bounded registry of issued quotes keyed by (symbol, side)
         self._issued: dict[tuple[str, str], Quote] = {}
 
+    @property
+    def stake_usd(self) -> Decimal:
+        return self._stake_usd
+
     def _snapshot(self) -> dict:
         """Call session_state, catch ordinary exceptions, return validated snapshot copy."""
         try:
@@ -403,3 +407,13 @@ class DerivForexProposal:
             raise ProposalError("invalid_quote_numbers")
 
         return quote.payout_total
+
+
+def check_adapter_stake(adapter, forex_stake_usd):
+    """Fail-closed: the session-frozen stake must be given and equal to the adapter stake."""
+    if forex_stake_usd is None:
+        raise ValueError("forex_stake_required")
+    if type(forex_stake_usd) is not Decimal:
+        raise ValueError("forex_stake_invalid")
+    if forex_stake_usd != adapter.stake_usd:
+        raise ValueError("stake_mismatch_adapter")

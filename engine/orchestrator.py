@@ -107,6 +107,7 @@ class Orchestrator:
         forex_payout_total_config=None,
         # Forex proposal adapter (optional, only when forex_directional_enabled)
         forex_proposal_adapter=None,
+        forex_stake_usd=None,
         forex_context_roles_enabled=False,
         forex_context_role_provider=None,
         forex_atlas_max_adjustment=0.05,
@@ -155,8 +156,11 @@ class Orchestrator:
         self.forex_cycle_input=forex_cycle_input
         self.forex_monotonic=forex_monotonic if forex_monotonic is not None else time.monotonic
         self._forex_phase_state={}
+        if forex_stake_usd is not None and type(forex_stake_usd) is not Decimal:
+            raise ValueError('forex_stake_invalid')
+        self.forex_stake_usd = forex_stake_usd
         # Forex proposal adapter (optional, only when forex_directional_enabled)
-        self.forex_proposal_adapter = None
+        self._forex_proposal_adapter = None
         if forex_directional_enabled:
             if forex_proposal_adapter is not None:
                 # Import only when forex is ON
@@ -260,6 +264,20 @@ class Orchestrator:
             except Exception as exc:
                 self._memory_blocked = True
         self._cycle_counter = time.time_ns() // 1_000_000  # único entre reinícios (idempotência do logger)
+
+    @property
+    def forex_proposal_adapter(self):
+        return self._forex_proposal_adapter
+
+    @forex_proposal_adapter.setter
+    def forex_proposal_adapter(self, adapter):
+        if adapter is not None:
+            from engine.data.forex_proposal import DerivForexProposal, check_adapter_stake
+            if type(adapter) is not DerivForexProposal:
+                raise ValueError('forex_proposal_adapter must be DerivForexProposal instance')
+            check_adapter_stake(adapter, getattr(self, 'forex_stake_usd', None))
+        self._forex_proposal_adapter = adapter
+
     async def collect_forex_votes(self, candidate, *, trusted_scope, eligible_symbols, contexts, monotonic=None, context_roles_enabled=False, context_role_inputs=None, extra_symbols=None, official_gate=None, vol_gate=None, tokei_factor=1.0, parallel_specialists=False, cycle_anchor_mono=None, parallel_concurrency=None, parallel_favor_contra=False, phase_timing=None, agent_timeout_s=None, stagger_specialists_s=None, phase_deadline_mono=None, phase_budget_s=None):
         # v22u (assistente item 1): timeout POR AGENTE — quem nao responde
         # ate o prazo vira abstencao (reason_code 'collect_timeout', conta
@@ -337,7 +355,7 @@ class Orchestrator:
             # coleta = envelope do smoke/journal). Default None = legado.
             return build_directional_vote(records, trusted_scope=trusted_scope,
                 eligible_symbols=eligible_symbols, received_mono=receipts, now_mono=clock(),
-                profile='forex_v1', trusted_stake=1, extra_symbols=extra_symbols,
+                profile='forex_v1', trusted_stake=(1 if getattr(self,'forex_stake_usd',None) is None else self.forex_stake_usd), extra_symbols=extra_symbols,
                 cycle_anchor_mono=cycle_anchor_mono)
         envelope()  # Validate trusted scope before any provider/memory call.
         if (type(contexts) is not dict or any(k not in AGENT_IDS or type(v) is not dict
@@ -514,7 +532,7 @@ class Orchestrator:
             raise ValueError('invalid_weight_diagnostic')
         args=dict(trusted_scope=trusted_scope,eligible_symbols=eligible_symbols,
                   received_mono=collected['received_mono'],now_mono=now_mono,
-                  profile='forex_v1',trusted_stake=1,extra_symbols=extra_symbols,
+                  profile='forex_v1',trusted_stake=(1 if getattr(self,'forex_stake_usd',None) is None else self.forex_stake_usd),extra_symbols=extra_symbols,
                   cycle_anchor_mono=cycle_anchor_mono)
         env=build_directional_vote(collected['records'],**args)
         selection=select(collected['records'],**args,policy_weights=tuple((a,'1') for a in AGENT_IDS),

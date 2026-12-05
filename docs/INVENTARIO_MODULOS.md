@@ -100,7 +100,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/jobs/ecosystem_health.py | 53 | ativo via script | importado por scripts/ecosystem_health.py | 1 | 1 | 1 |
 | engine/jobs/fixture_execution_report.py | 32 | ferramenta | nome de ferramenta/fixture | 0 | 1 | 0 |
 | engine/jobs/forex_context_demo.py | 49 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 11 | 2 |
-| engine/jobs/forex_demo_host.py | 654 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py, engine/jobs/forex_public_smoke.py | 2 | 10 | 4 |
+| engine/jobs/forex_demo_host.py | 660 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py, engine/jobs/forex_public_smoke.py | 2 | 12 | 4 |
 | engine/jobs/forex_public_smoke.py | 269 | ferramenta | nome de ferramenta/fixture | 0 | 1 | 0 |
 | engine/jobs/forex_shadow_queue.py | 589 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_demo_host.py, engine/storage/forex_shadow_json_export.py | 2 | 7 | 2 |
 | engine/jobs/hunter_shadow_rehearsal.py | 1262 | ferramenta | entrada propria | 0 | 1 | 2 |

@@ -10,6 +10,7 @@ from engine.jobs.backup import export_database_report
 from engine.ops.durable_json import OwnerLease
 from engine.orchestrator import Orchestrator, Mode
 from engine.storage.db import connect, log_journal
+from engine.data.stake_json import stake_json
 from engine.agents.forex_shadow_baselines import plan_baselines, settle_baselines
 from engine.jobs.forex_shadow_queue import ForexShadowQueue
 from engine.agents.forex_candle_shadow_settlement import VALID_TIE_POLICIES
@@ -188,6 +189,7 @@ def _build_baseline_record(plan, settled):
 async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=None, monotonic=None,
                          code_hash: str | None = None, forex_payout_total_config=DEFAULT_PAYOUT_PROXY,
                          forex_proposal_adapter=None,
+                         forex_stake_usd=None,
                          candle_tie_policy: str | None = None, shadow_jsonl_max_bytes: int = 10 * 1024 * 1024,
                          operation_json_enabled=False, operation_json_exporter=None,
                          forex_context_roles_enabled=False, forex_context_role_provider=None,
@@ -213,9 +215,12 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
     if operation_json_enabled and not callable(operation_json_exporter):
         raise ValueError('operation_json_exporter callable required')
     if forex_proposal_adapter is not None:
-        from engine.data.forex_proposal import DerivForexProposal
+        from engine.data.forex_proposal import DerivForexProposal, check_adapter_stake
         if type(forex_proposal_adapter) is not DerivForexProposal:
             raise ValueError('forex_proposal_adapter must be DerivForexProposal instance')
+        check_adapter_stake(forex_proposal_adapter, forex_stake_usd)
+    if forex_stake_usd is not None and type(forex_stake_usd) is not Decimal:
+        raise ValueError('forex_stake_invalid')
     live_quotes_observed = 0
     first_live_payout = None
     # Validate tie policy BEFORE any DB operations
@@ -330,6 +335,7 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
                 forex_monotonic=monotonic,
                 forex_payout_total_config=payout_config_value,
                 forex_proposal_adapter=forex_proposal_adapter,
+                forex_stake_usd=forex_stake_usd,
                 memory_account_ref=memory_account_ref,
                 forex_context_roles_enabled=forex_context_roles_enabled,
                 forex_context_role_provider=forex_context_role_provider,
@@ -352,7 +358,7 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
                 profit_is_estimate = False
 
             log_journal(conn, 'forex_demo_host_start', dict(
-                currency=CURRENCY, stake=STAKE, duration_s=DURATION_S, pairs=PAIRS, orders=False,
+            currency=CURRENCY, stake=(STAKE if forex_stake_usd is None else stake_json(forex_stake_usd)), duration_s=DURATION_S, pairs=PAIRS, orders=False,
                 context_roles_enabled=forex_context_roles_enabled,
                 atlas_max_adjustment=forex_atlas_max_adjustment,
                 payout_source=payout_source,
@@ -411,7 +417,7 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
                                 'execution_allowed': False,
                                 'hypothetical': True,
                                 'currency': CURRENCY,
-                                'stake': str(STAKE),
+                                'stake': str(STAKE if forex_stake_usd is None else forex_stake_usd.quantize(Decimal("0.01"))),
                                 'duration_s': DURATION_S,
                                 'environment': 'demo',
                                 'baselines': [

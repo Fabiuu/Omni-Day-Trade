@@ -156,7 +156,8 @@ def test_static_host_has_no_order_import_or_invocation():
                 else:  # len == 2, parameterized query
                     assert normalized in ("SELECT rowid, payload FROM journal WHERE kind='forex_directional_hold' AND rowid > ? ORDER BY rowid")
             else:assert name not in forbidden
-    assert set(imports)=={'pathlib','contextlib','sqlite3','engine.jobs.backup','engine.ops.durable_json','engine.orchestrator','engine.storage.db','engine.agents.forex_shadow_baselines','engine.jobs.forex_shadow_queue','engine.agents.forex_candle_shadow_settlement','json','os','inspect','decimal','engine.data.forex_proposal'}
+    # stake_json: funcao pura (Decimal -> int/float), sem caminho de ordem; fonte unica do JSON do stake.
+    assert set(imports)=={'pathlib','contextlib','sqlite3','engine.jobs.backup','engine.ops.durable_json','engine.orchestrator','engine.storage.db','engine.agents.forex_shadow_baselines','engine.jobs.forex_shadow_queue','engine.agents.forex_candle_shadow_settlement','json','os','inspect','decimal','engine.data.forex_proposal','engine.data.stake_json'}
     blocked=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='DisabledOrders')
     method=next(n for n in blocked.body if isinstance(n,ast.AsyncFunctionDef))
     assert len(method.body)==1 and isinstance(method.body[0],ast.Raise)
@@ -1061,7 +1062,7 @@ def proposal_fixture(payout='1.72'):
 @pytest.mark.asyncio
 async def test_host_adapter_no_quorum_does_not_claim_observed_quote(tmp_path):
     adapter,requests=proposal_fixture()
-    report,client=await run(tmp_path,forex_proposal_adapter=adapter,forex_payout_total_config=None)
+    report,client=await run(tmp_path,forex_proposal_adapter=adapter,forex_stake_usd=Decimal('1'),forex_payout_total_config=None)
     assert len(client.calls)==18 and requests==[]
     assert report['real_payout_filter_active'] is True and report['filter_mode']=='proposal'
     assert report['payout_is_live'] is False and report['live_quotes_observed']==0
@@ -1085,7 +1086,7 @@ async def test_host_adapter_tracks_only_observed_sanitized_quotes(tmp_path,monke
         return value
     report=await run_forex_demo(tmp_path,agents=agents,packet_provider=packet,
         clock=lambda:datetime.fromtimestamp(NOW,timezone.utc),monotonic=lambda:100.,
-        forex_proposal_adapter=adapter,forex_payout_total_config='100')
+        forex_proposal_adapter=adapter,forex_stake_usd=Decimal('1'),forex_payout_total_config='100')
     assert len(requests)==6 and report['live_quotes_observed']==3 and report['payout_is_live'] is True
     first=report['first_live_payout']
     assert first['symbol']=='frxEURUSD' and first['selected_side']=='CALL'
