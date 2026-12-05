@@ -4,6 +4,7 @@ All scope, receipt clocks and dependency versions come from trusted caller.
 Model/provider records supply observations only; cannot select their own scope.
 """
 from dataclasses import dataclass,field
+from decimal import Decimal
 import json,math,re
 VERSION='directional_vote_v2'
 AGENT_IDS=('favor','contra','analyst_technical','analyst_volatility','analyst_news','entry_timer','timemachine','analyst_context_score','synthesis','multiround_debate','risk_debate')
@@ -131,7 +132,12 @@ def build_directional_vote(agent_records,*,trusted_scope,eligible_symbols,receiv
  blocked pipeline contract. No legacy approve/reject conversion.
  """
  if type(profile) is not str or profile not in ('legacy','forex_v1'):raise DirectionalContractError('invalid_profile')
- if profile=='forex_v1' and (type(trusted_stake) not in (int,float) or trusted_stake!=1):raise DirectionalContractError('invalid_stake')
+ if profile=='forex_v1':
+  if type(trusted_stake) not in (int,float,Decimal):raise DirectionalContractError('invalid_stake')
+  try:
+   stake=trusted_stake if isinstance(trusted_stake,Decimal) else Decimal(str(trusted_stake))
+   if not stake.is_finite() or stake<=0:raise ValueError
+  except Exception:raise DirectionalContractError('invalid_stake') from None
  actions=FOREX_ACTION_ENUM if profile=='forex_v1' else ACTION_ENUM
  _bound({'records':agent_records,'scope':trusted_scope,'receipts':received_mono})
  if not _extra_ok(extra_symbols):raise DirectionalContractError('invalid_scope')

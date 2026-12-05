@@ -17,8 +17,8 @@ def test_default_idempotent_persistence_and_utc(conn):
     install_control(conn,'s',1000)
     assert state(conn)==dict(kill=False,loss_latched=False,utc_day=0)
     set_kill(conn,'s',1000,True)
-    with _tx(conn):assert observe_net(conn,'s',1000,Decimal('-10'))['loss_latched']
-    with _tx(conn):assert observe_net(conn,'s',1000,Decimal('99'))['loss_latched']
+    with _tx(conn):assert observe_net(conn,'s',1000,Decimal('-10'),limite_perda_diaria_usd=Decimal("10"))['loss_latched']
+    with _tx(conn):assert observe_net(conn,'s',1000,Decimal('99'),limite_perda_diaria_usd=Decimal("10"))['loss_latched']
     install_control(conn,'s',1000)
     path=conn.execute('PRAGMA database_list').fetchone()[2]
     other=sqlite3.connect(path,isolation_level=None)
@@ -36,7 +36,7 @@ def test_transaction_ownership_and_rollback(conn):
     install_control(conn,'s',1000)
     with pytest.raises(RuntimeError):read_control(conn,'s',1000)
     conn.execute('BEGIN IMMEDIATE')
-    observe_net(conn,'s',1000,-10)
+    observe_net(conn,'s',1000,-10,limite_perda_diaria_usd=Decimal("10"))
     assert conn.in_transaction
     with pytest.raises(RuntimeError):set_kill(conn,'s',1000,True)
     assert conn.in_transaction;conn.rollback()

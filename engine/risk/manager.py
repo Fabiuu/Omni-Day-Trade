@@ -5,6 +5,7 @@ import math
 import random
 import sqlite3
 from dataclasses import dataclass
+from decimal import Decimal
 
 from engine.execution.executor import require_intent_schema
 from engine.models import Decision
@@ -229,7 +230,7 @@ class RiskManager:
             reasons.append("intenção ativa no escopo: compra bloqueada")
         return not reasons, reasons
 
-    def check_forex_session(self, *, net_pnl_usd, reserved_usd, stake_usd=1):
+    def check_forex_session(self, *, net_pnl_usd, reserved_usd, stake_usd=1, limite_perda_sessao_usd=None):
         """Pure USD net/session bound, not account proof or an atomic reservation.
 
         Caller must bind DEMO account/session/day and verify the minimum stake.
@@ -246,23 +247,45 @@ class RiskManager:
             except (ValueError,OverflowError):raise ValueError('invalid_net_pnl') from None
         if type(reserved_usd) is not int or not 0<=reserved_usd<=2**53:
             raise ValueError('invalid_reserved_usd')
-        if type(stake_usd) not in (int,float) or stake_usd!=1:
-            raise ValueError('invalid_stake_usd')
+        if type(stake_usd) not in (int,float,Decimal):raise ValueError('invalid_stake_usd')
+        if isinstance(stake_usd,Decimal):
+            if not stake_usd.is_finite() or stake_usd<=0:raise ValueError('invalid_stake_usd')
+        else:
+            try:_validate_finite_float('stake_usd',stake_usd)
+            except (ValueError,OverflowError):raise ValueError('invalid_stake_usd') from None
+            if stake_usd<=0:raise ValueError('invalid_stake_usd')
+        if not isinstance(stake_usd,Decimal):stake_usd=Decimal(str(stake_usd))
+        limite=None
+        if limite_perda_sessao_usd is not None:
+            if type(limite_perda_sessao_usd) not in (int,float,Decimal):raise ValueError('invalid_limite_perda_sessao_usd')
+            if isinstance(limite_perda_sessao_usd,Decimal):
+                if not limite_perda_sessao_usd.is_finite() or limite_perda_sessao_usd<=0:raise ValueError('invalid_limite_perda_sessao_usd')
+                limite=limite_perda_sessao_usd
+            else:
+                try:_validate_finite_float('limite_perda_sessao_usd',limite_perda_sessao_usd)
+                except (ValueError,OverflowError):raise ValueError('invalid_limite_perda_sessao_usd') from None
+                if limite_perda_sessao_usd<=0:raise ValueError('invalid_limite_perda_sessao_usd')
+                limite=Decimal(str(limite_perda_sessao_usd))
         reasons=[]
         with localcontext() as ctx:
             ctx.prec=400
             net=Decimal(net_pnl_usd) if isinstance(net_pnl_usd, Decimal) else Decimal(str(net_pnl_usd))
-            if net<=-10:reasons.append('forex_session_net_loss_limit')
-            if net-Decimal(reserved_usd)-1 < -10:reasons.append('forex_session_reserved_exposure')
+            if limite is not None and net<=-limite:reasons.append('forex_session_net_loss_limit')
+            if limite is not None and net-Decimal(reserved_usd)*stake_usd-stake_usd < -limite:reasons.append('forex_session_reserved_exposure')
         return not reasons,reasons
 
-    def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None, on_fora_janela=None):
+    def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None, on_fora_janela=None, stake_usd=Decimal("1")):
         """Read existing F16 inside caller-owned write transaction, no commit.
 
         Scope strings are caller bindings, NOT broker/session authentication.
         Active unresolved stakes remain reserved across day/session boundaries.
         """
         from decimal import Decimal, InvalidOperation, localcontext
+        if type(stake_usd) not in (int,float,Decimal):raise ValueError('invalid_stake_usd')
+        try:
+            stake=stake_usd if isinstance(stake_usd,Decimal) else Decimal(str(stake_usd))
+            if not stake.is_finite() or stake<=0:raise ValueError
+        except Exception:raise ValueError('invalid_stake_usd') from None
         pairs=('frxEURUSD','frxGBPUSD','frxUSDJPY')
         # Opt-in Driver v15 (ensaios em sintetico 24/7): extra_symbols ADITIVO
         # aceita escopos de ativos como R_100 com os MESMOS controles (valores
@@ -297,7 +320,9 @@ class RiskManager:
             ctx.prec=400
             for scope,state,ask,created,profit,epoch,digest,status,contract_id,intent_key in rows:
                 if state=='resolved_no_buy':continue
-                if type(ask) not in (int,float) or ask!=1:raise ValueError('invalid_fixed_stake')
+                try:ask_value=Decimal(str(ask))
+                except Exception:raise ValueError('invalid_fixed_stake') from None
+                if type(ask) not in (int,float,Decimal) or not ask_value.is_finite() or ask_value!=stake:raise ValueError('invalid_fixed_stake')
                 if type(created) is not int or created<=0:raise ValueError('invalid_created_ms')
                 if state in ('intent','unknown','bought_unrecorded','bought'):
                     active.append(scope);continue
