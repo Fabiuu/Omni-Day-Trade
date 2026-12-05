@@ -1,4 +1,24 @@
-# HANDOFF - migracao do dev Codespace -> Cloud Shell (2026-12-04 ~20:30 EST / 22:30 BRT)
+# HANDOFF - migracao do dev Codespace -> Cloud Shell (atualizado 2026-12-04 21:15 EST / 23:15 BRT)
+
+Sem segredos, sem dados pessoais. Segredos (omni-keys.env, token Deriv, token GitHub, .env do FCC) so por scp/SSH, chmod 600, nunca no git, nunca em log ou chat.
+
+## ATUALIZACAO 21:15 EST (leia primeiro)
+Codespace (cota 100%, 23:06 BRT): conferido 21:11 EST, 2 worktrees limpos (main, ui-painel), stash 0, 0 commits so-locais (git log --branches --not --remotes vazio; cada branch local esta contida em pelo menos um remoto). Nada sem push. Nao apagar o Codespace antes do dono conferir tudo no GitHub.
+Branches no GitHub (SHA curto): main 4284347 | ui/painel-novo e82e4ed (PR #153) | handoff/cloudshell-20261204 (este doc) | wip/w31-patch 4ca9df2 | archive/feat-precisa-ok-gate 3d05157 | archive/feat70-reconcilia-recibo b9b4f6d | chore/bootstrap-sh 531ba32 (scripts/bootstrap.sh, sem PR ainda) | painel-producao-manual 22fa84d (fantasma da Quest: NUNCA apagar nem dar push).
+Arquivos fora do git do Codespace: repo PRIVADO Fabiuu/OmniDayT, branches archive/codespace-home-20261204 (6b27cc2) e archive/home-cloudshell-20261204 (4af35e0), gitleaks 0. O que NAO esta em git: backup de 182 MB do HOME do Cloud Shell antigo (Drive do dono, pasta "Omni Day T", subpasta cloudshell-home-bundle-20261204, 8 partes .part00-.part07, cat para remontar, md5 do tar e713880b) e assets do hidraup-apresentacao (Drive, pasta "Hidraup Arquivos").
+Ambiente novo (Cloud Shell, 2 vCPU, 7,8 GiB RAM, /home 4,8 GB: vigiar disco; acima de 85% limpar .next/cache e caches npm/pip):
+- Codex: CODEX_HOME=~/.codex-odt (login ChatGPT por device auth, fora de qualquer repo), binario em ~/.local/bin. Node v22 e uv em ~/.local. Um Codex so, dentro de tmux.
+- FCC: proxy Alishahryar1/free-claude-code v6.19.0 (uv tool) + support/fcc-compat-6.19.0/compat.patch aplicado (hashes originais conferidos, regression.py passou), em 127.0.0.1:8082, tmux "fcc", config ~/.fcc/.env (chmod 600, do Drive, nao vai pro git). Cadeia testada HTTP 200: deepseek-v4.1-flash (primario), glm-5.3-flash, minimax-m3.1-flash, groq qwen3.8-27b, kilo nemotron-3.5-lightning, kilo nemotron-3-ultra (garantido). Logs do FCC em ~/.fcc/logs e ~/logs-fcc.
+- Launcher com fallback nativo -> FCC (cota/429 do ChatGPT): ~/odt-launcher/odt_codex.py (estado ~/.odt-launcher, log ~/logs-odt/launcher-troca.log), fora de repo. codex_pronto.py original do dono preservado em ~/odt-launcher.
+- Repos: ~/Omni-Day-Trade (main) e ~/ui-painel (worktree ui/painel-novo), cada um com .venv; scripts/bootstrap.sh reproduz tudo. Token GitHub: ~/.segredos/gh_token (chmod 600, ja existente, nunca criar outro).
+- Dev dali em diante: Cloud Shell. ui/painel-novo segue la.
+PR #153 (ui/painel-novo e82e4ed): label precisa-ok posta pelo dono, so ele tira. CI verde exceto gate (design); junit B=0 (12837 testes, 0 falhas). Faltam so no Vercel/Production: PANEL_OWNER_EMAIL (dono confirmando; PANEL_BASE_URL ja criada). NOVO ITEM do #153 ANTES do merge: ODT_RELAY_HMAC_SECRET vazio tem que FALHAR FECHADO (web/lib/relay-real.ts e web/app/api/forex/relay/command/route.ts hoje usam `|| ''`): commit proprio, teste vermelho primeiro, mudar so o fail-closed, diff ao dono antes do push. Pendencias de PR do front (Muse): icones do rodape (6) so voltam se ligados a funcao real ja existente; nota de PR: pilula Backup depende de /api/backup/status do PC local (some no preview Vercel por falta de dado, honesto); velas esparsas = escala de preco, nao CSS.
+PRs abertos: #153 (painel), #155 (deps pip), #72 (release-please 1.1.0-beta.1), #43-#50 (dependabot).
+Quadro (so registrar): diagnostico completo do gate sem corte de 500 chars; launcher espacar episodios com mercado fechado; rc=6 por gate contar como "recusa do gate", nao erro. Mercado: Deriv fecha sexta ~15:55 EST (20:55 GMT) e reabre domingo 19:00 EST (2026-12-07 00:00 GMT); candles voltam la.
+Fila apos o #153: (1) HMAC fail-closed (acima), (2) PR do bootstrap.sh (diff ao dono; branch chore/bootstrap-sh ja pushada), (3) PR protecoes em REAL, (4) instalador final, depois o resto da lista abaixo.
+
+---- (abaixo: versao original de 20:30 EST, mantida como historico) ----
+
 
 Sem segredos, sem dados pessoais. Segredos (omni-keys.env, token Deriv, .env do FCC) so por scp/SSH, chmod 600, nunca no git.
 
