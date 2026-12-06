@@ -35,3 +35,74 @@ def test_rede_falhando_20x_nao_gera_halt_e_backoff_chega_ao_teto(tmp_path):
     esperas = [e['espera_s'] for e in _eventos(work, 'sem_rede')]
     assert esperas == [30.0, 60.0, 120.0, 240.0] + [300.0] * 16
     assert not (work / 'HALT_SISTEMA').exists()
+    assert _eventos(work, 'crash') == []
+
+
+
+def test_rede_volta_retoma_e_limpa_o_aviso_de_estado(tmp_path):
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    _cycle_log_gate(work, 'session_failed_rede')
+    rel = Relogio(1_000_000.0)
+    spawn = SpawnFalso(rel, rcs=[1, 1, 0])
+    d, _ = _loop(cfg, rel, spawn, sentinela=_para_apos(3, spawn, work))
+    assert d == 'stop'
+    assert len(spawn.chamadas) == 3
+    assert [e['espera_s'] for e in _eventos(work, 'sem_rede')] == [30.0, 60.0]
+    estado = json.loads(
+        (work / 'launcher-continuo-estado.json').read_text(encoding='utf-8')
+    )
+    assert 'rede' not in estado
+    assert estado['ultimo_terminal'] == spawn.chamadas[-1][0]
+
+
+def test_auth_falhando_gera_halt_com_motivo_apos_o_limite(tmp_path):
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    _cycle_log_gate(work, 'session_failed_auth')
+    rel = Relogio(1_000_000.0)
+    spawn = SpawnFalso(rel, rcs=[1] * 6)
+    d, motivo = _loop(cfg, rel, spawn)
+    assert (d, motivo) == ('halt', 'rate_limited')
+    assert len(spawn.chamadas) == 6
+    assert _eventos(work, 'sem_rede') == []
+    crashes = _eventos(work, 'crash')
+    assert crashes and all(
+        c['motivo'] == 'gate_reason=session_failed_auth' for c in crashes
+    )
+    assert (work / 'HALT_SISTEMA').exists()
+
+
+def test_backoff_reinicia_apos_episodio_bom(tmp_path):
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    _cycle_log_gate(work, 'session_failed_rede')
+    rel = Relogio(1_000_000.0)
+    spawn = SpawnFalso(rel, rcs=[1, 1, 0, 1, 0])
+    d, _ = _loop(cfg, rel, spawn, sentinela=_para_apos(5, spawn, work))
+    assert d == 'stop'
+    assert len(spawn.chamadas) == 5
+    esperas = [e['espera_s'] for e in _eventos(work, 'sem_rede')]
+    assert esperas == [30.0, 60.0, 30.0]
+
+
+def test_estado_mostra_sem_rede_durante_a_espera(tmp_path):
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    _cycle_log_gate(work, 'session_failed_rede')
+    rel = Relogio(1_000_000.0)
+    spawn = SpawnFalso(rel, rcs=[1, 0])
+    vistos = []
+
+    def dormir(segundos):
+        caminho = work / 'launcher-continuo-estado.json'
+        if segundos >= 30.0 and caminho.exists():
+            estado = json.loads(caminho.read_text(encoding='utf-8'))
+            vistos.append(estado.get('rede'))
+        rel.dormir(segundos)
+
+    d, _ = _loop(
+        cfg, rel, spawn, dormir=dormir, sentinela=_para_apos(2, spawn, work)
+    )
+    assert d == 'stop'
+    assert 'sem rede, tentando de novo' in vistos
