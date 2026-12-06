@@ -26,8 +26,15 @@ import os,sys,json,time,pathlib,hashlib
 root=pathlib.Path(sys.argv[1]);mode=sys.argv[2]
 context=json.loads((root/'parent-session.json').read_text())
 def write(name,value):
- data=json.dumps(value,separators=(',',':')).encode();fd=os.open(str(root/name),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+ # Publicacao atomica como o child real (staged .part + rename): o pai faz
+ # poll de existencia a cada 25ms e le o arquivo em seguida; escrita direta
+ # expoe o arquivo vazio entre open e flush, e sob carga o pai le b'' e o
+ # run falha com CATALOG_PROCESS_FAILED (flake #176, 0,371s, sem deadline).
+ data=json.dumps(value,separators=(',',':')).encode();part=root/(name+'.part')
+ fd=os.open(str(part),os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
  with os.fdopen(fd,'wb') as stream:stream.write(data)
+ if (root/name).exists():raise RuntimeError('duplicate publish')
+ os.rename(part,root/name)
 if mode=='startfail':raise SystemExit(4)
 if mode=='errdiag':write('child-error.json',dict(version=context['version'],stage='env',error_class='ImportError'));raise SystemExit(3)
 if mode=='errdiag-bad':write('child-error.json',dict(version=context['version'],stage='bogus',error_class='ImportError'));raise SystemExit(3)
