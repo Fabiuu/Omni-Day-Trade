@@ -523,3 +523,40 @@ async def test_duas_recusas_bom_duas_recusas_nao_para(tmp_path, monkeypatch, cap
     assert contador['n'] >= 5
     abortadas = _decisoes_abortadas(tmp_path / 'a.sqlite')
     assert len(abortadas) == 4
+
+
+@pytest.mark.asyncio
+async def test_recusa_de_stake_fecha_intents_sem_contrato_e_sem_compra(
+    tmp_path, monkeypatch, capsys
+):
+    _prepara_streak_para_divergir(monkeypatch)
+    borda = 1000800
+    feeds = {
+        simbolo: fx._BatchFeed([borda - 120], last_rx=borda - 33)
+        for simbolo in runner.PAIRS
+    }
+
+    code, buy_at, out = await fx._run_opcao_b(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        feeds=feeds,
+        rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
+        clock_start=borda - 30,
+    )
+
+    assert code is not None
+    assert buy_at == []
+
+    conexao = sqlite3.connect(tmp_path / 'a.sqlite')
+    try:
+        linhas = conexao.execute(
+            "SELECT state, contract_id FROM order_intents ORDER BY rowid"
+        ).fetchall()
+    finally:
+        conexao.close()
+
+    assert linhas
+    assert {state for state, _ in linhas} == {'resolved_no_buy'}
+    assert all(contract_id is None for _, contract_id in linhas)
+    assert len(_decisoes_abortadas(tmp_path / 'a.sqlite')) >= 1
