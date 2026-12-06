@@ -5,6 +5,7 @@ import pytest
 import sqlite3
 import tempfile
 from pathlib import Path
+from tests.helpers.db_real import abre_db_real
 
 _seq = iter(range(1, 1000))  # Contador global para bancos diferentes
 
@@ -19,60 +20,16 @@ def _mod():
 
 
 def _db_abertas(tmp_path, contratos):
-    """Cria sqlite tmp com as tabelas order_intents, decisions, signals."""
+    """Cria sqlite tmp com o schema real (order_intents, decisions, signals)."""
     db_path = tmp_path / f"test_{next(_seq)}.db"
-    conn = sqlite3.connect(db_path)
+    conn = abre_db_real(db_path)
     cursor = conn.cursor()
-    
-    
-    # Criar tabelas
-    cursor.execute("""
-        CREATE TABLE order_intents (
-            id INTEGER PRIMARY KEY,
-            contract_id INTEGER,
-            state TEXT,
-            decision_id INTEGER,
-            created_ms INTEGER
-        )
-    """)
-    
-    cursor.execute("""
-        CREATE TABLE decisions (
-            id INTEGER PRIMARY KEY,
-            conta TEXT,
-            direction TEXT,
-            signal_id INTEGER
-        )
-    """)
-    
-    cursor.execute("""
-        CREATE TABLE signals (
-            id INTEGER PRIMARY KEY,
-            symbol TEXT,
-            conta TEXT,
-            epoch INTEGER
-        )
-    """)
-    
-    # Inserir contratos de teste
-    for contrato in contratos:
-        cursor.execute("""
-            INSERT INTO order_intents (contract_id, state, decision_id, created_ms)
-            VALUES (?, ?, ?, ?)
-        """, (contrato['contract_id'], contrato['state'], contrato.get('decision_id'), 1701388800000))
-        
+    for n, contrato in enumerate(contratos, start=1):
+        cursor.execute("INSERT INTO order_intents (idempotency_key, scope, decision_id, proposal_id, ask_price, created_ms, state, contract_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (f"k{n}", f"scope-{n}", contrato.get('decision_id', 0), 'p', 1.0, 1701388800000, contrato['state'], contrato['contract_id']))
         if 'decision_id' in contrato:
-            cursor.execute("""
-                INSERT INTO decisions (id, conta, direction, signal_id)
-                VALUES (?, ?, ?, ?)
-            """, (contrato['decision_id'], contrato['conta'], contrato['direction'], contrato.get('signal_id')))
-        
+            cursor.execute("INSERT INTO decisions (id, signal_id, direction, payout, duration_s, approved, stake, reasons, conta) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)", (contrato['decision_id'], contrato.get('signal_id'), contrato['direction'], 0.8, 60, 1, 1, '[]', contrato['conta']))
         if 'signal_id' in contrato:
-            cursor.execute("""
-                INSERT INTO signals (id, symbol, conta, epoch)
-                VALUES (?, ?, ?, ?)
-            """, (contrato['signal_id'], contrato['symbol'], contrato['conta'], 1701388800000))
-    
+            cursor.execute("INSERT INTO signals (id, symbol, epoch, regime, indicators, conta) VALUES (?, ?, ?, ?, ?, ?)", (contrato['signal_id'], contrato['symbol'], 1701388800000, 'test', '{}', contrato['conta']))
     conn.commit()
     conn.close()
     return str(db_path)
@@ -305,14 +262,14 @@ def test_exposicao_moeda_5_call_passa_gbp_oposto():
 
 
 def test_liquidado_libera_moeda():
-    """Contrato frxEURUSD CALL DEMO com state 'won' não conta como exposição: nova CALL frxGBPUSD PASSA."""
+    """Contrato frxEURUSD CALL DEMO com state 'settled' não conta como exposição: nova CALL frxGBPUSD PASSA."""
     with tempfile.TemporaryDirectory() as tmp_dir:
         tmp_path = Path(tmp_dir)
         
-        # Ordem existente: CALL frxEURUSD com state 'won' (liquidada)
+        # Ordem existente: CALL frxEURUSD com state 'settled' (liquidada)
         contrato_existente = {
             'contract_id': 1,
-            'state': 'won',  # Liquidada, não conta para exposição
+            'state': 'settled',  # Liquidada, não conta para exposição
             'decision_id': 1,
             'signal_id': 1,
             'symbol': 'frxEURUSD',

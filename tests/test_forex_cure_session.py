@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from test_invalid_settlement_cura import _seed
+from tests.helpers.db_real import _seed
 
 
 @pytest.fixture

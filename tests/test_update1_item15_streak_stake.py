@@ -17,6 +17,7 @@ from engine.storage.flags_episodio import (
 from engine.storage.streak_stake import (
     FLAG_STREAK_STAKE, JANELA_EDGES, JANELA_S, PISO_USD, STREAK_GATILHO,
     aplica, le_flag_streak_stake)
+from tests.helpers.db_real import abre_db_real
 
 AGORA = 1_800_000_000
 
@@ -24,21 +25,12 @@ AGORA = 1_800_000_000
 def _conn(ops):
     """sqlite :memory: com decisions+orders; ops = lista (status,
     settle_s) da mais ANTIGA para a mais RECENTE (id crescente)."""
-    conn = sqlite3.connect(':memory:')
-    conn.execute('CREATE TABLE signals (id INTEGER PRIMARY KEY)')
-    conn.execute('CREATE TABLE decisions (id INTEGER PRIMARY KEY,'
-                 ' signal_id INTEGER, direction TEXT, payout REAL,'
-                 ' duration_s INTEGER, approved INTEGER, stake REAL,'
-                 ' reasons TEXT, conta TEXT)')
-    conn.execute('CREATE TABLE orders (id INTEGER PRIMARY KEY,'
-                 ' decision_id INTEGER, contract_id INTEGER,'
-                 ' buy_price REAL, epoch_open INTEGER, duration_s INTEGER,'
-                 ' status TEXT)')
-    conn.execute("INSERT INTO signals VALUES (1)")
+    conn = abre_db_real()
+    conn.execute("INSERT INTO signals(id,symbol,epoch,regime,indicators,conta) VALUES (1,'frxEURUSD',1,'test','{}','DEMO')")
     for i, (status, settle) in enumerate(ops, start=1):
-        conn.execute("INSERT INTO decisions VALUES (?,?,?,?,?,?,?,?,?)",
+        conn.execute("INSERT INTO decisions(id,signal_id,direction,payout,duration_s,approved,stake,reasons,conta) VALUES (?,?,?,?,?,?,?,?,?)",
                      (i, 1, 'CALL', 0.95, 60, 1, 1.0, '[]', 'DEMO'))
-        conn.execute("INSERT INTO orders VALUES (?,?,?,?,?,?,?)",
+        conn.execute("INSERT INTO orders(id,decision_id,contract_id,buy_price,epoch_open,duration_s,status) VALUES (?,?,?,?,?,?,?)",
                      (i, i, 1000 + i, 1.0, settle - 60, 60, status))
     return conn
 

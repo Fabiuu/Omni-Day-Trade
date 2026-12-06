@@ -1,7 +1,7 @@
 
 import pytest
 
-from test_invalid_settlement_cura import conn, _seed  # noqa: F401
+from tests.helpers.db_real import conn, _seed  # noqa: F401
 from engine.execution.buy_latch import RearmEvidence
 from test_forex_session_net_risk import risk
 from test_buy_latch_durable import _ro_result, _unknown_intent_with_latch

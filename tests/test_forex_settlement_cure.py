@@ -4,7 +4,7 @@ import time
 from decimal import Decimal
 
 
-from test_invalid_settlement_cura import conn, _seed  # noqa: F401
+from tests.helpers.db_real import conn, _seed  # noqa: F401
 
 
 CID = 555

@@ -1,6 +1,5 @@
 """v22x37zg: recibo e liquidacao recebem o stake real (default 1 identico)."""
 import json
-import sqlite3
 from decimal import Decimal
 
 import pytest
@@ -9,6 +8,7 @@ from engine.data.deriv_demo_reconciliation import (
     parse_demo_buy_receipt, parse_demo_profit_table,
     parse_demo_poc_settlement, DemoSettlementEvidence)
 from engine.application import forex_demo_dispatch_ledger as led
+from tests.helpers.db_real import abre_db_real
 
 REF = 'dot-' + 'a' * 32
 RES = 1800000000000
@@ -146,7 +146,7 @@ def test_poc_fora_de_ordem_pendente_antes_da_venda():
 
 # ---- ledger: stake por contrato -------------------------------------
 def _conn():
-    c = sqlite3.connect(':memory:')
+    c = abre_db_real()
     return c
 
 
