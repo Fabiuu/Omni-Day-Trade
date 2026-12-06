@@ -79,6 +79,10 @@ async def test_restart_com_perda_diaria_registra_latch_sem_negar_na_demo(tmp_pat
     # so serve para obter o escopo real (dot-<hmac>); o intent e trocado
     # por uma perda settled de -10 para a 2a nao colidir na chave.
     args,con,h,port,kwargs=setup(tmp_path);kwargs=persistent(kwargs)
+    from engine.risk.manager import RiskManager,RiskLimits
+    from engine.risk.forex_stake_cfg import cfg_do_env
+    risk10=lambda:RiskManager(RiskLimits(),allow_fixture_no_intent_conn=True,forex_cfg=cfg_do_env({'ODT_FOREX_LIMITE_PERDA_DIARIA_USD':'10'}))  # limite diario 10 EXPLICITO (padrao e sem limite)
+    kwargs['risk']=risk10()
     await port.connect_and_verify()
     await prepare_demo_reservation(**kwargs)
     sid,start=con.execute('SELECT control_session_id,session_start_ms FROM forex_risk_sessions').fetchone()
@@ -90,9 +94,9 @@ async def test_restart_com_perda_diaria_registra_latch_sem_negar_na_demo(tmp_pat
     h=Harness();port=h.adapter();await port.connect_and_verify()
     kwargs.update(conn=con,quote_port=port)
     try:
-        result=await prepare_demo_reservation(**kwargs)
-        assert result['status']=='local_intent_reserved_no_dispatch'
-        assert con.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==1
+        # limite diario MANUAL (10) configurado bloqueia a reserva (ordem do dono 03:10)
+        with pytest.raises(ValueError,match='forex_daily_net_loss_limit'):await prepare_demo_reservation(**kwargs)
+        assert con.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==0
         assert con.execute('SELECT loss_latched FROM forex_control WHERE session_id=?',(sid,)).fetchone()[0]==1
         assert con.execute('SELECT control_session_id,session_start_ms FROM forex_risk_sessions').fetchone()==(sid,start)
         assert all('buy' not in request for socket in h.sockets for request in socket.sent)

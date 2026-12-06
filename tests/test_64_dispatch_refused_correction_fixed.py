@@ -19,6 +19,7 @@ import hashlib
 import sqlite3
 import tempfile
 import time
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -81,7 +82,7 @@ def test_dispatch_refused_resolved_no_buy():
         binding = ReservedDemoIntent(key=key, scope=scope,
                                      proposal_id='test_proposal',
                                      symbol=SYMBOL, decision_row=row,
-                                     created_ms=now_ms)
+                                     created_ms=now_ms, stake_usd=Decimal('1'))
 
         result = persist_demo_corte_no_buy(conn, binding=binding, context=ctx,
                                            now_ms=now_ms, forex_symbols=fx)

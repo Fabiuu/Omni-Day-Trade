@@ -87,6 +87,10 @@ async def test_guards_pausa_automatica_nao_negam_dispatch_na_demo(tmp_path,mode)
     # streak e limite diario NAO bloqueiam a DEMO - a reserva passa e
     # NENHUM buy sai; o loss_latched segue registrado (observabilidade).
     args,con,h,port,kwargs=setup(tmp_path);await port.connect_and_verify()
+    from engine.risk.manager import RiskManager,RiskLimits
+    from engine.risk.forex_stake_cfg import cfg_do_env
+    risk10=lambda:RiskManager(RiskLimits(),allow_fixture_no_intent_conn=True,forex_cfg=cfg_do_env({'ODT_FOREX_LIMITE_PERDA_DIARIA_USD':'10'}))  # limite diario 10 EXPLICITO (padrao e sem limite)
+    if mode=='daily_loss':kwargs['risk']=risk10()
     if mode=='pause':
         con.execute('UPDATE forex_streak_state SET streak=5,pause_until_ms=? WHERE session_id=?',(NOW+3600000,'s'))
     else:
@@ -99,6 +103,14 @@ async def test_guards_pausa_automatica_nao_negam_dispatch_na_demo(tmp_path,mode)
         con.execute('DELETE FROM order_intents')
         con.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state,settle_profit,settle_epoch,settle_digest,settle_status) VALUES('prior',?,99,'p0',1,?,'settled','-10',?,'synthetic','lost')",(scope,NOW-1000,NOW//1000))
     try:
+        if mode=='daily_loss':
+            # limite diario MANUAL (10) configurado bloqueia a reserva (ordem do dono 03:10)
+            with pytest.raises(ValueError,match='forex_daily_net_loss_limit'):await prepare_demo_reservation(**kwargs)
+            assert con.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==0
+            assert not con.in_transaction
+            assert all('buy' not in r for ws in h.sockets for r in ws.sent)
+            assert con.execute("SELECT loss_latched FROM forex_control WHERE session_id='s'").fetchone()[0]==1
+            return
         await prepare_demo_reservation(**kwargs)
         assert con.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==1
         assert not con.in_transaction

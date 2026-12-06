@@ -1,4 +1,5 @@
 from dataclasses import FrozenInstanceError
+from decimal import Decimal
 import json
 import pytest
 from engine.application.forex_decision_evidence import bind_decision_evidence,SourceStamp,VOTERS
@@ -18,7 +19,8 @@ def fixture():
         broker_market_open=True,usd_context=dict(available=True,label='PROXY',**{'return':.01},
             as_of_epoch=NOW/1000,previous_epoch=NOW/1000-60),max_age_s=120)
     return dict(conn=con,decision_id=1,scope=scope,records=records,received_mono={a:100 for a in VOTERS},
-        now_mono=100,source_stamps=sources,role_inputs=roles,now_ms=NOW,entry_ms=NOW+30000,candle_asof_ms=NOW)
+        now_mono=100,source_stamps=sources,role_inputs=roles,now_ms=NOW,entry_ms=NOW+30000,candle_asof_ms=NOW,
+        stake_usd=Decimal("1"))
 
 
 def test_nine_votes_two_readings_and_exact_row_immutable_non_authority():

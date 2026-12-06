@@ -14,7 +14,7 @@ async def test_f16_tie_zero_is_neither_win_nor_loss_and_no_net_change(tmp_path,p
     con.execute("UPDATE order_intents SET state='settled',settle_profit=?,settle_status='tie',settle_epoch=?,settle_digest=?",(profit,NOW//1000,'a'*64))
     with _tx(con):
         state=risk().forex_intent_exposure(con,pair_scopes=dict(ctx.pair_scopes),session_start_ms=ctx.session_start_ms,day_start_ms=NOW//86400000*86400000)
-    assert Decimal(state['net_pnl_usd'])==0 and state['reserved_usd']==0
+    assert Decimal(state['net_pnl_usd'])==0 and state['reserved_count']==0
     record_settlement(con,session_id=ctx.control_session_id,event_id='loss',symbol=binding.symbol,settled_ms=NOW,profit=Decimal('-1'))
     record_settlement(con,session_id=ctx.control_session_id,event_id='tie',symbol=binding.symbol,settled_ms=NOW+1,profit=Decimal(profit))
     assert con.execute('SELECT streak,pause_until_ms FROM forex_streak_state WHERE session_id=?',(ctx.control_session_id,)).fetchone()==(1,0)

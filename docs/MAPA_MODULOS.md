@@ -222,6 +222,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/selection_indicators.py` [sem-import]: Indicadores sobre páginas servidas pelo runtime de seleção (frente D, v3).
 - `engine/data/selection_receipt_store.py` [sem-import]: Hook P1 TRANSACIONAL para o recibo de seleção (preparatório, offline).
 - `engine/data/source_registry.py`: Registry of data sources with terms status and enabled defaults.
+- `engine/data/stake_json.py`: Fonte unica do JSON canonico do stake: int quando inteiro (1, nunca 1.0), float caso contrario.
 - `engine/data/stooq_fng.py`: v22x36f Stooq/F&G (DONO, fila; ordem assistente):
 - `engine/data/stream/core.py`: Núcleo do stream público: registry de assinaturas, validação de entrada
 - `engine/data/stream/data.py`: Dados do stream: writer SQLite em lote (contagem OU prazo), agregador
@@ -344,6 +345,9 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/risk/forex_control.py`: Offline persistent controls. Caller supplies isolated DB, not account proof.
 - `engine/risk/forex_persistent_session.py`: Explicit isolated-DB startup binding. No client/auth/order/automatic restart.
 - `engine/risk/forex_settlement.py`: Offline observer for a canonical F16 settlement in the caller's transaction.
+- `engine/risk/forex_stake_cfg.py`: Cfg congelada da sessao forex (stake decimal ate 2 casas e limites de perda manuais opcionais), minimo Deriv resolvido (contracts_for/proposal/reserva) e avisos de log. Unica fonte da stake: launcher, RiskManager e executor leem daqui. Sem rede, sem ordem.
+- `engine/risk/stake_regra.py`: Regra unica do valor do stake (Decimal, finito, maior que zero, no maximo 2 casas pelo VALOR; usd_positivo tambem usada pelo cfg). Usada por forex_decision_quote, ledger/stake_gravado e resolve_reserva_orfa. Sem rede, sem ordem.
+- `engine/risk/forex_perda_dia.py`: Net do dia da conta (Decimal; soma de settle_profit liquidado desde 00:00 de America/Sao_Paulo), inicio do dia BRT e ref unico da conta a partir de pair_scopes (fail-closed, log em stderr). Usado pelo RiskManager.check_forex_limite_diario (reserva e UNKNOWN) e pelo gate 3B.
 - `engine/risk/forex_streak.py`: Offline observed-settlement order, not broker order or account authority.
 - `engine/risk/forex_strict_database.py` [sem-import]: Explicit new DEMO risk DB provisioning and strict restart, no host wiring.
 - `engine/risk/manager.py`: Gerente de risco: regras duras que nenhum agente quebra.

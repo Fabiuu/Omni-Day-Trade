@@ -1,6 +1,7 @@
 import builtins,json
 from types import SimpleNamespace
 from unittest.mock import Mock,AsyncMock
+from decimal import Decimal
 import pytest
 from engine.orchestrator import Orchestrator
 from test_forex_vote_stages import setup
@@ -8,7 +9,7 @@ from test_directional_selection import S
 
 
 def enabled():
-    orch,client,contexts=setup()
+    orch,client,contexts=setup(forex_stake_usd=Decimal('1'))
     orch.conn.execute("CREATE TABLE journal(ts,kind,payload)")
     orch.forex_directional_enabled=True;orch.duration_s=900;orch.symbols=['frxEURUSD'];orch.allowed_symbols=frozenset(['frxEURUSD'])
     candidate=SimpleNamespace(signal=SimpleNamespace(symbol='frxEURUSD'),duration_s=900)

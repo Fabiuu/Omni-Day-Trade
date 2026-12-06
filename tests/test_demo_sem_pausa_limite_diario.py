@@ -4,6 +4,7 @@
 # kill_switch (set_kill manual/PARAR TUDO do dono) CONTINUA bloqueando
 # - nao e pausa automatica, e o stop do dono.
 import sqlite3
+from decimal import Decimal
 
 import pytest
 
@@ -13,6 +14,8 @@ from engine.risk.forex_control import (install_control, observe_net,
 from engine.risk.forex_streak import install_streak
 from test_forex_intent_exposure import PAIRS
 from test_forex_session_net_risk import risk
+from engine.risk.forex_stake_cfg import ForexCfg
+from engine.risk.manager import RiskManager, RiskLimits
 
 DAY = 86_400_000
 
@@ -27,13 +30,17 @@ def _conn(tmp_path):
     return c
 
 
-def _reserve(c, **kwargs):
+def _reserve(c, *, daily_limit=False, **kwargs):
     args = dict(pair_scopes=PAIRS, session_start_ms=DAY + 1000,
                 day_start_ms=DAY, symbol='frxEURUSD', decision_id=1,
                 proposal_id='p', created_ms=DAY + 2000,
                 control_session_id='s')
     args.update(kwargs)
-    return risk().reserve_forex_intent(c, **args)
+    manager = risk()
+    if daily_limit:
+        manager = RiskManager(RiskLimits(), allow_fixture_no_intent_conn=True,
+                              forex_cfg=ForexCfg(Decimal("1"), Decimal("10"), Decimal("10")))
+    return manager.reserve_forex_intent(c, **args)
 
 
 def test_loss_latched_registrado_mas_nao_bloqueia(tmp_path):
@@ -41,12 +48,15 @@ def test_loss_latched_registrado_mas_nao_bloqueia(tmp_path):
     try:
         # Perda diaria alem do limiar (-10): observe_net LATCHA.
         with _tx(c):
-            st = observe_net(c, 's', DAY + 1500, -15)
+            st = observe_net(c, 's', DAY + 1500, -15,
+                             limite_perda_diaria_usd=Decimal("10"))
         assert st['loss_latched'] is True
         with _tx(c):
             assert read_control(c, 's', DAY + 1600)['loss_latched'] is True
-        # ...mas a reserva PASSA: na DEMO nao ha pausa por limite diario.
-        assert _reserve(c) == 'eur:decision:1'
+        # ...a reserva PASSA porque a perda REAL de hoje (intents liquidadas) e 0: o latch so
+        # registra; quem bloqueia e a perda real contra o limite manual (ordem do dono 03:10).
+        acc = {k: 'dot-t:forex:' + v for k, v in PAIRS.items()}
+        assert _reserve(c, daily_limit=True, pair_scopes=acc) == acc['frxEURUSD'] + ':decision:1'
     finally:
         c.close()
 

@@ -41,7 +41,7 @@ async def test_atomic_terminal_idempotent_risk_and_outbox_no_phantom_order(tmp_p
     streak=con.execute('SELECT streak FROM forex_streak_state WHERE session_id=?',(ctx.control_session_id,)).fetchone()[0]
     assert streak=={'WIN':0,'LOSS':2,'TIE':1}[status]
     with _tx(con):exposure=risk().forex_intent_exposure(con,pair_scopes=dict(ctx.pair_scopes),session_start_ms=ctx.session_start_ms,day_start_ms=NOW//86400000*86400000)
-    assert Decimal(exposure['net_pnl_usd'])==Decimal(profit) and exposure['reserved_usd']==0
+    assert Decimal(exposure['net_pnl_usd'])==Decimal(profit) and exposure['reserved_count']==0
     assert con.execute("SELECT count(*) FROM sqlite_master WHERE name='orders'").fetchone()[0]==0
     assert con.execute('SELECT settle_status FROM order_intents').fetchone()[0]=={'WIN':'won','LOSS':'lost','TIE':'tie'}[status]
     path=con.execute('PRAGMA database_list').fetchone()[2];con.close();con=sqlite3.connect(path,isolation_level=None);kw['conn']=con

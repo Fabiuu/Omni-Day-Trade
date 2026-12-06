@@ -97,18 +97,22 @@ def test_primeira_chamada_nao_espera_conexao():
         fake = FakeSession(connect_event=event)
         factory = _factory([fake])
         mgr = mod.CureSessionManager(factory, monotonic=Clock(), connect_timeout_s=1)
-        start = time.monotonic()
-        with pytest.raises(mod.CureSessaoIndisponivel):
-            await mgr._proposal_open_contract_message(1)
-        elapsed = time.monotonic() - start
-        assert elapsed < .2, f'elapsed real={elapsed!r}'
+        task = asyncio.ensure_future(mgr._proposal_open_contract_message(1))
+        for _ in range(50):
+            if task.done():
+                break
+            await asyncio.sleep(0)
+        assert task.done(), 'primeira chamada ficou esperando a conexao'
+        assert not event.is_set(), 'event nao deveria estar setado'
         assert mgr.connects == 1, f'connects real={mgr.connects!r}'
+        with pytest.raises(mod.CureSessaoIndisponivel):
+            task.result()
         event.set()
         await _ceder()
         result = await mgr._proposal_open_contract_message(1)
         assert result == ({'raw': 1}, 17), f'result real={result!r}'
         await mgr.aclose()
-    asyncio.run(scenario())
+    asyncio.run(asyncio.wait_for(scenario(), timeout=5))
 
 
 def test_no_maximo_1_connect_por_60s():

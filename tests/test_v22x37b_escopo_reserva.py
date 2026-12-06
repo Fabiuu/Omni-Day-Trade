@@ -9,6 +9,7 @@
 # reservation_refused por persisted_decision_not_demo_quote_scope.
 import sqlite3
 import types
+from decimal import Decimal
 
 import pytest
 
@@ -53,9 +54,10 @@ def test_decisao_forcada_nao_major_passa_com_forex_symbols():
     sid, did = runner._persist_decision(
         conn, symbol='frxAUDCHF', direction='CALL', payout=1.9,
         epoch=1795613340, now_ms=1795613340000, quorum='nao',
-        desempate='confianca')
+        desempate='confianca', stake_usd=Decimal('1'))
     row = _decision(conn, did,
-                    forex_symbols=frozenset({'frxAUDCHF'}))
+                    forex_symbols=frozenset({'frxAUDCHF'}),
+                    stake_usd=Decimal('1'))
     assert row[2] == 'frxAUDCHF' and row[4] == 'CALL'
 
 
@@ -63,9 +65,9 @@ def test_cruzado_jpy_passa_com_forex_symbols():
     conn = _conn()
     sid, did = runner._persist_decision(
         conn, symbol='frxAUDJPY', direction='PUT', payout=1.8,
-        epoch=1795613340, now_ms=1795613340000, quorum='nao')
+        epoch=1795613340, now_ms=1795613340000, quorum='nao', stake_usd=Decimal('1'))
     row = _decision(conn, did,
-                    forex_symbols=frozenset({'frxAUDJPY'}))
+                    forex_symbols=frozenset({'frxAUDJPY'}), stake_usd=Decimal('1'))
     assert row[2] == 'frxAUDJPY' and row[4] == 'PUT'
 
 
@@ -73,9 +75,9 @@ def test_mesma_decisao_sem_forex_symbols_e_recusada():
     conn = _conn()
     sid, did = runner._persist_decision(
         conn, symbol='frxAUDCHF', direction='CALL', payout=1.9,
-        epoch=1795613340, now_ms=1795613340000, quorum='nao')
+        epoch=1795613340, now_ms=1795613340000, quorum='nao', stake_usd=Decimal('1'))
     with pytest.raises(QuotePreparationError) as ei:
-        _decision(conn, did)
+        _decision(conn, did, stake_usd=Decimal('1'))
     assert 'not_demo_quote_scope' in str(ei.value)
 
 
@@ -83,12 +85,12 @@ def test_forex_symbols_valida_formato():
     conn = _conn()
     sid, did = runner._persist_decision(
         conn, symbol='frxAUDCHF', direction='CALL', payout=1.9,
-        epoch=1795613340, now_ms=1795613340000)
+        epoch=1795613340, now_ms=1795613340000, stake_usd=Decimal('1'))
     with pytest.raises(QuotePreparationError) as ei:
-        _decision(conn, did, forex_symbols=frozenset({'R_100'}))
+        _decision(conn, did, forex_symbols=frozenset({'R_100'}), stake_usd=Decimal('1'))
     assert 'invalid_forex_symbols' in str(ei.value)
     with pytest.raises(QuotePreparationError):
-        _decision(conn, did, forex_symbols={'frxAUDCHF'})
+        _decision(conn, did, forex_symbols={'frxAUDCHF'}, stake_usd=Decimal('1'))
 
 
 def test_extra_symbols_frx_segue_recusado():
@@ -96,9 +98,9 @@ def test_extra_symbols_frx_segue_recusado():
     conn = _conn()
     sid, did = runner._persist_decision(
         conn, symbol='frxAUDCHF', direction='CALL', payout=1.9,
-        epoch=1795613340, now_ms=1795613340000)
+        epoch=1795613340, now_ms=1795613340000, stake_usd=Decimal('1'))
     with pytest.raises(QuotePreparationError) as ei:
-        _decision(conn, did, extra_symbols=frozenset({'frxAUDCHF'}))
+        _decision(conn, did, extra_symbols=frozenset({'frxAUDCHF'}), stake_usd=Decimal('1'))
     assert 'invalid_extra_symbols' in str(ei.value)
 
 
@@ -106,6 +108,6 @@ def test_decisao_aprovada_major_passa_sem_widening():
     conn = _conn()
     sid, did = runner._persist_decision(
         conn, symbol='frxEURUSD', direction='PUT', payout=1.9,
-        epoch=1795613340, now_ms=1795613340000)
-    row = _decision(conn, did)
+        epoch=1795613340, now_ms=1795613340000, stake_usd=Decimal('1'))
+    row = _decision(conn, did, stake_usd=Decimal('1'))
     assert row[2] == 'frxEURUSD' and row[4] == 'PUT'

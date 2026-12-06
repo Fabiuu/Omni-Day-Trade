@@ -38,7 +38,8 @@ def observe_forex_settlement_in_tx(conn,risk,*,control_session_id,pair_scopes,
     # Existing projection validates schema, all three scopes and settlement fields.
     exposure=risk.forex_intent_exposure(conn,pair_scopes=pair_scopes,
         session_start_ms=session_start_ms,day_start_ms=day_start_ms,
-        extra_symbols=extra_symbols,forex_symbols=forex_symbols)
+        extra_symbols=extra_symbols,forex_symbols=forex_symbols,
+        stake_usd=risk.forex_cfg.stake_usd)
     row=conn.execute('SELECT scope,state,contract_id,created_ms,settle_profit,settle_epoch,settle_digest FROM order_intents WHERE idempotency_key=?',(idempotency_key,)).fetchone()
     if row is None:raise ValueError('missing_settlement')
     scope,state,cid,created,profit,epoch,evidence=row
@@ -52,7 +53,8 @@ def observe_forex_settlement_in_tx(conn,risk,*,control_session_id,pair_scopes,
     if day_start_ms!=observed_ms//MS_PER_DAY*MS_PER_DAY or settled_ms//MS_PER_DAY!=observed_ms//MS_PER_DAY:
         raise ValueError('late_cross_day_settlement')
     # No intermediate commit. Any downstream error must roll back the caller.
-    ctrl=observe_net(conn,control_session_id,observed_ms,Decimal(exposure['net_pnl_usd']))
+    ctrl=observe_net(conn,control_session_id,observed_ms,Decimal(exposure['net_pnl_usd']),
+        limite_perda_diaria_usd=risk.forex_cfg.limite_perda_diaria_usd)
     streak=record_settlement_in_tx(conn,session_id=control_session_id,event_id=idempotency_key,
         symbol=symbol,settled_ms=settled_ms,profit=amount,extra_symbols=extra_symbols,
         forex_symbols=forex_symbols)

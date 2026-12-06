@@ -4,6 +4,7 @@ Source receipts and policy TTLs are caller-grounded observations, not provider
 identity/authenticity proof. A frozen binding never sets purchase_allowed=True.
 """
 from dataclasses import dataclass,field
+from decimal import Decimal
 import hashlib
 import json
 from engine.agents.directional_contract import AGENT_IDS
@@ -83,7 +84,7 @@ def _bind_decision_evidence(*,conn,decision_id,scope,records,received_mono,now_m
         source_stamps,role_inputs,now_ms,entry_ms,candle_asof_ms,dispatch_window,
         extra_symbols=None,cycle_anchor_mono=None,cycle_context=None,
         forced_quorum_demo96=None,forex_symbols=None,official_gate=None,
-        vol_gate=None, tokei_factor=1.0):
+        vol_gate=None, tokei_factor=1.0, stake_usd):
     """No I/O except exact DB SELECT. Validate again at every later boundary.
 
     Timing reproduces existing runner's final60s/candle60s limits only.
@@ -101,6 +102,8 @@ def _bind_decision_evidence(*,conn,decision_id,scope,records,received_mono,now_m
             and all(type(s) is str and s.startswith('frx')
                     for s in forex_symbols))):
         raise EvidenceBindingError('invalid_forex_symbols')
+    if type(stake_usd) is not Decimal or not stake_usd.is_finite() or stake_usd<=0:
+        raise EvidenceBindingError('invalid_stake')
     valid_times=all(_int(v) for v in (now_ms,entry_ms,candle_asof_ms))
     # v22d (decisão registrada, opcao B; registro:19; dono
     # 09:31:29/09:31:47): com cycle_context o DISPATCH vale na borda
@@ -112,7 +115,7 @@ def _bind_decision_evidence(*,conn,decision_id,scope,records,received_mono,now_m
     if not in_window or not 0<=now_ms-candle_asof_ms<=60000:
         raise EvidenceBindingError('final_timing_invalid')
     row=_decision(conn,decision_id,extra_symbols=extra_symbols,
-                  forex_symbols=forex_symbols)
+                  forex_symbols=forex_symbols,stake_usd=stake_usd)
     if (type(scope) is not dict or scope.get('decision_id')!=str(row[0])
             or scope.get('signal_id')!=str(row[1]) or scope.get('symbol')!=row[2]
             or not _int(scope.get('evidence_asof_ms')) or scope['evidence_asof_ms']>now_ms):
@@ -167,7 +170,7 @@ def _bind_decision_evidence(*,conn,decision_id,scope,records,received_mono,now_m
         selection = None
     else:
         args=dict(trusted_scope=scope,eligible_symbols=frozenset({row[2]}),received_mono=received_mono,
-            now_mono=now_mono,policy_weights=tuple((a,'1') for a in AGENT_IDS),profile='forex_v1',trusted_stake=1,
+            now_mono=now_mono,policy_weights=tuple((a,'1') for a in AGENT_IDS),profile='forex_v1',trusted_stake=stake_usd,
             extra_symbols=extra_symbols,cycle_anchor_mono=cycle_anchor_mono,
             **{k:scope.get(k) for k in ('weight_version','config_version','memory_version')})
         selection=select(records,**args)

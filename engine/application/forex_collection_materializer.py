@@ -31,10 +31,13 @@ def _tx(conn):
 
 
 class ObservedForexCapture:
-    def __init__(self,conn,*,cycle_journal=None):
+    def __init__(self,conn,*,cycle_journal=None,stake_usd=Decimal("1")):
+        if type(stake_usd) is not Decimal or not stake_usd.is_finite() or stake_usd<=0:
+            raise ValueError('invalid_stake')
         self.conn=conn
         self._pending={}
         self._cycles=cycle_journal
+        self._stake_usd=stake_usd
 
     def begin(self,packet,*,now_ms,now_mono,cycle_anchor_mono=None):
         if (type(packet) is not dict or type(now_ms) is not int or now_ms<=0
@@ -44,7 +47,7 @@ class ObservedForexCapture:
         if scope.get('environment')!='demo' or scope.get('symbol') not in ('frxEURUSD','frxGBPUSD','frxUSDJPY') or scope.get('duration_s')!=900:
             raise ValueError('demo_capture_scope_required')
         build_directional_vote({},trusted_scope=scope,eligible_symbols=packet['eligible_symbols'],
-            received_mono={},now_mono=now_mono,profile='forex_v1',trusted_stake=1,
+            received_mono={},now_mono=now_mono,profile='forex_v1',trusted_stake=self._stake_usd,
             cycle_anchor_mono=cycle_anchor_mono)
         if (type(timing) is not dict or set(timing)!={'next_entry_ms','candle_asof_ms'}
                 or any(type(v) is not int or v<=0 for v in timing.values())):
@@ -69,8 +72,8 @@ class ObservedForexCapture:
             cur=self.conn.execute('INSERT INTO signals(symbol,epoch,regime,indicators) VALUES(?,?,?,?)',
                 (scope['symbol'],scope['evidence_asof_ms']//1000,'unverified',_json(metadata)))
             sid=cur.lastrowid
-            cur=self.conn.execute("INSERT INTO decisions(signal_id,direction,payout,duration_s,approved,stake,reasons) VALUES(?,'HOLD',0,900,0,1,?)",
-                (sid,_json(['NO_BUY_CAPTURE_PENDING'])))
+            cur=self.conn.execute("INSERT INTO decisions(signal_id,direction,payout,duration_s,approved,stake,reasons) VALUES(?,'HOLD',0,900,0,?,?)",
+                (sid,float(self._stake_usd),_json(['NO_BUY_CAPTURE_PENDING'])))
             did=cur.lastrowid
             bound_scope=dict(scope,signal_id=str(sid),decision_id=str(did))
             self.conn.execute('INSERT INTO journal(ts,kind,payload) VALUES(?,?,?)',
@@ -93,7 +96,7 @@ class ObservedForexCapture:
         if timing!=metadata['timing']:raise ValueError('capture_timing_changed')
         env=build_directional_vote(collected['records'],trusted_scope=scope,
             eligible_symbols=frozenset({scope['symbol']}),received_mono=collected['received_mono'],
-            now_mono=now_mono,profile='forex_v1',trusted_stake=1,
+            now_mono=now_mono,profile='forex_v1',trusted_stake=self._stake_usd,
             cycle_anchor_mono=cycle_anchor_mono)
         direction=selection_result if selection_result in ('CALL','PUT') else 'HOLD'
         actual_payout=Decimal(0)
@@ -101,7 +104,7 @@ class ObservedForexCapture:
             try:
                 ask=Decimal(str(payout.get('ask_price')));ratio=Decimal(str(payout.get('payout_total')))
             except Exception:raise ValueError('capture_live_quote_invalid') from None
-            if not ask.is_finite() or ask!=1 or not ratio.is_finite() or not 1<=ratio<=100:
+            if not ask.is_finite() or ask!=self._stake_usd or not ratio.is_finite() or not 1<=ratio<=100:
                 raise ValueError('capture_live_quote_invalid')
             actual_payout=ratio
         news_audit=audit_news_evidence(news_context,symbol=scope['symbol'],now_ms=observed_ms)
@@ -122,7 +125,7 @@ class ObservedForexCapture:
         receipt['receipt_digest']=hashlib.sha256(canonical.encode()).hexdigest()
         with _tx(self.conn):
             row=self.conn.execute('SELECT signal_id,direction,payout,duration_s,approved,stake FROM decisions WHERE id=?',(int(did),)).fetchone()
-            if row is None or tuple(row)!=(sid,'HOLD',0,900,0,1):raise ValueError('capture_decision_changed')
+            if row is None or tuple(row)!=(sid,'HOLD',0,900,0,float(self._stake_usd)):raise ValueError('capture_decision_changed')
             self.conn.execute('UPDATE decisions SET direction=?,payout=?,reasons=? WHERE id=?',
                 (direction,float(actual_payout),_json(['NO_BUY_OBSERVED_ONLY','SOURCE_ELIGIBILITY_UNVERIFIED',reason]),int(did)))
             self.conn.execute('INSERT INTO journal(ts,kind,payload) VALUES(?,?,?)',

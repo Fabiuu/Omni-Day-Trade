@@ -68,6 +68,7 @@ async def preparar_contrato(reserva, *, cycle_id, conn, quote_port, risk,
     binding = snapshot_reserved_demo_intent(
         conn, context=ctx, symbol=symbol, decision_row=row,
         proposal_id=intent[1], now_ms=utc_ms(),
+        stake_usd=risk.forex_cfg.stake_usd,
         extra_symbols=extra_symbols, forex_symbols=forex_symbols)
     ws, guard = quote_port._verified_transport()
     ref = _account_ref(binding.scope)

@@ -1,10 +1,13 @@
 import ast,inspect,sqlite3
+from decimal import Decimal
 import pytest
 from engine.execution.executor import _tx,install_intent_schema
 from engine.risk.forex_control import install_control,read_control
 from engine.risk.forex_streak import install_streak,read_streak
 from engine.risk.forex_settlement import observe_forex_settlement_in_tx as observe
 from test_forex_session_net_risk import risk
+from engine.risk.forex_stake_cfg import ForexCfg
+from engine.risk.manager import RiskManager, RiskLimits
 from test_forex_intent_exposure import PAIRS
 DAY=86_400_000
 DIGEST='a'*64
@@ -18,28 +21,30 @@ def conn(tmp_path):
 def bought(c,key='e',symbol='frxEURUSD',cid=1):
     c.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state,contract_id) VALUES(?,?,1,'p',1,?,'bought',?)",(key,PAIRS[symbol],DAY+1000,cid))
 
-def obs(c,key='e',symbol='frxEURUSD',cid=1,epoch=DAY//1000+3,**changes):
+def obs(c,key='e',symbol='frxEURUSD',cid=1,epoch=DAY//1000+3,risk_override=None,**changes):
     args=dict(control_session_id='s',pair_scopes=PAIRS,session_start_ms=DAY+1000,day_start_ms=DAY,symbol=symbol,idempotency_key=key,contract_id=cid,digest=DIGEST,observed_ms=epoch*1000)
-    args.update(changes);return observe(c,risk(),**args)
+    args.update(changes);return observe(c,risk_override or risk(),**args)
 
 def update(c,key,profit,epoch):
     c.execute("UPDATE order_intents SET state='settled',settle_profit=?,settle_epoch=?,settle_status=?,settle_digest=? WHERE idempotency_key=?",(str(profit),epoch,'won' if profit>0 else 'lost',DIGEST,key))
 
-def settle(c,key='e',profit=-1,symbol='frxEURUSD',cid=1,epoch=DAY//1000+3):
+def settle(c,key='e',profit=-1,symbol='frxEURUSD',cid=1,epoch=DAY//1000+3,risk_override=None):
     with _tx(c):
         update(c,key,profit,epoch)
-        return obs(c,key,symbol,cid,epoch)
+        return obs(c,key,symbol,cid,epoch,risk_override=risk_override)
 
 def control(c):
     with _tx(c):return read_control(c,'s',DAY+60000)
 
 def test_loss_latch_before_recovery_no_reserve_reopen(conn):
+    limited_risk = RiskManager(RiskLimits(), allow_fixture_no_intent_conn=True,
+                               forex_cfg=ForexCfg(Decimal("1"), Decimal("10"), Decimal("10")))
     bought(conn,'prior',cid=99)
     with _tx(conn):update(conn,'prior',-9,DAY//1000+2)
     bought(conn,'loss',cid=1);bought(conn,'gain','frxGBPUSD',2)
-    out=settle(conn,'loss',-1,cid=1)
+    out=settle(conn,'loss',-1,cid=1,risk_override=limited_risk)
     assert out['net_pnl_usd']=='-10' and out['control']['loss_latched']
-    out=settle(conn,'gain',2,'frxGBPUSD',2,DAY//1000+4)
+    out=settle(conn,'gain',2,'frxGBPUSD',2,DAY//1000+4,risk_override=limited_risk)
     assert out['net_pnl_usd']=='-8' and out['control']['loss_latched']
     path=conn.execute('PRAGMA database_list').fetchone()[2]
     c=sqlite3.connect(path,isolation_level=None)

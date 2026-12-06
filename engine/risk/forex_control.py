@@ -30,10 +30,18 @@ def read_control(conn,session_id,now_ms):
     return dict(kill=bool(kill),loss_latched=bool(latch),utc_day=day)
 
 
-def observe_net(conn,session_id,now_ms,net_pnl_usd):
+def observe_net(conn,session_id,now_ms,net_pnl_usd,limite_perda_diaria_usd=None):
     amount=_profit(net_pnl_usd)
+    limite=None
+    if limite_perda_diaria_usd is not None:
+        from decimal import Decimal
+        if type(limite_perda_diaria_usd) not in (int,float,Decimal):raise ValueError('invalid_limite_perda_diaria_usd')
+        try:
+            limite=limite_perda_diaria_usd if isinstance(limite_perda_diaria_usd,Decimal) else Decimal(str(limite_perda_diaria_usd))
+            if not limite.is_finite() or limite<=0:raise ValueError
+        except Exception:raise ValueError('invalid_limite_perda_diaria_usd') from None
     state=read_control(conn,session_id,now_ms)
-    if amount<=-10 and not state['loss_latched']:
+    if limite is not None and amount<=-limite and not state['loss_latched']:
         conn.execute('UPDATE forex_control SET loss_latched=1 WHERE session_id=?',(session_id,));state['loss_latched']=True
     return state
 

@@ -343,6 +343,8 @@ async def test_restart_com_real_aberto_sem_clique_drena_e_volta_demo(
     contrato REAL aberto (stake gravado), mas NENHUMA compra nova sai."""
     work = tmp_path / 'work'
     _prepara(work, 'pc', '3.5', '3.50', '3.5')
+    # o stake da DEMO vem da engrenagem (forex_cfg), nao do odt-config
+    monkeypatch.setenv('ODT_FOREX_STAKE_USD', '3.5')
     mock1 = _Mock([(PIN_REAL, 'real'), ('DOT_TEST', 'demo')], stake=3.5)
     _instala(monkeypatch, mock1)
     code1, buy1, _ = await fx._boot_opcao_b(tmp_path, monkeypatch, capsys,

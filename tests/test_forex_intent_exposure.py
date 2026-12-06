@@ -32,7 +32,7 @@ def test_f16_duplicate_is_integrityerror(conn):
 def test_one_active_projection_readonly_and_caller_rollback(conn):
     seed(conn,'first',created=500)
     conn.execute('BEGIN IMMEDIATE')
-    assert project(conn)==dict(net_pnl_usd='0',reserved_usd=1,active_pairs=('frxEURUSD',))
+    assert project(conn)==dict(net_pnl_usd='0',reserved_count=1,active_pairs=('frxEURUSD',))
     assert conn.in_transaction
     conn.rollback()
     assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==1
@@ -47,7 +47,7 @@ def test_three_pairs_and_session_net_window(conn):
     seed(conn,'prior-day',state='settled',profit='-8',epoch=1)
     seed(conn,'other',scope='other',state='settled',profit='-99',epoch=4)
     conn.execute('BEGIN IMMEDIATE')
-    assert project(conn,day_start_ms=2000)==dict(net_pnl_usd='1',reserved_usd=3,active_pairs=tuple(PAIRS))
+    assert project(conn,day_start_ms=2000)==dict(net_pnl_usd='1',reserved_count=3,active_pairs=tuple(PAIRS))
     conn.rollback()
 
 
