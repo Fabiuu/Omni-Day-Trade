@@ -2,6 +2,7 @@
 import asyncio
 import json
 import sqlite3
+from decimal import Decimal
 
 import pytest
 
@@ -173,7 +174,8 @@ def test_persist_decision_row_shape(tmp_path):
     conn = sqlite3.connect(str(tmp_path / 'x.sqlite'), isolation_level=None)
     conn.executescript(runner.SCHEMA_SQL.read_text(encoding='utf-8'))
     sid, did = runner._persist_decision(conn, symbol='frxEURUSD', direction='CALL',
-                                        payout=1.9, epoch=100, now_ms=100000)
+                                        payout=1.9, epoch=100, now_ms=100000,
+                                        stake_usd=Decimal('1'))
     row = conn.execute(
         'SELECT d.id,d.signal_id,s.symbol,s.epoch,d.direction,d.payout,'
         'd.duration_s,d.approved,d.stake FROM decisions d JOIN signals s'

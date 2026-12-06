@@ -165,11 +165,11 @@ def apply_demo_profit_table(*,enabled=False,conn=None,binding=None,context=None,
         terminal=conn.execute('SELECT settle_profit,settle_status,settle_epoch,settle_digest FROM order_intents WHERE idempotency_key=?',(binding.key,)).fetchone()
         published=conn.execute('SELECT contract_id,settlement_digest,payload FROM forex_demo_terminal_outbox WHERE intent_key=?',(binding.key,)).fetchone()
         expected=(profit,status,evidence.sell_time,digest)
-        replay=actual==_expected(binding,'settled',cid)
+        replay=actual==_expected(binding,'settled',cid,stake_usd=risk.forex_cfg.stake_usd)
         if replay:
             if tuple(terminal)!=expected or published!=(cid,digest,payload):raise ValueError('terminal_replay_conflict')
         else:
-            if actual!=_expected(binding,'bought_unrecorded',cid) or tuple(terminal)!=(None,None,None,None) or published is not None:
+            if actual!=_expected(binding,'bought_unrecorded',cid,stake_usd=risk.forex_cfg.stake_usd) or tuple(terminal)!=(None,None,None,None) or published is not None:
                 raise ValueError('terminal_transition_conflict')
             conn.execute("UPDATE order_intents SET state='settled',settle_profit=?,settle_status=?,settle_epoch=?,settle_digest=? WHERE idempotency_key=?",(*expected,binding.key))
             observe_forex_settlement_in_tx(conn,risk,control_session_id=context.control_session_id,
@@ -177,7 +177,7 @@ def apply_demo_profit_table(*,enabled=False,conn=None,binding=None,context=None,
                 symbol=binding.symbol,idempotency_key=binding.key,contract_id=cid,digest=digest,observed_ms=observed_ms,
                 extra_symbols=extra_symbols,forex_symbols=forex_symbols)
             conn.execute('INSERT INTO forex_demo_terminal_outbox VALUES(?,?,?,?)',(binding.key,cid,digest,payload))
-        if _row(conn,binding.key)!=_expected(binding,'settled',cid):raise ValueError('terminal_readback_failed')
+        if _row(conn,binding.key)!=_expected(binding,'settled',cid,stake_usd=risk.forex_cfg.stake_usd):raise ValueError('terminal_readback_failed')
     if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:raise ValueError('terminal_durability_unconfirmed')
     return dict(status='terminal_applied_outbox_pending',result=evidence.status,profit=profit,
         replay=replay,memory_json_acknowledged=False,execution_allowed=False,purchase_allowed=False)

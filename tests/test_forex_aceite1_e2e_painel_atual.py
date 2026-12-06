@@ -70,7 +70,7 @@ async def test_aceite1_e2e_mock_full_chain(tmp_path):
                                                     'analyst_context_score'}
 
     # 4) risco da sessao DEMO liquido (stake US$1 cabe)
-    ok, reasons = risk().check_forex_session(net_pnl_usd=0, reserved_usd=0)
+    ok, reasons = risk().check_forex_session(net_pnl_usd=0, reserved_count=0)
     assert ok is True and reasons == []
 
     # 5) sessao DEMO dedicada validada pelo pin estrito

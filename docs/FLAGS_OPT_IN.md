@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 128; no perfil: 33; com nota: 18.
+- flags lidas no codigo: 131; no perfil: 33; com nota: 21.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -54,9 +54,12 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_FLAG_ENABLE_TOKEI_GATE | - | engine/storage/flags_episodio.py | 3 | (sem nota) | (sem nota) |
 | ODT_FLAG_EXPOSICAO_MOEDA | - | engine/storage/exposicao_moeda.py, engine/storage/flags_episodio.py | 4 | Bloqueio total por exposicao de moeda com direcao (item 16, ordem registrada 03/12): CALL=+base/-cotada, PUT inverte; mesmo sinal em moeda ja exposta = recusa total (gate_reason exposicao_moeda); fonte unica FOREX_UNIVERSE_20261112; leitura das abertas = leitura do reconnect, falha = recusa fail-closed; DEMO e REAL nunca se somam. EXCECAO ao framework (ordem registrada 03/12): nasce DESLIGADA; valor invalido RECUSA o episodio | Remover a flag |
 | ODT_FLAG_STREAK_STAKE | - | engine/storage/flags_episodio.py, engine/storage/streak_stake.py +1 | 1 | Redutor de stake por streak de perdas (item 15, ordem registrada 03/12): apos 3 perdas consecutivas em ops DEMO liquidadas, metade do stake ate a ULTIMA das duas janelas (1h E 5 edges desde a ativacao); NUNCA aumenta (sem martingale); piso US$0,35 com stake_piso_minimo no journal de->para; vitoria quebra o streak. DEMO only: no REAL quem valida e o guard. EXCECAO ao framework de flags (aprovada 05:52:36, registrada 03/12): nasce DESLIGADA (FLAGS_DEFAULT_DESLIGADA); valor invalido RECUSA o episodio (regra do framework mantida). Erro de leitura das ops = stake base inalterado (fail-closed) | Remover a flag |
+| ODT_FOREX_LIMITE_PERDA_DIARIA_USD | - | engine/risk/forex_stake_cfg.py, scripts/dry_3b.py | 7 | Limite manual de perda diaria; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio |
+| ODT_FOREX_LIMITE_PERDA_SESSAO_USD | - | engine/risk/forex_stake_cfg.py, scripts/dry_3b.py | 5 | Limite manual de perda da sessao; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio |
 | ODT_FOREX_NEWS_DB | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 14 | (sem nota) | (sem nota) |
 | ODT_FOREX_NEWS_STATUS | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 7 | (sem nota) | (sem nota) |
 | ODT_FOREX_SO_8_DIRECAO | `1` | engine/agents/directional_selection.py, scripts/launcher_demo_continuo.py | 1 | Seletor forex so com os 8 agentes de direcao (ligado no perfil) | Tirar do perfil |
+| ODT_FOREX_STAKE_USD | - | engine/risk/forex_stake_cfg.py | 12 | Valor por entrada no forex: decimal ate 2 casas, minimo da Deriv, sem teto, congelado na sessao; invalido = recusa da sessao | Tirar do ambiente (volta 1 USD) |
 | ODT_FXNEWSBIAS_ENABLED | - | engine/data/saude_fontes.py | 0 | (sem nota) | (sem nota) |
 | ODT_FXNEWSBIAS_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
 | ODT_FXNEWSBIAS_JSON | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py +1 | 3 | (sem nota) | (sem nota) |
@@ -96,7 +99,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_QUORUM_5DE8 | - | engine/agents/directional_selection.py, scripts/aceite_1_live_demo.py +2 | 4 | (sem nota) | (sem nota) |
 | ODT_RAM_AVISO_PCT | - | scripts/aceite_5_monitor.py | 2 | (sem nota) | (sem nota) |
 | ODT_RECONCILIA_NO_BOOT | `1` | scripts/launcher_demo_continuo.py | 2 | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia |
-| ODT_RECONCILIA_UNKNOWN | - | engine/application/forex_demo_dispatch_ledger.py, engine/data/deriv_demo_reconciliation.py +1 | 5 | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence) |
+| ODT_RECONCILIA_UNKNOWN | - | engine/application/forex_demo_dispatch_ledger.py, engine/data/deriv_demo_reconciliation.py +1 | 6 | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence) |
 | ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 6 | (sem nota) | (sem nota) |
 | ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 5 | (sem nota) | (sem nota) |
 | ODT_RESERVA_FALLBACK_PCT | - | scripts/aceite_1_live_demo.py | 2 | Reserva de prazo para o fallback (Ultra no maximo pct% do restante, 10 a 90; Groq antes do Gemini sem ModelPolicy) | Remover a flag |

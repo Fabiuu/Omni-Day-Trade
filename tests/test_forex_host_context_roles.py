@@ -78,7 +78,8 @@ async def test_host_reaches_roles_but_never_order_execution(tmp_path,monkeypatch
 
 
 def test_host_static_imports_unchanged_from_previous_audit():
-    expected={'pathlib','contextlib','sqlite3','engine.jobs.backup','engine.ops.durable_json','engine.orchestrator','engine.storage.db','engine.agents.forex_shadow_baselines','engine.jobs.forex_shadow_queue','engine.agents.forex_candle_shadow_settlement','json','os','inspect','decimal','engine.data.forex_proposal'}
+    # stake_json: funcao pura (Decimal -> int/float), sem caminho de ordem; fonte unica do JSON do stake.
+    expected={'pathlib','contextlib','sqlite3','engine.jobs.backup','engine.ops.durable_json','engine.orchestrator','engine.storage.db','engine.agents.forex_shadow_baselines','engine.jobs.forex_shadow_queue','engine.agents.forex_candle_shadow_settlement','json','os','inspect','decimal','engine.data.forex_proposal','engine.data.stake_json'}
     imports=set()
     for node in ast.walk(ast.parse(inspect.getsource(host))):
         if isinstance(node,ast.Import):imports.update(n.name for n in node.names)

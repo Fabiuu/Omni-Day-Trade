@@ -10,7 +10,7 @@ import math
 import re
 from engine.data.deriv_demo_write_boundary import StopWriteBoundary
 from engine.data.deriv_demo_reconciliation import parse_demo_buy_receipt,parse_demo_profit_table,parse_demo_poc_settlement,DemoSettlementEvidence,DemoBuyReceipt
-from engine.application.forex_demo_dispatch_ledger import ReservedDemoIntent,persist_demo_unknown,persist_demo_buy_receipt,persist_demo_corte_no_buy,_account_ref
+from engine.application.forex_demo_dispatch_ledger import ReservedDemoIntent,persist_demo_unknown,persist_demo_buy_receipt,persist_demo_corte_no_buy,_account_ref,stake_de_valor
 from engine.application.forex_decision_evidence import bind_dispatch_evidence, EvidenceBindingError
 
 
@@ -110,8 +110,10 @@ class DemoDispatchKernel:
             if (type(cc) is not dict or cc.get('cycle_id')!=self._cycle_id
                     or cc.get('current_cycle_id')!=self._cycle_id):
                 raise ValueError('dispatch_cycle_mismatch')
+        if 'stake_usd' in args and stake_de_valor(args['stake_usd'])!=self._binding.stake_usd:
+            raise ValueError('stake_mismatch_binding')
         evidence=bind_dispatch_evidence(conn=self._conn,extra_symbols=self._extra,
-                                        forex_symbols=self._forex,**args)
+                                        forex_symbols=self._forex,**dict(args,stake_usd=self._binding.stake_usd))
         data=json.loads(evidence.canonical_json)
         if (tuple(data['persisted_row'])!=self._binding.decision_row
                 or evidence.symbol!=self._binding.symbol or args['now_ms']!=now):

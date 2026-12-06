@@ -53,6 +53,7 @@ import sys
 import time
 import traceback
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 
 # Bootstrap (Driver 04:56 ponto 5): entrada direta
 # "python -I -B scripts/launcher_demo_continuo.py" nao tem a raiz do
@@ -63,9 +64,9 @@ if _RAIZ not in sys.path:
 
 from engine.ops.demo_guard import assert_demo_loginid
 from engine.ops.linkguard import is_link
+from engine.risk.forex_stake_cfg import cfg_do_env, parse_stake_usd
 
 JANELA_M15_S = 900
-STAKE_USD_FIXO = 1
 SENTINELAS = ('STOP_DONO', 'STOP', 'HALT_SISTEMA')
 RUNNER = 'scripts/aceite_1_live_demo.py'
 # Politica de rc ESPELHO do runner_watchdog (Driver 00:07 / v22x3).
@@ -90,7 +91,7 @@ class ConfigContinuo:
     pin: str = field(repr=False)
     symbols: tuple = ('frxEURUSD',)
     janela_s: int = JANELA_M15_S
-    stake_usd: int = STAKE_USD_FIXO
+    stake_usd: Decimal = field(default_factory=lambda: cfg_do_env(os.environ).stake_usd)
     max_minutes: int = 30  # perfil do DRY a7be531 (Driver 05:21)
     news_db: str = ''
     news_status: str = ''
@@ -428,8 +429,12 @@ def argv_runner(cfg):
     runner); sem a flag este caminho caia na PAIRS de 3.
     Sem stake, sem conta, sem ambiente livre: nada aqui pode escalar
     ou sair de DEMO."""
-    if cfg.stake_usd != STAKE_USD_FIXO:
-        raise ValueError('stake_fixo_1_usd')
+    if type(cfg.stake_usd) is not Decimal:
+        raise ValueError("stake_usd_invalido")
+    try:
+        parse_stake_usd(str(cfg.stake_usd))
+    except ValueError:
+        raise ValueError("stake_usd_invalido") from None
     if type(cfg.runner_commit) is not str or len(cfg.runner_commit) != 40:
         raise ValueError('runner_commit_invalido')
     if cfg.extra_args:

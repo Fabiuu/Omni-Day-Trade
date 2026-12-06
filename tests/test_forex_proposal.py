@@ -94,7 +94,8 @@ def make_adapter(transport_handler, session: MutableSession, max_age_s: int = 5,
         transport=FakeTransport(transport_handler),
         session_state=session,
         max_age_s=max_age_s,
-        clock=clock or time.monotonic
+        clock=clock or time.monotonic,
+        stake_usd=Decimal("1")
     )
 
 
@@ -972,21 +973,21 @@ class TestMaxAgeConfig:
         session = MutableSession(VALID_SNAPSHOT.copy())
 
         with pytest.raises(ValueError, match="max_age_s must be int 1..10"):
-            DerivForexProposal(lambda r: {}, session, max_age_s=0)
+            DerivForexProposal(lambda r: {}, session, max_age_s=0, stake_usd=Decimal("1"))
         with pytest.raises(ValueError, match="max_age_s must be int 1..10"):
-            DerivForexProposal(lambda r: {}, session, max_age_s=11)
+            DerivForexProposal(lambda r: {}, session, max_age_s=11, stake_usd=Decimal("1"))
         with pytest.raises(ValueError, match="max_age_s must be int 1..10"):
-            DerivForexProposal(lambda r: {}, session, max_age_s=True)
+            DerivForexProposal(lambda r: {}, session, max_age_s=True, stake_usd=Decimal("1"))
         with pytest.raises(ValueError, match="max_age_s must be int 1..10"):
-            DerivForexProposal(lambda r: {}, session, max_age_s=5.5)
+            DerivForexProposal(lambda r: {}, session, max_age_s=5.5, stake_usd=Decimal("1"))
 
     def test_default_max_age(self):
-        adapter = DerivForexProposal(lambda r: {}, MutableSession(VALID_SNAPSHOT.copy()))
+        adapter = DerivForexProposal(lambda r: {}, MutableSession(VALID_SNAPSHOT.copy()), stake_usd=Decimal("1"))
         assert adapter._max_age_s == 5
 
     def test_clock_must_be_callable(self):
         with pytest.raises(ValueError, match="clock must be callable"):
-            DerivForexProposal(lambda r: {}, MutableSession(VALID_SNAPSHOT.copy()), clock="not callable")
+            DerivForexProposal(lambda r: {}, MutableSession(VALID_SNAPSHOT.copy()), clock="not callable", stake_usd=Decimal("1"))
 
     @pytest.mark.asyncio
     async def test_clock_throw_at_receipt_raises_clock_error(self):
@@ -1221,6 +1222,7 @@ class TestTransportCallValid:
             session_state=session_state,
             max_age_s=5,
             clock=lambda: clock[0],
+            stake_usd=Decimal("1"),
         )
 
         quote = await adapter.quote("frxEURUSD", "CALL")
@@ -1271,6 +1273,7 @@ class TestTransportCallValid:
             session_state=transport.snapshot,
             max_age_s=5,
             clock=lambda: clock[0],
+            stake_usd=Decimal("1"),
         )
 
         quote = await adapter.quote("frxEURUSD", side)

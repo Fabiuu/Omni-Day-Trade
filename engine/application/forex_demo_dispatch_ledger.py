@@ -22,6 +22,7 @@ class ReservedDemoIntent:
     symbol: str
     decision_row: tuple=field(repr=False)
     created_ms: int
+    stake_usd: Decimal
 
 
 
@@ -56,7 +57,9 @@ def _context(conn,ctx):
     return scopes
 
 
-def _decision(conn,row,extra_symbols=None,forex_symbols=None):
+def _decision(conn,row,*,stake_usd,extra_symbols=None,forex_symbols=None):
+    if type(stake_usd) is not Decimal or not stake_usd.is_finite() or stake_usd<=0:
+        raise ValueError('invalid_stake')
     if type(row) is not tuple or len(row)!=9:raise ValueError('exact_decision_required')
     # Opt-in Driver v15 (sintetico 24/7): extra_symbols ADITIVO; default None
     # mantem VALID_SYMBOLS forex exato (fail-closed).
@@ -73,7 +76,7 @@ def _decision(conn,row,extra_symbols=None,forex_symbols=None):
     actual=conn.execute('''SELECT d.id,d.signal_id,s.symbol,s.epoch,d.direction,d.payout,
         d.duration_s,d.approved,d.stake FROM decisions d JOIN signals s ON s.id=d.signal_id
         WHERE d.id=?''',(row[0],)).fetchall()
-    if actual!=[row] or row[2] not in valid or row[4] not in ('CALL','PUT') or row[6:]!=(900,1,1):
+    if actual!=[row] or row[2] not in valid or row[4] not in ('CALL','PUT') or row[6]!=900 or row[7]!=1 or Decimal(str(row[8]))!=stake_usd:
         raise ValueError('decision_binding_changed')
 
 
@@ -82,19 +85,41 @@ def _row(conn,key):
         FROM order_intents WHERE idempotency_key=?''',(key,)).fetchone()
 
 
-def snapshot_reserved_demo_intent(conn,*,context,symbol,decision_row,proposal_id,now_ms,extra_symbols=None,forex_symbols=None):
+def stake_de_valor(valor):
+    """Stake validado a partir de UM valor (a coluna stake da decisao), pela mesma regra do _valid_stake. Nunca assume 1."""
+    from engine.application.forex_decision_quote import _valid_stake, QuotePreparationError
+    try:
+        stake=Decimal(str(valor))
+        _valid_stake(stake)
+    except (ArithmeticError,TypeError,QuotePreparationError):
+        raise ValueError('invalid_stake')
+    return stake
+
+
+def stake_gravado(decision_row):
+    """Stake gravado na decisao (coluna stake, indice 8). Nunca assume 1."""
+    try:
+        valor=decision_row[8]
+    except (IndexError,TypeError):
+        raise ValueError('invalid_stake')
+    return stake_de_valor(valor)
+
+
+def snapshot_reserved_demo_intent(conn,*,context,symbol,decision_row,proposal_id,now_ms,stake_usd,extra_symbols=None,forex_symbols=None):
     """Snapshot a fresh exact local reservation. Does not make it dispatchable."""
+    if type(stake_usd) is not Decimal or not stake_usd.is_finite() or stake_usd<=0:
+        raise ValueError('invalid_stake')
     _time(now_ms,'now_ms');_durable(conn)
     with _tx(conn):
-        scopes=_context(conn,context);_decision(conn,decision_row,extra_symbols=extra_symbols,forex_symbols=forex_symbols)
+        scopes=_context(conn,context);_decision(conn,decision_row,stake_usd=stake_usd,extra_symbols=extra_symbols,forex_symbols=forex_symbols)
         if symbol not in scopes or decision_row[2]!=symbol:raise ValueError('pair_binding_mismatch')
         scope=scopes[symbol];key=f'{scope}:decision:{decision_row[0]}'
         row=_row(conn,key)
-        if (row is None or row[:4]!=(scope,decision_row[0],proposal_id,1)
+        if (row is None or row[:4]!=(scope,decision_row[0],proposal_id,float(stake_usd))
                 or row[5:]!=('intent',None,None) or type(row[4]) is not int
                 or not 0<=now_ms-row[4]<2000):
             raise ValueError('fresh_exact_intent_required')
-        return ReservedDemoIntent(key,scope,proposal_id,symbol,decision_row,row[4])
+        return ReservedDemoIntent(key,scope,proposal_id,symbol,decision_row,row[4],stake_usd)
 
 
 def stake_kw(conn,contract_id):
@@ -110,8 +135,8 @@ def stake_kw(conn,contract_id):
     return {} if value==1 else dict(stake=value)
 
 
-def _expected(binding,state='intent',cid=None):
-    return (binding.scope,binding.decision_row[0],binding.proposal_id,1,binding.created_ms,state,cid,None)
+def _expected(binding,state='intent',cid=None,*,stake_usd):
+    return (binding.scope,binding.decision_row[0],binding.proposal_id,float(stake_usd),binding.created_ms,state,cid,None)
 
 
 def persist_demo_unknown(conn,*,binding,context,risk,now_ms,extra_symbols=None,forex_symbols=None):
@@ -119,41 +144,39 @@ def persist_demo_unknown(conn,*,binding,context,risk,now_ms,extra_symbols=None,f
     _time(now_ms,'now_ms');_durable(conn)
     if type(binding) is not ReservedDemoIntent or type(risk) is not RiskManager:
         raise ValueError('typed_reservation_and_risk_required')
+    if risk.forex_cfg.stake_usd!=binding.stake_usd:
+        raise ValueError('stake_binding_mismatch')
     reason=None
     with _tx(conn):
-        scopes=_context(conn,context);_decision(conn,binding.decision_row,extra_symbols=extra_symbols,forex_symbols=forex_symbols)
-        if (scopes.get(binding.symbol)!=binding.scope or _row(conn,binding.key)!=_expected(binding)
+        scopes=_context(conn,context);_decision(conn,binding.decision_row,stake_usd=risk.forex_cfg.stake_usd,extra_symbols=extra_symbols,forex_symbols=forex_symbols)
+        if (scopes.get(binding.symbol)!=binding.scope or _row(conn,binding.key)!=_expected(binding,stake_usd=binding.stake_usd)
                 or not 0<=now_ms-binding.created_ms<2000):
             raise ValueError('unknown_requires_fresh_exact_intent')
         exposure=risk.forex_intent_exposure(conn,pair_scopes=scopes,
             session_start_ms=context.session_start_ms,day_start_ms=now_ms//MS_PER_DAY*MS_PER_DAY,
-            extra_symbols=extra_symbols,forex_symbols=forex_symbols)
-        ctrl=observe_net(conn,context.control_session_id,now_ms,Decimal(exposure['net_pnl_usd']))
+            extra_symbols=extra_symbols,forex_symbols=forex_symbols,
+            stake_usd=risk.forex_cfg.stake_usd)
+        ctrl=observe_net(conn,context.control_session_id,now_ms,Decimal(exposure['net_pnl_usd']),
+            limite_perda_diaria_usd=risk.forex_cfg.limite_perda_diaria_usd)
         _,pause=_state(conn,context.control_session_id)
         last=conn.execute('SELECT max(settled_ms) FROM forex_streak_events WHERE session_id=?',(context.control_session_id,)).fetchone()[0]
         if last is not None and now_ms<last:raise ValueError('clock_before_settlement')
         # Existing reservation is already included. Do not count the same $1 twice.
         allowed,reasons=risk.check_forex_session(net_pnl_usd=Decimal(exposure['net_pnl_usd']),
-            reserved_usd=exposure['reserved_usd']-1)
+            reserved_count=exposure['reserved_count']-1,stake_usd=risk.forex_cfg.stake_usd,
+            limite_perda_sessao_usd=risk.forex_cfg.limite_perda_sessao_usd)
+        reasons=list(reasons)+risk.check_forex_limite_diario(conn,pair_scopes=scopes,now_ms=now_ms,reserved_count=exposure["reserved_count"]-1)
         # v22x36q (decisão do dono registrada): idem manager.py -
         # a pause do streak NUNCA bloqueia a DEMO (nem uma ja gravada).
-        # v22x36s (decisão do dono registrada, item 3): idem para o
-        # loss_latched (limite diario) - registrado, nunca bloqueia.
-        # v22x36w (Driver, revisao do 5ff66709): o MESMO filtro da
-        # reserva vale aqui - os 2 bracos do teto de US$10 (net da
-        # sessao e exposicao reservada contra o mesmo teto) NAO
-        # bloqueiam o UNKNOWN pre-BUY na DEMO; sem isto a reserva
-        # aprovava e o UNKNOWN era negado pelo mesmo limite.
-        reasons=[r for r in reasons if r not in
-            ('forex_session_net_loss_limit','forex_session_reserved_exposure')]
+        # Limite de perda manual configurado bloqueia o UNKNOWN (ordem de limite manual, stake A+); vazio=DESLIGADO nao gera razoes.
         reason=('forex_kill_switch' if ctrl['kill']
             else reasons[0] if reasons else None)
         if reason is None:
             cur=conn.execute("UPDATE order_intents SET state='unknown' WHERE idempotency_key=? AND state='intent'",(binding.key,))
             if cur.rowcount!=1:raise ValueError('unknown_transition_conflict')
-            if _row(conn,binding.key)!=_expected(binding,'unknown'):raise ValueError('unknown_readback_failed')
+            if _row(conn,binding.key)!=_expected(binding,'unknown',stake_usd=binding.stake_usd):raise ValueError('unknown_readback_failed')
     if reason is not None:raise ValueError(reason)
-    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'unknown'):
+    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'unknown',stake_usd=binding.stake_usd):
         raise ValueError('unknown_durability_unconfirmed')
     return True
 
@@ -169,14 +192,14 @@ def persist_demo_dry_no_buy(conn,*,binding,context,now_ms,extra_symbols=None,for
     if type(binding) is not ReservedDemoIntent:
         raise ValueError('typed_reservation_required')
     with _tx(conn):
-        scopes=_context(conn,context);_decision(conn,binding.decision_row,extra_symbols=extra_symbols,forex_symbols=forex_symbols)
+        scopes=_context(conn,context);_decision(conn,binding.decision_row,stake_usd=binding.stake_usd,extra_symbols=extra_symbols,forex_symbols=forex_symbols)
         if (scopes.get(binding.symbol)!=binding.scope
-                or _row(conn,binding.key)!=_expected(binding)):
+                or _row(conn,binding.key)!=_expected(binding,stake_usd=binding.stake_usd)):
             raise ValueError('dry_requires_exact_intent')
         cur=conn.execute("UPDATE order_intents SET state='resolved_no_buy' WHERE idempotency_key=? AND state='intent'",(binding.key,))
         if cur.rowcount!=1:raise ValueError('dry_no_buy_transition_conflict')
-        if _row(conn,binding.key)!=_expected(binding,'resolved_no_buy'):raise ValueError('dry_no_buy_readback_failed')
-    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'resolved_no_buy'):
+        if _row(conn,binding.key)!=_expected(binding,'resolved_no_buy',stake_usd=binding.stake_usd):raise ValueError('dry_no_buy_readback_failed')
+    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'resolved_no_buy',stake_usd=binding.stake_usd):
         raise ValueError('dry_no_buy_durability_unconfirmed')
     return True
 
@@ -198,14 +221,14 @@ def persist_demo_unknown_resolved_no_buy(conn,*,binding,context,now_ms,proof):
     texto=_json.dumps(proof['evidence'],sort_keys=True,separators=(',',':'))
     with _tx(conn):
         scopes=_context(conn,context)
-        if scopes.get(binding.symbol)!=binding.scope or _row(conn,binding.key)!=_expected(binding,'unknown'):
+        if scopes.get(binding.symbol)!=binding.scope or _row(conn,binding.key)!=_expected(binding,'unknown',stake_usd=binding.stake_usd):
             raise ValueError('unknown_resolution_requires_exact_unknown')
         conn.execute('CREATE TABLE IF NOT EXISTS unknown_resolution_evidence(idempotency_key TEXT PRIMARY KEY,resolved_ms INTEGER NOT NULL,evidence TEXT NOT NULL)')
         conn.execute('INSERT INTO unknown_resolution_evidence(idempotency_key,resolved_ms,evidence) VALUES(?,?,?)',(binding.key,now_ms,texto))
         cur=conn.execute("UPDATE order_intents SET state='resolved_no_buy' WHERE idempotency_key=? AND state='unknown' AND contract_id IS NULL",(binding.key,))
         if cur.rowcount!=1:raise ValueError('unknown_resolution_transition_conflict')
-        if _row(conn,binding.key)!=_expected(binding,'resolved_no_buy'):raise ValueError('unknown_resolution_readback_failed')
-    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'resolved_no_buy'):
+        if _row(conn,binding.key)!=_expected(binding,'resolved_no_buy',stake_usd=binding.stake_usd):raise ValueError('unknown_resolution_readback_failed')
+    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'resolved_no_buy',stake_usd=binding.stake_usd):
         raise ValueError('unknown_resolution_durability_unconfirmed')
     return True
 
@@ -234,14 +257,14 @@ def persist_demo_recusa_api_no_buy(conn,*,binding,context,now_ms,recusa):
                       sort_keys=True,separators=(',',':'))
     with _tx(conn):
         scopes=_context(conn,context)
-        if scopes.get(binding.symbol)!=binding.scope or _row(conn,binding.key)!=_expected(binding,'unknown'):
+        if scopes.get(binding.symbol)!=binding.scope or _row(conn,binding.key)!=_expected(binding,'unknown',stake_usd=binding.stake_usd):
             raise ValueError('recusa_api_requires_exact_unknown')
         conn.execute('CREATE TABLE IF NOT EXISTS unknown_resolution_evidence(idempotency_key TEXT PRIMARY KEY,resolved_ms INTEGER NOT NULL,evidence TEXT NOT NULL)')
         conn.execute('INSERT INTO unknown_resolution_evidence(idempotency_key,resolved_ms,evidence) VALUES(?,?,?)',(binding.key,now_ms,texto))
         cur=conn.execute("UPDATE order_intents SET state='resolved_no_buy' WHERE idempotency_key=? AND state='unknown' AND contract_id IS NULL",(binding.key,))
         if cur.rowcount!=1:raise ValueError('recusa_api_transition_conflict')
-        if _row(conn,binding.key)!=_expected(binding,'resolved_no_buy'):raise ValueError('recusa_api_readback_failed')
-    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'resolved_no_buy'):
+        if _row(conn,binding.key)!=_expected(binding,'resolved_no_buy',stake_usd=binding.stake_usd):raise ValueError('recusa_api_readback_failed')
+    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'resolved_no_buy',stake_usd=binding.stake_usd):
         raise ValueError('recusa_api_durability_unconfirmed')
     return True
 
@@ -288,7 +311,7 @@ def persist_demo_buy_receipt(conn,*,binding,context,receipt):
         scopes=_context(conn,context)
         if scopes.get(binding.symbol)!=binding.scope:raise ValueError('receipt_pair_mismatch')
         row=_row(conn,binding.key)
-        if row not in (_expected(binding,'unknown'),_expected(binding,'bought_unrecorded',receipt.contract_id)):
+        if row not in (_expected(binding,'unknown',stake_usd=binding.stake_usd),_expected(binding,'bought_unrecorded',receipt.contract_id,stake_usd=binding.stake_usd)):
             raise ValueError('receipt_transition_conflict')
         if conn.execute('SELECT 1 FROM order_intents WHERE contract_id=? AND idempotency_key<>?',(receipt.contract_id,binding.key)).fetchone():
             raise ValueError('duplicate_contract_id')
@@ -300,8 +323,8 @@ def persist_demo_buy_receipt(conn,*,binding,context,receipt):
             conn.execute('INSERT OR IGNORE INTO contract_stake(contract_id,stake) VALUES(?,?)',(receipt.contract_id,format(receipt.buy_price.normalize(),'f')))
             got=conn.execute('SELECT stake FROM contract_stake WHERE contract_id=?',(receipt.contract_id,)).fetchone()
             if got is None or Decimal(got[0])!=receipt.buy_price:raise ValueError('receipt_stake_conflict')
-        if _row(conn,binding.key)!=_expected(binding,'bought_unrecorded',receipt.contract_id):
+        if _row(conn,binding.key)!=_expected(binding,'bought_unrecorded',receipt.contract_id,stake_usd=binding.stake_usd):
             raise ValueError('receipt_readback_failed')
-    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'bought_unrecorded',receipt.contract_id):
+    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'bought_unrecorded',receipt.contract_id,stake_usd=binding.stake_usd):
         raise ValueError('receipt_durability_unconfirmed')
     return True

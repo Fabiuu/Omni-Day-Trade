@@ -15,6 +15,7 @@ import ssl
 import threading
 from collections import deque
 from engine.data import deriv_demo_common as common
+from engine.data.stake_json import stake_json
 
 APP_ID = '34YSM5ltRRCowl5WA0J7w'
 PAIRS = frozenset({'frxEURUSD','frxGBPUSD','frxUSDJPY'})
@@ -301,8 +302,7 @@ class DemoReadOnlySession:
     def __stake_json(self):
         # JSON canonico do stake: int quando inteiro (1, nao 1.0) -
         # mesmo shape do pin legado amount=1.
-        valor = self.__stake
-        return int(valor) if valor == valor.to_integral_value() else float(valor)
+        return stake_json(self.__stake)
 
     @property
     def stake(self):

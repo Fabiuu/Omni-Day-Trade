@@ -7,6 +7,7 @@ reserva -> intent suja -> audit fail-closed derrubou o motor (HALT correto).
 import asyncio
 import sqlite3
 import time
+from decimal import Decimal
 from pathlib import Path
 
 import pytest
@@ -49,7 +50,7 @@ def _setup(tmp_path):
         " JOIN signals s ON s.id=d.signal_id WHERE d.id=1").fetchone()
     binding = ReservedDemoIntent(key=key, scope=SCOPE, proposal_id='proposal1',
                                  symbol=SYMBOL, decision_row=tuple(dec),
-                                 created_ms=now_ms)
+                                 created_ms=now_ms, stake_usd=Decimal('1'))
     return conn, binding, ctx, now_ms, key
 
 

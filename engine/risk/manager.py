@@ -5,9 +5,12 @@ import math
 import random
 import sqlite3
 from dataclasses import dataclass
+from decimal import Decimal
 
 from engine.execution.executor import require_intent_schema
 from engine.models import Decision
+from engine.risk.forex_stake_cfg import ForexCfg, cfg_do_env
+from engine.risk.forex_perda_dia import net_dia_conta, inicio_dia_brt_s, ref_da_conta
 
 import re
 
@@ -119,6 +122,7 @@ class RiskManager:
         intent_conn: sqlite3.Connection | None = None,
         scope: str | None = None,
         allow_fixture_no_intent_conn: bool = False,
+        forex_cfg=None,
     ) -> None:
         """
         Inicializa o gerente de risco.
@@ -132,6 +136,9 @@ class RiskManager:
                 Sem esta flag, ausência de intent_conn = fail-closed (não operável).
                 ATENÇÃO: sem intent_conn, o guard de intenção está NÃO CONECTADO - sem claim de proteção global.
         """
+        if forex_cfg is not None and type(forex_cfg) is not ForexCfg:
+            raise ValueError("invalid_forex_cfg")
+        self.forex_cfg = forex_cfg if forex_cfg is not None else cfg_do_env({})
         self.limits = limits
         self.journal_conn = journal_conn
         self.intent_conn = intent_conn
@@ -229,7 +236,7 @@ class RiskManager:
             reasons.append("intenção ativa no escopo: compra bloqueada")
         return not reasons, reasons
 
-    def check_forex_session(self, *, net_pnl_usd, reserved_usd, stake_usd=1):
+    def check_forex_session(self, *, net_pnl_usd, reserved_count, stake_usd=1, limite_perda_sessao_usd=None, limite_perda_diaria_usd=None):
         """Pure USD net/session bound, not account proof or an atomic reservation.
 
         Caller must bind DEMO account/session/day and verify the minimum stake.
@@ -237,6 +244,8 @@ class RiskManager:
         Accepts EXACT Decimal in addition to int/float, finite bounded abs <= 1e9.
         """
         from decimal import Decimal, localcontext
+        if limite_perda_sessao_usd is not None and limite_perda_diaria_usd is not None:
+            raise ValueError('limites_sessao_e_diario_exclusivos')
         if type(net_pnl_usd) not in (int,float,Decimal):raise ValueError('invalid_net_pnl')
         if isinstance(net_pnl_usd, Decimal):
             if not net_pnl_usd.is_finite() or net_pnl_usd.copy_abs() > 10**9:
@@ -244,25 +253,70 @@ class RiskManager:
         else:
             try:_validate_finite_float('net_pnl_usd',net_pnl_usd)
             except (ValueError,OverflowError):raise ValueError('invalid_net_pnl') from None
-        if type(reserved_usd) is not int or not 0<=reserved_usd<=2**53:
-            raise ValueError('invalid_reserved_usd')
-        if type(stake_usd) not in (int,float) or stake_usd!=1:
-            raise ValueError('invalid_stake_usd')
+        if type(reserved_count) is not int or not 0<=reserved_count<=2**53:
+            raise ValueError('invalid_reserved_count')
+        if type(stake_usd) not in (int,float,Decimal):raise ValueError('invalid_stake_usd')
+        if isinstance(stake_usd,Decimal):
+            if not stake_usd.is_finite() or stake_usd<=0:raise ValueError('invalid_stake_usd')
+        else:
+            try:_validate_finite_float('stake_usd',stake_usd)
+            except (ValueError,OverflowError):raise ValueError('invalid_stake_usd') from None
+            if stake_usd<=0:raise ValueError('invalid_stake_usd')
+        if not isinstance(stake_usd,Decimal):stake_usd=Decimal(str(stake_usd))
+        limite=None
+        if limite_perda_sessao_usd is not None:
+            if type(limite_perda_sessao_usd) not in (int,float,Decimal):raise ValueError('invalid_limite_perda_sessao_usd')
+            if isinstance(limite_perda_sessao_usd,Decimal):
+                if not limite_perda_sessao_usd.is_finite() or limite_perda_sessao_usd<=0:raise ValueError('invalid_limite_perda_sessao_usd')
+                limite=limite_perda_sessao_usd
+            else:
+                try:_validate_finite_float('limite_perda_sessao_usd',limite_perda_sessao_usd)
+                except (ValueError,OverflowError):raise ValueError('invalid_limite_perda_sessao_usd') from None
+                if limite_perda_sessao_usd<=0:raise ValueError('invalid_limite_perda_sessao_usd')
+                limite=Decimal(str(limite_perda_sessao_usd))
+        limite_diario=None
+        if limite_perda_diaria_usd is not None:
+            if type(limite_perda_diaria_usd) not in (int,float,Decimal):raise ValueError('invalid_limite_perda_diaria_usd')
+            if isinstance(limite_perda_diaria_usd,Decimal):
+                if not limite_perda_diaria_usd.is_finite() or limite_perda_diaria_usd<=0:raise ValueError('invalid_limite_perda_diaria_usd')
+                limite_diario=limite_perda_diaria_usd
+            else:
+                try:_validate_finite_float('limite_perda_diaria_usd',limite_perda_diaria_usd)
+                except (ValueError,OverflowError):raise ValueError('invalid_limite_perda_diaria_usd') from None
+                if limite_perda_diaria_usd<=0:raise ValueError('invalid_limite_perda_diaria_usd')
+                limite_diario=Decimal(str(limite_perda_diaria_usd))
+        if limite_diario is not None:limite=limite_diario
+        razao_limite='forex_daily' if limite_diario is not None else 'forex_session'
         reasons=[]
         with localcontext() as ctx:
             ctx.prec=400
             net=Decimal(net_pnl_usd) if isinstance(net_pnl_usd, Decimal) else Decimal(str(net_pnl_usd))
-            if net<=-10:reasons.append('forex_session_net_loss_limit')
-            if net-Decimal(reserved_usd)-1 < -10:reasons.append('forex_session_reserved_exposure')
+            if limite is not None and net<=-limite:reasons.append(razao_limite+'_net_loss_limit')
+            if limite is not None and net-Decimal(reserved_count)*stake_usd-stake_usd < -limite:reasons.append(razao_limite+'_reserved_exposure')
         return not reasons,reasons
 
-    def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None, on_fora_janela=None):
+    def check_forex_limite_diario(self, conn, *, pair_scopes, now_ms, reserved_count):
+        if self.forex_cfg.limite_perda_diaria_usd is None:
+            return []
+        net = net_dia_conta(conn, ref_da_conta(pair_scopes), inicio_dia_brt_s(now_ms // 1000))
+        _, reasons = self.check_forex_session(
+            net_pnl_usd=net, reserved_count=reserved_count,
+            stake_usd=self.forex_cfg.stake_usd,
+            limite_perda_diaria_usd=self.forex_cfg.limite_perda_diaria_usd)
+        return reasons
+
+    def forex_intent_exposure(self, conn, *, pair_scopes, session_start_ms, day_start_ms, extra_symbols=None, forex_symbols=None, on_fora_janela=None, stake_usd=Decimal("1")):
         """Read existing F16 inside caller-owned write transaction, no commit.
 
         Scope strings are caller bindings, NOT broker/session authentication.
         Active unresolved stakes remain reserved across day/session boundaries.
         """
         from decimal import Decimal, InvalidOperation, localcontext
+        if type(stake_usd) not in (int,float,Decimal):raise ValueError('invalid_stake_usd')
+        try:
+            stake=stake_usd if isinstance(stake_usd,Decimal) else Decimal(str(stake_usd))
+            if not stake.is_finite() or stake<=0:raise ValueError
+        except Exception:raise ValueError('invalid_stake_usd') from None
         pairs=('frxEURUSD','frxGBPUSD','frxUSDJPY')
         # Opt-in Driver v15 (ensaios em sintetico 24/7): extra_symbols ADITIVO
         # aceita escopos de ativos como R_100 com os MESMOS controles (valores
@@ -297,7 +351,9 @@ class RiskManager:
             ctx.prec=400
             for scope,state,ask,created,profit,epoch,digest,status,contract_id,intent_key in rows:
                 if state=='resolved_no_buy':continue
-                if type(ask) not in (int,float) or ask!=1:raise ValueError('invalid_fixed_stake')
+                try:ask_value=Decimal(str(ask))
+                except Exception:raise ValueError('invalid_fixed_stake') from None
+                if type(ask) not in (int,float,Decimal) or not ask_value.is_finite() or ask_value!=stake:raise ValueError('invalid_fixed_stake')
                 if type(created) is not int or created<=0:raise ValueError('invalid_created_ms')
                 if state in ('intent','unknown','bought_unrecorded','bought'):
                     active.append(scope);continue
@@ -322,7 +378,7 @@ class RiskManager:
                 if status=='tie' and value!=0:raise ValueError('invalid_tie_profit')
                 if created>=session_start_ms and epoch*1000>=max(session_start_ms,day_start_ms):net+=value
         if len(active)!=len(set(active)):raise ValueError('duplicate_active_pair')
-        result=dict(net_pnl_usd=str(net),reserved_usd=len(active),
+        result=dict(net_pnl_usd=str(net),reserved_count=len(active),
                     active_pairs=tuple(p for p in pair_scopes if pair_scopes[p] in active))
         if fora:result['fora_janela_invalidos']=tuple(fora)
         if sem_prova:result['sem_prova']=tuple(sem_prova)
@@ -380,39 +436,35 @@ class RiskManager:
                     raise ValueError('decision_binding_changed_before_reservation')
             exposure=self.forex_intent_exposure(conn,pair_scopes=pair_scopes,
                 session_start_ms=session_start_ms,day_start_ms=day_start_ms,
-                extra_symbols=extra_symbols,forex_symbols=forex_symbols)
+                extra_symbols=extra_symbols,forex_symbols=forex_symbols,
+                stake_usd=self.forex_cfg.stake_usd)
             if created_ms<session_start_ms:raise ValueError('created_before_session')
             if day_start_ms!=created_ms//86_400_000*86_400_000:raise ValueError('day_start_mismatch')
-            ctrl=observe_net(conn,control_session_id,created_ms,Decimal(exposure['net_pnl_usd']))
+            ctrl=observe_net(conn,control_session_id,created_ms,Decimal(exposure['net_pnl_usd']),
+                limite_perda_diaria_usd=self.forex_cfg.limite_perda_diaria_usd)
             streak,pause=_state(conn,control_session_id)
             last=conn.execute('SELECT max(settled_ms) FROM forex_streak_events WHERE session_id=?',(control_session_id,)).fetchone()[0]
             if last is not None and created_ms<last:raise ValueError('clock_before_settlement')
             allowed,reasons=self.check_forex_session(net_pnl_usd=Decimal(exposure['net_pnl_usd']),
-                reserved_usd=exposure['reserved_usd'])
+                reserved_count=exposure['reserved_count'],stake_usd=self.forex_cfg.stake_usd,
+                limite_perda_sessao_usd=self.forex_cfg.limite_perda_sessao_usd)
+            reasons=list(reasons)+self.check_forex_limite_diario(conn,pair_scopes=pair_scopes,now_ms=created_ms,reserved_count=exposure["reserved_count"])
             # v22x36q (o dono + decisão registrada): na DEMO NAO ha
             # pausa automatica por sequencia de perdas - a pause do
             # streak (inclusive uma JA gravada antes do fix) NUNCA
             # bloqueia a reserva; so o STOP/PARAR TUDO do dono para.
             # O _state acima segue lido para validar a integridade do
             # estado persistido (fail-closed em corrupcao).
-            # v22x36s (o dono + decisão registrada item 3): idem para
-            # o limite de perda diaria - o loss_latched segue REGISTRADO
-            # (observabilidade) mas NUNCA bloqueia a reserva na DEMO; no
-            # REAL o limite diario fica a cargo do real_guard (20:48).
-            # Os dois bracos do limite de perda de US$10 na sessao
-            # (net <= -10 e net-reservado-entrada < -10) sao o MESMO
-            # limite diario da ordem: filtrados aqui, nao bloqueiam.
-            # Outros motivos de sessao seguem bloqueando.
-            reasons=[r for r in reasons if r not in
-                ('forex_session_net_loss_limit','forex_session_reserved_exposure')]
+            # Limite manual configurado bloqueia.
+            # Vazio=DESLIGADO nao gera razoes.
             reason=('forex_kill_switch' if ctrl['kill']
                     else 'active_pair' if symbol in exposure['active_pairs']
                     else reasons[0] if reasons else None)
             if reason:result=ReservationDenied(reason)
             else:
                 scope=pair_scopes[symbol];result=f'{scope}:decision:{decision_id}'
-                conn.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state) VALUES(?,?,?,?,1,?,'intent')",
-                    (result,scope,decision_id,proposal_id,created_ms))
+                conn.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state) VALUES(?,?,?,?,?,?,'intent')",
+                    (result,scope,decision_id,proposal_id,float(self.forex_cfg.stake_usd),created_ms))
         if isinstance(result,ReservationDenied):raise ValueError(result.reason)
         return result
 

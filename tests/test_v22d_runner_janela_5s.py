@@ -10,6 +10,7 @@
 #      cycle_context completo — e o binder REAL, com os args do proprio
 #      runner, aceita E+0.2s e bloqueia E+20s (regra B nao inerte);
 #   2) um ciclo cujo relogio passa da borda NAO envia ordem nenhuma.
+from decimal import Decimal
 import asyncio
 import json
 
@@ -49,10 +50,12 @@ async def test_runner_arma_janela_5s_no_dispatch(tmp_path, monkeypatch,
         captura['cycle_id'] = kw.get('cycle_id')
         cc = args['cycle_context']
         # Binder REAL com os args do runner: E+0.2s passa, E+20s bloqueia.
-        na_borda = dict(args, now_ms=cc['planned_entry_ms'] + 200)
+        na_borda = dict(args, now_ms=cc['planned_entry_ms'] + 200,
+                       stake_usd=Decimal('1'))
         captura['bound'] = bind_dispatch_evidence(
             conn=kw['conn'], extra_symbols=kw.get('extra_symbols'), **na_borda)
-        tarde = dict(args, now_ms=cc['planned_entry_ms'] + 20000)
+        tarde = dict(args, now_ms=cc['planned_entry_ms'] + 20000,
+                     stake_usd=Decimal('1'))
         try:
             bind_dispatch_evidence(conn=kw['conn'],
                                    extra_symbols=kw.get('extra_symbols'),
