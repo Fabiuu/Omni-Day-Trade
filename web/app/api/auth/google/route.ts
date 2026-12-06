@@ -13,12 +13,26 @@ import { VERIFIER_COOKIE } from '../../../../lib/panel-auth';
 
 export const dynamic = 'force-dynamic';
 
+// Preview login: a base vem da origem da requisição (cada preview tem
+// seu host); PANEL_BASE_URL é só fallback quando a origem não dá pra
+// derivar (origem opaca ou URL inválida). Mesmo padrão do
+// /api/auth/callback (que usa new URL('/', request.url)).
+function baseDaRequisicao(request: NextRequest): string {
+  try {
+    const origem = new URL(request.url).origin;
+    if (origem && origem !== 'null') return origem.replace(/\/+$/, '');
+  } catch {
+    // origem indisponível: cai no fallback
+  }
+  return (process.env.PANEL_BASE_URL || 'https://seu-painel.vercel.app').replace(/\/+$/, '');
+}
+
 export async function GET(request: NextRequest) {
   const url = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
   const anon = process.env.SUPABASE_ANON_KEY || '';
   const loginUrl = new URL('/login', request.url);
   if (!url || !anon) return NextResponse.redirect(loginUrl);
-  const base = (process.env.PANEL_BASE_URL || 'https://seu-painel.vercel.app').replace(/\/+$/, '');
+  const base = baseDaRequisicao(request);
   // v22x36 (bug do deploy Vercel: 307 /login sem cookie PKCE): com
   // persistSession:false o auth-js IGNORA settings.storage e usa um
   // memory adapter interno (GoTrueClient, bloco persistSession), então
