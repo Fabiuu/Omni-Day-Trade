@@ -193,10 +193,17 @@ def aplica_peso_scorecard(policy_weights, versao, scores, *, symbol,
                           floor_ativo=PISO_ATIVO):
     """Compoe o multiplicador do scorecard no peso de politica por par.
 
-    novo_peso = clamp(peso_base * multiplicador_par, 0,5, 2,0) (faixa do
-    perfil forex_v1, a que o select valida). A versao NAO muda (mesmo
-    padrao de _aplica_fator_numerico: a versao rastreia a politica base;
-    o fator e um modificador). Fail-closed: qualquer falha = pesos
+    SEM contagem dupla (item 5, revisao do Quest): a mesma evidencia
+    (acertos/erros do agente no par, dos mesmos registros da
+    agents-memory) ja empurra o peso via Beta (agent_learning, no
+    policy_weights de entrada). Multiplicar o mult por cima contaria
+    duas vezes. O peso final e a media geometrica do peso de entrada
+    (so Beta) e do peso com o multiplicador aplicado (Beta + scorecard):
+        final = sqrt(base * (base * mult)) = base * sqrt(mult)
+    com clamp [0,5, 2,0] (faixa do perfil forex_v1, a que o select
+    valida). Sem evidencia (mult == 1,0) o peso sai byte-identico
+    (o caminho nao toca no valor). A versao NAO muda (mesmo padrao
+    de _aplica_fator_numerico). Fail-closed: qualquer falha = pesos
     originais e versao original, sem excecao.
     """
     try:
@@ -210,7 +217,10 @@ def aplica_peso_scorecard(policy_weights, versao, scores, *, symbol,
             mult = multiplicador_par(scores, agent=agente, symbol=symbol,
                                      floor_ativo=floor_ativo)
             base = float(peso)
-            novo = base * mult
+            if mult == 1.0:
+                novo = base
+            else:
+                novo = base * math.sqrt(mult)
             if novo < PESO_MIN:
                 novo = PESO_MIN
             if novo > PESO_MAX:

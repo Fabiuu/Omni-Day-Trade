@@ -7,8 +7,11 @@ Regras provadas aqui:
   voto sem op, voto com par divergente e profit 0 (void) ficam fora.
 - agregacao: media ponderada por n das direcoes, piso ATIVO 0,5 (decisao
   #143 — NAO 0,25, o piso sombra); sem evidencia = 1,0 (neutro).
-- composicao: peso_base * multiplicador, clamp [0,5, 2,0] (faixa forex_v1);
-  versao NAO muda (mesmo padrao de _aplica_fator_numerico); fail-closed.
+- composicao: media geometrica do peso de entrada (so Beta) e do peso
+  com o multiplicador aplicado (Beta + scorecard), clamp [0,5, 2,0];
+  sem contagem dupla (revisao do Quest): a mesma evidencia nao empurra
+  o peso duas vezes; sem evidencia (mult 1,0) o peso sai byte-identico;
+  versao NAO muda; fail-closed.
 - ponta a ponta: journal + agents-memory semeados -> scorecard -> peso
   do agente com evidencia sobe (e o sem evidencia fica em 1).
 """
@@ -220,10 +223,13 @@ def test_composicao_sobe_e_desce_com_clamp():
               _score(agent='b', t_stat=-4.0, n=30)]
     pw, ver = aplica_peso_scorecard((('a', '1'), ('b', '1')), 'aprendido_v1',
                                     scores, symbol='frxEURUSD')
-    assert dict(pw)['a'] == '2'
-    assert dict(pw)['b'] == '0.5'
+    # Media geometrica (revisao Quest, sem contagem dupla): a = 1*sqrt(2)
+    # = 1,4142 (nao 2); b = 1*sqrt(0,5) = 0,7071 (nao 0,5).
+    assert dict(pw)['a'] == '1.4142'
+    assert dict(pw)['b'] == '0.7071'
     assert ver == 'aprendido_v1'
-    # clamp no teto: base 1,5 * 2,0 = 3,0 -> 2,0; no piso: 0,5 * 0,5 -> 0,5.
+    # clamp no teto: base 1,5 * sqrt(2,0) = 2,12 -> 2,0; no piso:
+    # base 0,5 * sqrt(0,5) = 0,35 -> 0,5.
     pw2, _ = aplica_peso_scorecard((('a', '1.5'), ('b', '0.5')),
                                    'aprendido_par_v1', scores,
                                    symbol='frxEURUSD')
@@ -270,6 +276,72 @@ def test_ponta_a_ponta_peso_sobe_com_evidencia(tmp_path):
     pw, ver = aplica_peso_scorecard((('favor', '1'), ('contra', '1')),
                                     'aprendido_v1', scores,
                                     symbol='frxEURUSD')
-    assert dict(pw)['favor'] == '2'
+    # Media geometrica (revisao Quest): favor = 1*sqrt(2) = 1,4142
+    # (sobe com a evidencia, mas sem contar duas vezes); contra fica.
+    assert dict(pw)['favor'] == '1.4142'
     assert dict(pw)['contra'] == '1'
     assert ver == 'aprendido_v1'
+
+
+def test_composicao_sem_evidencia_byte_identico():
+    # Revisao Quest (item 5): sem evidencia no scorecard (mult 1,0) o
+    # _pw sai igual ao de entrada, byte a byte — inclusive com peso Beta
+    # de 4 casas (o caminho nao toca no valor).
+    entrada = (('favor', '1.4545'), ('contra', '0.5455'))
+    pw, ver = aplica_peso_scorecard(entrada, 'aprendido_par_v1', [],
+                                    symbol='frxEURUSD')
+    assert pw == entrada
+    assert ver == 'aprendido_par_v1'
+
+
+def test_composicao_media_geometrica_sem_contagem_dupla(tmp_path):
+    """Trava da revisao do Quest (item 5): as mesmas 25 operacoes
+    alimentam o Beta (agent_learning) e o scorecard; o peso final fica
+    ENTRE o peso so-Beta e o peso so-scorecard (nunca acima do maior).
+    Mutante: voltar pra multiplicacao simples (base * mult) faz este
+    teste falhar (o final vira o maior, nao fica entre)."""
+    import math
+
+    from engine.data.agent_learning import policy_weights_aprendidos_par
+
+    ops = []
+    votos = []
+    for i in range(25):
+        cid = 2000 + i
+        win = i < 15
+        payout = (1.80, 1.95, 2.10)[i % 3]
+        profit = (payout - 1.0) if win else -1.0
+        ops.append(_op(contract=cid, payout=payout, profit=profit,
+                       decided=1700000000 + i * 900,
+                       settled=1700000900 + i * 900))
+        # 'favor' vota na direcao operada (CALL): acerta nas vitorias,
+        # erra nas derrotas. 'contra' vota PUT: erra nas vitorias.
+        votos.append((cid, 'favor', 'CALL',
+                      'win' if win else 'loss', profit))
+        votos.append((cid, 'contra', 'PUT',
+                      'win' if win else 'loss', profit))
+    conn = _journal(tmp_path, ops)
+    for cid, agente, voto_dir, result, profit in votos:
+        _voto(tmp_path, cid, agente, voto_dir, result=result,
+              profit=profit, decided=1700000000 + (cid - 2000) * 900,
+              settled=1700000900 + (cid - 2000) * 900)
+    # Beta (agent_learning) pelas MESMAS 25 operacoes, por par.
+    pw_beta, ver_beta = policy_weights_aprendidos_par(
+        tmp_path / 'agents-memory', ['favor', 'contra'], 'frxEURUSD')
+    w_beta = float(dict(pw_beta)['favor'])
+    # Scorecard pelas MESMAS 25 operacoes.
+    ds = decisoes_scorecard(conn, tmp_path, **CTX)
+    scores = score_decisions(ds)
+    mult = multiplicador_par(scores, agent='favor', symbol='frxEURUSD')
+    # Pre-condicoes do cenario (sem clamp mascarando a diferenca).
+    assert mult > 1.0
+    assert w_beta * mult < 2.0
+    # Composicao.
+    pw_final, ver_final = aplica_peso_scorecard(
+        pw_beta, ver_beta, scores, symbol='frxEURUSD')
+    final = float(dict(pw_final)['favor'])
+    # Media geometrica exata (dentro do arredondamento de 4 casas).
+    assert abs(final - w_beta * math.sqrt(mult)) < 1e-4
+    # ENTRE os dois candidatos, nunca acima do maior.
+    assert w_beta < final < w_beta * mult
+    assert ver_final == ver_beta
