@@ -82,6 +82,7 @@ engine/data/forex_public_catalog_receipt.py
 engine/data/forex_universe_contract.py
 engine/data/gdelt_doc.py
 engine/data/history_normalization.py
+engine/data/journal_ops.py
 engine/data/latencia_medicao.py
 engine/data/macro_collector.py
 engine/data/multi_par_politica.py

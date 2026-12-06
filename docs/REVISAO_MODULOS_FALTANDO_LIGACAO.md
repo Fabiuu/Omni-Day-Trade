@@ -53,6 +53,7 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/application/aplicador_contrato.py | faltando ligacao | so testes importam | MANTER PREPARADO | ligacao 3B: aplicador por contrato pronto (mesmo caminho atomico); liga no runner (dispatch multi-candidato) apos dry+soak |
 | engine/data/sombra_estado.py | faltando ligacao | so testes importam | MANTER PREPARADO | regra 20: store do estado de sombra; sera ligado pelo ciclo na ligacao 3B |
 | engine/data/par_hora_bloqueio.py | faltando ligacao | so testes importam | MANTER PREPARADO | item 3 rev4: bloqueio par×hora em sombra (regra 20); sera ligado ao gate do ciclo no 3B apos dry+soak |
+| engine/data/journal_ops.py | faltando ligacao | so testes importam | MANTER PREPARADO | itens 3+10: ops liquidadas do journal para o ciclo em sombra; liga no runner junto com o par_hora_sombra_ciclo (patch de fiacao) |
 | engine/data/payout_peso.py | faltando ligacao | so testes importam | MANTER PREPARADO | item 4 rev4: peso pronto; sera ligado ao score/cadeia no 3B |
 | engine/data/peso_scorecard.py | faltando ligacao | so testes importam | MANTER PREPARADO | item 5: multiplicador por par via evidence_scorecard (piso ATIVO 0.5) sobre o policy_weights; liga no runner apos _aplica_fator_numerico, atras de ODT_APRENDIZADO_LLM (patch de fiacao) |
 | engine/data/extra_data_adapters.py | faltando ligacao | so outros sem-import importam: engine/data/fontes_trilhob.py | LEGADO (marcado parado) | preparado sem consumidor |
