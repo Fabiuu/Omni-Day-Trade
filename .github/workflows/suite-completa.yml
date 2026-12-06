@@ -1,9 +1,12 @@
 name: suite-completa
 
-# Medicao da suite inteira (ordem do dono 18:31): roda TUDO com xdist,
-# NAO obrigatorio, para contar falhas e agrupar por causa. Quando verde,
-# vira obrigatorio e o manifesto passa a ser gerado de tests/ com exclusoes
-# justificadas. PROIBIDO skip/xfail sem motivo escrito.
+# Suite inteira com sharding (T7, ordem do dono 23:54): 4 shards paralelos
+# por arquivo, balanceados por duracao (manifesto .github/shards.json).
+# A soma dos shards cobre exatamente o conjunto completo de nodeids
+# (prova de equivalencia na PR do T7). Sem skip/xfail, sem aumento de
+# timeout. O job 'full' (agregado) preserva o nome do check e publica o
+# junit unico 'suite-completa-junit' para o nodeid-gate.
+# PROIBIDO skip/xfail sem motivo escrito.
 
 "on":
   push:
@@ -15,9 +18,14 @@ permissions:
   contents: read
 
 jobs:
-  full:
+  shard:
+    name: shard ${{ matrix.shard }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       PYTEST_ADDOPTS: '-n auto --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
       PYTHONFAULTHANDLER: '1'  # dump de stack em sinal fatal (crash de worker xdist)
@@ -30,16 +38,45 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - name: install test dependencies
         run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
-      - name: "suite inteira (gate: vermelho se B>0)"
+      - name: resolve shard file list
+        run: |
+          python - <<'PY'
+          import glob, json, sys
+          from pathlib import Path
+          manifest = json.loads(Path('.github/shards.json').read_text(encoding='utf-8'))
+          shards = {int(k.replace('shard', '')): list(v) for k, v in manifest.items()}
+          todos = sorted(glob.glob('tests/**/test_*.py', recursive=True))
+          em_manifesto = {f for fs in shards.values() for f in fs}
+          # arquivo novo (fora do manifesto): vai para o shard com menos arquivos
+          for f in sorted(f for f in todos if f not in em_manifesto):
+              alvo = min(shards, key=lambda k: (len(shards[k]), k))
+              shards[alvo].append(f)
+              print(f'auto-assigned (novo): {f} -> shard {alvo}')
+          # cobertura exata: uniao == todos, sem duplicata (fail-closed)
+          uniao = [f for fs in shards.values() for f in fs]
+          if sorted(uniao) != todos:
+              print('ERRO: cobertura de shards != lista de arquivos de teste')
+              print('faltando:', sorted(set(todos) - set(uniao)))
+              print('extras:', sorted(set(uniao) - set(todos)))
+              sys.exit(1)
+          if len(uniao) != len(set(uniao)):
+              print('ERRO: arquivo duplicado entre shards')
+              sys.exit(1)
+          n = ${{ matrix.shard }}
+          lista = sorted(shards[n])
+          Path(f'shard-{n}.txt').write_text('\n'.join(lista) + '\n', encoding='utf-8')
+          print(f'shard {n}: {len(lista)} arquivos')
+          PY
+      - name: "shard ${{ matrix.shard }} (gate: vermelho se B>0)"
         continue-on-error: true
         env:
           RUN_TESTS_TIMEOUT: '2400'
         run: |
           set +e
           set -o pipefail
-          python -m pytest tests/ --tb=no -q -rf --junitxml=suite-completa.xml 2>&1 | tee suite-output-completo.log | tail -60
+          python -m pytest $(cat shard-${{ matrix.shard }}.txt) --tb=no -q -rf --junitxml=suite-completa-shard-${{ matrix.shard }}.xml 2>&1 | tee suite-output-shard-${{ matrix.shard }}.log | tail -60
           echo "exit_pytest=${PIPESTATUS[0]}"
-      - name: resumo de falhas por arquivo
+      - name: resumo de falhas do shard
         if: always()
         run: |
           python - <<'PY'
@@ -48,7 +85,7 @@ jobs:
           c = Counter()
           total = falhas = erros = 0
           try:
-              t = ET.parse('suite-completa.xml')
+              t = ET.parse('suite-completa-shard-${{ matrix.shard }}.xml')
           except Exception as e:
               print('sem junit xml:', e); raise SystemExit(1)
           for tc in t.iter('testcase'):
@@ -59,10 +96,90 @@ jobs:
               elif tc.find('error') is not None:
                   erros += 1
                   c[tc.get('classname').split('.')[-1]] += 1
-          print(f'TOTAL={total} FALHAS={falhas} ERROS={erros}')
+          print(f"SHARD ${{ matrix.shard }}: TOTAL={total} FALHAS={falhas} ERROS={erros}")
           for arq, n in c.most_common(40):
               print(f'{n:5d}  {arq}')
           raise SystemExit(1 if (falhas or erros) else 0)
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: suite-completa-shard-${{ matrix.shard }}
+          path: |
+            suite-completa-shard-${{ matrix.shard }}.xml
+            suite-output-shard-${{ matrix.shard }}.log
+          retention-days: 7
+
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    needs: shard
+    if: always()
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: download shard junits
+        uses: actions/download-artifact@v4
+        with:
+          pattern: suite-completa-shard-*
+          path: shards
+          merge-multiple: true
+      - name: merge junit + resumo total
+        run: |
+          python - <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          from pathlib import Path
+          partes = [Path(f'shards/suite-completa-shard-{i}.xml') for i in (1, 2, 3, 4)]
+          for p in partes:
+              if not p.exists():
+                  print(f'ERRO: junit do shard ausente: {p}'); sys.exit(1)
+          todos = []
+          vistos = set()
+          total = falhas = erros = pulados = 0
+          tempo = 0.0
+          for p in partes:
+              t = ET.parse(p)
+              ts = t.getroot().find('testsuite')
+              if ts is None:
+                  print(f'ERRO: sem <testsuite> em {p}'); sys.exit(1)
+              total += int(ts.get('tests', 0))
+              falhas += int(ts.get('failures', 0))
+              erros += int(ts.get('errors', 0))
+              pulados += int(ts.get('skipped', 0))
+              tempo += float(ts.get('time', 0) or 0)
+              for tc in ts.iter('testcase'):
+                  chave = (tc.get('classname', ''), tc.get('name', ''))
+                  if chave in vistos:
+                      print(f'ERRO: nodeid duplicado entre shards: {chave[0]}::{chave[1]}'); sys.exit(1)
+                  vistos.add(chave)
+                  todos.append(tc)
+          print(f'TOTAL={total} FALHAS={falhas} ERROS={erros} PULADOS={pulados} NODEIDS={len(todos)}')
+          # junit unico no mesmo formato do full antigo (testsuites/testsuite)
+          root = ET.Element('testsuites', {'name': 'pytest tests'})
+          suite = ET.SubElement(root, 'testsuite', {
+              'name': 'pytest',
+              'errors': str(erros),
+              'failures': str(falhas),
+              'skipped': str(pulados),
+              'tests': str(total),
+              'time': f'{tempo:.3f}',
+          })
+          for tc in todos:
+              suite.append(tc)
+          ET.ElementTree(root).write('suite-completa.xml', encoding='utf-8', xml_declaration=True)
+          # log unico: concatena os logs dos shards com cabecalho
+          with open('suite-output-completo.log', 'w', encoding='utf-8') as out:
+              for i in (1, 2, 3, 4):
+                  lp = Path(f'shards/suite-output-shard-{i}.log')
+                  out.write(f'===== shard {i} =====\n')
+                  if lp.exists():
+                      out.write(lp.read_text(encoding='utf-8', errors='replace'))
+                  out.write('\n')
+          if falhas or erros:
+              print(f'B={falhas + erros} > 0: suite vermelha')
+              sys.exit(1)
+          print('B=0: suite verde')
           PY
       - uses: actions/upload-artifact@v4
         if: always()
