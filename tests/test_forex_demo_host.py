@@ -1055,8 +1055,8 @@ def proposal_fixture(payout='1.72'):
         requests.append(dict(req))
         return dict(msg_type='proposal',req_id=req['req_id'],echo_req=dict(req),
             proposal=dict(id='fixture-only',ask_price='1.0',payout=payout if req['contract_type']=='CALL' else '1.82'))
-    snapshot=dict(account_id='DOT95078081',account_type='demo',currency='USD',status='active',endpoint=REQUIRED_ENDPOINT,generation=1)
-    return DerivForexProposal(transport,lambda:dict(snapshot),clock=lambda:100.,stake_usd=Decimal('1')),requests
+    snapshot=dict(account_id='DOTFAKE01',account_type='demo',currency='USD',status='active',endpoint=REQUIRED_ENDPOINT,generation=1)
+    return DerivForexProposal(transport,lambda:dict(snapshot),clock=lambda:100.,stake_usd=Decimal('1'),account_id='DOTFAKE01'),requests
 
 
 @pytest.mark.asyncio

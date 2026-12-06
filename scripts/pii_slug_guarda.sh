@@ -22,5 +22,5 @@ fi
 [ -n "$ARQUIVOS" ] || exit 0
 
 # shellcheck disable=SC2046
-! grep -rniE 'fabio-henrique|-fabio|fabin|henrique|corr[eê]a|dono [0-9]{2}/[0-9]{2}' \
+! grep -rniE 'fabio-henrique|-fabio|fabin|henrique|corr[eê]a|dono [0-9]{2}/[0-9]{2}|DOT[0-9]{8}' \
   $ARQUIVOS | grep -vi fabiuu

@@ -69,7 +69,7 @@ async def test_hard_guard_aborts_logs_no_sensitive_content(monkeypatch,auth):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize('loginid',['DOT95078081','CR12345','VRTC1','VRW987654'])
+@pytest.mark.parametrize('loginid',['DOTFAKE01','CR12345','VRTC1','VRW987654'])
 async def test_hard_guard_aceita_qualquer_prefixo_com_prova_demo(monkeypatch,loginid):
     # t1e (decisão registrada): a prova de DEMO e a RESPOSTA autenticada
     # (is_virtual=1 + USD), nao o prefixo - qualquer prefixo na forma

@@ -240,6 +240,7 @@ def _proposal_adapter():
         lambda: dict(snapshot),
         clock=lambda: 100.0,
         stake_usd=Decimal("2.35"),
+        account_id="fixture-account",
     )
     return adapter, requests
 
