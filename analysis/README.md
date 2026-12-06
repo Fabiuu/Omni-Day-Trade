@@ -1,4 +1,24 @@
-# Harness da prova do item 29 (24/7)
+# Analise offline
+
+## Medicao por par, hora, direcao e agente (item 2)
+
+Relatorio offline com os 4 cortes, lendo o banco do motor (so
+leitura). Nunca escreve no banco, nunca toca no motor.
+
+```bash
+python3 analysis/medicao.py --db <caminho-do-banco> --saida ./medicao-relatorio
+```
+
+Escreve `relatorio.json` + `relatorio.md` em `--saida`. Saida 0 =
+ok, 1 = erro de banco, 2 = argumentos invalidos.
+
+Fontes: journal kind='result' (evidencia canonica do settlement,
+ligada por contract_id a orders -> decisions -> signals) + votes
+(approve=1) para o corte por agente + paper_positions resolvidas
+(origem 'paper', sem atribuicao por agente). Deterministico: mesma
+entrada => mesma saida (chaves ordenadas, sem relogio no relatorio).
+
+## Harness da prova do item 29 (24/7)
 
 Mede a prova do modo continuo 24/7 (decisao registrada 06/12: janela
 >= 2x o intervalo usual de reinicio voluntario E atravessando 00:00
