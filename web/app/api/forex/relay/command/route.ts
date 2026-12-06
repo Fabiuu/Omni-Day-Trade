@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
   const url = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   const segredo = process.env.ODT_RELAY_HMAC_SECRET || '';
-  if (!url || !key || !segredo) {
+  if (!url || !key || !segredo.trim()) {
     return NextResponse.json({detail:'Relay Supabase desabilitado (env ausente)'},{status:503});
   }
   let body: {kind?: string; payload?: unknown} = {};

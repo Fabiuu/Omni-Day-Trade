@@ -114,6 +114,7 @@ tests/test_ordens_storage_link_junction_familia.py
 tests/test_otpm_validacao_e_429.py
 tests/test_painel_grid_filhos_com_area.py
 tests/test_painel_layout_cartoes_laterais.py
+tests/test_painel_restaurado_engrenagem.py
 tests/test_par_hora_sombra_ciclo.py
 tests/test_parse_abstencao_pacote7.py
 tests/test_perfil_contagem_provedor.py
