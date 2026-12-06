@@ -392,6 +392,24 @@ LATENCIA_P95_TOTAL_ALERTA_S = 3.0  # p95 sinal->preenchimento: alerta
 # ultima vez que a base recusou a chave (PGRST204).
 LATENCIA_SEM_COLUNA_RETRY_S = 3600
 # (valor INICIAL aprovado 03/12; recalibrar com o p95 real do soak DEMO)
+# Chaves ADITIVAS do status (item 13 latencia, item 16 exposicao_moeda):
+# se a base ainda nao tem a coluna (PGRST204), o loop do relay refaz o
+# upsert sem ela e lembra nos offsets; volta sozinha apos a migration.
+_CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda')
+
+
+def _exposicao_moeda(db_path):
+    """Item 16 (fase 2): mapa {moeda: exposicao liquida} das ordens
+    abertas DEMO (só leitura, via engine/storage/exposicao_moeda.py).
+    db_path None/ausente ou falha = None (a UI nao mostra a secao),
+    nunca derruba o status."""
+    if not db_path:
+        return None
+    try:
+        from engine.storage.exposicao_moeda import exposicao_atual
+        return exposicao_atual(str(db_path), 'DEMO')
+    except Exception:
+        return None
 
 
 def _latencia_cache(db_path, agora):
@@ -834,7 +852,12 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             # Item 13 rev4 (fase A): chave ADITIVA; None quando o relay
             # nao recebe db_path ou a leitura falha - a UI nao mostra a
             # secao, nunca inventa numero.
-            'latencia': _latencia_cache(db_path, int(utc()))}
+            'latencia': _latencia_cache(db_path, int(utc())),
+            # Item 16 (fase 2): chave ADITIVA; mapa {moeda: exposicao
+            # liquida} das abertas DEMO, {} sem exposicao, None quando
+            # o relay nao recebe db_path ou a leitura falha - a UI nao
+            # mostra a secao, nunca inventa numero.
+            'exposicao_moeda': _exposicao_moeda(db_path)}
     if warming_up:
         _status['warming_up'] = warming_up
     if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:
@@ -1701,35 +1724,55 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
             try:
                 status = montar_status(work_root, utc=agora,
                                        db_path=db_path)
-                # Item 13 (condicao registrada 03/12): a coluna latencia
-                # e ADITIVA; se ainda nao existe na base (PGRST204),
-                # refaz o upsert sem ela e lembra a epoch nos offsets -
-                # o status NUNCA para de fluir por isso (padrao da coluna
-                # profit). Passada ~1h (LATENCIA_SEM_COLUNA_RETRY_S) tenta
-                # de novo com a chave: volta sozinho apos a migration.
-                sem_coluna_ts = offsets.get('latencia_sem_coluna') or 0
-                retentar = (not sem_coluna_ts or agora() - sem_coluna_ts
-                            >= LATENCIA_SEM_COLUNA_RETRY_S)
-                if not retentar:
-                    status.pop('latencia', None)
-                try:
-                    await _post_ok(base + TABELA_STATUS,
-                                   dict(status, id=_STATUS_ID), upsert=True)
-                except RelayHttpError as e:
-                    if not (e.relay_status == 400
-                            and e.relay_codigo == 'PGRST204'
-                            and 'latencia' in status
-                            and "'latencia'" in e.relay_detalhe):
-                        raise
-                    offsets['latencia_sem_coluna'] = int(agora())
-                    _conta_fallback('latencia_sem_coluna', e)
-                    status.pop('latencia')
-                    await _post_ok(base + TABELA_STATUS,
-                                   dict(status, id=_STATUS_ID), upsert=True)
+                # Chaves ADITIVAS (item 13 latencia, item 16
+                # exposicao_moeda): se a base ainda nao tem a coluna
+                # (PGRST204), refaz o upsert sem ela e lembra a epoch
+                # nos offsets - o status NUNCA para de fluir por isso
+                # (padrao da coluna profit). Passada ~1h
+                # (LATENCIA_SEM_COLUNA_RETRY_S) tenta de novo com a
+                # chave: volta sozinho apos a migration.
+                retentar = {}
+                for _chave in _CHAVES_ADITIVAS_SEM_COLUNA:
+                    _ts = offsets.get(_chave + '_sem_coluna') or 0
+                    retentar[_chave] = (
+                        not _ts or agora() - _ts
+                        >= LATENCIA_SEM_COLUNA_RETRY_S)
+                    if not retentar[_chave]:
+                        status.pop(_chave, None)
+                _teve_pgrst204 = False
+                for _tentativa in range(
+                        len(_CHAVES_ADITIVAS_SEM_COLUNA) + 1):
+                    try:
+                        await _post_ok(base + TABELA_STATUS,
+                                       dict(status, id=_STATUS_ID),
+                                       upsert=True)
+                        break
+                    except RelayHttpError as e:
+                        _coluna = None
+                        if (e.relay_status == 400
+                                and e.relay_codigo == 'PGRST204'):
+                            for _chave in _CHAVES_ADITIVAS_SEM_COLUNA:
+                                if (_chave in status
+                                        and "'%s'" % _chave
+                                        in e.relay_detalhe):
+                                    _coluna = _chave
+                                    break
+                        if _coluna is None:
+                            raise
+                        _teve_pgrst204 = True
+                        offsets[_coluna + '_sem_coluna'] = int(agora())
+                        _conta_fallback(_coluna + '_sem_coluna', e)
+                        status.pop(_coluna)
                 else:
-                    if sem_coluna_ts and retentar:
-                        # migration aplicada: a chave voltou a entrar.
-                        offsets.pop('latencia_sem_coluna', None)
+                    # Inatingivel: cada PGRST204 tira uma chave aditiva
+                    # do payload; sem elas nao ha PGRST204 a tratar.
+                    raise RuntimeError('relay_upsert_sem_coluna')
+                if not _teve_pgrst204:
+                    for _chave in _CHAVES_ADITIVAS_SEM_COLUNA:
+                        if (offsets.get(_chave + '_sem_coluna')
+                                and retentar[_chave]):
+                            # migration aplicada: a chave voltou a entrar.
+                            offsets.pop(_chave + '_sem_coluna', None)
                 # Heartbeat VERIFICAVEL: rele a linha mais nova e
                 # confere o ts_epoch enviado (prova de push aceito).
                 # linhas antigas podem ter id maior; a prova e o ts_epoch
