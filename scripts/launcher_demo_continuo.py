@@ -76,6 +76,8 @@ _RC_STOP_OWNER = 4
 _RC_CONHECIDOS = _RC_LIMPOS | _RC_CRASH_RELIAVEL | frozenset({_RC_STOP_OWNER})
 _MAX_RELANCAMENTOS = 5
 _JANELA_TAXA_S = 600.0
+_REDE_FATIA_S = 10.0
+_REDE_LONGA_S = 1800.0
 
 
 def _resumo_rc(contagem):
@@ -1963,6 +1965,7 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
         anomalia_espera = False
         quedas = []
         rede_falhas = 0
+        rede_longa_avisada = False
         episodio = 0
         piso = None  # 9d4: market_closed reagenda a borda SEM gravar terminal
         terminou_episodio = False  # v22x24: saida versionada so ENTRE episodios
@@ -2227,7 +2230,9 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                 return 'stop', 'stopped_by_owner'
             if rc in _RC_LIMPOS and rede_falhas:
                 rede_falhas = 0
+                rede_longa_avisada = False
                 estado.pop('rede', None)
+                estado.pop('rede_desde', None)
                 _grava_estado(cfg, estado)
 
             if rc in _RC_LIMPOS:
@@ -2327,10 +2332,20 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             # refaz o drain de partida). Outras causas seguem o limite.
             if motivo.startswith('gate_reason=session_failed_rede'):
                 rede_falhas += 1
+                if rede_falhas == 1:
+                    estado['rede_desde'] = round(agora(), 3)
                 espera = 30.0 * (2 ** min(rede_falhas - 1, 10))
                 espera = min(espera, 300.0)
                 estado['rede'] = 'sem rede, tentando de novo'
                 _grava_estado(cfg, estado)
+                _desde = estado.get('rede_desde')
+                if (not rede_longa_avisada and type(_desde) in (int, float)
+                        and agora() - _desde >= _REDE_LONGA_S):
+                    rede_longa_avisada = True
+                    _registra(cfg, {'evento': 'sem_rede_longa',
+                                    'episodio': episodio,
+                                    'desde': _desde,
+                                    'segundos': round(agora() - _desde, 3)})
                 _registra(cfg, {'evento': 'sem_rede', 'episodio': episodio,
                                 'borda_alvo': alvo, 'returncode': rc,
                                 'tentativa': rede_falhas,
@@ -2338,7 +2353,13 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                                 'estado': 'sem rede, tentando de novo'})
                 print('launcher: sem rede, tentando de novo em %.0fs'
                       % espera, file=sys.stderr)
-                dormir(espera)
+                restante = espera
+                while restante > 0:
+                    fatia = min(_REDE_FATIA_S, restante)
+                    dormir(fatia)
+                    restante -= fatia
+                    if sentinela(cfg.work_root) is not None:
+                        break
                 continue
 
             # v22x36f (Driver 11:47): exit code NORMALIZADO (signed +

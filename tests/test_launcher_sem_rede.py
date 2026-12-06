@@ -96,7 +96,7 @@ def test_estado_mostra_sem_rede_durante_a_espera(tmp_path):
 
     def dormir(segundos):
         caminho = work / 'launcher-continuo-estado.json'
-        if segundos >= 30.0 and caminho.exists():
+        if segundos >= 10.0 and caminho.exists():
             estado = json.loads(caminho.read_text(encoding='utf-8'))
             vistos.append(estado.get('rede'))
         rel.dormir(segundos)
@@ -106,3 +106,24 @@ def test_estado_mostra_sem_rede_durante_a_espera(tmp_path):
     )
     assert d == 'stop'
     assert 'sem rede, tentando de novo' in vistos
+
+
+def test_halt_durante_a_espera_sai_em_ate_10s_sem_novo_spawn(tmp_path):
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    _cycle_log_gate(work, 'session_failed_rede')
+    rel = Relogio(1_000_000.0)
+    spawn = SpawnFalso(rel, rcs=[1, 0])
+    dormidas = []
+
+    def dormir(segundos):
+        dormidas.append(segundos)
+        if len(dormidas) == 2:
+            (work / 'HALT_SISTEMA').write_text('{}', encoding='utf-8')
+        rel.dormir(segundos)
+
+    d, _ = _loop(cfg, rel, spawn, dormir=dormir)
+    assert d == 'stop'
+    assert len(spawn.chamadas) == 1
+    assert dormidas[0] == 10.0 and dormidas[1] == 10.0
+    assert len(dormidas) == 2
