@@ -127,10 +127,10 @@ def test_guard_trade_prova_com_prefixo_novo_encaminha():
             return {"ok": True}
 
     g = guard_deriv_client(FakeClient(), environment="demo",
-                           loginid="DOT95078081",
+                           loginid="DOTFAKE01",
                            session_proof=dict(authenticated=True,
                                               is_virtual=1,
-                                              loginid="DOT95078081",
+                                              loginid="DOTFAKE01",
                                               currency="USD"))
     asyncio.run(g.call({"buy": "x", "price": 1.0}))
     assert len(chamadas) == 1

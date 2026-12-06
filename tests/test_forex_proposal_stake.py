@@ -3,7 +3,12 @@ from decimal import Decimal
 import pytest
 
 from engine.data.forex_proposal import DerivForexProposal, ProposalError, STAKE
-from test_forex_proposal import FakeTransport, MutableSession, VALID_SNAPSHOT
+from test_forex_proposal import (
+    FAKE_ACCOUNT_ID,
+    FakeTransport,
+    MutableSession,
+    VALID_SNAPSHOT,
+)
 import time
 
 
@@ -14,6 +19,7 @@ def make(handler, stake=Decimal("1")):
         "clock": time.monotonic,
     }
     kwargs["stake_usd"] = stake
+    kwargs["account_id"] = FAKE_ACCOUNT_ID
     adapter = DerivForexProposal(**kwargs)
     return adapter, kwargs["transport"]
 
@@ -116,6 +122,7 @@ def test_construtor_recusa_stake_invalido(value):
             transport=FakeTransport(handler_any),
             session_state=MutableSession(VALID_SNAPSHOT.copy()),
             stake_usd=value,
+            account_id=FAKE_ACCOUNT_ID,
         )
 
 
@@ -126,7 +133,9 @@ def test_stake_padrao_e_o_decimal_1():
 
 def test_stake_obrigatorio_sem_default():
     with pytest.raises(TypeError, match="stake_usd"):
-        DerivForexProposal(FakeTransport(handler_any), MutableSession(VALID_SNAPSHOT.copy()))
+        DerivForexProposal(FakeTransport(handler_any),
+                           MutableSession(VALID_SNAPSHOT.copy()),
+                           account_id=FAKE_ACCOUNT_ID)
     with pytest.raises(TypeError):
         DerivForexProposal(
             FakeTransport(handler_any),
@@ -144,6 +153,7 @@ def test_construtor_recusa_stake_com_mais_de_2_casas(value):
             transport=FakeTransport(handler_any),
             session_state=MutableSession(VALID_SNAPSHOT.copy()),
             stake_usd=value,
+            account_id=FAKE_ACCOUNT_ID,
         )
 
 
@@ -153,6 +163,7 @@ def test_construtor_aceita_stake_ate_2_casas(value):
         transport=FakeTransport(handler_any),
         session_state=MutableSession(VALID_SNAPSHOT.copy()),
         stake_usd=value,
+        account_id=FAKE_ACCOUNT_ID,
     )
     assert adapter._stake_usd == value
 
