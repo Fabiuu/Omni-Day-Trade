@@ -180,3 +180,26 @@ def test_sem_rede_curta_nao_avisa_sem_rede_longa(tmp_path):
     d, _ = _loop(cfg, rel, spawn, sentinela=_para_apos(3, spawn, work))
     assert d == 'stop'
     assert _eventos(work, 'sem_rede_longa') == []
+
+
+def test_linha_antiga_de_rede_de_outro_run_id_nao_vira_loop_infinito(tmp_path):
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    (work / 'cycle-log.jsonl').write_text(
+        json.dumps({'run_id': 'ep-1-a1-l1',
+                    'gate_reason': 'session_failed_rede'}) + '\n',
+        encoding='utf-8',
+    )
+    rel = Relogio(1_000_000.0)
+    chamadas = []
+
+    def spawn(cfg_, borda):
+        chamadas.append(borda)
+        return type('RC', (), {'returncode': 1,
+                               'odt_run_id': 'ep-2-a1-l2'})()
+
+    d, motivo = _loop(cfg, rel, spawn)
+    assert (d, motivo) == ('halt', 'crash_sem_motivo')
+    assert len(chamadas) == 1
+    assert _eventos(work, 'sem_rede') == []
+    assert (work / 'HALT_SISTEMA').exists()
