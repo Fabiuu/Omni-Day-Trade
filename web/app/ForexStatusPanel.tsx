@@ -17,6 +17,8 @@ import { rotuloRobo, heartbeatVivo, aplicaPoll } from '../lib/frescor-painel';
 import { adaptRelayStatus, adaptRelayTrades, adaptRelayCandles, placarBreakeven } from '../lib/relay-painel';
 import VERSAO from '../lib/versao';
 import { FOREX_PARES, rotuloPar } from '../lib/forex-pares';
+import type { ReinicioStatus } from '../lib/modo-real';
+import { FaixaRealAtivo, ReinicioAviso } from './ModoRealAvisos';
 
 type Agent = { id:string; name:string; role:string; status:string; direction:string|null; confidence:number|null; reason_code?:string|null; peso?:number|null };
 type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string; conta:string|null; status:string; age_s:number|null; execution_allowed:boolean; source?:string; agents:Agent[];
@@ -24,6 +26,9 @@ type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string
   contrato_aberto_informado?:boolean; estado_robo?:string|null; halt_reason?:string|null; conta_demo_autenticada?:boolean|null; contrato_aberto?:any; ultimo_buy?:any; saldo_demo?:number|null; saldo_demo_ts?:number|null;
   decisoes?:Array<{ts:number;symbol:string;acao:string;motivo:string|null}>|null;
   stake_usd?:string; stake_usd_pendente?:string|null; real_somente_leitura?:boolean; stats_dia_real?:Record<string,number>|null; contrato_aberto_real?:Record<string,unknown>|null;
+  // ui/modo-real-avisos: ultimo reinicio do motor (payload local ou relay);
+  // ausente/null/malformado = aviso escondido (ver lib/modo-real).
+  reinicio?:ReinicioStatus|null;
   desempenho?:Record<string,any>|null;acerto_direcional?:{total?:Record<string,any>;aviso?:string}|null;backtest?:Record<string,any>|null;aprendizado?:{features?:Record<string,number>|null;priors_base?:Record<string,Record<string,number>>|null;vol_fatores?:Record<string,number>|null;anti_overfit?:{encolhidos?:Array<{feature:string;w_antes:number;w_depois:number;z:number}>}|null}|null };
 type Candle = [number,number,number,number,number];
 type StatsDia = { resultado_dia:number|null; trades_dia:number|null; limite_diario:null; parada_automatica:null; wins_dia?:number; losses_dia?:number; wins_total?:number; losses_total?:number };
@@ -472,13 +477,19 @@ export default function ForexStatusPanel() {
       <polyline points="28,86 55,76 82,80 110,64 138,70 165,54 192,58" fill="none" stroke="rgba(148,163,184,.4)" strokeWidth="1" />
     </svg>
     <div className="v7-screen">
+      {/* ui/modo-real-avisos: faixa REAL (so em REAL) + aviso de reinicio.
+          Componentes, nao tags DOM: a guarda de filhos do grid so conta
+          tags; ambos sao position:absolute/fixed, fora do fluxo — nao
+          mexem no grid nem na geometria da referencia em DEMO. */}
+      <FaixaRealAtivo conta={contaAtual} />
+      <ReinicioAviso reinicio={data?.reinicio} />
       <header className="v7-top">
         <div className="v7-brand"><img className="v7-brand-icon" src="/apple-touch-icon.png" alt=""/><div><b>Omni Day Trade</b></div></div>
         <div className="v7-pill" role="status" title="Estado real do motor."><span className={pillDot} aria-hidden="true"/> {pillTxt}{reconectando&&<small> · Reconectando</small>}</div>
         <div className="v7-modes">
           <div className="v7-toggle-conta" role="group" aria-label="Conta">
             <button type="button" className={contaAtual==='DEMO'?'on':''} onClick={()=>onToggleConta('DEMO')} title="Conta DEMO — um clique; a troca para REAL entra no PR de proteções em REAL.">DEMO</button>
-            <button type="button" className={contaAtual==='REAL'?'on':''} onClick={()=>onToggleConta('REAL')} title="Conta REAL — um clique; a troca para REAL entra no PR de proteções em REAL.">REAL</button>
+            <button type="button" className={contaAtual==='REAL'?'on on-real':''} onClick={()=>onToggleConta('REAL')} title="Conta REAL — um clique; a troca para REAL entra no PR de proteções em REAL.">REAL</button>
           </div>
           {!haltInfo&&<button type="button" className="v7-pausa" disabled={pauseBusy} onClick={()=>pausarRetomar(ehRelay,offerResume)} title="Pausa normal: para de abrir operações novas sem acionar a emergência (STOP_DONO). Reversível com RETOMAR.">{pauseBusy?'Enviando…':offerResume?'▶ RETOMAR':'❚❚ PAUSAR'}</button>}
           <button type="button" className="v7-parar" onClick={()=>{setStopMsg(null);setConfirmStop(true);}} title="PARAR TUDO: decisão registrada. Local cria STOP_DONO; na Vercel enfileira comando HMAC stop no relay. Sempre com confirmação.">■ PARAR</button>

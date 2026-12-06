@@ -3,6 +3,8 @@
 // contratos que o ForexStatusPanel ja consome. Nada aqui inventa dado:
 // campo ausente no Supabase vira indisponivel, nunca zero.
 // Funcoes puras (sem fetch): o componente decide a ordem das fontes.
+import type { ReinicioStatus } from './modo-real';
+import { validarReinicio } from './modo-real';
 
 export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null; reason_code: string | null };
 export type RelayStatusAdaptado = {
@@ -36,6 +38,10 @@ export type RelayStatusAdaptado = {
   // decisão registrada: conta REAL separada da DEMO. real_somente_leitura =
   // true enquanto o robo so liquida contrato REAL aberto (sem compra).
   real_somente_leitura: boolean;
+  // ui/modo-real-avisos (decisão registrada): ultimo reinicio do motor,
+  // publicado no heartbeat; ausente/malformado = null (o aviso some,
+  // nunca inventa). Validado em lib/modo-real.
+  reinicio: ReinicioStatus | null;
   stats_dia_real: Record<string, number> | null;
   contrato_aberto_real: Record<string, unknown> | null;
   // v22x36f (decisão registrada, fila 13:48): painel 'o que aprendeu' -
@@ -189,6 +195,9 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     contrato_aberto_informado: statusRow.estado_robo !== undefined && Object.prototype.hasOwnProperty.call(statusRow, 'contrato_aberto'),
     ultimo_buy: ultimoBuy,
     real_somente_leitura: statusRow.real_somente_leitura === true,
+    // ui/modo-real-avisos: repasse validado do `reinicio` do heartbeat
+    // (ausente/malformado = null); o motor publica no mesmo payload.
+    reinicio: validarReinicio(statusRow.reinicio),
     stats_dia_real: (() => {
       const sd = statusRow.stats_dia_real;
       if (!isRecord(sd)) return null;
