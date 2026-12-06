@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { pulaRotasLocais } from '../lib/fonte-painel';
 
 // v22x37u/x: linha discreta de backup, sempre visivel, estilo glass v7.
 // Le /api/backup/status (PC local). Posicao FIXA no canto (nao entra no
@@ -17,6 +18,10 @@ function haQuanto(ts: number | null | undefined): string {
 export default function BackupAviso() {
   const [estado, setEstado] = useState<EstadoBackup | null>(null);
   useEffect(() => {
+    // Decisão registrada (06/12, Quest): com NEXT_PUBLIC_PAINEL_FONTE=relay
+    // o painel NÃO chama /api/backup/status (404 esperado na Vercel — a
+    // rota nem existe no repo); backup no relay fica pra depois do instalador.
+    if (pulaRotasLocais(process.env.NEXT_PUBLIC_PAINEL_FONTE)) return;
     let vivo = true;
     const ler = async () => {
       try {

@@ -21,6 +21,7 @@ export AUTH_BUILD=/tmp/v22x36-auth-build
 $T lib/erros-painel.ts --outDir /tmp/erros-painel-build
 $T lib/credencial-leitura.ts --outDir /tmp/cred-build
 $T lib/frescor-painel.ts --outDir /tmp/frescor-build
+$T lib/fonte-painel.ts --outDir /tmp/fonte-painel-build
 $T lib/halt-painel.ts --outDir /tmp/halt-painel-build
 $T lib/modo-real.ts --outDir /tmp/modo-real-build
 node --test tests/*.test.mjs
