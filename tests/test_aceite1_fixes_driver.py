@@ -2777,9 +2777,16 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         # instantes agendados (mesmo repetindo a barra anterior, o
         # recebimento avanca — exatamente o padrao real do v12). Barras novas
         # chegam no bar_schedule (instante, epoch da barra).
+        # T6: com atraso_broker_s=0 o sleep(0) puro girava em
+        # busy-loop (~1,2M voltas por run, saturando o loop e faminto
+        # do runner). Piso real de 5ms: os instantes ja sao aplicados
+        # de forma sincrona pelo fake_sleep quando o relogio avanca,
+        # entao o broker aqui e so um backup. Efeito medido: CPU por
+        # run cai de ~19s para ~3s (wall quase igual — o piso de
+        # wall e o pacing em tempo real do runner, nao o spin).
         while not stop_flag['stop']:
             _aplicar_instantes()
-            await asyncio.sleep(atraso_broker_s)
+            await asyncio.sleep(max(atraso_broker_s, 0.005))
 
     async def selective():
         state = {}
@@ -2942,6 +2949,16 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         # - a coleta fica atomica em tempo fake como e em tempo real.
         # d==1 segue a convencao sagrada (poll de sentinela, nunca
         # avanca).
+        if d == 1:
+            # T6: o poll de sentinela (_parada_solicitada faz 4 stats
+            # por volta) com sleep(0) puro girava em busy-loop (~100k
+            # voltas por run em relogio falso). Espera um tiquinho
+            # REAL sem avancar o relogio falso: a sentinela continua
+            # detectando STOP em milissegundos, sem o spin. (A
+            # convencao sagrada e preservada: d==1 nunca avanca o
+            # relogio falso.)
+            await asyncio.sleep(0.002)
+            return
         t = asyncio.current_task()
         if _principal['task'] is None and d != 1:
             _principal['task'] = t

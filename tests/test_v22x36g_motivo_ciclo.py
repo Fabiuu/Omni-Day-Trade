@@ -206,13 +206,18 @@ async def _dirige(tmp_path, monkeypatch, codigo, mensagem, *,
     contador = {'n': 0}
 
     async def fake_sleep(d):
-        if d != 1:
-            clock['t'] += max(d, 0.001)
-            # para o run assim que o motivo esperado aparecer no
-            # cycle-log (so nos sleeps de ciclo; sleep(1) e o sentinel)
-            if any(gatilho_log in json.dumps(l)
-                   for l in _le_cycle_log(tmp_path)):
-                stop_flag['stop'] = True
+        # T6 (mesmo fix do _run_opcao_b): d==1 e o poll de sentinela
+        # (nunca avanca o relogio falso); com sleep(0) puro girava em
+        # busy-loop. Espera um tiquinho REAL sem avancar o relogio.
+        if d == 1:
+            await asyncio.sleep(0.002)
+            return
+        clock['t'] += max(d, 0.001)
+        # para o run assim que o motivo esperado aparecer no
+        # cycle-log (so nos sleeps de ciclo; sleep(1) e o sentinel)
+        if any(gatilho_log in json.dumps(l)
+               for l in _le_cycle_log(tmp_path)):
+            stop_flag['stop'] = True
         await asyncio.sleep(0)
 
     ws_holder = {}
@@ -303,8 +308,13 @@ async def test_par_validado_fora_do_universo_loga_e_espera(tmp_path,
     stop_flag = {'stop': False}
 
     async def fake_sleep(d):
-        if d != 1:
-            clock['t'] += max(d, 0.001)
+        # T6 (mesmo fix do _run_opcao_b): d==1 e o poll de sentinela
+        # (nunca avanca o relogio falso); com sleep(0) puro girava em
+        # busy-loop. Espera um tiquinho REAL sem avancar o relogio.
+        if d == 1:
+            await asyncio.sleep(0.002)
+            return
+        clock['t'] += max(d, 0.001)
         await asyncio.sleep(0)
 
     async def fake_pump(feeds, sf):

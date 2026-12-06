@@ -53,9 +53,13 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                     feed.append_bar(epoch)
 
     async def broker():
+        # T6 (mesmo fix do _run_opcao_b): com atraso_broker_s=0 o
+        # sleep(0) puro girava em busy-loop. Piso real de 5ms; os
+        # instantes ja sao aplicados de forma sincrona pelo fake_sleep
+        # quando o relogio avanca, entao o broker aqui e so um backup.
         while not stop_flag['stop']:
             _aplicar_instantes()
-            await asyncio.sleep(atraso_broker_s)
+            await asyncio.sleep(max(atraso_broker_s, 0.005))
 
     async def selective():
         state = {'buys': {}}
@@ -112,6 +116,12 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     monkeypatch.setattr(runner, '_utc_ms', lambda: int(clock['t']*1000))
     principal={'task':None,'dormindo':False}
     async def fake_sleep(d):
+        # T6 (mesmo fix do _run_opcao_b): d==1 e o poll de sentinela
+        # (nunca avanca o relogio falso); com sleep(0) puro girava em
+        # busy-loop. Espera um tiquinho REAL sem avancar o relogio.
+        if d == 1:
+            await asyncio.sleep(0.002)
+            return
         t=asyncio.current_task()
         if principal['task'] is None and d != 1: principal['task']=t
         if t is principal['task']:
