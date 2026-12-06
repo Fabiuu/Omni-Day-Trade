@@ -43,7 +43,7 @@ async def test_renewed_token_cannot_inherit_previous_virtual_proof(monkeypatch,r
         if 'authorize' in request:
             if renewal=='error': raise RuntimeError('fixture-private-do-not-log')
             return {'authorize':dict(is_virtual=0 if renewal=='real' else 1,
-                                     loginid='DOT95078081' if renewal=='dot' else 'CR12345',currency='USD')}
+                                     loginid='DOTFAKE01' if renewal=='dot' else 'CR12345',currency='USD')}
         return await original(request)
     monkeypatch.setattr(client,'call',renewed)
     # Invalid providers are exercised on separate instances sharing the same client.
@@ -74,7 +74,7 @@ async def test_renewed_token_com_prefixo_novo_reprova_demo(monkeypatch):
     async def renewed(request):
         if 'authorize' in request:
             auths.append(request['authorize'])
-            return {'authorize':dict(is_virtual=1,loginid='DOT95078081',
+            return {'authorize':dict(is_virtual=1,loginid='DOTFAKE01',
                                      currency='USD')}
         return await original(request)
     monkeypatch.setattr(client,'call',renewed)

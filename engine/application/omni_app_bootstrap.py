@@ -41,8 +41,11 @@ def _ler_token(alvo):
 
 
 def _validar(token):
-    from engine.api.config_local import _validar_token_deriv
-    return _validar_token_deriv(token)
+    # Derivacao em tempo de execucao (config_local): o loginid DEMO vem
+    # da API a partir do token; o override opcional ODT_DEMO_ACCOUNT_ID
+    # (vazio por padrao) tem que bater com a conta derivada.
+    from engine.api.config_local import derivar_loginid_demo
+    return {'loginid': derivar_loginid_demo(token), 'moeda': 'USD'}
 
 
 def _le_commit(install_dir: Path) -> str:

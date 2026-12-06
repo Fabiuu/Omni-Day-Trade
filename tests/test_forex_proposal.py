@@ -12,7 +12,6 @@ from engine.data.forex_proposal import (
     Quote,
     ALLOWED_PAIRS,
     ALLOWED_SIDES,
-    REQUIRED_ACCOUNT_ID,
     REQUIRED_ACCOUNT_TYPE,
     REQUIRED_CURRENCY,
     REQUIRED_STATUS,
@@ -21,8 +20,10 @@ from engine.data.forex_proposal import (
     DURATION_S,
 )
 
+FAKE_ACCOUNT_ID = "DOTFAKE01"
+
 VALID_SNAPSHOT = {
-    "account_id": REQUIRED_ACCOUNT_ID,
+    "account_id": FAKE_ACCOUNT_ID,
     "account_type": REQUIRED_ACCOUNT_TYPE,
     "currency": REQUIRED_CURRENCY,
     "status": REQUIRED_STATUS,
@@ -95,7 +96,8 @@ def make_adapter(transport_handler, session: MutableSession, max_age_s: int = 5,
         session_state=session,
         max_age_s=max_age_s,
         clock=clock or time.monotonic,
-        stake_usd=Decimal("1")
+        stake_usd=Decimal("1"),
+        account_id=FAKE_ACCOUNT_ID
     )
 
 
@@ -120,7 +122,7 @@ class TestValidQuotes:
         quote = await adapter.quote(symbol, side)
 
         assert isinstance(quote, Quote)
-        assert quote.account_id == REQUIRED_ACCOUNT_ID
+        assert quote.account_id == FAKE_ACCOUNT_ID
         assert quote.symbol == symbol
         assert quote.side == side
         assert quote.stake == STAKE
@@ -718,7 +720,7 @@ class TestFreshness:
 class TestQuoteImmutable:
     def test_quote_frozen(self):
         quote = Quote(
-            account_id="DOT95078081",
+            account_id=FAKE_ACCOUNT_ID,
             symbol="frxEURUSD",
             side="CALL",
             stake=STAKE,
@@ -973,21 +975,21 @@ class TestMaxAgeConfig:
         session = MutableSession(VALID_SNAPSHOT.copy())
 
         with pytest.raises(ValueError, match="max_age_s must be int 1..10"):
-            DerivForexProposal(lambda r: {}, session, max_age_s=0, stake_usd=Decimal("1"))
+            DerivForexProposal(lambda r: {}, session, max_age_s=0, stake_usd=Decimal("1"), account_id=FAKE_ACCOUNT_ID)
         with pytest.raises(ValueError, match="max_age_s must be int 1..10"):
-            DerivForexProposal(lambda r: {}, session, max_age_s=11, stake_usd=Decimal("1"))
+            DerivForexProposal(lambda r: {}, session, max_age_s=11, stake_usd=Decimal("1"), account_id=FAKE_ACCOUNT_ID)
         with pytest.raises(ValueError, match="max_age_s must be int 1..10"):
-            DerivForexProposal(lambda r: {}, session, max_age_s=True, stake_usd=Decimal("1"))
+            DerivForexProposal(lambda r: {}, session, max_age_s=True, stake_usd=Decimal("1"), account_id=FAKE_ACCOUNT_ID)
         with pytest.raises(ValueError, match="max_age_s must be int 1..10"):
-            DerivForexProposal(lambda r: {}, session, max_age_s=5.5, stake_usd=Decimal("1"))
+            DerivForexProposal(lambda r: {}, session, max_age_s=5.5, stake_usd=Decimal("1"), account_id=FAKE_ACCOUNT_ID)
 
     def test_default_max_age(self):
-        adapter = DerivForexProposal(lambda r: {}, MutableSession(VALID_SNAPSHOT.copy()), stake_usd=Decimal("1"))
+        adapter = DerivForexProposal(lambda r: {}, MutableSession(VALID_SNAPSHOT.copy()), stake_usd=Decimal("1"), account_id=FAKE_ACCOUNT_ID)
         assert adapter._max_age_s == 5
 
     def test_clock_must_be_callable(self):
         with pytest.raises(ValueError, match="clock must be callable"):
-            DerivForexProposal(lambda r: {}, MutableSession(VALID_SNAPSHOT.copy()), clock="not callable", stake_usd=Decimal("1"))
+            DerivForexProposal(lambda r: {}, MutableSession(VALID_SNAPSHOT.copy()), clock="not callable", stake_usd=Decimal("1"), account_id=FAKE_ACCOUNT_ID)
 
     @pytest.mark.asyncio
     async def test_clock_throw_at_receipt_raises_clock_error(self):
@@ -1041,13 +1043,13 @@ class FakeWS:
 
 
 VALID_ACCOUNT = {
-    "account_id": "DOT95078081",
+    "account_id": FAKE_ACCOUNT_ID,
     "account_type": "demo",
     "currency": "USD",
     "status": "active",
     "generation": 1,
     "is_virtual": 1,
-    "loginid": "DOT95078081",
+    "loginid": FAKE_ACCOUNT_ID,
 }
 
 
@@ -1086,12 +1088,12 @@ def make_proposal_response(req_id: int, symbol: str, side: str, payout: str = "1
 class TestTransportConstruction:
     def test_valid_construction(self):
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         assert transport.can_quote is True
         assert transport.request_count == 0
         assert transport.last_request_summary is None
         snap = transport.snapshot()
-        assert snap["account_id"] == "DOT95078081"
+        assert snap["account_id"] == FAKE_ACCOUNT_ID
         assert snap["account_type"] == "demo"
         assert snap["currency"] == "USD"
         assert snap["status"] == "active"
@@ -1102,12 +1104,12 @@ class TestTransportConstruction:
         ws = FakeWS()
         for bad in [True, 1, "0", "true", None, 0, False]:
             with pytest.raises(ValueError, match="read_only must be exact string"):
-                ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only=bad)
+                ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only=bad, expected_account_id=FAKE_ACCOUNT_ID)
 
     def test_endpoint_must_be_exact_required(self):
         ws = FakeWS()
         with pytest.raises(ValueError, match="endpoint must be exactly"):
-            ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, "wss://other.endpoint", read_only='1')
+            ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, "wss://other.endpoint", read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
     @pytest.mark.parametrize("field,invalid_value,expected_msg", [
         ("account_id", "WRONG", "wrong_account"),
@@ -1125,14 +1127,14 @@ class TestTransportConstruction:
         acct = VALID_ACCOUNT.copy()
         acct[field] = invalid_value
         with pytest.raises(ValueError, match=expected_msg):
-            ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1')
+            ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
     def test_missing_generation_raises(self):
         ws = FakeWS()
         acct = VALID_ACCOUNT.copy()
         del acct["generation"]
         with pytest.raises(ValueError, match="invalid_generation"):
-            ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1')
+            ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
     def test_is_virtual_must_be_int_1_if_present(self):
         ws = FakeWS()
@@ -1140,19 +1142,19 @@ class TestTransportConstruction:
             acct = VALID_ACCOUNT.copy()
             acct["is_virtual"] = bad
             with pytest.raises(ValueError, match="invalid_is_virtual"):
-                ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1')
+                ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
     def test_loginid_must_match_if_present(self):
         ws = FakeWS()
         acct = VALID_ACCOUNT.copy()
         acct["loginid"] = "OTHER"
         with pytest.raises(ValueError, match="loginid_mismatch"):
-            ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1')
+            ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
     def test_copies_primitives_no_alias(self):
         ws = FakeWS()
         acct = VALID_ACCOUNT.copy()
-        transport = ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, acct, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         # Mutate original dict - transport snapshot should be unaffected
         acct["generation"] = 999
         snap = transport.snapshot()
@@ -1172,7 +1174,7 @@ class TestTransportCallValid:
     async def test_valid_quote_all_scopes(self, symbol, side):
         """All 6 valid scopes produce successful response with adapter-compatible fields."""
         ws = FakeWS([make_proposal_response(1, symbol, side, "1.75")])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         request = make_valid_request(1, symbol, side)
         response = await transport(request)
@@ -1192,7 +1194,7 @@ class TestTransportCallValid:
     async def test_absent_echo_allowed(self):
         """Absent echo_req is allowed; only present echo is validated."""
         ws = FakeWS([make_proposal_response(1, "frxEURUSD", "CALL", "1.75", include_echo=False)])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         await transport(make_valid_request(1))
         assert transport.request_count == 1
 
@@ -1202,10 +1204,10 @@ class TestTransportCallValid:
         from engine.data.forex_proposal import DerivForexProposal
 
         ws = FakeWS([make_proposal_response(1, "frxEURUSD", "CALL", "1.75")])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         session_snap = {
-            "account_id": "DOT95078081",
+            "account_id": FAKE_ACCOUNT_ID,
             "account_type": "demo",
             "currency": "USD",
             "status": "active",
@@ -1223,6 +1225,7 @@ class TestTransportCallValid:
             max_age_s=5,
             clock=lambda: clock[0],
             stake_usd=Decimal("1"),
+            account_id=FAKE_ACCOUNT_ID,
         )
 
         quote = await adapter.quote("frxEURUSD", "CALL")
@@ -1265,7 +1268,7 @@ class TestTransportCallValid:
                 return json.dumps(resp)
 
         ws = CapturingWS([make_proposal_response(1, "frxEURUSD", side, payout)])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         clock = [100.0]
         adapter = DerivForexProposal(
@@ -1274,6 +1277,7 @@ class TestTransportCallValid:
             max_age_s=5,
             clock=lambda: clock[0],
             stake_usd=Decimal("1"),
+            account_id=FAKE_ACCOUNT_ID,
         )
 
         quote = await adapter.quote("frxEURUSD", side)
@@ -1301,7 +1305,7 @@ class TestTransportCallValid:
         # Assert unchanged demo/read_only safeguards
         assert transport._read_only == '1'
         assert transport._account_type == "demo"
-        assert transport._account_id == "DOT95078081"
+        assert transport._account_id == FAKE_ACCOUNT_ID
         assert transport._currency == "USD"
         assert transport._status == "active"
         assert transport.can_quote is True
@@ -1316,7 +1320,7 @@ class TestTransportReadOnlyGuard:
     async def test_buy_in_request_rejected_zero_ws_calls(self):
         """Request containing 'buy' key rejected, zero WS calls."""
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         request = make_valid_request(1)
         request["buy"] = {"contract_type": "CALL"}
 
@@ -1328,7 +1332,7 @@ class TestTransportReadOnlyGuard:
     @pytest.mark.asyncio
     async def test_authorize_in_request_rejected(self):
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         request = make_valid_request(1)
         request["authorize"] = "token"
 
@@ -1339,7 +1343,7 @@ class TestTransportReadOnlyGuard:
     @pytest.mark.asyncio
     async def test_sell_in_request_rejected(self):
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         request = make_valid_request(1)
         request["sell"] = "contract_id"
 
@@ -1350,7 +1354,7 @@ class TestTransportReadOnlyGuard:
     @pytest.mark.asyncio
     async def test_unknown_key_rejected(self):
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         request = make_valid_request(1)
         request["extra_field"] = "value"
 
@@ -1361,7 +1365,7 @@ class TestTransportReadOnlyGuard:
     @pytest.mark.asyncio
     async def test_bool_req_id_rejected(self):
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         request = make_valid_request(True)  # bool not int
 
         with pytest.raises(DomainError, match="invalid_req_id"):
@@ -1371,7 +1375,7 @@ class TestTransportReadOnlyGuard:
     @pytest.mark.asyncio
     async def test_zero_negative_req_id_rejected(self):
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         for bad_id in [0, -1]:
             request = make_valid_request(bad_id)
             with pytest.raises(DomainError, match="invalid_req_id"):
@@ -1381,7 +1385,7 @@ class TestTransportReadOnlyGuard:
     @pytest.mark.asyncio
     async def test_invalid_duration_rejected(self):
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         request = make_valid_request(1)
         request["duration"] = 10
 
@@ -1392,7 +1396,7 @@ class TestTransportReadOnlyGuard:
     @pytest.mark.asyncio
     async def test_invalid_side_rejected(self):
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         request = make_valid_request(1, side="INVALID")
 
         with pytest.raises(DomainError, match="invalid_side"):
@@ -1402,7 +1406,7 @@ class TestTransportReadOnlyGuard:
     @pytest.mark.asyncio
     async def test_invalid_symbol_rejected(self):
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         request = make_valid_request(1, symbol="frxINVALID")
 
         with pytest.raises(DomainError, match="invalid_symbol"):
@@ -1414,7 +1418,7 @@ class TestTransportReadOnlyGuard:
     async def test_subscribe_any_value_rejected_zero_ws_calls(self, bad_subscribe):
         """Any explicit subscribe (0, 1, False, None, 2) rejected by unknown_key guard, zero WS calls."""
         ws = FakeWS()
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
         request = make_valid_request(1)
         request["subscribe"] = bad_subscribe
 
@@ -1429,7 +1433,7 @@ class TestTransportResponseValidation:
     async def test_error_envelope_invalidates(self):
         """Response with 'error' key invalidates session, sanitized DomainError."""
         ws = FakeWS([{"msg_type": "proposal", "req_id": 1, "error": {"code": "SomeError"}}])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="proposal_error"):
             await transport(make_valid_request(1))
@@ -1439,7 +1443,7 @@ class TestTransportResponseValidation:
     @pytest.mark.asyncio
     async def test_errors_envelope_invalidates(self):
         ws = FakeWS([{"msg_type": "proposal", "req_id": 1, "errors": []}])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="proposal_error"):
             await transport(make_valid_request(1))
@@ -1451,7 +1455,7 @@ class TestTransportResponseValidation:
         ws = FakeWS()
         ws._responses = []  # Will timeout on recv
 
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="recv_timeout"):
             await transport(make_valid_request(1))
@@ -1463,7 +1467,7 @@ class TestTransportResponseValidation:
         """Frame > 65536 bytes invalidates."""
         large_response = {"msg_type": "proposal", "req_id": 1, "proposal": {"id": "x" * 70000, "ask_price": 1, "payout": 1.75}}
         ws = FakeWS([large_response])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="frame_too_large"):
             await transport(make_valid_request(1))
@@ -1482,7 +1486,7 @@ class TestTransportResponseValidation:
         async def custom_recv():
             return raw
         ws.recv = custom_recv
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="duplicate_json_key"):
             await transport(make_valid_request(1))
@@ -1496,7 +1500,7 @@ class TestTransportResponseValidation:
         async def custom_recv():
             return raw
         ws.recv = custom_recv
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="invalid_json"):
             await transport(make_valid_request(1))
@@ -1506,7 +1510,7 @@ class TestTransportResponseValidation:
     async def test_req_id_mismatch_invalidates(self):
         """Response req_id mismatch invalidates."""
         ws = FakeWS([{"msg_type": "proposal", "req_id": 999, "proposal": {"id": "pid", "ask_price": 1, "payout": 1.75}}])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="req_id_mismatch"):
             await transport(make_valid_request(1))
@@ -1516,7 +1520,7 @@ class TestTransportResponseValidation:
     async def test_wrong_msg_type_invalidates(self):
         """Response msg_type != proposal invalidates."""
         ws = FakeWS([{"msg_type": "buy", "req_id": 1, "proposal": {"id": "pid", "ask_price": 1, "payout": 1.75}}])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="wrong_msg_type"):
             await transport(make_valid_request(1))
@@ -1528,7 +1532,7 @@ class TestTransportResponseValidation:
         resp = make_proposal_response(1, "frxEURUSD", "CALL", "1.75")
         resp["echo_req"] = {"proposal": 1, "underlying_symbol": "frxGBPUSD"}  # wrong symbol
         ws = FakeWS([resp])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="echo_mismatch"):
             await transport(make_valid_request(1))
@@ -1541,7 +1545,7 @@ class TestTransportMaxRequests:
         """After 6 requests, transport invalidates with fixed error."""
         responses = [make_proposal_response(i, "frxEURUSD", "CALL", "1.75") for i in range(1, 7)]
         ws = FakeWS(responses)
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', max_requests=6)
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', max_requests=6, expected_account_id=FAKE_ACCOUNT_ID)
 
         for i in range(6):
             await transport(make_valid_request(i + 1))
@@ -1562,7 +1566,7 @@ class TestTransportCancellation:
             await asyncio.sleep(10)  # Will be cancelled
         ws = FakeWS()
         ws.send = slow_send
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         async def caller():
             await transport(make_valid_request(1))
@@ -1582,7 +1586,7 @@ class TestTransportImmutableSnapshot:
     async def test_snapshot_copy_not_alias(self):
         """snapshot() returns copy; caller mutation doesn't affect transport."""
         ws = FakeWS([make_proposal_response(1, "frxEURUSD", "CALL", "1.75")])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         snap1 = transport.snapshot()
         snap1["generation"] = 999
@@ -1593,7 +1597,7 @@ class TestTransportImmutableSnapshot:
     async def test_caller_mutation_after_call_does_not_reauthorize(self):
         """Mutation of request dict after __call__ entry doesn't affect validation."""
         ws = FakeWS([make_proposal_response(1, "frxEURUSD", "CALL", "1.75"), make_proposal_response(2, "frxEURUSD", "CALL", "1.75")])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         request = make_valid_request(1)
         # This should work
@@ -1613,7 +1617,7 @@ class TestTransportLatencyMetadata:
     async def test_last_request_summary_allowlist_only(self):
         """last_request_summary only exposes symbol, contract_type, latency_s."""
         ws = FakeWS([make_proposal_response(1, "frxEURUSD", "CALL", "1.75")])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         await transport(make_valid_request(1))
         summary = transport.last_request_summary
@@ -1635,7 +1639,7 @@ class TestTransportSessionClosed:
     async def test_closed_cannot_quote(self):
         """Once closed/invalidated, cannot quote."""
         ws = FakeWS([make_proposal_response(1, "frxEURUSD", "CALL", "1.75")])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         await transport(make_valid_request(1))
         await transport.close()
@@ -1650,7 +1654,7 @@ class TestTransportSessionClosed:
     async def test_invalidated_by_error_cannot_quote(self):
         """Session invalidated by error response cannot quote."""
         ws = FakeWS([{"msg_type": "proposal", "req_id": 1, "error": {"code": "Error"}}])
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         with pytest.raises(DomainError, match="proposal_error"):
             await transport(make_valid_request(1))
@@ -1681,7 +1685,7 @@ class TestTransportConcurrency:
         ws.send = slow_send
         ws.recv = slow_recv
 
-        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1')
+        transport = ReadOnlyDemoProposalTransport(ws, VALID_ACCOUNT, REQUIRED_ENDPOINT, read_only='1', expected_account_id=FAKE_ACCOUNT_ID)
 
         async def make_call(req_id):
             return await transport(make_valid_request(req_id))
@@ -1707,13 +1711,13 @@ import time
 @pytest.mark.parametrize('bad',[True,False,0,7,1.5,None])
 def test_transport_request_budget_strict_bound(bad):
     with pytest.raises(ValueError,match='invalid_request_budget'):
-        ReadOnlyDemoProposalTransport(FakeWS(),VALID_ACCOUNT,REQUIRED_ENDPOINT,read_only='1',max_requests=bad)
+        ReadOnlyDemoProposalTransport(FakeWS(),VALID_ACCOUNT,REQUIRED_ENDPOINT,read_only='1',max_requests=bad,expected_account_id=FAKE_ACCOUNT_ID)
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('field,value',[('proposal',True),('amount',True),('duration',True)])
 async def test_transport_wire_numbers_reject_bool(field,value):
-    ws=FakeWS();transport=ReadOnlyDemoProposalTransport(ws,VALID_ACCOUNT,REQUIRED_ENDPOINT,read_only='1')
+    ws=FakeWS();transport=ReadOnlyDemoProposalTransport(ws,VALID_ACCOUNT,REQUIRED_ENDPOINT,read_only='1',expected_account_id=FAKE_ACCOUNT_ID)
     request=make_valid_request(1);request[field]=value
     with pytest.raises(DomainError):await transport(request)
     assert ws.sent==[]
@@ -1721,7 +1725,7 @@ async def test_transport_wire_numbers_reject_bool(field,value):
 
 @pytest.mark.asyncio
 async def test_transport_rechecks_read_only_before_any_wire():
-    ws=FakeWS();transport=ReadOnlyDemoProposalTransport(ws,VALID_ACCOUNT,REQUIRED_ENDPOINT,read_only='1')
+    ws=FakeWS();transport=ReadOnlyDemoProposalTransport(ws,VALID_ACCOUNT,REQUIRED_ENDPOINT,read_only='1',expected_account_id=FAKE_ACCOUNT_ID)
     transport._read_only='0'
     with pytest.raises(DomainError,match='read_only_required'):await transport(make_valid_request(1))
     assert ws.sent==[] and transport.snapshot() is None
@@ -1730,7 +1734,7 @@ async def test_transport_rechecks_read_only_before_any_wire():
 @pytest.mark.asyncio
 async def test_transport_concurrent_budget_one_never_sends_twice():
     ws=FakeWS([make_proposal_response(1,'frxEURUSD','CALL')])
-    transport=ReadOnlyDemoProposalTransport(ws,VALID_ACCOUNT,REQUIRED_ENDPOINT,read_only='1',max_requests=1)
+    transport=ReadOnlyDemoProposalTransport(ws,VALID_ACCOUNT,REQUIRED_ENDPOINT,read_only='1',max_requests=1,expected_account_id=FAKE_ACCOUNT_ID)
     result=await asyncio.gather(transport(make_valid_request(1)),transport(make_valid_request(2)),return_exceptions=True)
     assert len(ws.sent)==1 and transport.request_count==1
     assert sum(isinstance(r,DomainError) for r in result)==1 and transport.snapshot() is None

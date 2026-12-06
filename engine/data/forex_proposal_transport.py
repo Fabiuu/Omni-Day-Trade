@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import math
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -62,6 +63,7 @@ class ReadOnlyDemoProposalTransport:
         endpoint: str,
         *,
         read_only: str,
+        expected_account_id: str,
         clock: Any = time.monotonic,
         max_requests: int = MAX_REQUESTS,
     ) -> None:
@@ -69,12 +71,22 @@ class ReadOnlyDemoProposalTransport:
         if type(read_only) is not str or read_only != '1':
             raise ValueError("read_only must be exact string '1'")
 
+        # Expected demo account id, derived at runtime by the caller from
+        # the Deriv token; never a fixed literal in code. Fail-closed on
+        # missing or malformed id (same shape rule as choose()).
+        if (type(expected_account_id) is not str or not expected_account_id
+                or re.fullmatch(r'[A-Za-z0-9_-]{1,128}',
+                                expected_account_id) is None):
+            raise ValueError(
+                "expected_account_id must be a valid demo account id")
+
         # Exact endpoint required, no OTP query
         if endpoint != REQUIRED_ENDPOINT:
             raise ValueError(f"endpoint must be exactly {REQUIRED_ENDPOINT}")
 
         # Verify required account fields from REST-verified snapshot
-        # Must have: account_id DOT95078081, account_type demo, currency USD, status active
+        # Must have: account_id equal to the injected expected demo
+        # account id, account_type demo, currency USD, status active
         # generation positive int, own increment 1
         # Optional is_virtual only int 1 and loginid exact pin if present
         # Required no errors
@@ -90,7 +102,7 @@ class ReadOnlyDemoProposalTransport:
         loginid = verified_account.get("loginid")
         errors = verified_account.get("errors")
 
-        if account_id != "DOT95078081":
+        if account_id != expected_account_id:
             raise ValueError("wrong_account")
         if account_type != "demo":
             raise ValueError("wrong_account_type")
@@ -108,7 +120,7 @@ class ReadOnlyDemoProposalTransport:
             raise ValueError("invalid_is_virtual")
 
         # Optional loginid: if present must match exact pin
-        if "loginid" in verified_account and loginid != "DOT95078081":
+        if "loginid" in verified_account and loginid != expected_account_id:
             raise ValueError("loginid_mismatch")
 
         # Copy primitives only - never trust external dict mutable aliases

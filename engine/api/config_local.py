@@ -179,6 +179,27 @@ def _validar_token_deriv(token: str) -> dict:
     return {'loginid': aid, 'moeda': 'USD'}
 
 
+def derivar_loginid_demo(token: str, *, env=None) -> str:
+    """Deriva o loginid DEMO do token e confere o override opcional.
+
+    REST accounts + choose(): exatamente UMA conta demo/USD/active
+    (fail-closed via _validar_token_deriv). ODT_DEMO_ACCOUNT_ID vazio
+    (padrao) = usa a conta derivada. Preenchido tem que bater com a
+    derivada, senao fail-closed (RuntimeError
+    'demo_account_id_override_diverge'). Nenhum ID fixo no codigo: o
+    loginid vem da API, em tempo de execucao.
+    """
+    info = _validar_token_deriv(token)
+    derivado = info['loginid']
+    if env is None:
+        import os
+        env = os.environ
+    override = (env.get('ODT_DEMO_ACCOUNT_ID') or '').strip()
+    if override and override != derivado:
+        raise RuntimeError('demo_account_id_override_diverge')
+    return derivado
+
+
 async def _token_do_corpo(request: Request) -> str:
     try:
         corpo = await request.json()
