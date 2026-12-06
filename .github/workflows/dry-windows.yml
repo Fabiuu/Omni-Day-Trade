@@ -121,6 +121,12 @@ jobs:
           $ErrorActionPreference='Stop'
           $d='C:\Omni Teste Com Espaço AcentoÇÃO'
           $py=Join-Path $d 'python\python.exe'
+          # Item 34: em producao o iniciar-painel.ps1 define
+          # OMNIDAYT_FOREX_ROOT (work), entao o log do painel vai para
+          # work\painel-api.log e o app\ fica limpo (o manifesto do
+          # update confere o conjunto EXATO de app\). Sem isso a sonda
+          # escreveria app\painel-api.log e o smoke do update falharia.
+          $env:OMNIDAYT_FOREX_ROOT=Join-Path $d 'work'
           $pOut=Join-Path $env:TEMP 'painel-out.log'
           $pErr=Join-Path $env:TEMP 'painel-err.log'
           $p=Start-Process -FilePath $py -ArgumentList @('-m','engine.api.painel_readonly_main','--host','127.0.0.1','--port','3100') -WorkingDirectory (Join-Path $d 'app') -PassThru -WindowStyle Hidden -RedirectStandardOutput $pOut -RedirectStandardError $pErr
@@ -150,7 +156,7 @@ jobs:
               Write-Output '--- painel stderr (ultimas 60 linhas) ---'
               if(Test-Path $pErr){ Get-Content $pErr -Tail 60 }
               Write-Output '--- painel-api.log (ultimas 80 linhas; stdout/stderr do painel sao redirecionados pra ca) ---'
-              $apiLog=Join-Path $d 'app\painel-api.log'
+              $apiLog=Join-Path $d 'work\painel-api.log'
               if(Test-Path $apiLog){ Get-Content $apiLog -Tail 80 }
               Write-Output '--- netstat porta 3100 ---'
               netstat -ano | Select-String ':3100'
@@ -162,6 +168,31 @@ jobs:
           } finally {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
           }
+
+      - name: 'item34: update A->B + rollback (migracao sem perda)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $log='dry-install.log'
+          function L($m){ $m | Tee-Object -FilePath $log -Append }
+          $d='C:\Omni Teste Com Espaço AcentoÇÃO'
+          $py=Join-Path $d 'python\python.exe'
+          # O python embed do instalado roda o driver (installer/update_dry.py)
+          # contra o diretorio instalado de verdade: semeia dados falsos
+          # (agents-memory, pair-memory, recusas, payouts, votos, banco com
+          # o esquema real), atualiza A->B pelo zip de staging (backup +
+          # rollback) com o smoke REAL, prova byte a byte que os dados
+          # ficaram e prova o rollback com smoke falho. Nada de REAL.
+          $driver=Join-Path $env:GITHUB_WORKSPACE 'installer\update_dry.py'
+          $payload=Join-Path $env:GITHUB_WORKSPACE 'installer\payload'
+          $schema=Join-Path $d 'app\engine\storage'
+          $saida=& $py $driver --install-dir $d --payload-dir $payload --schema-dir $schema 2>&1
+          $saida | Tee-Object -FilePath $log -Append
+          if($LASTEXITCODE -ne 0){ throw "item34 falhou rc=$LASTEXITCODE" }
+          $txt=$saida -join "`n"
+          if($txt -notmatch 'UPDATE_A_B_OK'){ throw 'item34 sem UPDATE_A_B_OK' }
+          if($txt -notmatch 'ROLLBACK_OK'){ throw 'item34 sem ROLLBACK_OK' }
+          L 'ITEM34_OK: update A->B byte a byte + rollback'
 
       - name: uninstall clean
         shell: pwsh
