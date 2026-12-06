@@ -229,6 +229,31 @@ def test_sha_desconhecido_constroi(tmp_path):
     assert r.returncode == 1, f'SHA desconhecido nao constroi: {r.stdout} {r.stderr}'
 
 
+def test_sem_sha_anterior_web_sem_mudanca_pula(tmp_path):
+    # Fix do limite de 100 deploys/dia (2026-12-06): 1o deploy de uma
+    # branch vem com VERCEL_GIT_PREVIOUS_SHA vazio e o script construi
+    # a toa (fail-safe). Com o fallback HEAD^..HEAD, web/ sem mudanca
+    # no ultimo commit pula o build.
+    repo, prev, sha = _repo(tmp_path, web_mudou=False)
+    env = _env_base('', sha, pr_id='7')
+    r = _roda(repo / 'web', env)
+    assert r.returncode == 0, (
+        f'sem SHA anterior e web/ sem mudanca constroi: {r.stdout} {r.stderr}')
+
+
+def test_sha_anterior_inacessivel_web_sem_mudanca_pula(tmp_path):
+    # Fix do limite de 100 deploys/dia (2026-12-06): branch com
+    # force-push (release-please) deixa o SHA anterior orfao, fora do
+    # clone, e o git diff falha (status 128). Com o fallback HEAD^..HEAD,
+    # web/ sem mudanca no ultimo commit pula o build.
+    repo, prev, sha = _repo(tmp_path, web_mudou=False)
+    env = _env_base('0' * 40, sha, pr_id='7')
+    r = _roda(repo / 'web', env)
+    assert r.returncode == 0, (
+        f'SHA anterior inacessivel e web/ sem mudanca constroi: '
+        f'{r.stdout} {r.stderr}')
+
+
 def test_fora_do_repo_constroi(tmp_path):
     # git rev-parse falha fora de um repo: fail-safe, constroi.
     (tmp_path / 'solto').mkdir()
