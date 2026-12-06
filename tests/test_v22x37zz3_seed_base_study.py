@@ -9,6 +9,7 @@ from scripts import seed_base_study as sb
 
 RAIZ = Path(__file__).resolve().parent.parent
 HOJE = time.strftime('%Y-%m-%d', time.gmtime())
+FIXA = '2026-01-15'
 
 
 def _cache(d, par, data=HOJE):
@@ -53,13 +54,29 @@ def test_vazio_ausente_e_formato_invalido_rc2(tmp_path):
     assert rc == 2 and out['ignorados'] == 1
 
 
+def _cli_com_relogio_congelado(src, dst, dia):
+    codigo = ("import sys, time; "
+              "time.strftime = lambda fmt, t=None: %r; "
+              "from scripts import seed_base_study as sb; "
+              "sys.exit(sb.main(sys.argv[1:]))") % (dia,)
+    return subprocess.run([sys.executable, '-c', codigo, '--src', str(src),
+                           '--dst', str(dst), '--exige-hoje'],
+                          capture_output=True, text=True, cwd=str(RAIZ))
+
+
 def test_cli_rc_e_json(tmp_path):
     src = tmp_path / 'src'
-    _cache(src, 'frxEURUSD')
-    p = subprocess.run([sys.executable, str(RAIZ / 'scripts/seed_base_study.py'),
-                        '--src', str(src), '--dst', str(tmp_path / 'w'),
-                        '--exige-hoje'], capture_output=True, text=True)
+    _cache(src, 'frxEURUSD', FIXA)
+    p = _cli_com_relogio_congelado(src, tmp_path / 'w', FIXA)
     assert p.returncode == 0 and json.loads(p.stdout)['copiados'] == 1
+
+
+def test_cli_data_diferente_do_relogio_reprova(tmp_path):
+    src = tmp_path / 'src'
+    _cache(src, 'frxEURUSD', '2026-01-14')
+    p = _cli_com_relogio_congelado(src, tmp_path / 'w', FIXA)
+    assert p.returncode == 2 and json.loads(p.stdout) == {
+        'copiados': 0, 'ignorados': 0, 'velhos': 1}
 
 
 def test_ps1_contrato_opcional_e_fail_closed():
