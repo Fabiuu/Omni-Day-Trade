@@ -540,3 +540,112 @@ def test_flag_invalida():
             # Limpar variável de ambiente
             if 'ODT_FLAG_EXPOSICAO_MOEDA' in os.environ:
                 del os.environ['ODT_FLAG_EXPOSICAO_MOEDA']
+
+
+def _atual():
+    """Importacao tardia de exposicao_atual (leitura p/ a tela do painel)."""
+    try:
+        from engine.storage.exposicao_moeda import exposicao_atual
+        return exposicao_atual
+    except ImportError:
+        return None
+
+
+def test_exposicao_atual_mapa_abertas():
+    """1 CALL frxEURUSD aberta DEMO -> {'EUR': 1, 'USD': -1}."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        db_path = _db_abertas(tmp_path, [{
+            'contract_id': 1, 'state': 'bought', 'decision_id': 1,
+            'signal_id': 1, 'symbol': 'frxEURUSD', 'direction': 'CALL',
+            'conta': 'DEMO'}])
+        atual = _atual()
+        assert atual is not None, "exposicao_atual ainda nao implementada"
+        assert atual(db_path, 'DEMO') == {'EUR': 1, 'USD': -1}
+
+
+def test_exposicao_atual_vazia_sem_abertas():
+    """Sem ordens abertas -> {} (sem exposicao, nao None)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        db_path = _db_abertas(tmp_path, [])
+        atual = _atual()
+        assert atual is not None
+        assert atual(db_path, 'DEMO') == {}
+
+
+def test_exposicao_atual_soma_e_zera():
+    """CALL + PUT no mesmo par zeram a moeda -> {} (zero some do mapa)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        db_path = _db_abertas(tmp_path, [
+            {'contract_id': 1, 'state': 'bought', 'decision_id': 1,
+             'signal_id': 1, 'symbol': 'frxEURUSD', 'direction': 'CALL',
+             'conta': 'DEMO'},
+            {'contract_id': 2, 'state': 'bought', 'decision_id': 2,
+             'signal_id': 2, 'symbol': 'frxEURUSD', 'direction': 'PUT',
+             'conta': 'DEMO'}])
+        atual = _atual()
+        assert atual is not None
+        assert atual(db_path, 'DEMO') == {}
+
+
+def test_exposicao_atual_contas_nunca_somam():
+    """DEMO e REAL com a mesma CALL: cada conta ve so a sua."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        db_path = _db_abertas(tmp_path, [
+            {'contract_id': 1, 'state': 'bought', 'decision_id': 1,
+             'signal_id': 1, 'symbol': 'frxEURUSD', 'direction': 'CALL',
+             'conta': 'DEMO'},
+            {'contract_id': 2, 'state': 'bought', 'decision_id': 2,
+             'signal_id': 2, 'symbol': 'frxEURUSD', 'direction': 'CALL',
+             'conta': 'REAL'}])
+        atual = _atual()
+        assert atual is not None
+        assert atual(db_path, 'DEMO') == {'EUR': 1, 'USD': -1}
+        assert atual(db_path, 'REAL') == {'EUR': 1, 'USD': -1}
+
+
+def test_exposicao_atual_liquidada_nao_conta():
+    """Ordem liquidada (settled) nao entra no mapa -> {}."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        db_path = _db_abertas(tmp_path, [{
+            'contract_id': 1, 'state': 'settled', 'decision_id': 1,
+            'signal_id': 1, 'symbol': 'frxEURUSD', 'direction': 'CALL',
+            'conta': 'DEMO'}])
+        atual = _atual()
+        assert atual is not None
+        assert atual(db_path, 'DEMO') == {}
+
+
+def test_exposicao_atual_falha_leitura_none():
+    """Banco inexistente ou sem tabelas -> None (fail-closed p/ a tela)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        atual = _atual()
+        assert atual is not None
+        assert atual(tmp_path / "nao_existe.db", 'DEMO') is None
+        db_vazio = tmp_path / "vazio.db"
+        conn = sqlite3.connect(db_vazio)
+        conn.close()
+        assert atual(db_vazio, 'DEMO') is None
+
+
+def test_exposicao_atual_consistente_com_verifica():
+    """Mapa e verifica concordam no mesmo banco (guarda o refactor)."""
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        tmp_path = Path(tmp_dir)
+        db_path = _db_abertas(tmp_path, [{
+            'contract_id': 1, 'state': 'bought', 'decision_id': 1,
+            'signal_id': 1, 'symbol': 'frxEURUSD', 'direction': 'CALL',
+            'conta': 'DEMO'}])
+        atual = _atual()
+        verifica = _mod()
+        assert atual is not None and verifica is not None
+        assert atual(db_path, 'DEMO') == {'EUR': 1, 'USD': -1}
+        # USD ja exposto no mesmo sentido -> CALL GBPUSD bloqueia
+        assert verifica(db_path, 'DEMO', 'frxGBPUSD', 'CALL') == (False, 'exposicao_moeda')
+        # PUT EURUSD zera a exposicao -> passa
+        assert verifica(db_path, 'DEMO', 'frxEURUSD', 'PUT') == (True, None)

@@ -54,6 +54,11 @@ export type RelayStatusAdaptado = {
   // painel (somente leitura); ausente = null (a UI nao mostra a secao,
   // nunca inventa numero). 'aviso' ('nao prova vantagem') e obrigatorio.
   acerto_direcional: { total: Record<string, unknown>; aviso: string } | null;
+  // item 16 (fase 2): exposicao por moeda das ordens abertas DEMO,
+  // publicada pelo relay (chave ADITIVA 'exposicao_moeda'); ausente ou
+  // invalida = null (a UI nao mostra a secao, nunca inventa numero).
+  // Mapa vazio {} = sem exposicao aberta (a UI mostra 'sem exposicao').
+  exposicao_moeda: Record<string, number> | null;
   // item 6: estado do backtest sob demanda; ausente = null.
   backtest: Record<string, unknown> | null;
   aprendizado: {
@@ -216,6 +221,10 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     // A5: passthrough sanitizado; total record + aviso string obrigatorios,
     // qualquer desvio = null (nunca exibe numero sem o aviso).
     acerto_direcional: (() => { const a = statusRow.acerto_direcional; if (!isRecord(a) || !isRecord(a.total) || typeof a.aviso !== 'string' || a.aviso.length === 0) return null; return { total: a.total, aviso: a.aviso }; })(),
+    // item 16 (fase 2): passthrough sanitizado do mapa de exposicao por
+    // moeda; so moedas (3 letras) com inteiro finito, entrada invalida
+    // descartada; ausente/invalido = null, mapa vazio = {} (sem exposicao).
+    exposicao_moeda: (() => { const e = statusRow.exposicao_moeda; if (!isRecord(e)) return null; const out: Record<string, number> = {}; for (const [k, v] of Object.entries(e)) { if (!/^[A-Z]{3}$/.test(k)) continue; if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v)) continue; out[k] = v; } return out; })(),
     backtest: isRecord(statusRow.backtest) ? statusRow.backtest : null,
     aprendizado: (() => {
       const ap = statusRow.aprendizado;
