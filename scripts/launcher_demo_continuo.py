@@ -1962,6 +1962,7 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             **perfil_feed(cfg)})
         anomalia_espera = False
         quedas = []
+        rede_falhas = 0
         episodio = 0
         piso = None  # 9d4: market_closed reagenda a borda SEM gravar terminal
         terminou_episodio = False  # v22x24: saida versionada so ENTRE episodios
@@ -2224,6 +2225,11 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                 _registra(cfg, {'evento': 'stop', 'sentinela': 'runner_rc4',
                                 'episodios': episodio})
                 return 'stop', 'stopped_by_owner'
+            if rc in _RC_LIMPOS and rede_falhas:
+                rede_falhas = 0
+                estado.pop('rede', None)
+                _grava_estado(cfg, estado)
+
             if rc in _RC_LIMPOS:
                 # Driver 05:54 (9d4, gate terminal): o status JSON FINAL
                 # do arquivo EXATO do episodio (vinculado ao run_id)
@@ -2315,6 +2321,26 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                                 'returncode': rc,
                                 'crash_motivo': motivo})
                 return 'exit_after_current', []
+            # Queda de REDE (causa gravada pelo runner antes do
+            # session_failed): espera e tenta de novo, SEM limite e sem
+            # contar em quedas; nunca opera desconectado (o runner novo
+            # refaz o drain de partida). Outras causas seguem o limite.
+            if motivo.startswith('gate_reason=session_failed_rede'):
+                rede_falhas += 1
+                espera = 30.0 * (2 ** min(rede_falhas - 1, 10))
+                espera = min(espera, 300.0)
+                estado['rede'] = 'sem rede, tentando de novo'
+                _grava_estado(cfg, estado)
+                _registra(cfg, {'evento': 'sem_rede', 'episodio': episodio,
+                                'borda_alvo': alvo, 'returncode': rc,
+                                'tentativa': rede_falhas,
+                                'espera_s': espera,
+                                'estado': 'sem rede, tentando de novo'})
+                print('launcher: sem rede, tentando de novo em %.0fs'
+                      % espera, file=sys.stderr)
+                dormir(espera)
+                continue
+
             # v22x36f (Driver 11:47): exit code NORMALIZADO (signed +
             # nome do sinal quando houver) e o tail do faulthandler (a
             # pilha do crash duro) junto do motivo - a anomalia RC
