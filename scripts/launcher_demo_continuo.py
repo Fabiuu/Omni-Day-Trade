@@ -2175,12 +2175,22 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             else:
                 # Archive sem .git so chega aqui com manifesto aprovado.
                 atual_commit = str(cfg.runner_commit)[:12]
+            try:
+                _ok = confere_runner_commit(cfg, git_head=git_head,
+                                            manifesto=manifesto)
+            except Exception:
+                _ok = False
+            diverge = not _ok
             _registra(cfg, {'evento': 'runner_commit_episodio',
                             'episodio': episodio,
                             'declarado': str(cfg.runner_commit)[:12],
                             'atual': atual_commit,
-                            'diverge': bool(atual_commit !=
-                                            str(cfg.runner_commit)[:12])})
+                            'diverge': not _ok,
+                            'pid': os.getpid(),
+                            'ts': round(agora(), 3)})
+            if diverge:
+                _registra(cfg, {'evento': 'runner_commit_diverge'})
+                return 'runner_commit_diverge', []
             try:
                 resultado = spawn(_cfg_ep, alvo)
             finally:
@@ -2198,7 +2208,9 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                             'episodio': episodio,
                             'returncode': rc,
                             'contagem_rc': dict(contagem_rc),
-                            'resumo': _resumo_rc(contagem_rc)})
+                            'resumo': _resumo_rc(contagem_rc),
+                            'pid': os.getpid(),
+                            'ts': round(agora(), 3)})
             if rc == _RC_STOP_OWNER:
                 # v22x16 (decisão registrada): rc 4 com HALT_SISTEMA
                 # presente = parada automatica do sistema, NAO do
