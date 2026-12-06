@@ -1,7 +1,18 @@
 name: guardas
 on:
   push:
+    branches: [main]
   pull_request:
+
+# T2 (concorrencia): um grupo por workflow+branch. Push so na main: nao
+# nasce run duplicado push+PR na branch da PR, entao nada e cancelado e o
+# ruleset nao conta check cancelado; synchronize do PR cancela o run
+# anterior da mesma PR; main nunca e cancelada (grupo unico por run_id);
+# PRs diferentes correm em paralelo, cada um com seu B.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || (github.head_ref || github.ref_name) }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   pii-slug-guarda:
     runs-on: ubuntu-latest
