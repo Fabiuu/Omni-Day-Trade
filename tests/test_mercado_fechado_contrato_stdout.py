@@ -6,7 +6,6 @@ import pytest
 
 import scripts.aceite_1_live_demo as runner
 from tests.test_aceite1_fixes_driver import (
-    FakeFeedUnavailable,
     FakeLlm,
     FakeSession,
     _argv,
