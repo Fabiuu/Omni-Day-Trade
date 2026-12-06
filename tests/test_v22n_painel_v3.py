@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 REPO = Path(__file__).resolve().parents[1]
+CFG = (REPO / 'web' / 'app' / 'config' / 'config-extras.tsx').read_text(encoding='utf-8')
 
 
 @pytest.fixture()
@@ -92,7 +93,7 @@ def test_v3_launcher_edge_x86_sem_barra_literal():
 
 
 def test_v3_pagina_usa_proxy_local_e_modo_por_flag():
-    src = (REPO / "web" / "app" / "home-client.tsx").read_text()
+    src = CFG  # reapontado p/ engrenagem, lote aprovado 04/12
     # GETs sempre pelo proxy local; modo vem de /api/painel/mode;
     # POSTs /start,/stop preservados mas travados no modo readonly
     # (modo de execucao, NAO remocao - decisão registrada).
@@ -101,8 +102,8 @@ def test_v3_pagina_usa_proxy_local_e_modo_por_flag():
     assert "fetch('/api/painel/shadow/structure?symbol=R_100')" in src
     assert "disabled={readonly}" in src
     assert "if (readonlyRef.current) return;" in src
-    assert "fetch(api + '/stop'" in src  # feature mantida p/ modo completo
-    assert "fetch(api + '/start'" in src
+    assert "fetch(legadoApi + '/stop'" in src  # feature mantida p/ modo completo
+    assert "fetch(legadoApi + '/start'" in src
 
 
 def test_v3_proxy_tem_whitelist_fechada_e_recusa_escrita():
@@ -145,15 +146,12 @@ def test_v3_orbita_sem_sobreposicao_e_sem_faixa_branca():
     css = (REPO / "web" / "app" / "v7.css").read_text()
     assert "v7-orbit" not in tsx
     assert "v7-orbit" not in css
-    assert "v7-pets-row" in tsx
-    # ui-v7 (Driver 15:40, decisão registrada): a tela inteira CABE em
-    # 1280x720 sem rolagem; chart flex absorve a sobra.
-    # v22x36c (assistente 24/11, regra aprovada): strip ERROS DO MOTOR
-    # virou a fileira 6 (32px); chart absorve a diferenca (264 -> 224).
-    # A tela continua cabendo em 1280x720 sem rolagem (soma exata 720).
-    assert "grid-template-rows:48px 62px 206px 120px 150px 32px 24px" in css  # geometria da maquete + strip erros
-    assert ".v7-erros{grid-column:1/-1;grid-row:6" in css
-    assert "height:720px" in css and "overflow:hidden" in css  # ui5: palco 720 + banner overlay
+    assert "v7-pets-row" in CFG  # reapontado p/ engrenagem, lote aprovado 04/12
+    # geometria nova aprovada (rodada 3 da Muse, 04/12)
+    assert "grid-template-rows:40px 88px minmax(0,1fr) 65px 18px" in css
+    # seletor atual mantém o strip de erros posicionado no palco.
+    assert ".v7-erros-aba{position:absolute;right:22px;bottom:36px;z-index:30}" in css
+    # altura fixa 720 saiu na geometria nova; segue height:100vh;overflow:hidden (abaixo); ajuste do lote aprovado pelo dono (04/12)
     assert "height:100vh;overflow:hidden" in css  # ui3: sem rolagem de pagina
     # sem animacao/render loop (decisão registrada): nada disso no painel
     for proibido in ("requestAnimationFrame", "@keyframes", "animation:",
@@ -167,9 +165,11 @@ def test_v3_badges_curtos_e_accordion_escuro():
     # accordion "Paineis anteriores" no tema escuro.
     tsx = (REPO / "web" / "app" / "ForexStatusPanel.tsx").read_text()
     css = (REPO / "web" / "app" / "v7.css").read_text()
-    assert "?'Gate':" in tsx and "?'Ajuste':" in tsx
+    assert "if (a.role === 'gate') return 'Gate';" in CFG  # reapontado p/ engrenagem, lote aprovado 04/12
+    assert "if (a.role === 'confidence_modifier') return 'Ajuste';" in CFG
     assert "'Gate de entrada'" not in tsx
+    assert "'Gate de entrada'" not in CFG
     assert ".legacy section{color:#dbe3f5;background:#101225" in css
     # Hibana/Mamoru: arte NAO existe na branch ui/maquete-v7 (9
     # mascotes la); placeholder mantido (decisão registrada).
-    assert "ARTE PENDENTE" in tsx
+    assert "ARTE PENDENTE" in CFG  # reapontado p/ engrenagem, lote aprovado 04/12

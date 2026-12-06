@@ -116,15 +116,15 @@ def test_config_tem_gate_dono():
 
 def test_painel_layout_unico_escalado_e_erros():
     # decisão registrada 24/11 (substitui a ordem de retrato empilhado):
-    # layout paisagem UNICO em todo viewport - o stage 1280x720 escala
+    # layout paisagem UNICO em todo viewport - o stage escala
     # centrado (fit) e NUNCA reorganiza/empilha em retrato.
     # Erros do motor visiveis no painel (relay odt_erros).
     css = Path('web/app/v7.css').read_text(encoding='utf-8')
     assert '@media(max-width:800px)' not in css  # sem variante empilhada
-    assert 'scale(min(calc(100vw/1280px),calc(100vh/720px)))' in css
+    assert 'scale(min(calc(100vw/1364px),calc(100vh/768px)))' in css  # antes 1280x720; agora 1364x768, layout unico escalado
     assert '.v7-stage{position:absolute;left:50%;top:50%' in css
-    assert '.v7-erros{grid-column:1/-1;grid-row:6' in css
+    assert '.v7-erros-aba{position:absolute;right:22px;bottom:36px;z-index:30}' in css
     tsx = Path('web/app/ForexStatusPanel.tsx').read_text(encoding='utf-8')
     assert '/api/forex/relay/erros' in tsx
-    assert 'v7-erros' in tsx
-    assert 'fonte de erros indisponivel' in tsx  # fallback honesto
+    assert 'v7-footer-erros' in tsx  # pilula 'Erros do motor' no rodape do painel (PROVADO no ForexStatusPanel.tsx)
+    assert 'fonte de erros indisponível' in tsx  # fallback honesto no proprio painel, com acento (PROVADO)

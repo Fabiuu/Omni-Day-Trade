@@ -9,7 +9,7 @@
 // (commit 11): POST sem sinal de origem do browser = 403.
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { ACCESS_COOKIE, OWNER_EMAIL, REFRESH_COOKIE, csrfFailure } from '../../../../lib/panel-auth';
+import { ACCESS_COOKIE, ownerEmail, REFRESH_COOKIE, csrfFailure } from '../../../../lib/panel-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     if (at) {
       const { data, error } = await sb.auth.getUser(at);
       if (error || !data?.user?.email) return negado();
-      email = data.user.email.toLowerCase();
+      email = data.user.email;
       session = {
         access_token: at,
         refresh_token: typeof body?.refresh_token === 'string' ? body.refresh_token : undefined,
@@ -45,17 +45,18 @@ export async function POST(request: NextRequest) {
       const type = body?.type === 'email' ? 'email' : 'magiclink';
       const { data, error } = await sb.auth.verifyOtp({ token_hash: th, type });
       if (error || !data?.session || !data?.user?.email) return negado();
-      email = data.user.email.toLowerCase();
+      email = data.user.email;
       session = data.session;
     } else if (code) {
       const { data, error } = await sb.auth.exchangeCodeForSession(code);
       if (error || !data?.session || !data?.user?.email) return negado();
-      email = data.user.email.toLowerCase();
+      email = data.user.email;
       session = data.session;
     } else {
       return negado();
     }
-    if (email !== OWNER_EMAIL || !session?.access_token) return negado();
+    const dono = ownerEmail();
+    if (!dono || email.trim().toLowerCase() !== dono || !session?.access_token) return negado();
     const res = NextResponse.json({ ok: true });
     const opts = { httpOnly: true, secure: true, sameSite: 'lax' as const, path: '/' };
     res.cookies.set(ACCESS_COOKIE, session.access_token, { ...opts, maxAge: 60 * 60 });

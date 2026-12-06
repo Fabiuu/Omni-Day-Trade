@@ -10,5 +10,5 @@ def test_aviso_so_com_alerta_e_ligado_na_home():
     # v22x37x: linha sempre visivel; alerta so muda a cor (ambar)
     assert "typeof estado.estado !== 'string') return null" in s
     assert "data-alerta" in s
-    h = (W / 'home-client.tsx').read_text(encoding='utf-8')
+    h = (W / 'config' / 'config-extras.tsx').read_text(encoding='utf-8')  # reapontado p/ engrenagem, lote aprovado 04/12
     assert '<BackupAviso />' in h

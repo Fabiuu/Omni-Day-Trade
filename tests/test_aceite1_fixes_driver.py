@@ -2733,41 +2733,53 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                        contract_base=804, extra_argv=(), poc_overrides=None,
                        profit_all=False, stop_file_after_buy=False,
                        seed_buys=None, stop_at_clock=None,
-                       perder_recibo=False, simbolo_portfolio=None):
+                       perder_recibo=False, simbolo_portfolio=None,
+                       atraso_broker_s=0):
     from websockets.server import ServerProtocol
     from websockets.protocol import OPEN
     ws_holder = {}
     clock = {'t': clock_start}
     stop_flag = {'stop': False}
     buy_at = []
+    delivered = set()
+
+    def _aplicar_instantes():
+        # #165: rx/barras agendados por instante FAKE sao aplicados de
+        # forma SINCRONA (aqui) sempre que o relogio avanca, antes de
+        # devolver o controle ao loop. Como task separada o broker podia
+        # ficar atras do relogio (task secundaria avancando o tempo) e a
+        # coleta da borda lia um feed velho.
+        # Mesma logica em tests/test_update1_item16_hook_runner.py::
+        # _run_opcao_c (_aplicar_instantes): mudar os dois juntos.
+        if (stop_at_clock is not None
+                and clock['t'] >= stop_at_clock
+                and ('__stop__', 0) not in delivered):
+            # v22x36zj: STOP do dono em instante FAKE determinado
+            # (sem corrida de wall-clock): o run sai com os
+            # contratos ainda abertos no ponto exato do cenario.
+            delivered.add(('__stop__', 0))
+            (tmp_path / 'work' / 'STOP').write_text(
+                '', encoding='utf-8')
+        for instant in rx_schedule:
+            if clock['t'] >= instant and instant not in delivered:
+                delivered.add(instant)
+                for f in feeds.values():
+                    f.last_candles_rx = instant
+        for instant, bar_epoch in bar_schedule:
+            key = ('bar', instant)
+            if clock['t'] >= instant and key not in delivered:
+                delivered.add(key)
+                for f in feeds.values():
+                    f.append_bar(bar_epoch)
+
     async def broker():
         # Refreshes do canal pollado: o broker entrega resposta valida nos
         # instantes agendados (mesmo repetindo a barra anterior, o
         # recebimento avanca — exatamente o padrao real do v12). Barras novas
         # chegam no bar_schedule (instante, epoch da barra).
-        delivered = set()
         while not stop_flag['stop']:
-            if (stop_at_clock is not None
-                    and clock['t'] >= stop_at_clock
-                    and ('__stop__', 0) not in delivered):
-                # v22x36zj: STOP do dono em instante FAKE determinado
-                # (sem corrida de wall-clock): o run sai com os
-                # contratos ainda abertos no ponto exato do cenario.
-                delivered.add(('__stop__', 0))
-                (tmp_path / 'work' / 'STOP').write_text(
-                    '', encoding='utf-8')
-            for instant in rx_schedule:
-                if clock['t'] >= instant and instant not in delivered:
-                    delivered.add(instant)
-                    for f in feeds.values():
-                        f.last_candles_rx = instant
-            for instant, bar_epoch in bar_schedule:
-                key = ('bar', instant)
-                if clock['t'] >= instant and key not in delivered:
-                    delivered.add(key)
-                    for f in feeds.values():
-                        f.append_bar(bar_epoch)
-            await asyncio.sleep(0)
+            _aplicar_instantes()
+            await asyncio.sleep(atraso_broker_s)
 
     async def selective():
         state = {}
@@ -2938,11 +2950,13 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
             try:
                 if d != 1:
                     clock['t'] += max(d, 0.001)
+                _aplicar_instantes()
                 await asyncio.sleep(0)
             finally:
                 _principal['dormindo'] = False
         elif _principal['dormindo'] and d != 1:
             clock['t'] += max(d, 0.001)
+            _aplicar_instantes()
             await asyncio.sleep(0)
         else:
             await asyncio.sleep(0)

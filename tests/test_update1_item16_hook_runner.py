@@ -20,7 +20,7 @@ _spec.loader.exec_module(fx)
 async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                        bar_schedule=(), extra_argv=(), poc_overrides=None,
                        stop_at_clock=None, clock_start=1000500.0, on_buy=None,
-                       on_buy_erros=None):
+                       on_buy_erros=None, atraso_broker_s=0):
     """Runner do harness pinado, com relogio iniciado antes da ancora."""
     from websockets.server import ServerProtocol
     from websockets.protocol import OPEN
@@ -28,25 +28,34 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     clock = {'t': clock_start}
     stop_flag = {'stop': False}
     buy_at = []
+    delivered = set()
+
+    def _aplicar_instantes():
+        # #165: rx/barras agendados por instante FAKE sao aplicados de
+        # forma SINCRONA sempre que o relogio avanca, antes de devolver o
+        # controle ao loop (como task separada o broker ficava atras do
+        # relogio e a coleta da borda lia um feed velho).
+        # Mesma logica em tests/test_aceite1_fixes_driver.py::_run_opcao_b
+        # (_aplicar_instantes): mudar os dois juntos.
+        if stop_at_clock is not None and clock['t'] >= stop_at_clock and '__stop__' not in delivered:
+            delivered.add('__stop__')
+            (tmp_path / 'work' / 'STOP').write_text('', encoding='utf-8')
+        for instant in rx_schedule:
+            if clock['t'] >= instant and instant not in delivered:
+                delivered.add(instant)
+                for feed in feeds.values():
+                    feed.last_candles_rx = instant
+        for instant, epoch in bar_schedule:
+            key = ('bar', instant)
+            if clock['t'] >= instant and key not in delivered:
+                delivered.add(key)
+                for feed in feeds.values():
+                    feed.append_bar(epoch)
 
     async def broker():
-        delivered = set()
         while not stop_flag['stop']:
-            if stop_at_clock is not None and clock['t'] >= stop_at_clock and '__stop__' not in delivered:
-                delivered.add('__stop__')
-                (tmp_path / 'work' / 'STOP').write_text('', encoding='utf-8')
-            for instant in rx_schedule:
-                if clock['t'] >= instant and instant not in delivered:
-                    delivered.add(instant)
-                    for feed in feeds.values():
-                        feed.last_candles_rx = instant
-            for instant, epoch in bar_schedule:
-                key = ('bar', instant)
-                if clock['t'] >= instant and key not in delivered:
-                    delivered.add(key)
-                    for feed in feeds.values():
-                        feed.append_bar(epoch)
-            await asyncio.sleep(0)
+            _aplicar_instantes()
+            await asyncio.sleep(atraso_broker_s)
 
     async def selective():
         state = {'buys': {}}
@@ -109,10 +118,11 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
             principal['dormindo']=True
             try:
                 if d != 1: clock['t'] += max(d,.001)
+                _aplicar_instantes()
                 await asyncio.sleep(0)
             finally: principal['dormindo']=False
         elif principal['dormindo'] and d != 1:
-            clock['t'] += max(d,.001); await asyncio.sleep(0)
+            clock['t'] += max(d,.001); _aplicar_instantes(); await asyncio.sleep(0)
         else: await asyncio.sleep(0)
     async def fake_pump(*args): return None
     from engine.data.deriv_demo_readonly import DemoReadOnlySession

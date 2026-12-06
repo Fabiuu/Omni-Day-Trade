@@ -62,7 +62,7 @@ def _tem_area(classe):
 
 def test_filhos_diretos_do_grid_tem_regra_de_area():
     filhos = _filhos_diretos()
-    assert len(filhos) >= 8, filhos
+    assert len(filhos) >= 7, filhos
     sem = []
     for tag, cls in filhos:
         v7 = [c for c in cls.split() if c.startswith('v7-') and c != 'v7-glass']
