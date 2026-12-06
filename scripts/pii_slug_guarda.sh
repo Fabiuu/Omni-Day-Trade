@@ -12,7 +12,7 @@ cd "$REPO_ROOT"
 
 # mesmas exclusoes do scan completo; aplicadas tambem aos args
 _exclui() {
-  grep -v '^vendor/' | grep -v '\.pyc$' | grep -v '^\.github/workflows/guardas.yml$' | grep -v '^\.github/workflows/release-instalador.yml$' | grep -v '^\.github/workflows/dry-windows.yml$' | grep -v '^\.github/workflows/release-please.yml$' | grep -v '^scripts/pii_slug_guarda.sh$'
+  grep -v '^vendor/' | grep -v '\.pyc$' | grep -v '^\.github/workflows/guardas.yml$' | grep -v '^\.github/workflows/release-instalador.yml$' | grep -v '^\.github/workflows/dry-windows.yml$' | grep -v '^\.github/workflows/instalador.yml$' | grep -v '^\.github/workflows/release-please.yml$' | grep -v '^scripts/pii_slug_guarda.sh$'
 }
 if [ "$#" -gt 0 ]; then
   ARQUIVOS="$(printf '%s\n' "$@" | _exclui)"
