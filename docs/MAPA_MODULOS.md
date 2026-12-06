@@ -91,6 +91,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/application/forex_demo_refusal_log.py`: offline DEMO refusal log; OFF by default; fixed reason codes only; per-reason summary; no IO unless persist_directory opt-in, no secrets, no
 - `engine/application/forex_demo_relay.py`: v22x4 (dono aprovado (a); projeto Supabase NOVO,
 - `engine/application/forex_demo_reservation.py`: Default-OFF local intent reservation rehearsal, not an execution bridge.
+- `engine/application/forex_demo_stake_spin.py`: Contador persistido de recusas consecutivas de stake do DEMO; a 3a grava HALT_SISTEMA no formato do launcher; zera so em ciclo bom; fora do REAL.
 - `engine/application/forex_demo_stop_bridge.py`: Ponte dedicada UI v7 -> DemoOwnerStop; OFF por padrao; sem servidor HTTP/IPC proprio; autenticacao UI->dono NAO resolvida (loopback apenas);
 - `engine/application/forex_demo_stop_server.py`: Dedicated DEMO stop server; OFF by default; loopback only; UI->owner authentication NOT solved (loopback only); never alters legacy routes; 
 - `engine/application/forex_demo_terminal.py`: Explicit atomic DEMO terminal application, no network or auto-retry.

@@ -1,8 +1,10 @@
 """Testes TDD do item 1c para o spin de stake DEMO."""
 
 import ast
+import io
 import json
 import sqlite3
+import sys
 from pathlib import Path
 
 import pytest
@@ -559,6 +561,7 @@ async def test_recusa_de_stake_fecha_intents_sem_contrato_e_sem_compra(
     assert all(contract_id is None for _, contract_id in linhas)
     assert len(_decisoes_abortadas(tmp_path / 'a.sqlite')) >= 1
 
+
 @pytest.mark.asyncio
 async def test_intent_e_fechada_antes_de_marcar_a_decisao_abortada(
     tmp_path, monkeypatch, capsys
@@ -599,3 +602,44 @@ async def test_intent_e_fechada_antes_de_marcar_a_decisao_abortada(
     for estados in estados_na_chamada:
         assert estados
         assert set(estados) == {'resolved_no_buy'}
+
+
+@pytest.mark.asyncio
+async def test_persist_com_erro_inesperado_nao_crasha_e_segue_recusando(
+    tmp_path, monkeypatch, capsys
+):
+    _prepara_streak_para_divergir(monkeypatch)
+
+    def persist_quebrado(*args, **kwargs):
+        raise RuntimeError('falha inesperada')
+
+    monkeypatch.setattr(runner, 'persist_demo_corte_no_buy', persist_quebrado)
+    erro = io.StringIO()
+    monkeypatch.setattr(sys, 'stderr', erro)
+    borda = 1000800
+    feeds = {
+        simbolo: fx._BatchFeed([borda - 120], last_rx=borda - 33)
+        for simbolo in runner.PAIRS
+    }
+
+    code, buy_at, out = await fx._run_opcao_b(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        feeds=feeds,
+        rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
+        clock_start=borda - 30,
+    )
+
+    assert code is not None
+    assert buy_at == []
+    assert 'RuntimeError' in erro.getvalue()
+    contador = tmp_path / 'work' / 'stake_diverge_consecutivas.json'
+    assert json.loads(contador.read_text(encoding='utf-8')) == {
+        'consecutivas': 2,
+    }
+    linhas = _ciclo_log(tmp_path / 'work')
+    assert any(
+        linha.get('gate_reason') == 'streak_stake_diverge'
+        for linha in linhas
+    )

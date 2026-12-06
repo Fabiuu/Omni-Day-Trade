@@ -12868,7 +12868,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         persist_demo_corte_no_buy(
                                             conn, binding=binding, context=ctx, now_ms=now_ms(),
                                             extra_symbols=extra_syms, forex_symbols=_forex_reserva)
-                                    except (ValueError, OSError, sqlite3.Error) as exc:
+                                    except Exception as exc:
                                         print(f'streak_stake_diverge: intent nao fechada ({type(exc).__name__})', file=sys.stderr)
                                     _marca_decisao_abortada(conn, did, 'streak_stake_diverge')
                                     if _spin.recusa():
