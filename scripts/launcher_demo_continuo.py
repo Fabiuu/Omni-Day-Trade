@@ -73,8 +73,19 @@ RUNNER = 'scripts/aceite_1_live_demo.py'
 _RC_LIMPOS = frozenset({0, 8})     # settled/limpo, no_signal auditado
 _RC_CRASH_RELIAVEL = frozenset({1, 6})
 _RC_STOP_OWNER = 4
+_RC_CONHECIDOS = _RC_LIMPOS | _RC_CRASH_RELIAVEL | frozenset({_RC_STOP_OWNER})
 _MAX_RELANCAMENTOS = 5
 _JANELA_TAXA_S = 600.0
+
+
+def _resumo_rc(contagem):
+    """Resumo ordenado das contagens de rc por episodio."""
+    partes = [f'rc{n}={contagem[str(n)]}'
+              for n in sorted(_RC_CONHECIDOS)
+              if str(n) in contagem]
+    if 'outros' in contagem:
+        partes.append(f"outros={contagem['outros']}")
+    return ' '.join(partes)
 
 
 @dataclass(frozen=True)
@@ -1945,6 +1956,7 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
         estado = _carrega_estado(cfg)
         corte = resolve_corte(agora(), cfg.janela_variante_min,
                               cfg.deadline_abs_epoch)
+        contagem_rc = {}
         _registra(cfg, {'evento': 'perfil_feed', 'corte_epoch': (
             int(corte) if corte is not None else None),
             **perfil_feed(cfg)})
@@ -2150,6 +2162,35 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             if _bl_pares:
                 _cfg_ep = replace(_cfg_ep,
                                   excluir_pares=frozenset(_bl_pares))
+            root_runner = Path(cfg.runner_root)
+            if (root_runner / '.git').exists():
+                try:
+                    _le_git_head = (git_head if git_head is not None
+                                    else _git_head_default)
+                    atual_commit = _le_git_head(str(root_runner))
+                    atual_commit = (str(atual_commit)[:12]
+                                    if atual_commit is not None else None)
+                except Exception:
+                    atual_commit = None
+            else:
+                # Archive sem .git so chega aqui com manifesto aprovado.
+                atual_commit = str(cfg.runner_commit)[:12]
+            try:
+                _ok = confere_runner_commit(cfg, git_head=git_head,
+                                            manifesto=manifesto)
+            except Exception:
+                _ok = False
+            diverge = not _ok
+            _registra(cfg, {'evento': 'runner_commit_episodio',
+                            'episodio': episodio,
+                            'declarado': str(cfg.runner_commit)[:12],
+                            'atual': atual_commit,
+                            'diverge': not _ok,
+                            'pid': os.getpid(),
+                            'ts': round(agora(), 3)})
+            if diverge:
+                _registra(cfg, {'evento': 'runner_commit_diverge'})
+                return 'runner_commit_diverge', []
             try:
                 resultado = spawn(_cfg_ep, alvo)
             finally:
@@ -2160,6 +2201,16 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             rc = getattr(resultado, 'returncode', None)
             _registra(cfg, {'evento': 'saida', 'episodio': episodio,
                             'borda_alvo': alvo, 'returncode': rc})
+            _chave_rc = (str(rc) if type(rc) is int and rc in _RC_CONHECIDOS
+                         else 'outros')
+            contagem_rc[_chave_rc] = contagem_rc.get(_chave_rc, 0) + 1
+            _registra(cfg, {'evento': 'saida_rc_contagem',
+                            'episodio': episodio,
+                            'returncode': rc,
+                            'contagem_rc': dict(contagem_rc),
+                            'resumo': _resumo_rc(contagem_rc),
+                            'pid': os.getpid(),
+                            'ts': round(agora(), 3)})
             if rc == _RC_STOP_OWNER:
                 # v22x16 (decisão registrada): rc 4 com HALT_SISTEMA
                 # presente = parada automatica do sistema, NAO do
