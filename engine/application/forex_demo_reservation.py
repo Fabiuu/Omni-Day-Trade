@@ -6,6 +6,7 @@ Input provider must recover current source observations, not copied old receipts
 import json
 from decimal import Decimal
 from engine.application.forex_decision_evidence import bind_decision_evidence
+from engine.application.forex_demo_dispatch_ledger import stake_de_valor
 from engine.data.deriv_demo_readonly import DemoReadOnlySession
 from engine.risk.manager import RiskManager
 
@@ -47,8 +48,23 @@ async def prepare_demo_reservation(*,enabled=False,conn=None,quote_port=None,ris
         args=evidence_provider()
         if type(args) is not dict or 'conn' in args:
             raise ReservationPreparationError('current_evidence_provider_required')
-        if type(risk) is RiskManager and getattr(risk,'forex_cfg',None) is not None:
-            args=dict(args,stake_usd=risk.forex_cfg.stake_usd)
+        dec_id=args.get('decision_id')
+        row_stake=conn.execute('SELECT stake FROM decisions WHERE id=?',(dec_id,)).fetchone() if type(dec_id) is int else None
+        if row_stake is None:
+            raise ReservationPreparationError('persisted_decision_missing')
+        try:
+            stake=stake_de_valor(row_stake[0])
+        except ValueError:
+            raise ReservationPreparationError('invalid_stake')
+        cfg=getattr(risk,'forex_cfg',None)
+        if cfg is not None:
+            try:
+                cfg_stake=stake_de_valor(cfg.stake_usd)
+            except ValueError:
+                raise ReservationPreparationError('invalid_stake')
+            if cfg_stake!=stake:
+                raise ReservationPreparationError('stake_cfg_diverge_decisao')
+        args=dict(args,stake_usd=stake)
         return bind_decision_evidence(conn=conn,extra_symbols=extra_symbols,
                                       forex_symbols=forex_symbols,**args)
     before=bind()

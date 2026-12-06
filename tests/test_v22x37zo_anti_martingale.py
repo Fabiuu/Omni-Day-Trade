@@ -58,7 +58,7 @@ def test_price_do_buy_vem_so_do_config_ou_do_guard_real():
         price = [kw.value for kw in k.keywords if kw.arg == 'price']
         assert len(price) == 1
         nomes = {n.id for n in ast.walk(price[0]) if isinstance(n, ast.Name)}
-        assert nomes <= {'float', '_real_params', '_stake_atual'}, nomes
+        assert nomes <= {'float', '_real_params', 'stake_decisao'}, nomes
     atrib = [n for n in ast.walk(TREE) if isinstance(n, ast.Assign)
              and any(isinstance(t, ast.Tuple) and any(
                  getattr(e, 'id', None) == '_stake_atual' for e in t.elts)

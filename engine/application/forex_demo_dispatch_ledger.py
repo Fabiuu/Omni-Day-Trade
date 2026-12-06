@@ -85,15 +85,24 @@ def _row(conn,key):
         FROM order_intents WHERE idempotency_key=?''',(key,)).fetchone()
 
 
-def stake_gravado(decision_row):
-    """Stake gravado na decisao (coluna stake, indice 8), validado pela MESMA regra do _valid_stake. Nunca assume 1."""
+def stake_de_valor(valor):
+    """Stake validado a partir de UM valor (a coluna stake da decisao), pela mesma regra do _valid_stake. Nunca assume 1."""
     from engine.application.forex_decision_quote import _valid_stake, QuotePreparationError
     try:
-        stake=Decimal(str(decision_row[8]))
+        stake=Decimal(str(valor))
         _valid_stake(stake)
-    except (ArithmeticError,IndexError,TypeError,QuotePreparationError):
+    except (ArithmeticError,TypeError,QuotePreparationError):
         raise ValueError('invalid_stake')
     return stake
+
+
+def stake_gravado(decision_row):
+    """Stake gravado na decisao (coluna stake, indice 8). Nunca assume 1."""
+    try:
+        valor=decision_row[8]
+    except (IndexError,TypeError):
+        raise ValueError('invalid_stake')
+    return stake_de_valor(valor)
 
 
 def snapshot_reserved_demo_intent(conn,*,context,symbol,decision_row,proposal_id,now_ms,stake_usd,extra_symbols=None,forex_symbols=None):
