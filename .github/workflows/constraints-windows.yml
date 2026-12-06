@@ -27,6 +27,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-aceite1.txt
+            constraints.txt
       - name: instala os dois requirements com constraints (mesma chamada do build_payload.ps1)
         run: python -m pip install --no-warn-script-location --constraint constraints.txt -r requirements.txt -r requirements-aceite1.txt
       - name: pip check
