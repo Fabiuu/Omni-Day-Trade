@@ -402,6 +402,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 
 - `engine/storage/halt_status.py`: Leitura limitada do codigo HALT sem detalhes livres; painel local e relay.
 - `engine/data/confidence_calibration.py`: Calibracao isotonica da confianca (item 12 rev4). Pura, sem IO; mapa so com >=100 ops liquidadas.
+- `engine/data/calibracao_estabilidade.py`: Estabilidade da calibracao confianca x acerto (item 12): split-half fora da amostra + consistencia com o medidor; veredito {estavel, desvio_split_half, desvio_medidor, n}, None sem amostra minima. Pura, sem IO; telemetria (regra 20).
 - `engine/data/latencia_medicao.py`: Medicao de latencia borda/intencao/preenchimento + slippage (item 13 rev4). Pura, sem IO.
 - `engine/data/revisao_semanal.py`: Revisao automatica semanal de domingo (item 19 rev4). Relatorio + sugestoes tighten-only; nunca aplica. Pura, sem IO.
 - `engine/risk/stake_cadeia.py`: Cadeia do stake final (3B rev4: base fixa/Kelly limitado, tiers 0.65/0.55, forcada vira sombra, streak x0.5, clamp limite diario opcional). Pura, sem IO.
