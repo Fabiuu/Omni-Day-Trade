@@ -558,3 +558,44 @@ async def test_recusa_de_stake_fecha_intents_sem_contrato_e_sem_compra(
     assert {state for state, _ in linhas} == {'resolved_no_buy'}
     assert all(contract_id is None for _, contract_id in linhas)
     assert len(_decisoes_abortadas(tmp_path / 'a.sqlite')) >= 1
+
+@pytest.mark.asyncio
+async def test_intent_e_fechada_antes_de_marcar_a_decisao_abortada(
+    tmp_path, monkeypatch, capsys
+):
+    _prepara_streak_para_divergir(monkeypatch)
+    estados_na_chamada = []
+    original = runner._marca_decisao_abortada
+
+    def espia(conn, decision_id, motivo):
+        if motivo == 'streak_stake_diverge':
+            estados_na_chamada.append(
+                sorted(
+                    row[0]
+                    for row in conn.execute('SELECT state FROM order_intents')
+                )
+            )
+        return original(conn, decision_id, motivo)
+
+    monkeypatch.setattr(runner, '_marca_decisao_abortada', espia)
+    borda = 1000800
+    feeds = {
+        simbolo: fx._BatchFeed([borda - 120], last_rx=borda - 33)
+        for simbolo in runner.PAIRS
+    }
+
+    code, buy_at, out = await fx._run_opcao_b(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        feeds=feeds,
+        rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
+        clock_start=borda - 30,
+    )
+
+    assert code is not None
+    assert buy_at == []
+    assert estados_na_chamada
+    for estados in estados_na_chamada:
+        assert estados
+        assert set(estados) == {'resolved_no_buy'}
