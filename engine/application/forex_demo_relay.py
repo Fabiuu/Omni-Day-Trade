@@ -41,6 +41,7 @@ REAL_CONFIRMACAO = 'LIGAR REAL'
 NONCES_MAX = 200
 TEXTO_MAX = 500
 TABELA_STATUS = 'odt_status'
+_STATUS_ID = 1  # linha unica do status: UPSERT por PK (merge-duplicates)
 TABELA_COMANDOS = 'odt_commands'
 
 _RE_SEGREDO = re.compile(
@@ -1682,10 +1683,14 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
     nonces = carregar_nonces(work_root)
     offsets = carregar_offsets(work_root)
     base = cfg['url'] + '/rest/v1/'
-    async def _post_ok(url, row):
+    async def _post_ok(url, row, *, upsert=False):
         # v22x19 (Driver 08:06 achado 4): push so conta como aceito com
         # HTTP 2xx - sem verificacao o painel exibia estado nao gravado.
-        resp = await client.post(url, headers=headers, json=row)
+        hdrs = headers
+        if upsert:
+            hdrs = dict(headers)
+            hdrs['Prefer'] = 'return=minimal,resolution=merge-duplicates'
+        resp = await client.post(url, headers=hdrs, json=row)
         if resp.status_code not in (200, 201):
             raise _http_erro(resp, url.rsplit('/', 1)[-1].split('?')[0],
                              'relay_http_')
@@ -1708,7 +1713,8 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
                 if not retentar:
                     status.pop('latencia', None)
                 try:
-                    await _post_ok(base + TABELA_STATUS, status)
+                    await _post_ok(base + TABELA_STATUS,
+                                   dict(status, id=_STATUS_ID), upsert=True)
                 except RelayHttpError as e:
                     if not (e.relay_status == 400
                             and e.relay_codigo == 'PGRST204'
@@ -1718,16 +1724,19 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
                     offsets['latencia_sem_coluna'] = int(agora())
                     _conta_fallback('latencia_sem_coluna', e)
                     status.pop('latencia')
-                    await _post_ok(base + TABELA_STATUS, status)
+                    await _post_ok(base + TABELA_STATUS,
+                                   dict(status, id=_STATUS_ID), upsert=True)
                 else:
                     if sem_coluna_ts and retentar:
                         # migration aplicada: a chave voltou a entrar.
                         offsets.pop('latencia_sem_coluna', None)
                 # Heartbeat VERIFICAVEL: rele a linha mais nova e
                 # confere o ts_epoch enviado (prova de push aceito).
+                # linhas antigas podem ter id maior; a prova e o ts_epoch
+                # mais novo.
                 hb = await client.get(
                     base + TABELA_STATUS
-                    + '?select=ts_epoch&order=id.desc&limit=1',
+                    + '?select=ts_epoch&order=ts_epoch.desc&limit=1',
                     headers=headers)
                 if hb.status_code != 200:
                     raise _http_erro(hb, TABELA_STATUS,
