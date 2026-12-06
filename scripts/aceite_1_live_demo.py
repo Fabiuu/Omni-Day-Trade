@@ -3860,6 +3860,7 @@ async def _feed_pump(feeds, stop_flag, connect=None, *, monotonic=time.monotonic
                         # queda nao aparecia em lugar nenhum. Sanitizado
                         # (codigo + msg_type, NUNCA texto livre), contagem
                         # no diag; o fluxo segue como antes (continue).
+                        _mercado_fechado_registra(data, feeds)
                         if diag is not None:
                             _err = data.get('error')
                             diag['api_error_total'] = diag.get(
@@ -8865,6 +8866,93 @@ def _is_market_closed(exc):
             or ('market' in msg and 'closed' in msg))
 
 
+# Pares que responderam MarketIsClosed neste episodio (em memoria; um processo
+# por episodio). Alimentado pelo pump, lido pelo run() para decidir se o fim
+# do pump e mercado fechado provado.
+_MERCADO_FECHADO_PARES = set()
+
+
+def _mercado_fechado_reset():
+    _MERCADO_FECHADO_PARES.clear()
+
+
+def _mercado_fechado_registra(data, feeds):
+    # Frame de erro MarketIsClosed cujo simbolo (echo_req ticks/ticks_history)
+    # pertence aos feeds do pump. Nunca levanta; nao mexe no diag.
+    try:
+        err = data.get('error')
+        if type(err) is not dict or err.get('code') != 'MarketIsClosed':
+            return
+        echo = data.get('echo_req')
+        if type(echo) is not dict:
+            return
+        for chave in ('ticks', 'ticks_history'):
+            simbolo = echo.get(chave)
+            if type(simbolo) is str and simbolo in feeds:
+                _MERCADO_FECHADO_PARES.add(simbolo)
+                return
+    except Exception:
+        return
+
+
+def _feeds_sem_tick(feeds):
+    # True so se ha feeds e TODOS tem last_mono presente e None; atributo ausente nao prova nada.
+    try:
+        if type(feeds) is not dict or not feeds:
+            return False
+        return all(hasattr(f, 'last_mono') and f.last_mono is None
+                   for f in feeds.values())
+    except Exception:
+        return False
+
+
+def _mercado_fechado_provado(pares_fechados, pares_feed, sem_tick,
+                             probe_result):
+    # Fail-closed: so True com sonda 'unknown', nenhum tick e o set de pares
+    # fechados IGUAL ao conjunto de pares do feed (mesma fonte, sem numero fixo).
+    try:
+        if probe_result != 'unknown' or sem_tick is not True:
+            return False
+        if type(pares_fechados) not in (set, frozenset):
+            return False
+        if not pares_feed:
+            return False
+        feed = set(pares_feed)
+        if not all(type(s) is str for s in feed):
+            return False
+        if not all(type(s) is str for s in pares_fechados):
+            return False
+        return pares_fechados == feed
+    except Exception:
+        return False
+
+
+def _mercado_fechado_decide(feeds, probe_result, orders_sent):
+    # Decide se o fim do pump e mercado fechado provado e registra a decisao
+    # numa linha de log (so quando algum par respondeu MarketIsClosed).
+    try:
+        if not _MERCADO_FECHADO_PARES:
+            return False
+        feed = set(feeds)
+        sem_tick = _feeds_sem_tick(feeds)
+        provado = _mercado_fechado_provado(
+            _MERCADO_FECHADO_PARES, feed, sem_tick, probe_result)
+        provado = provado and type(orders_sent) is int and orders_sent == 0
+        print(json.dumps(
+            {'mercado_fechado_decisao': {
+                'decisao': 'market_closed' if provado else 'erro',
+                'faltando': sorted(feed - _MERCADO_FECHADO_PARES),
+                'pares_fechados': len(_MERCADO_FECHADO_PARES),
+                'pares_total': len(feed),
+                'orders_sent': orders_sent,
+                'probe': probe_result,
+                'sem_tick': sem_tick}},
+            allow_nan=False, sort_keys=True), file=sys.stderr)
+        return provado
+    except Exception:
+        return False
+
+
 def _diag_exc(exc):
     # v22x4 hotfix 9b (decisão registrada): nenhum except sem log no
     # caminho reserva/ordem - classe SEMPRE; codigo SO de excecoes
@@ -10883,12 +10971,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                          else None),
                                  ping_dry2=bool(getattr(
                                      args, 'feed_smoke_ping_dry2', False)))
+    _probe_result = None
     if market_probe is not None:
         # Mercado fechado comprovado sai ANTES de LLM/conta/ordem (Driver v15).
         # 'open'/'unknown' seguem o fluxo normal (gates de frescor falham
         # fechado mais adiante quando preciso).
-        if await market_probe(utc=utc, symbols=symbols,
-                              extra_symbols=extra_syms) == 'closed':
+        _probe_result = await market_probe(utc=utc, symbols=symbols,
+                                           extra_symbols=extra_syms)
+        print(json.dumps({'market_probe': {'resultado': _probe_result,
+                                           'utc_epoch': int(utc())}},
+                         allow_nan=False, sort_keys=True), file=sys.stderr)
+        if _probe_result == 'closed':
             return _emit('market_closed', orders_sent=0)
     _status, _campos = _valida_credenciais(args)
     if _status != 'ok':
@@ -11429,6 +11522,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         if os.environ.get('ODT_NEWS_BOOT_DIAG') == '1':
             from engine.ops.news_boot_diag import diagnostico as _nbd
             print(json.dumps(_nbd(), allow_nan=False, sort_keys=True))
+        _mercado_fechado_reset()
         pump_diag = {}
         # v22m (decisão registrada; Driver v22m test_11): com
         # --feed-reconnect=on, QUALQUER pump (real ou injetado) roda sob
@@ -16211,10 +16305,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                if 'manual_review_unknown' in _settle_desfechos
                                else _settle_desfechos[-1])
             if pump_state['failed'] and outcome != 'settled':
-                refusals.record(reason='feed_pump_failed')
-                log_cycle(approved=False, gate_reason='feed_pump_failed',
-                          feed_diag=pump_state['diag'])
-                outcome = 'feed_pump_failed'
+                if _mercado_fechado_decide(feeds, _probe_result,
+                                           orders_sent):
+                    outcome = 'market_closed'
+                else:
+                    refusals.record(reason='feed_pump_failed')
+                    log_cycle(approved=False,
+                              gate_reason='feed_pump_failed',
+                              feed_diag=pump_state['diag'])
+                    outcome = 'feed_pump_failed'
             elif (stop_flag['stop'] or (work_root / 'STOP').exists()) and outcome not in (
                     'settled', 'dry_dispatch_validated'):
                 stop_flag['stop'] = True

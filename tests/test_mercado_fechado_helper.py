@@ -1,3 +1,4 @@
+import json
 import sys
 from types import SimpleNamespace
 
@@ -226,9 +227,102 @@ def test_feeds_sem_tick_rejeita_dict_vazio_e_none():
     assert _feeds_sem_tick(None) is False
 
 
-def test_feeds_sem_tick_aceita_objeto_sem_atributo_last_mono():
+def test_feeds_sem_tick_rejeita_objeto_sem_atributo_last_mono():
     feeds = {
         PARES_REAIS[0]: SimpleNamespace(),
     }
     resultado = _feeds_sem_tick(feeds)
-    assert resultado is True
+    assert resultado is False
+
+
+def test_feeds_sem_tick_rejeita_none_e_objeto_sem_atributo_last_mono():
+    feeds = {
+        PARES_REAIS[0]: SimpleNamespace(last_mono=None),
+        PARES_REAIS[1]: SimpleNamespace(),
+    }
+    resultado = _feeds_sem_tick(feeds)
+    assert resultado is False
+
+
+def _decida_ultima_linha(capsys):
+    linhas = capsys.readouterr().err.splitlines()
+    registro = json.loads(linhas[-1])
+    return registro['mercado_fechado_decisao']
+
+
+def _prepare_decisao():
+    mod._MERCADO_FECHADO_PARES.clear()
+    mod._MERCADO_FECHADO_PARES.update(PARES_REAIS)
+
+
+def _feeds_sem_tick_para_decisao():
+    return {
+        par: SimpleNamespace(last_mono=None)
+        for par in PARES_REAIS
+    }
+
+
+def test_mercado_fechado_decide_aceita_zero_ordens_probe_unknown(capsys):
+    try:
+        _prepare_decisao()
+        feeds = _feeds_sem_tick_para_decisao()
+        resultado = mod._mercado_fechado_decide(feeds, 'unknown', 0)
+        assert resultado is True
+        obj = _decida_ultima_linha(capsys)
+        assert obj['decisao'] == 'market_closed'
+        assert obj['orders_sent'] == 0
+    finally:
+        mod._mercado_fechado_reset()
+
+
+def test_mercado_fechado_decide_rejeita_uma_ordem(capsys):
+    try:
+        _prepare_decisao()
+        feeds = _feeds_sem_tick_para_decisao()
+        resultado = mod._mercado_fechado_decide(feeds, 'unknown', 1)
+        assert resultado is False
+        obj = _decida_ultima_linha(capsys)
+        assert obj['decisao'] == 'erro'
+        assert obj['orders_sent'] == 1
+    finally:
+        mod._mercado_fechado_reset()
+
+
+def test_mercado_fechado_decide_rejeita_ordens_none(capsys):
+    try:
+        _prepare_decisao()
+        feeds = _feeds_sem_tick_para_decisao()
+        resultado = mod._mercado_fechado_decide(feeds, 'unknown', None)
+        assert resultado is False
+        obj = _decida_ultima_linha(capsys)
+        assert obj['decisao'] == 'erro'
+        assert obj['orders_sent'] is None
+    finally:
+        mod._mercado_fechado_reset()
+
+
+def test_mercado_fechado_decide_rejeita_ordens_false(capsys):
+    try:
+        _prepare_decisao()
+        feeds = _feeds_sem_tick_para_decisao()
+        resultado = mod._mercado_fechado_decide(feeds, 'unknown', False)
+        assert resultado is False
+        obj = _decida_ultima_linha(capsys)
+        assert obj['decisao'] == 'erro'
+        assert obj['orders_sent'] is False
+    finally:
+        mod._mercado_fechado_reset()
+
+
+def test_mercado_fechado_decide_rejeita_set_incompleto(capsys):
+    try:
+        _prepare_decisao()
+        mod._MERCADO_FECHADO_PARES.remove(PARES_REAIS[0])
+        feeds = _feeds_sem_tick_para_decisao()
+        resultado = mod._mercado_fechado_decide(feeds, 'unknown', 0)
+        assert resultado is False
+        obj = _decida_ultima_linha(capsys)
+        assert obj['decisao'] == 'erro'
+        assert obj['orders_sent'] == 0
+    finally:
+        mod._mercado_fechado_reset()
