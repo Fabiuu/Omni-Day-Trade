@@ -4,13 +4,21 @@ precisa de um bloco `concurrency` que (1) corta runs duplicados push+PR,
 (3) deixa CIs simultaneos em PRs diferentes, cada um com seu B.
 
 Regra (uma so, igual nos 11 workflows de CI):
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || (github.head_ref || github.ref_name) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 - `github.workflow` separa workflows (suite e guardas correm em paralelo).
-- `head_ref || ref_name` unifica push e PR da mesma branch (o push de uma
-  branch com PR aberto e o synchronize do PR caem no mesmo grupo, e o
-  segundo cancela o primeiro) e separa branches diferentes (PRs diferentes
-  correm em paralelo).
+- Na main (push direto e workflow_run, onde head_ref e vazio e ref_name e
+  main), o grupo e `github.run_id`: cada run vira grupo unico, sem fila nem
+  descarte. Sem isso, `cancel-in-progress: false` NAO bastaria: o GitHub
+  mantem so 1 run PENDENTE por grupo e cancela o pendente mais antigo quando
+  chega outro, mesmo com cancel false. Com o grupo fixo 'suite-completa-main',
+  3 merges seguidos descartariam a suite do merge do meio, e no
+  suite-nodeid-gate (compara via workflow_run) uma checagem de regressao de
+  nodeid poderia sumir em silencio.
+- Fora da main, `head_ref || ref_name` unifica push e PR da mesma branch (o
+  push de uma branch com PR aberto e o synchronize do PR caem no mesmo grupo,
+  e o segundo cancela o primeiro) e separa branches diferentes (PRs
+  diferentes correm em paralelo).
 - `cancel-in-progress` e falso em refs/heads/main (main nunca e cancelada)
   e verdadeiro fora dela (run substituido e cancelado).
 
@@ -24,7 +32,8 @@ import pathlib
 RAIZ = pathlib.Path(__file__).resolve().parents[1]
 PASTA = RAIZ / '.github' / 'workflows'
 
-GRUPO = '${{ github.workflow }}-${{ github.head_ref || github.ref_name }}'
+GRUPO = ("${{ github.workflow }}-${{ github.ref == 'refs/heads/main' "
+         "&& github.run_id || (github.head_ref || github.ref_name) }}")
 CANCELA = "${{ github.ref != 'refs/heads/main' }}"
 
 # Workflows de CI (rodam em push/PR e produzem check por PR): com concurrency.
@@ -87,6 +96,27 @@ def test_grupo_unifica_push_e_pr_e_separa_workflows_e_branches():
     assert '||' in GRUPO, 'grupo sem fallback head_ref || ref_name'
     assert "refs/heads/main" in CANCELA, 'cancel-in-progress sem a excecao da main'
     assert '!=' in CANCELA, 'cancel-in-progress sem a comparacao != (main seria cancelada)'
+
+
+def test_grupo_usa_run_id_na_main_e_cobre_workflow_run():
+    # Na main (push direto e workflow_run, onde head_ref e vazio e ref_name
+    # e main), o grupo tem que ser o run_id: cada run vira grupo unico, sem
+    # fila nem descarte. Sem isso, cancel-in-progress: false NAO bastaria
+    # (o GitHub mantem so 1 run PENDENTE por grupo e cancela o pendente mais
+    # antigo quando chega outro). Estas assercoes travam cada parte do ramo
+    # da main, para ninguem trocar um pedaco sem perceber o que quebra.
+    assert "github.ref == 'refs/heads/main'" in GRUPO, (
+        'grupo sem a condicao ref == refs/heads/main (main cairia no grupo fixo)')
+    assert 'github.run_id' in GRUPO, (
+        'grupo sem github.run_id (runs da main se descartariam na fila)')
+    assert '&&' in GRUPO, (
+        'grupo sem && ligando a condicao da main ao run_id')
+    # O ramo do run_id vem ANTES do ||: na main ele vence o fallback
+    # (head_ref || ref_name) e o grupo e o run_id, nao a branch.
+    assert GRUPO.index('github.run_id') < GRUPO.index('||'), (
+        'run_id depois do || (na main o fallback venceria e o grupo seria fixo)')
+    assert GRUPO.index("github.ref == 'refs/heads/main'") < GRUPO.index('github.run_id'), (
+        'condicao da main depois do run_id (o run_id valeria fora da main)')
 
 
 def test_fora_do_escopo_sem_concorrencia():

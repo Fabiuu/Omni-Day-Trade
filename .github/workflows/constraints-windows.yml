@@ -12,7 +12,7 @@ name: constraints-windows
 # anterior substituido da mesma branch/PR (corta duplicado push+PR);
 # main nunca e cancelada; PRs diferentes correm em paralelo, cada um com seu B.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || (github.head_ref || github.ref_name) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
