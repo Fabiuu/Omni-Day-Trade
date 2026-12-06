@@ -380,6 +380,7 @@ def _conta_fallback(componente, exc=None):
 
 _ACERTO_CACHE = {}
 _LAT_CACHE = {}
+_CALIB_ESTAB_CACHE = {}
 
 # Item 13 rev4 (fase A, ordem 03/12): medicao de latencia no status -
 # SO MEDIR, sem mexer no runner: le timestamps ja gravados (signals/
@@ -392,10 +393,12 @@ LATENCIA_P95_TOTAL_ALERTA_S = 3.0  # p95 sinal->preenchimento: alerta
 # ultima vez que a base recusou a chave (PGRST204).
 LATENCIA_SEM_COLUNA_RETRY_S = 3600
 # (valor INICIAL aprovado 03/12; recalibrar com o p95 real do soak DEMO)
-# Chaves ADITIVAS do status (item 13 latencia, item 16 exposicao_moeda):
-# se a base ainda nao tem a coluna (PGRST204), o loop do relay refaz o
-# upsert sem ela e lembra nos offsets; volta sozinha apos a migration.
-_CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda')
+# Chaves ADITIVAS do status (item 13 latencia, item 16 exposicao_moeda,
+# item 12 calibracao_estabilidade): se a base ainda nao tem a coluna
+# (PGRST204), o loop do relay refaz o upsert sem ela e lembra nos
+# offsets; volta sozinha apos a migration.
+_CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
+                                'calibracao_estabilidade')
 
 
 def _exposicao_moeda(db_path):
@@ -539,6 +542,37 @@ def _desempenho_cache(work_root, agora):
         _conta_fallback('desempenho', _e)
         out = None
     _DESEMP_CACHE[chave] = (agora, out)
+    return out
+
+
+def _calibracao_estabilidade_cache(work_root, agora):
+    """Item 12: veredito da estabilidade da calibracao confianca x
+    acerto (split-half fora da amostra + consistencia com o medidor),
+    SOMENTE LEITURA dos espelhos JSON (a mesma fonte do medidor),
+    cache de 60 s como _desempenho_cache. Populacao DEMO executada
+    (a mesma do mapa de decisao 3B; REAL fora, legado fora).
+    Sem amostra minima ou falha = None (a UI nao mostra a secao),
+    nunca derruba o status."""
+    chave = str(work_root)
+    ant = _CALIB_ESTAB_CACHE.get(chave)
+    if ant is not None and 0 <= agora - ant[0] < 60:
+        return ant[1]
+    out = None
+    try:
+        from engine import reporting_desempenho as rd
+        from engine.data.calibracao_estabilidade import valida_calibracao
+        leg = Path(work_root) / 'legado' / 'ops'
+        ops = rd.carregar_ops(Path(work_root) / 'ops',
+                              leg if leg.is_dir() else None)
+        liq = [d for d in rd.liquidadas(ops)
+               if d.get('origem') == 'DEMO']
+        out = valida_calibracao(liq)
+        if out is not None:
+            out = json.loads(json.dumps(out, allow_nan=False))
+    except Exception as _e:
+        _conta_fallback('calibracao_estabilidade', _e)
+        out = None
+    _CALIB_ESTAB_CACHE[chave] = (agora, out)
     return out
 
 
@@ -857,7 +891,13 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             # liquida} das abertas DEMO, {} sem exposicao, None quando
             # o relay nao recebe db_path ou a leitura falha - a UI nao
             # mostra a secao, nunca inventa numero.
-            'exposicao_moeda': _exposicao_moeda(db_path)}
+            'exposicao_moeda': _exposicao_moeda(db_path),
+            # Item 12: chave ADITIVA; veredito da estabilidade da
+            # calibracao (split-half + medidor), None sem amostra
+            # minima ou se a leitura falha - a UI nao mostra a secao,
+            # nunca inventa numero. Telemetria: nao muda decisao.
+            'calibracao_estabilidade': _calibracao_estabilidade_cache(
+                work_root, int(utc()))}
     if warming_up:
         _status['warming_up'] = warming_up
     if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:
@@ -1725,10 +1765,11 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
                 status = montar_status(work_root, utc=agora,
                                        db_path=db_path)
                 # Chaves ADITIVAS (item 13 latencia, item 16
-                # exposicao_moeda): se a base ainda nao tem a coluna
-                # (PGRST204), refaz o upsert sem ela e lembra a epoch
-                # nos offsets - o status NUNCA para de fluir por isso
-                # (padrao da coluna profit). Passada ~1h
+                # exposicao_moeda, item 12 calibracao_estabilidade):
+                # se a base ainda nao tem a coluna (PGRST204), refaz o
+                # upsert sem ela e lembra a epoch nos offsets - o
+                # status NUNCA para de fluir por isso (padrao da
+                # coluna profit). Passada ~1h
                 # (LATENCIA_SEM_COLUNA_RETRY_S) tenta de novo com a
                 # chave: volta sozinho apos a migration.
                 retentar = {}
