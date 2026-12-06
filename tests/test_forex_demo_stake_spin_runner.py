@@ -477,49 +477,49 @@ async def test_tres_recusas_em_dois_boots_param_com_halt_sistema(
 
 @pytest.mark.asyncio
 async def test_duas_recusas_bom_duas_recusas_nao_para(tmp_path, monkeypatch, capsys):
-    """Item 1c: duas recusas nao param a sessao."""
+    """Item 1c: um ciclo bom zera o contador persistido e nao para."""
     borda = 1000800
-    contador = {'n': 0}
 
     def aplica(conn, stake_base, *, agora, log=None, symbol=None):
-        contador['n'] += 1
-        if contador['n'] == 3:
-            return stake_base
-        return '999.00'
+        return stake_base
 
     monkeypatch.setattr(runner.streak_stake, 'le_flag_streak_stake', lambda: True)
     monkeypatch.setattr(runner.streak_stake, 'aplica', aplica)
-    bordas = tuple(borda + i * runner.DURATION_S for i in range(5))
     feeds = {
         simbolo: fx._BatchFeed(
-            [b - 120 for b in bordas],
+            [borda - 120],
             last_rx=borda - 33,
         )
         for simbolo in runner.PAIRS
     }
 
-    code, buy_at, out = await fx._run_opcao_b(
+    work = tmp_path / 'work'
+    work.mkdir(parents=True, exist_ok=True)
+    arquivo = work / 'stake_diverge_consecutivas.json'
+    arquivo.write_text(json.dumps({'consecutivas': 2}), encoding='utf-8')
+
+    code, _, out = await fx._run_opcao_b(
         tmp_path,
         monkeypatch,
         capsys,
         feeds=feeds,
-        rx_schedule=tuple(
-            instante
-            for b in bordas
-            for instante in (b - 33, b - 3, b + 2, b + 32)
-        ),
-        stop_at_clock=bordas[-1] + 40,
+        rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
+        clock_start=borda - 30,
     )
 
     assert code is not None
     assert out is not None
+    assert json.loads(arquivo.read_text(encoding='utf-8')) == {'consecutivas': 0}
+    assert not (work / 'HALT_SISTEMA').exists()
+    assert out['status'] != 'halt_sistema'
     assert not any(
         linha.get('gate_reason') == MOTIVO_PARADA_STAKE
-        for linha in _ciclo_log(tmp_path / 'work')
+        for linha in _ciclo_log(work)
     )
-    assert contador['n'] >= 5
-    abortadas = _decisoes_abortadas(tmp_path / 'a.sqlite')
-    assert len(abortadas) == 4
+    assert not any(
+        linha.get('gate_reason') == 'streak_stake_diverge'
+        for linha in _ciclo_log(work)
+    )
 
 
 @pytest.mark.asyncio
