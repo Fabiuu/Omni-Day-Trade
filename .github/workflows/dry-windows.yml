@@ -190,6 +190,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.txt
       - name: install dependencies
         run: python -m pip install -r requirements-dev.txt
       - name: run mandatory dry scenarios (no network, no BUY ever)
