@@ -8,7 +8,6 @@ override opcional ODT_DEMO_ACCOUNT_ID (vazio por padrao) tem que
 bater com a conta derivada. Testes usam so IDs falsos (DOTFAKE01).
 """
 
-import asyncio
 import re
 from decimal import Decimal
 from pathlib import Path
@@ -19,7 +18,6 @@ from engine.api import config_local
 from engine.application import omni_app_bootstrap
 from engine.data.forex_proposal import DerivForexProposal, ProposalError
 from engine.data.forex_proposal_transport import (
-    DomainError,
     ReadOnlyDemoProposalTransport,
     REQUIRED_ENDPOINT,
 )

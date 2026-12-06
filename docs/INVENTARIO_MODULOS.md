@@ -23,7 +23,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/pipeline_trace.py | 530 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 2 | 3 | 0 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/agents/speech_balloons.py | 60 | incompleto | so testes importam | 0 | 1 | 1 |
-| engine/api/config_local.py | 444 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py, engine/application/omni_app_bootstrap.py | 2 | 5 | 2 |
+| engine/api/config_local.py | 444 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py, engine/application/omni_app_bootstrap.py | 2 | 6 | 2 |
 | engine/api/continuo_readonly.py | 120 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 2 |
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 1 |
 | engine/api/main.py | 563 | ativo via script | importado por scripts/preview_shadow.py | 3 | 15 | 14 |
@@ -40,7 +40,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/forex_demo_buy_flag.py | 72 | ativo via script | importado por scripts/aceite_3_harness.py | 1 | 2 | 0 |
 | engine/application/forex_demo_monitor_collectors.py | 191 | ativo via script | importado por scripts/aceite_5_monitor.py | 1 | 1 | 1 |
 | engine/application/forex_observed_cycle.py | 108 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 1 | 2 |
-| engine/application/omni_app_bootstrap.py | 199 | ferramenta | entrada propria | 0 | 3 | 5 |
+| engine/application/omni_app_bootstrap.py | 199 | ferramenta | entrada propria | 0 | 4 | 5 |
 | engine/application/par_hora_sombra_ciclo.py | 59 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/application/session_binding.py | 76 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 2 | 2 |
 | engine/application/sources_runner.py | 125 | faltando ligacao | so testes importam | 0 | 1 | 1 |
@@ -76,7 +76,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/data/forex_observed_feed.py | 120 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/data/forex_observed_context.py | 1 | 2 | 2 |
 | engine/data/forex_observed_usd.py | 115 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/application/forex_collection_materializer.py | 1 | 1 | 2 |
 | engine/data/forex_prepared_context.py | 60 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 1 | 2 |
-| engine/data/forex_proposal_transport.py | 401 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 2 | 3 |
+| engine/data/forex_proposal_transport.py | 401 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 3 | 3 |
 | engine/data/forex_public_catalog_process.py | 360 | ativo via script | importado por scripts/forex_public_catalog_once.py | 1 | 2 | 2 |
 | engine/data/forex_public_catalog_receipt.py | 208 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/data/forex_public_catalog_process.py | 1 | 1 | 2 |
 | engine/data/forex_universe_contract.py | 112 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/data/forex_public_catalog_receipt.py | 1 | 1 | 2 |
