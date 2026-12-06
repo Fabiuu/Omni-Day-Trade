@@ -457,6 +457,7 @@ async def test_tres_recusas_em_dois_boots_param_com_halt_sistema(
     )
 
     assert code2 is not None
+    assert code2 == 4
     assert buy_at2 == []
     halt = tmp_path / 'work' / 'HALT_SISTEMA'
     assert halt.exists()
