@@ -100,8 +100,8 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_RAM_AVISO_PCT | - | scripts/aceite_5_monitor.py | 2 | (sem nota) | (sem nota) |
 | ODT_RECONCILIA_NO_BOOT | `1` | scripts/launcher_demo_continuo.py | 2 | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia |
 | ODT_RECONCILIA_UNKNOWN | - | engine/application/forex_demo_dispatch_ledger.py, engine/data/deriv_demo_reconciliation.py +1 | 6 | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence) |
-| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 6 | (sem nota) | (sem nota) |
-| ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 5 | (sem nota) | (sem nota) |
+| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 7 | (sem nota) | (sem nota) |
+| ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 6 | (sem nota) | (sem nota) |
 | ODT_RESERVA_FALLBACK_PCT | - | scripts/aceite_1_live_demo.py | 2 | Reserva de prazo para o fallback (Ultra no maximo pct% do restante, 10 a 90; Groq antes do Gemini sem ModelPolicy) | Remover a flag |
 | ODT_RESUMO_FINAL | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_RETENCAO_APAGA | - | scripts/run_backup_daily.py | 1 | (sem nota) | (sem nota) |
