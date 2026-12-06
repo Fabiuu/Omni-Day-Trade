@@ -140,11 +140,126 @@ def test_run_instancia_spin_stake_demo_uma_vez_por_sessao():
     atribuicoes = [
         node for node in ast.walk(run)
         if isinstance(node, (ast.Assign, ast.AnnAssign))
-        and isinstance(node.value, ast.Call)
-        and isinstance(node.value.func, ast.Name)
-        and node.value.func.id == 'SpinStakeDemo'
+        and any(
+            isinstance(target, ast.Name) and target.id == '_spin'
+            for target in (
+                node.targets if isinstance(node, ast.Assign) else [node.target]
+            )
+        )
+        and (
+            (
+                isinstance(node.value, ast.Call)
+                and isinstance(node.value.func, ast.Name)
+                and node.value.func.id == 'SpinStakeDemo'
+            )
+            or (
+                isinstance(node.value, ast.IfExp)
+                and isinstance(node.value.body, ast.Call)
+                and isinstance(node.value.body.func, ast.Name)
+                and node.value.body.func.id == 'SpinStakeDemo'
+            )
+        )
     ]
     assert len(atribuicoes) == 1
+
+
+def test_spin_stake_demo_so_existe_em_run_e_nunca_em_feed_smoke():
+    """Item 1c: o spin existe somente na sessao principal."""
+    arvore, run = _run_da_aceite()
+    chamadas = [
+        node for node in ast.walk(arvore)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == 'SpinStakeDemo'
+    ]
+    assert len(chamadas) == 1
+    assert any(call in ast.walk(run) for call in chamadas)
+
+    smokes = [
+        node for node in arvore.body
+        if isinstance(node, ast.AsyncFunctionDef)
+        and node.name == '_feed_smoke'
+    ]
+    assert len(smokes) == 1
+    smoke = smokes[0]
+    assert not any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id == 'SpinStakeDemo'
+        for node in ast.walk(smoke)
+    )
+    assert not any(
+        isinstance(node, ast.Name) and node.id == '_spin'
+        for node in ast.walk(smoke)
+    )
+
+
+def test_halt_e_gravado_antes_do_stop_flag_no_ramo_do_terceiro_recusa():
+    """Item 1c: o halt e gravado antes de parar a sessao."""
+    _, _, tail = _tail_compra_borda_da_aceite()
+    divergencia = _if_divergencia(tail)
+    ramos = [
+        node for node in ast.walk(divergencia)
+        if isinstance(node, ast.If)
+        and isinstance(node.test, ast.Call)
+        and isinstance(node.test.func, ast.Attribute)
+        and node.test.func.attr == 'recusa'
+        and isinstance(node.test.func.value, ast.Name)
+        and node.test.func.value.id == '_spin'
+    ]
+    assert len(ramos) == 1
+    ramo = ramos[0]
+
+    halts = [
+        call for call in _chamadas(ramo, 'grava_halt_stake')
+        if call.args
+        and isinstance(call.args[0], ast.Name)
+        and call.args[0].id == 'work_root'
+    ]
+    assert len(halts) == 1
+    paradas = [
+        node for node in ast.walk(ramo)
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Subscript)
+        and isinstance(node.targets[0].value, ast.Name)
+        and node.targets[0].value.id == 'stop_flag'
+        and isinstance(node.targets[0].slice, ast.Constant)
+        and node.targets[0].slice.value == 'stop'
+        and isinstance(node.value, ast.Constant)
+        and node.value.value is True
+    ]
+    assert len(paradas) == 1
+    assert halts[0].lineno < paradas[0].lineno
+
+
+def test_spin_so_e_criado_fora_do_real():
+    """Item 1c: o spin nao e criado no modo REAL."""
+    _, run = _run_da_aceite()
+    atribuicoes = [
+        node for node in ast.walk(run)
+        if isinstance(node, (ast.Assign, ast.AnnAssign))
+        and any(
+            isinstance(target, ast.Name) and target.id == '_spin'
+            for target in (
+                node.targets if isinstance(node, ast.Assign) else [node.target]
+            )
+        )
+    ]
+    assert len(atribuicoes) == 1
+    valor = atribuicoes[0].value
+    assert isinstance(valor, ast.IfExp)
+    assert any(
+        isinstance(node, ast.Compare)
+        and len(node.ops) == 1
+        and isinstance(node.ops[0], ast.NotEq)
+        and len(node.comparators) == 1
+        and isinstance(node.comparators[0], ast.Constant)
+        and node.comparators[0].value == 'real'
+        for node in ast.walk(valor.test)
+    )
+    assert isinstance(valor.orelse, ast.Constant)
+    assert valor.orelse.value is None
 
 
 def test_divergencia_de_stake_para_no_terceiro_recusa():
