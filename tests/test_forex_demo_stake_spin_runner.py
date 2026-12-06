@@ -402,14 +402,15 @@ def _prepara_streak_para_divergir(monkeypatch, ao_aplicar=None):
 
 
 @pytest.mark.asyncio
-async def test_spin_para_apos_3_recusas(tmp_path, monkeypatch, capsys):
-    """Item 1c: tres divergencias encerram o DEMO sem comprar."""
+async def test_tres_recusas_em_dois_boots_param_com_halt_sistema(
+    tmp_path, monkeypatch, capsys
+):
+    """Item 1c: a terceira divergencia persistida encerra o DEMO."""
     _prepara_streak_para_divergir(monkeypatch)
     borda = 1000800
-    bordas = tuple(borda + i * runner.DURATION_S for i in range(5))
     feeds = {
         simbolo: fx._BatchFeed(
-            [b - 120 for b in bordas],
+            [borda - 120],
             last_rx=borda - 33,
         )
         for simbolo in runner.PAIRS
@@ -420,24 +421,58 @@ async def test_spin_para_apos_3_recusas(tmp_path, monkeypatch, capsys):
         monkeypatch,
         capsys,
         feeds=feeds,
-        rx_schedule=tuple(
-            instante
-            for b in bordas
-            for instante in (b - 33, b - 3, b + 2, b + 32)
-        ),
-        stop_at_clock=bordas[-1] + 40,
+        rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
+        clock_start=borda - 30,
     )
 
     assert code is not None
     assert out is not None
     assert buy_at == []
+    contador = tmp_path / 'work' / 'stake_diverge_consecutivas.json'
+    assert json.loads(contador.read_text(encoding='utf-8')) == {
+        'consecutivas': 2,
+    }
+    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists()
+    linhas = _ciclo_log(tmp_path / 'work')
+    assert not any(
+        linha.get('gate_reason') == MOTIVO_PARADA_STAKE
+        for linha in linhas
+    )
+
+    borda2 = borda + runner.DURATION_S
+    feeds2 = {
+        simbolo: fx._BatchFeed(
+            [borda2 - 120],
+            last_rx=borda2 - 33,
+        )
+        for simbolo in runner.PAIRS
+    }
+    code2, buy_at2, out2 = await fx._run_opcao_b(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        feeds=feeds2,
+        rx_schedule=(borda2 - 33, borda2 - 3, borda2 + 2, borda2 + 32),
+        clock_start=borda2 - 30,
+    )
+
+    assert code2 is not None
+    assert buy_at2 == []
+    halt = tmp_path / 'work' / 'HALT_SISTEMA'
+    assert halt.exists()
+    dados_halt = json.loads(halt.read_text(encoding='utf-8'))
+    assert set(dados_halt) == {'motivo', 'ts'}
+    assert dados_halt['motivo'] == MOTIVO_PARADA_STAKE
+    assert out2['status'] == 'halt_sistema'
+    assert out2['status'] != 'stopped_by_owner'
     linhas = _ciclo_log(tmp_path / 'work')
     assert any(
         linha.get('gate_reason') == MOTIVO_PARADA_STAKE
         for linha in linhas
     )
-    abortadas = _decisoes_abortadas(tmp_path / 'a.sqlite')
-    assert len(abortadas) == 3
+    assert json.loads(contador.read_text(encoding='utf-8')) == {
+        'consecutivas': 3,
+    }
 
 
 @pytest.mark.asyncio
