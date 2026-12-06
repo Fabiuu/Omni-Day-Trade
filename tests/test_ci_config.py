@@ -1,6 +1,6 @@
 """T4 ci/config (checklist v5, secao "Testes e CI"): config de CI.
 
-Tres pecas, travadas aqui:
+Quatro pecas, travadas aqui:
 
 1) Vercel ignoreCommand (web/scripts/ignore-build.mjs, ligado por
    web/vercel.json): a Vercel so cria preview se web/ mudar E o PR nao
@@ -21,6 +21,16 @@ Tres pecas, travadas aqui:
 3) Template de PR (.github/pull_request_template.md, ja existia
    desde #34): a linha de PII estava truncada ("Verificado com" sem
    nada depois) e faltava o B=0 lido no junit, que e o gate de merge.
+
+4) git.deploymentEnabled (web/vercel.json, limite de 100 deploys/dia,
+   2026-12-06): objeto branch -> bool, sintaxe minimatch, nao
+   especificado = true. As branches que nunca precisam de preview
+   (wip/**, release-please--**, motor/**, analysis/**, stake-*,
+   fix/**, ci/**, tests/**) nem criam o deployment — diferente do
+   ignoreCommand, que cria e cancela o build (o cancelado ainda conta
+   no limite). So regras false: uma branch que case com uma regra true
+   deploya (doc oficial). Main e web/**, ui/** seguem com o default
+   true.
 
 Os testes de comportamento do ignore-build rodam o script Node de
 verdade (subprocess) num repo git temporario e, para o cheque de
@@ -52,6 +62,69 @@ def test_vercel_json_tem_ignore_command():
     assert doc.get('ignoreCommand') == 'node scripts/ignore-build.mjs', (
         'vercel.json sem ignoreCommand para o script do T4: '
         + repr(doc.get('ignoreCommand')))
+
+
+# --- git.deploymentEnabled (limite de 100 deploys/dia, 2026-12-06) ---
+# O ignoreCommand cria o deployment e cancela o build; o deployment
+# cancelado ainda conta no limite de deployments created. O
+# git.deploymentEnabled (doc oficial: vercel.json, objeto branch ->
+# bool, sintaxe minimatch, nao especificado = true) impede a CRIACAO
+# do deployment nas branches que nunca precisam de preview. So regras
+# false: uma branch que case com uma regra true deploya (doc oficial),
+# entao nenhuma regra true pode existir aqui.
+
+_DEPLOYMENT_DESLIGADO = {
+    'wip/**': 'wip/stake-1c',
+    'release-please--**': 'release-please--branches--main',
+    'motor/**': 'motor/calibracao-confianca-12',
+    'analysis/**': 'analysis/prova29-harness',
+    'stake-*': 'stake-1c',
+    'fix/**': 'fix/flake-golden-194',
+    'ci/**': 'ci/alguma-coisa',
+    'tests/**': 'tests/alguma-coisa',
+}
+_DEPLOYMENT_LIGADO = ('main', 'web/painel-novo', 'ui/painel-novo',
+                      'web/ignore-build-fallback')
+
+
+def _deployment_enabled():
+    import json as _json
+    doc = _json.loads((RAIZ / 'web' / 'vercel.json').read_text(
+        encoding='utf-8'))
+    mapa = (doc.get('git') or {}).get('deploymentEnabled')
+    assert isinstance(mapa, dict), (
+        'vercel.json sem git.deploymentEnabled (objeto branch -> bool): '
+        + repr(mapa))
+    return mapa
+
+
+def test_vercel_deployment_enabled_lista_exata():
+    # Trava: exatamente estes 8 padroes, todos false. Remover um padrao
+    # da lista faz o teste falhar (mutante); acrescentar um true tambem
+    # (uma branch que case com uma regra true deploya, doc oficial).
+    mapa = _deployment_enabled()
+    assert mapa == {p: False for p in _DEPLOYMENT_DESLIGADO}, (
+        'git.deploymentEnabled diferente do esperado: ' + repr(mapa))
+
+
+def test_vercel_deployment_enabled_cobre_e_nao_cobre():
+    # Cada padrao desliga pelo menos a sua branch representativa, e
+    # nenhuma delas desliga main nem as branches de web/ui (que seguem
+    # com o default true). fnmatch e usado aqui como aproximacao do
+    # minimatch da Vercel: o `*` do fnmatch casa `/` (mais permissivo
+    # que o minimatch), entao um "nao casa" no fnmatch tambem nao casa
+    # no minimatch; os "casa" usam branches sem `/` apos o prefixo,
+    # onde os dois concordam.
+    import fnmatch as _fn
+    mapa = _deployment_enabled()
+    for padrao, branch in _DEPLOYMENT_DESLIGADO.items():
+        assert _fn.fnmatch(branch, padrao), (
+            f'padrao {padrao} nao casa a branch {branch}')
+    for branch in _DEPLOYMENT_LIGADO:
+        for padrao in mapa:
+            assert not _fn.fnmatch(branch, padrao), (
+                f'branch {branch} (tem que deployar) casa o padrao '
+                f'desligado {padrao}')
 
 
 def test_ignore_build_script_existe():
