@@ -41,8 +41,8 @@ jobs:
       PYTEST_ADDOPTS: '-n auto --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
       PYTHONFAULTHANDLER: '1'  # dump de stack em sinal fatal (crash de worker xdist)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -121,7 +121,7 @@ jobs:
               print(f'{n:5d}  {arq}')
           raise SystemExit(1 if (falhas or erros) else 0)
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: suite-completa-shard-${{ matrix.shard }}
@@ -136,11 +136,11 @@ jobs:
     needs: shard
     if: always()
     steps:
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - name: download shard junits
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           pattern: suite-completa-shard-*
           path: shards
@@ -201,7 +201,7 @@ jobs:
               sys.exit(1)
           print('B=0: suite verde')
           PY
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: suite-completa-junit

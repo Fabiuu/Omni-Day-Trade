@@ -18,11 +18,11 @@ jobs:
     timeout-minutes: 10
     steps:
       # Dependabot (npm/actions): pre_pr nao se aplica; o job roda e passa (nao trava o required)
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         if: github.actor != 'dependabot[bot]'
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         if: github.actor != 'dependabot[bot]'
         with:
           python-version: '3.13'
@@ -30,7 +30,7 @@ jobs:
           cache-dependency-path: requirements-dev.txt
       - if: github.actor != 'dependabot[bot]'
         run: python -m pip install -r requirements-dev.txt ruff
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         if: github.actor != 'dependabot[bot]'
         with:
           node-version-file: .nvmrc
