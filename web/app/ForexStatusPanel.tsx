@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { haltView } from '../lib/halt-painel';
-import { rotuloRobo, heartbeatVivo, aplicaPoll } from '../lib/frescor-painel';
+import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll } from '../lib/frescor-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
 // quando a API local nao existe (Vercel) - ultimo trade, votos,
 // heartbeat e resultado REAIS; a fiacao e a que a UI v7 reusa.
@@ -172,6 +172,13 @@ export default function ForexStatusPanel() {
   const [nowMs,setNowMs]=useState<number>(()=>Date.now());
   // decisão registrada: ultimo heartbeat visto (hora do 'ultimo sinal').
   const [ultimoSinal,setUltimoSinal]=useState<number|null>(null);
+  // diagnóstico Disk IO Supabase 06/12: sem status (painel
+  // desconectado), o polling de status/erros/histórico usa o intervalo
+  // longo até o status voltar; com dado, volta ao intervalo base.
+  // Espelha data!==null; declarado aqui (antes dos efeitos de
+  // histórico/erros) para eles dependerem dele. Só o refresh do
+  // status o atualiza, junto com setData.
+  const [temStatus,setTemStatus]=useState(false);
   useEffect(()=>{const t=setInterval(()=>setNowMs(Date.now()),1000);return()=>clearInterval(t);},[]);
   useEffect(()=>{
     let disposed=false;let active:AbortController|null=null;
@@ -194,9 +201,9 @@ export default function ForexStatusPanel() {
     }
     const visivel=()=>{if(!document.hidden)refresh();};
     document.addEventListener('visibilitychange',visivel);
-    refresh();const interval=setInterval(()=>{if(!document.hidden)refresh();},FX_POLL_MS);
+    refresh();const interval=setInterval(()=>{if(!document.hidden)refresh();},intervaloPoll(temStatus,FX_POLL_MS));
     return()=>{disposed=true;active?.abort();clearInterval(interval);document.removeEventListener('visibilitychange',visivel);};
-  },[]);
+  },[temStatus]);
   // v22x36c (assistente): erros recentes do motor no painel. Fonte:
   // /api/forex/relay/erros (odt_erros, escrito pelo relay do motor).
   // Sem a rota (export local) ou falha: aviso honesto, nada inventado.
@@ -212,9 +219,9 @@ export default function ForexStatusPanel() {
         if(!disposed){setErros(rows);}
       }catch{if(!disposed)setErros(null);}
     }
-    refreshErros();const t=setInterval(refreshErros,FX_POLL_MS);
+    refreshErros();const t=setInterval(refreshErros,intervaloPoll(temStatus,FX_POLL_MS));
     return()=>{disposed=true;clearInterval(t);};
-  },[]);
+  },[temStatus]);
   const [data,setData]=useState<Status|null>(null);
   const [reconectando,setReconectando]=useState(false);
   const [connection,setConnection]=useState('Conectando');
@@ -308,16 +315,16 @@ export default function ForexStatusPanel() {
           const v1=await response.json();
           if(v1.schema_version!==1||v1.symbol!==symbol||!Array.isArray(v1.agents)||v1.agents.length!==11||v1.conta!==null&&v1.conta!=='DEMO')throw new Error('invalid');
           value=v1;fonte='Fonte local conectada';}
-        if(!disposed){const next=aplicaPoll({dado:data,reconectando},{sucesso:true,dado:value});setData(next.dado);setReconectando(next.reconectando);setConnection(fonte);}
-      }catch{if(!disposed){const next=aplicaPoll({dado:data,reconectando},{sucesso:false,dado:null});setData(next.dado);setReconectando(next.reconectando);setConnection('Reconectando');}}
+        if(!disposed){const next=aplicaPoll({dado:data,reconectando},{sucesso:true,dado:value});setData(next.dado);setTemStatus(next.dado!==null);setReconectando(next.reconectando);setConnection(fonte);}
+      }catch{if(!disposed){const next=aplicaPoll({dado:data,reconectando},{sucesso:false,dado:null});setData(next.dado);setTemStatus(next.dado!==null);setReconectando(next.reconectando);setConnection('Reconectando');}}
       finally{clearTimeout(timer);if(active===control)active=null;}
     }
     const visivel=()=>{if(!document.hidden)refresh();};
     document.addEventListener('visibilitychange',visivel);
     setConnection('Conectando');refresh();
-    const interval=setInterval(()=>{if(!document.hidden)refresh();},FX_POLL_MS);
+    const interval=setInterval(()=>{if(!document.hidden)refresh();},intervaloPoll(temStatus,FX_POLL_MS));
     return()=>{disposed=true;active?.abort();clearInterval(interval);document.removeEventListener('visibilitychange',visivel);};
-  },[symbol]);
+  },[symbol,temStatus]);
   // v22x28: candles locais (state.json do launcher) - efeito proprio;
   // so consulta quando o status NAO veio do relay (relay ja trouxe os
   // candles no heartbeat acima). Ausente/velho = "sem dado".
