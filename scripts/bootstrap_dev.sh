@@ -24,6 +24,17 @@ git fetch --all --prune
 git checkout "$BRANCH"
 git pull --ff-only origin "$BRANCH"
 
+# 1.5) git rerere (T5): reaplica resolucoes ja feitas em conflitos
+# repetidos (docs gerados: docs/INVENTARIO_MODULOS.md, docs/FLAGS_OPT_IN.md).
+# autoupdate=false DE PROPOSITO: o rerere vale pro repo INTEIRO, nao so
+# pros docs gerados; com autoupdate=true, num conflito repetido em codigo
+# do motor (dinheiro) ele reaplicaria uma resolucao velha e ja botaria no
+# stage, calado, sem revisao humana. Com false, a resolucao e reaplicada
+# na arvore, mas o arquivo continua unmerged ate um `git add` explicito.
+# Idempotente.
+git config rerere.enabled true
+git config rerere.autoupdate false
+
 # 2) uv + CPython 3.13 (websockets 17.4 / pandas-ta exigem >= 3.12;
 #    o python3 do sistema pode ser mais velho e nao serve)
 if [ ! -x "$UV_DIR/uv" ]; then

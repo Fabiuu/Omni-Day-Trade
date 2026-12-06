@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 131; no perfil: 33; com nota: 21.
+- flags lidas no codigo: 132; no perfil: 33; com nota: 21.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -36,6 +36,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CORTE_DISPATCH_EPOCH | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_COT | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_DEBATE_GROQ_PRIMEIRO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
+| ODT_DEMO_ACCOUNT_ID | - | engine/api/config_local.py, engine/application/omni_app_bootstrap.py | 1 | (sem nota) | (sem nota) |
 | ODT_DOLAR_AMPLO_MEDICAO | - | engine/data/dolar_contexto_medicao.py | 1 | Medicao pura da forca do dolar (item 18: USD do provider existente + dolar amplo do Fed, serie FRED DTWEXBGS diaria via cache - NAO e o DXY, rotulo dolar_amplo_fed; com fonte e idade_s; so journal/audit/exibicao, zero influencia no voto): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
 | ODT_DRY_FORCA_PARES | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_DXY_SEMENTE | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
@@ -100,8 +101,8 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_RAM_AVISO_PCT | - | scripts/aceite_5_monitor.py | 2 | (sem nota) | (sem nota) |
 | ODT_RECONCILIA_NO_BOOT | `1` | scripts/launcher_demo_continuo.py | 2 | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia |
 | ODT_RECONCILIA_UNKNOWN | - | engine/application/forex_demo_dispatch_ledger.py, engine/data/deriv_demo_reconciliation.py +1 | 6 | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence) |
-| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 7 | (sem nota) | (sem nota) |
-| ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 6 | (sem nota) | (sem nota) |
+| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 8 | (sem nota) | (sem nota) |
+| ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 7 | (sem nota) | (sem nota) |
 | ODT_RESERVA_FALLBACK_PCT | - | scripts/aceite_1_live_demo.py | 2 | Reserva de prazo para o fallback (Ultra no maximo pct% do restante, 10 a 90; Groq antes do Gemini sem ModelPolicy) | Remover a flag |
 | ODT_RESUMO_FINAL | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_RETENCAO_APAGA | - | scripts/run_backup_daily.py | 1 | (sem nota) | (sem nota) |

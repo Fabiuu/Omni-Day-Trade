@@ -5,7 +5,7 @@ def test_pre_pr_instala_dependencias_do_web():
     raiz = Path(__file__).resolve().parents[1]
     workflow = (raiz / ".github" / "workflows" / "pre-pr.yml").read_text(encoding="utf-8")
 
-    assert "actions/setup-node@v4" in workflow
+    assert "actions/setup-node@v5" in workflow
     assert "node-version-file: .nvmrc" in workflow
     assert "web/.nvmrc" not in workflow
     assert "node-version:" not in workflow.replace("node-version-file:", "")
@@ -28,7 +28,7 @@ def test_pre_pr_instalacao_web_antecede_pre_pr():
     raiz = Path(__file__).resolve().parents[1]
     workflow = (raiz / ".github" / "workflows" / "pre-pr.yml").read_text(encoding="utf-8")
 
-    indice_setup = workflow.index("actions/setup-node@v4")
+    indice_setup = workflow.index("actions/setup-node@v5")
     indice_npm = workflow.index("npm ci --no-audit --no-fund")
     indice_script = workflow.index("bash scripts/pre_pr.sh")
 

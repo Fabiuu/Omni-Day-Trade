@@ -57,6 +57,7 @@ COM_CONCORRENCIA = [
     'suite-nodeid-gate.yml',
     'precisa-ok-gate.yml',
     'constraints-windows.yml',
+    'instalador.yml',
 ]
 
 # Fora do escopo (automacao/release/schedule/dispatch): sem concurrency.

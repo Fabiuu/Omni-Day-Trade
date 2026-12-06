@@ -639,13 +639,59 @@ export function RecusasRealSection() {
   </>;
 }
 
-// ui/painel-novo: flags do motor. Leitura apenas — sem canal de
-// escrita nesta tela.
+// ui/painel-novo: flags do motor. A exposicao (item 16) tem interruptor
+// local (preferencia, OFF por padrao); o canal de escrita no motor
+// entra com o instalador. O resto e leitura apenas.
 export function FlagsSection() {
+  const [exposicao, setExposicao] = useState(false);
+  const [expoMapa, setExpoMapa] = useState<Record<string, number> | null>(null);
+  useEffect(() => {
+    try {
+      setExposicao(window.localStorage.getItem('odt_exposicao_moeda') === '1');
+    } catch { /* ignore */ }
+  }, []);
+  function alternarExposicao() {
+    const novo = !exposicao;
+    setExposicao(novo);
+    try { window.localStorage.setItem('odt_exposicao_moeda', novo ? '1' : '0'); } catch { /* ignore */ }
+  }
+  useEffect(() => {
+    let disposed = false;
+    async function refresh() {
+      try {
+        const r = await fetch('/api/forex/relay/status', { cache: 'no-store' });
+        if (!r.ok) return;
+        const sj = await r.json();
+        const v = adaptRelayStatus(sj, [], 'frxEURUSD', Date.now() / 1000);
+        if (!disposed && v) setExpoMapa(v.exposicao_moeda);
+      } catch { /* sem dado do relay */ }
+    }
+    refresh();
+    const id = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+    return () => { disposed = true; clearInterval(id); };
+  }, []);
+  const expoChaves = expoMapa ? Object.keys(expoMapa).sort() : [];
   return <>
-    <div className="v7-cfg-sub"><h3>Flags do motor</h3><p>Interruptores do instalador. Leitura apenas.</p></div>
+    <div className="v7-cfg-sub"><h3>Flags do motor</h3><p>Interruptores do instalador. A exposição grava a preferência local; o resto é leitura apenas.</p></div>
     <div className="v7-cfg-secao">
-      <div className="v7-cfg-row"><div><h3>ODT_FLAG_EXPOSICAO_MOEDA</h3><p>Item 16 — recusa entrada quando a moeda já tem exposição no mesmo sentido. Estado no repo: DESLIGADO.</p></div><div className="v7-cfg-ctl"><span className="v7-conn-status">DESLIGADO</span></div></div>
+      <div className="v7-cfg-row">
+        <div><h3>Exposição por moeda</h3><p>Item 16 (ODT_FLAG_EXPOSICAO_MOEDA) — recusa entrada quando a moeda já tem exposição no mesmo sentido. Desligado por padrão. Estado no repo: DESLIGADO.</p></div>
+        <div className="v7-cfg-ctl">
+          <span className="v7-conn-status">{exposicao ? '● Ligado' : '○ Desligado'}</span>
+          <button type="button" className={'v7-switch' + (exposicao ? ' on' : '')} role="switch" aria-checked={exposicao} aria-label="Exposição por moeda" onClick={alternarExposicao} />
+        </div>
+      </div>
+      <p className="v7-stub">STUB (item 16): o botão grava a preferência local; o canal de escrita no motor ainda não existe — a ligação entra com o instalador. Até lá, o motor segue a flag do repo (DESLIGADA).</p>
+      <div className="v7-cfg-row">
+        <div><h3>Exposição atual por moeda</h3><p>Ordens abertas DEMO (relay). Sem dado do relay, a tela mostra &apos;sem dados&apos; — nunca inventa número.</p></div>
+        <div className="v7-cfg-ctl">
+          {expoMapa === null
+            ? <span className="v7-conn-status">sem dados</span>
+            : expoChaves.length === 0
+              ? <span className="v7-conn-status">sem exposição aberta</span>
+              : <span className="v7-conn-status">{expoChaves.map((m) => `${m} ${expoMapa[m] > 0 ? '+' : ''}${expoMapa[m]}`).join(' · ')}</span>}
+        </div>
+      </div>
       <div className="v7-cfg-row"><div><h3>ODT_FLAG_STREAK_STAKE</h3><p>Item 15 — reduz a stake após 3 perdas seguidas (só fora de Forex). Estado no repo: DESLIGADO.</p></div><div className="v7-cfg-ctl"><span className="v7-conn-status">DESLIGADO</span></div></div>
       <p className="v7-stub">STUB: pendência obrigatória do instalador — as duas flags estão OFF no repo e não são ligadas no perfil do instalador. A tabela completa de 124 flags (33 no perfil) ainda será construída pelo Driver; ligar/desligar por aqui entra na fila do instalador.</p>
     </div>

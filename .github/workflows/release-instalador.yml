@@ -29,7 +29,7 @@ jobs:
   build:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: grava evidencia DRY a partir do secret temporario (nunca input de dispatch, nunca artifact)
         env:
@@ -85,7 +85,7 @@ jobs:
           Write-Output "EXE: $($exe.Name) SHA256: $hash"
 
       - name: artifact interno (retention curta)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: instalador
           path: installer\saida\

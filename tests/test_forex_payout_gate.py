@@ -249,7 +249,7 @@ def live_fixture(monkeypatch, side='CALL', selected='1.72', opposite='1.82', sym
     get_settings.cache_clear()
     orch, client, fake = enabled()
     clock = {'mono':100., 'wall':NOW}
-    session = dict(account_id='DOT95078081',account_type='demo',currency='USD',status='active',endpoint=REQUIRED_ENDPOINT,generation=1)
+    session = dict(account_id='DOTFAKE01',account_type='demo',currency='USD',status='active',endpoint=REQUIRED_ENDPOINT,generation=1)
     requests=[]; order=[]; hooks={}
     async def transport(req):
         order.append('proposal')
@@ -262,7 +262,7 @@ def live_fixture(monkeypatch, side='CALL', selected='1.72', opposite='1.82', sym
             result=hooks['transport'](req,len(requests))
             if result is not None:return result
         return dict(msg_type='proposal',req_id=req['req_id'],echo_req=dict(req),proposal=dict(id='fixture-proposal',ask_price='1.0',payout=selected if req['contract_type']==side else opposite))
-    adapter=DerivForexProposal(transport,lambda:dict(session),clock=lambda:clock['mono'],stake_usd=Decimal('1'))
+    adapter=DerivForexProposal(transport,lambda:dict(session),clock=lambda:clock['mono'],stake_usd=Decimal('1'),account_id='DOTFAKE01')
     orch.forex_proposal_adapter=adapter
     orch.forex_min_payout_total=get_settings().forex_min_payout_total
     orch.forex_payout_total_config=Decimal('100') # MUST NOT substitute for proposal.
@@ -382,7 +382,7 @@ async def test_live_time_eligibility_rechecked_after_actual_proposal_await(monke
 def test_live_constructor_rejects_unverified_quote_provider_and_loads_minimum():
     with pytest.raises(ValueError,match='DerivForexProposal'):
         Orchestrator(forex_directional_enabled=True,forex_proposal_adapter=object())
-    adapter=DerivForexProposal(None,lambda:None,stake_usd=Decimal('1'))
+    adapter=DerivForexProposal(None,lambda:None,stake_usd=Decimal('1'),account_id='DOTFAKE01')
     orch=Orchestrator(forex_directional_enabled=True,forex_proposal_adapter=adapter,forex_stake_usd=Decimal('1'))
     assert orch.forex_min_payout_total==Decimal('1.75')
 

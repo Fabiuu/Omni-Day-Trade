@@ -3,7 +3,11 @@ ranking composto dos 25 pares forex (Rise/Fall 15 min).
 
 score = 0.5*payout + 0.3*sinal + 0.2*historico, cada componente em
 [0,1]; componente sem amostra = NEUTRO 0.5 (pouca amostra nunca vira
-extremo). Par em janela bloqueada ou sem feed fresco NAO ranqueia
+extremo). Amostra minima do historico (item 3+10): o hit_rate do par
+so entra no ranking com >= MIN_OPS_HISTORICO fechamentos
+(historico_com_amostra_minima); abaixo disso o componente fica
+NEUTRO - um par com 1 derrota nao e penalizado nem um com 1 vitoria
+e premiado. Par em janela bloqueada ou sem feed fresco NAO ranqueia
 (fail-closed) - o filtro fica no chamador.
 
 - payout: payout bruto real (sonda read-only de proposal, cache curto
@@ -28,6 +32,12 @@ PESO_PAYOUT = 0.5
 PESO_SINAL = 0.3
 PESO_HISTORICO = 0.2
 NEUTRO = 0.5
+
+# Amostra minima do historico por par (itens 3+10): mesma convencao
+# do bloqueio par×hora (par_hora_bloqueio.MIN_OPS) e do aprendizado
+# por agente (agent_learning.PRIOR_OPS) - 30 fechamentos. Abaixo
+# disso o hit_rate NAO entra no ranking (vira NEUTRO).
+MIN_OPS_HISTORICO = 30
 
 # Feriados do trading_times (data de mercado GMT): 25/12/2026 e
 # 01/01/2027. Fonte: varredura Driver 24/11/2026.
@@ -60,6 +70,33 @@ def _norm_historico(hit_rate):
             or not 0.0 <= hit_rate <= 1.0):
         return None
     return float(hit_rate)
+
+
+def historico_com_amostra_minima(stats, *, min_ops=MIN_OPS_HISTORICO):
+    """Hit_rate do par para o ranking, com amostra minima (itens 3+10).
+
+    `stats` e o dict de pair_memory.pair_stats ({'trades', 'wins',
+    'losses', 'hit_rate', ...}). Retorna o hit_rate SOMENTE quando o
+    par tem >= min_ops fechamentos; abaixo disso retorna None (o
+    componente historico fica NEUTRO no composite_score). Sem amostra
+    suficiente o par NAO e penalizado nem premiado: 1 derrota (0/1)
+    nao derruba o ranking e 1 vitoria (1/1) nao o promove.
+
+    Fail-closed: stats invalido, trades invalido/negativo, hit_rate
+    invalido/fora de [0,1] ou min_ops invalido (usa o default) =
+    None. NUNCA inventa hit_rate: pair_stats cru segue intacto para
+    a medicao (o dado bruto e a fonte de verdade)."""
+    if type(min_ops) is not int or isinstance(min_ops, bool) \
+            or min_ops <= 0:
+        min_ops = MIN_OPS_HISTORICO
+    if type(stats) is not dict:
+        return None
+    trades = stats.get('trades')
+    if type(trades) is not int or isinstance(trades, bool) or trades < 0:
+        return None
+    if trades < min_ops:
+        return None
+    return _norm_historico(stats.get('hit_rate'))
 
 
 def composite_score(payout, sinal, hit_rate, *, peso_payout=PESO_PAYOUT,

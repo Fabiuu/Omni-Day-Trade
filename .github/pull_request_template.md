@@ -3,7 +3,7 @@
 ## Verificações Obrigatórias
 
 ### ✅ Segurança e Privacidade
-- [ ] **Escaneamento PII**: Verificado com 
+- [ ] **Escaneamento PII**: Verificado com a varredura do job pii-slug-guarda (padrões em `.github/workflows/guardas.yml`)
 - [ ] **Ausência de segredos**: Nenhuma API key, senha ou token commitado
 - [ ] **Guardas de PII**: Todas as verificações em verde (se aplicável)
 
@@ -14,6 +14,7 @@
 
 ### ✅ Integração
 - [ ] **CI/CD**: Todos os checks GitHub Actions verdes
+- [ ] **B=0**: Contagem de falhas da suíte completa lida no junit (nunca só o status success do CI)
 - [ ] **Dependências**: Atualizadas e sem vulnerabilidades conhecidas
 - [ ] **Compatibilidade**: Não quebra funcionalidades existentes
 

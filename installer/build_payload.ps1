@@ -94,6 +94,11 @@ try{
  # fora do painel estatico do instalado.
  if(Test-Path 'app\mercado-preview'){Remove-Item 'app\mercado-preview' -Recurse -Force}
  $env:PAINEL_EXPORT='1'
+ # T10: o build roda num diretorio temporario fora do repo (sem .git),
+ # entao `git rev-parse HEAD` do escreve-versao.mjs falha e a versao vira
+ # 'desconhecido'. Passa o commit via env para o rodape do painel
+ # instalado mostrar o SHA real, igual a Vercel.
+ $env:VERCEL_GIT_COMMIT_SHA=$Commit
  Invoke-Native 'npm.cmd' @('ci')
  Invoke-Native 'npm.cmd' @('run','build')
  if(Test-Path '_api_node'){Rename-Item '_api_node' 'app\api' -ErrorAction SilentlyContinue}
@@ -102,6 +107,7 @@ try{
 }finally{
  Pop-Location
  Remove-Item Env:PAINEL_EXPORT -ErrorAction SilentlyContinue
+ Remove-Item Env:VERCEL_GIT_COMMIT_SHA -ErrorAction SilentlyContinue
  Remove-Item $webBuild -Recurse -Force -ErrorAction SilentlyContinue
 }
 

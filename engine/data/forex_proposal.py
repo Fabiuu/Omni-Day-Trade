@@ -16,7 +16,6 @@ from engine.data.stake_json import stake_json
 
 ALLOWED_PAIRS = frozenset({"frxEURUSD", "frxGBPUSD", "frxUSDJPY"})
 ALLOWED_SIDES = frozenset({"CALL", "PUT"})
-REQUIRED_ACCOUNT_ID = "DOT95078081"
 REQUIRED_ACCOUNT_TYPE = "demo"
 REQUIRED_CURRENCY = "USD"
 REQUIRED_STATUS = "active"
@@ -61,6 +60,8 @@ class DerivForexProposal:
     Injected transport and session_state callables; no raw transport exposed.
     Single injected monotonic clock for receipt and freshness.
     Maintains bounded registry of issued quotes for identity verification.
+    The expected demo account id is injected (derived at runtime by the
+    caller from the Deriv token); never a fixed literal in code.
     """
 
     def __init__(
@@ -71,6 +72,7 @@ class DerivForexProposal:
         clock: Callable[[], float] = time.monotonic,
         *,
         stake_usd: Decimal,
+        account_id: str,
     ) -> None:
         if type(max_age_s) is not int or max_age_s <= 0 or max_age_s > MAX_MAX_AGE_S:
             raise ValueError("max_age_s must be int 1..10")
@@ -80,11 +82,15 @@ class DerivForexProposal:
             raise ValueError("stake_usd must be positive finite Decimal")
         if stake_usd != stake_usd.quantize(Decimal("0.01")):
             raise ValueError("stake_usd must have at most 2 decimals")
+        if (type(account_id) is not str or not account_id
+                or re.fullmatch(r'[A-Za-z0-9_-]{1,128}', account_id) is None):
+            raise ValueError("account_id must be a valid demo account id")
         self._transport = transport
         self._session_state = session_state
         self._max_age_s = max_age_s
         self._clock = clock
         self._stake_usd = stake_usd
+        self._account_id = account_id
         self._req_id = 0
         # Bounded registry of issued quotes keyed by (symbol, side)
         self._issued: dict[tuple[str, str], Quote] = {}
@@ -128,7 +134,7 @@ class DerivForexProposal:
         endpoint = snap.get("endpoint")
         generation = snap.get("generation")
 
-        if account_id != REQUIRED_ACCOUNT_ID:
+        if account_id != self._account_id:
             raise ProposalError("wrong_account")
         if account_type != REQUIRED_ACCOUNT_TYPE:
             raise ProposalError("wrong_account_type")
@@ -297,7 +303,7 @@ class DerivForexProposal:
         generation = post_snap["generation"]
 
         quote = Quote(
-            account_id=REQUIRED_ACCOUNT_ID,
+            account_id=self._account_id,
             symbol=symbol,
             side=side,
             stake=self._stake_usd,
@@ -382,7 +388,7 @@ class DerivForexProposal:
             raise ProposalError("session_changed")
 
         # Validate quote fields still consistent with constants and expected scope
-        if (quote.account_id != REQUIRED_ACCOUNT_ID or
+        if (quote.account_id != self._account_id or
             quote.symbol != expected_symbol or
             quote.side != expected_side or
             quote.stake != self._stake_usd or

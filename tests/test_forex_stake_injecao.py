@@ -14,7 +14,7 @@ from test_forex_demo_host import fixture
 
 def adapter(stake):
     snapshot = dict(
-        account_id='DOT95078081',
+        account_id='DOTFAKE01',
         account_type='demo',
         currency='USD',
         status='active',
@@ -30,6 +30,7 @@ def adapter(stake):
         lambda: dict(snapshot),
         clock=lambda: 100.,
         stake_usd=stake,
+        account_id='DOTFAKE01',
     )
 
 
