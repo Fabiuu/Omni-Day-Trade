@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# omni-hooks v1 - pre-commit do Omni Day Trade.
-# Regra registrada: a tabela de flags (gerada do inventario) precisa ser re-gerada apos commit de scripts novos.
-# codigo) nunca diverge do commit. Instalacao idempotente:
+# omni-hooks v2 - pre-commit do Omni Day Trade.
+# Regra registrada (T5): o pre_pr incremental confere so os arquivos
+# mexidos (ruff nos .py tocados + PII nos arquivos tocados + tabela de
+# flags) em segundos; o pre_pr COMPLETO continua sendo o gate, 1x por
+# commit (bash scripts/pre_pr.sh, ~2 min), e cobre o resto (listas de
+# testes de docs/inventario e guardas, geracao do inventario, web-tests).
+# A tabela de flags (gerada do inventario) continua coberta aqui, via o
+# passo de flags do modo incremental. Instalacao idempotente:
 #   bash scripts/hooks/instala-hooks.sh
 set -u
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-exec bash "$REPO_ROOT/scripts/checa_flags_tabela.sh"
+exec bash "$REPO_ROOT/scripts/pre_pr.sh" --incremental

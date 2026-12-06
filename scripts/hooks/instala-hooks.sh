@@ -26,3 +26,10 @@ fi
 cp "$FONTE" "$ALVO"
 chmod +x "$ALVO"
 echo "instala-hooks: pre-commit instalado em $ALVO"
+
+# T5: git rerere reaplica resolucoes ja feitas em conflitos repetidos
+# (docs gerados: docs/INVENTARIO_MODULOS.md, docs/FLAGS_OPT_IN.md).
+# autoupdate: a resolucao reaplicada ja entra no stage. Idempotente.
+git -C "$REPO_ROOT" config rerere.enabled true
+git -C "$REPO_ROOT" config rerere.autoupdate true
+echo "instala-hooks: rerere ligado (rerere.enabled + rerere.autoupdate)"

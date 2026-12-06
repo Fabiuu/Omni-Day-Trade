@@ -24,6 +24,12 @@ git fetch --all --prune
 git checkout "$BRANCH"
 git pull --ff-only origin "$BRANCH"
 
+# 1.5) git rerere (T5): reaplica resolucoes ja feitas em conflitos
+# repetidos (docs gerados: docs/INVENTARIO_MODULOS.md, docs/FLAGS_OPT_IN.md).
+# autoupdate: a resolucao reaplicada ja entra no stage. Idempotente.
+git config rerere.enabled true
+git config rerere.autoupdate true
+
 # 2) uv + CPython 3.13 (websockets 17.4 / pandas-ta exigem >= 3.12;
 #    o python3 do sistema pode ser mais velho e nao serve)
 if [ ! -x "$UV_DIR/uv" ]; then

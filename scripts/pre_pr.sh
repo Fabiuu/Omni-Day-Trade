@@ -3,15 +3,61 @@
 # no pre-pr manual com test_revisao_cobre_todos_do_inventario vermelho).
 # Regra: roda os testes de docs/inventario INTEIROS (lista abaixo), nao so a
 # regeneracao. Falhou qualquer passo = nao abre o PR.
+#   bash scripts/pre_pr.sh [base]                # COMPLETO (gate, 1x por commit, ~2 min)
+#   bash scripts/pre_pr.sh --incremental         # RAPIDO (hook, so arquivos tocados, segundos)
+# O modo --incremental (T5) confere so o que foi tocado na arvore de trabalho
+# (staged + unstaged + untracked, sem deletados): ruff nos .py tocados, PII
+# nos arquivos tocados (mesmo script da guarda) e a tabela de flags (que ja
+# era o hook pre-commit). Ele NAO roda as listas pesadas de pytest (passos
+# 5/5.5), a geracao do inventario (~15 s) nem os web-tests: o COMPLETO
+# continua sendo o gate, 1x por commit, e cobre tudo isso. Incremental OK
+# nao dispensa o completo.
 #   bash scripts/pre_pr.sh [base]     # base padrao: origin/main
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
+INCREMENTAL=0
+if [ "${1:-}" = "--incremental" ]; then INCREMENTAL=1; shift; fi
 BASE="${1:-origin/main}"
 PY="$(command -v python3)"
 [ -x "$REPO_ROOT/.venv/bin/python" ] && PY="$REPO_ROOT/.venv/bin/python"
 FALHAS=0
 falha() { echo "pre_pr: FALHA: $*" >&2; FALHAS=$((FALHAS+1)); }
+
+# --incremental (T5): so arquivos tocados, em segundos. Retorna antes do
+# caminho completo; nada abaixo daqui roda neste modo.
+if [ "$INCREMENTAL" -eq 1 ]; then
+  echo "pre_pr: incremental: arquivos tocados (vs HEAD + untracked):"
+  if ! DIFF_TOCADOS=$(git diff --name-only --diff-filter=d HEAD 2>&1); then
+    falha "incremental: git diff HEAD falhou ($DIFF_TOCADOS)"
+    echo "pre_pr: incremental: 1 falha(s)" >&2; exit 1
+  fi
+  if ! NAO_RASTREADOS=$(git ls-files --others --exclude-standard 2>&1); then
+    falha "incremental: git ls-files --others falhou ($NAO_RASTREADOS)"
+    echo "pre_pr: incremental: 1 falha(s)" >&2; exit 1
+  fi
+  mapfile -t TOCADOS < <(printf '%s\n%s\n' "$DIFF_TOCADOS" "$NAO_RASTREADOS" | sort -u)
+  # so arquivos que existem (descarta vazio e qualquer sumico entre os dois gits)
+  mapfile -t TOCADOS < <(for f in "${TOCADOS[@]}"; do [ -n "$f" ] && [ -f "$f" ] && printf '%s\n' "$f"; done)
+  if [ "${#TOCADOS[@]}" -eq 0 ]; then echo "pre_pr: incremental: nada tocado, OK"; exit 0; fi
+  printf '  %s\n' "${TOCADOS[@]}"
+  # ruff F821/F401 so nos .py tocados (mesma resolucao do passo 6; sem .py, pula)
+  mapfile -t PYS_INC < <(printf '%s\n' "${TOCADOS[@]}" | grep '\.py$' || true)
+  if [ "${#PYS_INC[@]}" -gt 0 ]; then
+    if ! "$PY" -m ruff --version >/dev/null 2>&1; then for RF in /tmp/rf "$HOME/.local/ruff"; do if [ -d "$RF" ]; then export PYTHONPATH="$RF${PYTHONPATH:+:$PYTHONPATH}"; "$PY" -m ruff --version >/dev/null 2>&1 && break; fi; done; fi
+    if "$PY" -m ruff --version >/dev/null 2>&1; then
+      "$PY" -m ruff check --select F821,F401 "${PYS_INC[@]}" || falha "ruff incremental"
+    else
+      falha "ruff nao instalado: o job f821-f401 do CI roda ruff; instale (pip install ruff, ou pip install --target ~/.local/ruff ruff (tambem aceito: /tmp/rf)) e rode de novo"
+    fi
+  fi
+  # PII so nos arquivos tocados (mesmo script da guarda, com args)
+  bash scripts/pii_slug_guarda.sh "${TOCADOS[@]}" || falha "pii-slug-guarda incremental (scripts/pii_slug_guarda.sh)"
+  # tabela de flags (mesma chamada do hook pre-commit; rapida)
+  bash scripts/checa_flags_tabela.sh >/dev/null 2>&1 || falha "docs/FLAGS_OPT_IN.md difere da geracao (scripts/checa_flags_tabela.sh)"
+  [ "$FALHAS" -eq 0 ] && echo "pre_pr: incremental: OK" && exit 0
+  echo "pre_pr: incremental: $FALHAS falha(s)" >&2; exit 1
+fi
 
 # 1) base atualizada (merge skew: o PR so vale contra a main atual)
 git fetch -q origin main 2>/dev/null || echo "pre_pr: AVISO: fetch da main falhou, base pode estar velha" >&2
