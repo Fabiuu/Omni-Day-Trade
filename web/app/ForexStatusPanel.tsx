@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import { haltView } from '../lib/halt-painel';
 import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll } from '../lib/frescor-painel';
+import { pulaRotasLocais } from '../lib/fonte-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
 // quando a API local nao existe (Vercel) - ultimo trade, votos,
 // heartbeat e resultado REAIS; a fiacao e a que a UI v7 reusa.
@@ -72,6 +73,10 @@ export function onToggleConta(conta: 'REAL' | 'DEMO'): 'stub' {
 function BackupLinha() {
   const [estado, setEstado] = useState<{ estado?: string; alerta?: boolean; ultimo_ok_ts?: number | null; drive?: string } | null>(null);
   useEffect(() => {
+    // Decisão registrada (06/12, Quest): com NEXT_PUBLIC_PAINEL_FONTE=relay
+    // o painel NÃO chama /api/backup/status (404 esperado na Vercel — a
+    // rota nem existe no repo); backup no relay fica pra depois do instalador.
+    if (pulaRotasLocais(process.env.NEXT_PUBLIC_PAINEL_FONTE)) return;
     let vivo = true;
     const ler = async () => {
       try {
@@ -184,20 +189,29 @@ export default function ForexStatusPanel() {
     let disposed=false;let active:AbortController|null=null;
     async function refresh(){
       active?.abort();active=new AbortController();const controller=active;const timer=setTimeout(()=>controller.abort(),4500);
-      try{const response=await fetch('/api/forex/history',{cache:'no-store',signal:controller.signal});
-        if(!response.ok)throw new Error('unavailable');const value=await response.json();
-        if(value.schema_version!==1||value.conta!=='DEMO'||value.restored!==true||value.live!==false||value.read_only!==true||!Array.isArray(value.operations)||!Array.isArray(value.pending))throw new Error('invalid');
-        if(!disposed){setHistory(value);setPlacarTotalRows(value.operations as Array<Record<string,unknown>>);}
-      }catch{
-        // v22x22: sem API local (Vercel), o historico vem do relay
-        // (odt_trades: resultado REAL da corretora em DEMO).
-        try{const rr=await fetch('/api/forex/relay/trades?limit=50',{cache:'no-store',signal:controller.signal});
-          if(!rr.ok)throw new Error('unavailable');const rows=await rr.json();
-          const value=adaptRelayTrades(rows,symbol);
-          if(!value)throw new Error('invalid');
-          if(!disposed){setHistory(value);setPlacarTotalRows(rows as Array<Record<string,unknown>>);}
-        }catch{if(!disposed)setHistory(null);}
-      }finally{clearTimeout(timer);}
+      // Decisão registrada (06/12, Quest): com NEXT_PUBLIC_PAINEL_FONTE=relay
+      // o painel NÃO chama /api/forex/history (503 esperado na Vercel — a
+      // rota proxya o motor local) e vai direto pro relay (odt_trades).
+      const historicoDoRelay=async()=>{
+        const rr=await fetch('/api/forex/relay/trades?limit=50',{cache:'no-store',signal:controller.signal});
+        if(!rr.ok)throw new Error('unavailable');const rows=await rr.json();
+        const value=adaptRelayTrades(rows,symbol);
+        if(!value)throw new Error('invalid');
+        if(!disposed){setHistory(value);setPlacarTotalRows(rows as Array<Record<string,unknown>>);}
+      };
+      try{
+        if(pulaRotasLocais(process.env.NEXT_PUBLIC_PAINEL_FONTE)){await historicoDoRelay();}
+        else{try{const response=await fetch('/api/forex/history',{cache:'no-store',signal:controller.signal});
+          if(!response.ok)throw new Error('unavailable');const value=await response.json();
+          if(value.schema_version!==1||value.conta!=='DEMO'||value.restored!==true||value.live!==false||value.read_only!==true||!Array.isArray(value.operations)||!Array.isArray(value.pending))throw new Error('invalid');
+          if(!disposed){setHistory(value);setPlacarTotalRows(value.operations as Array<Record<string,unknown>>);}
+        }catch{
+          // v22x22: sem API local (Vercel), o historico vem do relay
+          // (odt_trades: resultado REAL da corretora em DEMO).
+          await historicoDoRelay();
+        }}
+      }catch{if(!disposed)setHistory(null);}
+      finally{clearTimeout(timer);}
     }
     const visivel=()=>{if(!document.hidden)refresh();};
     document.addEventListener('visibilitychange',visivel);
@@ -328,7 +342,11 @@ export default function ForexStatusPanel() {
   // v22x28: candles locais (state.json do launcher) - efeito proprio;
   // so consulta quando o status NAO veio do relay (relay ja trouxe os
   // candles no heartbeat acima). Ausente/velho = "sem dado".
+  // Decisão registrada (06/12, Quest): com NEXT_PUBLIC_PAINEL_FONTE=relay
+  // o painel NÃO chama /api/forex/candles (503 esperado na Vercel — a
+  // rota lê o state.json do launcher no PC).
   useEffect(()=>{
+    if(pulaRotasLocais(process.env.NEXT_PUBLIC_PAINEL_FONTE))return;
     if(data?.source==='relay')return;
     let disposed=false;const control=new AbortController();const timer=setTimeout(()=>control.abort(),4000);
     fetch(`/api/forex/candles?symbol=${symbol}`,{cache:'no-store',signal:control.signal})
