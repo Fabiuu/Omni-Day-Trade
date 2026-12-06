@@ -1,9 +1,11 @@
 import ast
 import asyncio
 import json
+import errno
 import socket
 from pathlib import Path
 
+import httpx
 import pytest
 
 import scripts.aceite_1_live_demo as runner
@@ -147,4 +149,41 @@ def test_causa_rede_dns_gaierror():
 
 def test_causa_outro_value_error():
     assert runner._causa_session_failed(ValueError('x')) == 'session_failed_outro'
+
+@pytest.mark.parametrize('erro', [PermissionError(13, 'negado'), FileNotFoundError(2, 'sem arquivo'), OSError(errno.ENOSPC, 'disco cheio')])
+def test_causa_outro_oserror_que_nao_e_de_rede(erro):
+    assert runner._causa_session_failed(erro) == 'session_failed_outro'
+
+
+@pytest.mark.parametrize('numero', [errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ECONNREFUSED, errno.ECONNRESET, errno.ETIMEDOUT, errno.ENETDOWN, errno.ECONNABORTED])
+def test_causa_rede_oserror_com_errno_de_rede(numero):
+    assert runner._causa_session_failed(OSError(numero, 'x')) == 'session_failed_rede'
+
+
+def test_causa_rede_connection_error_e_socket_herror():
+    assert runner._causa_session_failed(ConnectionResetError()) == 'session_failed_rede'
+    assert runner._causa_session_failed(socket.herror(1, 'x')) == 'session_failed_rede'
+
+
+@pytest.mark.parametrize('codigo', [500, 502, 503, 429])
+def test_causa_rede_invalid_status_5xx_e_429(codigo):
+    resposta = Response(codigo, 'x', Headers())
+    assert runner._causa_session_failed(InvalidStatus(resposta)) == 'session_failed_rede'
+
+
+@pytest.mark.parametrize('codigo', [401, 403, 404])
+def test_causa_auth_invalid_status_4xx(codigo):
+    resposta = Response(codigo, 'x', Headers())
+    assert runner._causa_session_failed(InvalidStatus(resposta)) == 'session_failed_auth'
+
+
+@pytest.mark.parametrize('erro', [httpx.ConnectError('x'), httpx.ReadTimeout('x'), httpx.ConnectTimeout('x')])
+def test_causa_rede_httpx_transport_error(erro):
+    assert runner._causa_session_failed(erro) == 'session_failed_rede'
+
+
+def test_causa_outro_httpx_http_status_error():
+    pedido = httpx.Request('GET', 'http://exemplo.invalid')
+    erro = httpx.HTTPStatusError('x', request=pedido, response=httpx.Response(500, request=pedido))
+    assert runner._causa_session_failed(erro) == 'session_failed_outro'
 

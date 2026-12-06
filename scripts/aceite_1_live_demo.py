@@ -13,6 +13,7 @@ documentadas e saida 2.
 from contextlib import closing
 import argparse
 import asyncio
+import errno
 import hashlib
 import os
 import hmac
@@ -21,12 +22,14 @@ import math
 import random
 import re
 import secrets
+import socket
 import sqlite3
 import sys
 import time
 import traceback
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
+import httpx
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from pathlib import Path
 
@@ -318,10 +321,28 @@ SAFE_STATUS = {'disabled': 0, 'settled': 0, 'config_valid': 0,
                'shutdown_endpoint': 0}
 
 
+_ERRNOS_REDE = frozenset({
+    errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ECONNREFUSED,
+    errno.ECONNRESET, errno.ETIMEDOUT, errno.ENETDOWN, errno.ECONNABORTED,
+})
+
+
 def _causa_session_failed(exc):
-    """Causa da queda de sessao para o cycle-log: rede (conexao/DNS/timeout/websocket/aiohttp) ou outra."""
-    if isinstance(exc, (OSError, asyncio.TimeoutError, ConnectionClosed, InvalidStatus)):
+    """Causa da queda de sessao para o cycle-log: rede, auth ou outra.
+
+    OSError generico (PermissionError, disco cheio) NAO e rede: so os
+    tipos de conexao/DNS/timeout ou OSError com errno de rede."""
+    if isinstance(exc, (ConnectionError, TimeoutError, asyncio.TimeoutError,
+                        socket.gaierror, socket.herror, ConnectionClosed,
+                        httpx.TransportError)):
         return 'session_failed_rede'
+    if isinstance(exc, OSError) and exc.errno in _ERRNOS_REDE:
+        return 'session_failed_rede'
+    if isinstance(exc, InvalidStatus):
+        status = exc.response.status_code
+        if status >= 500 or status == 429:
+            return 'session_failed_rede'
+        return 'session_failed_auth'
     for classe in type(exc).__mro__:
         if classe.__module__.split('.')[0] == 'aiohttp' and classe.__name__ == 'ClientError':
             return 'session_failed_rede'
