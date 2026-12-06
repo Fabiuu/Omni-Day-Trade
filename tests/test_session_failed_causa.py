@@ -1,12 +1,16 @@
 import ast
 import asyncio
 import json
+import socket
 from pathlib import Path
 
 import pytest
 
 import scripts.aceite_1_live_demo as runner
 import test_aceite1_fixes_driver as fx
+from websockets.datastructures import Headers
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+from websockets.http11 import Response
 
 
 def _arvore():
@@ -117,3 +121,30 @@ async def test_queda_de_rede_no_connect_registra_session_failed_rede(
     assert any(
         linha.get('gate_reason') == 'session_failed_rede' for linha in linhas
     )
+
+
+def test_causa_rede_websockets_connection_closed():
+    assert runner._causa_session_failed(ConnectionClosed(None, None)) == 'session_failed_rede'
+
+
+def test_causa_rede_websockets_invalid_status():
+    resposta = Response(502, 'Bad Gateway', Headers())
+    assert runner._causa_session_failed(InvalidStatus(resposta)) == 'session_failed_rede'
+
+
+def test_causa_rede_aiohttp_client_error():
+    classe = type('ClientError', (Exception,), {'__module__': 'aiohttp.client_exceptions'})
+    assert runner._causa_session_failed(classe('x')) == 'session_failed_rede'
+
+
+def test_causa_rede_asyncio_timeout():
+    assert runner._causa_session_failed(asyncio.TimeoutError()) == 'session_failed_rede'
+
+
+def test_causa_rede_dns_gaierror():
+    assert runner._causa_session_failed(socket.gaierror(-2, 'Name or service not known')) == 'session_failed_rede'
+
+
+def test_causa_outro_value_error():
+    assert runner._causa_session_failed(ValueError('x')) == 'session_failed_outro'
+

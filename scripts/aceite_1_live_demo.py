@@ -27,6 +27,7 @@ import time
 import traceback
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 from pathlib import Path
 
 if __package__ in (None, ''):
@@ -318,9 +319,12 @@ SAFE_STATUS = {'disabled': 0, 'settled': 0, 'config_valid': 0,
 
 
 def _causa_session_failed(exc):
-    """Causa da queda de sessao para o cycle-log: rede (conexao/timeout) ou outra."""
-    if isinstance(exc, (OSError, asyncio.TimeoutError)):
+    """Causa da queda de sessao para o cycle-log: rede (conexao/DNS/timeout/websocket/aiohttp) ou outra."""
+    if isinstance(exc, (OSError, asyncio.TimeoutError, ConnectionClosed, InvalidStatus)):
         return 'session_failed_rede'
+    for classe in type(exc).__mro__:
+        if classe.__module__.split('.')[0] == 'aiohttp' and classe.__name__ == 'ClientError':
+            return 'session_failed_rede'
     return 'session_failed_outro'
 
 
