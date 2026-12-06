@@ -675,3 +675,51 @@ async def test_halt_nao_gravado_avisa_no_stderr(tmp_path, monkeypatch, capsys):
     assert buy_at == []
     assert not (work / 'HALT_SISTEMA').exists()
     assert 'stake_spin: HALT_SISTEMA nao gravado' in erro.getvalue()
+
+
+@pytest.mark.asyncio
+async def test_halt_ja_existente_nao_gera_aviso_e_fica_intacto(
+    tmp_path, monkeypatch, capsys
+):
+    _prepara_streak_para_divergir(monkeypatch)
+    erro = io.StringIO()
+    monkeypatch.setattr(sys, 'stderr', erro)
+    work = tmp_path / 'work'
+    work.mkdir(parents=True, exist_ok=True)
+    (work / 'stake_diverge_consecutivas.json').write_text(
+        json.dumps({'consecutivas': 2}), encoding='utf-8'
+    )
+    halt = work / 'HALT_SISTEMA'
+    original = json.dumps({'motivo': 'anterior', 'ts': 1.0})
+
+    def grava_ja_existente(work_root):
+        (work_root / 'HALT_SISTEMA').write_text(original, encoding='utf-8')
+        return False
+
+    monkeypatch.setattr(runner, 'grava_halt_stake', grava_ja_existente)
+    borda = 1000800
+    feeds = {
+        simbolo: fx._BatchFeed([borda - 120], last_rx=borda - 33)
+        for simbolo in runner.PAIRS
+    }
+
+    code, buy_at, out = await fx._run_opcao_b(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        feeds=feeds,
+        rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
+        clock_start=borda - 30,
+    )
+
+    assert code is not None
+    assert buy_at == []
+    assert halt.read_text(encoding='utf-8') == original
+    assert 'stake_spin: HALT_SISTEMA nao gravado' not in erro.getvalue()
+    assert json.loads(
+        (work / 'stake_diverge_consecutivas.json').read_text(encoding='utf-8')
+    ) == {'consecutivas': 3}
+    assert any(
+        linha.get('gate_reason') == MOTIVO_PARADA_STAKE
+        for linha in _ciclo_log(work)
+    )
