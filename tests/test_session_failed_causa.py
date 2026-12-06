@@ -1,5 +1,12 @@
 import ast
+import asyncio
+import json
 from pathlib import Path
+
+import pytest
+
+import scripts.aceite_1_live_demo as runner
+import test_aceite1_fixes_driver as fx
 
 
 def _arvore():
@@ -54,3 +61,59 @@ def test_todo_emit_session_failed_registra_a_causa_antes():
                     total += 1
                     assert i > 0 and _log_cycle_com_causa(corpo[i - 1])
     assert total == 7
+
+
+@pytest.mark.asyncio
+async def test_queda_de_rede_no_connect_registra_session_failed_rede(
+    tmp_path, capsys
+):
+    class SessaoSemRede:
+        async def connect_and_verify(self):
+            raise ConnectionError('rede fora')
+
+        def stop(self):
+            pass
+
+        async def close(self):
+            pass
+
+    clock = {'utc': 1000770.0, 'mono': 500.0}
+
+    async def fake_sleep(d):
+        clock['mono'] += max(d, 0.001)
+        await asyncio.sleep(0)
+
+    async def fake_pump(feeds, sf):
+        return None
+
+    code = await runner.run(
+        session_factory=lambda args: SessaoSemRede(),
+        llm_factory=lambda args: fx.dry.FakeLlm(),
+        calendar_factory=lambda: None,
+        sleep=fake_sleep,
+        feed_pump=fake_pump,
+        utc=lambda: clock['utc'],
+        now_ms=lambda: int(clock['utc'] * 1000),
+        monotonic=lambda: clock['mono'],
+        feeds_factory=lambda: {},
+        argv=[
+            '--aceite1-live-demo', '--service', 'svc', '--username', 'usr',
+            '--pin', 'DOT_TEST', '--llm-service', 'lsvc',
+            '--llm-username', 'lusr',
+            '--db-path', str(tmp_path / 'a.sqlite'),
+            '--work-root', str(tmp_path / 'work'),
+            '--max-minutes', '1',
+        ],
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert code == 1
+    assert out['status'] == 'session_failed'
+    linhas = [
+        json.loads(texto)
+        for texto in (tmp_path / 'work' / 'cycle-log.jsonl')
+        .read_text(encoding='utf-8')
+        .splitlines()
+    ]
+    assert any(
+        linha.get('gate_reason') == 'session_failed_rede' for linha in linhas
+    )
