@@ -89,7 +89,11 @@ else
   RODAR_WEB=1
 fi
 if [ "$RODAR_WEB" -eq 1 ]; then
-  ( cd web && bash scripts/run_web_tests.sh ) || falha "web-tests (web/scripts/run_web_tests.sh)"
+  if [ ! -d web/node_modules ]; then
+    falha "web/node_modules ausente: rode 'cd web && npm ci' e repita (pre_pr nao instala nada sozinho)"
+  else
+    ( cd web && bash scripts/run_web_tests.sh ) || falha "web-tests (web/scripts/run_web_tests.sh)"
+  fi
 fi
 
 [ "$FALHAS" -eq 0 ] && echo "pre_pr: OK" && exit 0
