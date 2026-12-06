@@ -31,7 +31,8 @@ def plano_borda(candidatos, ativos, *, calibrada, kelly_apto=False,
                         mult_streak=mult_streak,
                         limite_diario_usd=limite_diario_usd,
                         perda_acumulada_usd=perda_acumulada_usd,
-                        reservado_usd=reservado_em_cascata)
+                        reservado_usd=reservado_em_cascata,
+                        regime=c.get('regime'))
         if not r['sombra'] and r['stake'] > 0:
             reservado_em_cascata += r['stake']
         planos.append({'symbol': c['symbol'], 'direction': c['direction'],

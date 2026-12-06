@@ -13,8 +13,11 @@ from engine.data.confidence_calibration import aplica
 
 
 def montar_candidatos(selecoes, *, mapa=None):
-    """selecoes: [{'symbol','direction','confianca','forcada'?}] com
-    direction CALL/PUT e confianca em [0,1]. Retorna
+    """selecoes: [{'symbol','direction','confianca','forcada'?,'regime'?}] com
+    direction CALL/PUT e confianca em [0,1]. 'regime' e opcional (None ou
+    um dos valores de engine.models.Regime); quando presente, e repassado
+    ao candidato para a cadeia do stake (item 14: lateral + sinal fraco
+    = sombra). Retorna
     {'candidatos': [...], 'calibrada': bool}. Fail-closed: selecao
     invalida levanta ValueError; mapa None => calibrada False."""
     if type(selecoes) is not list:
@@ -31,8 +34,14 @@ def montar_candidatos(selecoes, *, mapa=None):
         if (type(conf) not in (int, float) or isinstance(conf, bool)
                 or not 0.0 <= conf <= 1.0):
             raise ValueError('confianca_invalida')
+        reg = s.get('regime')
+        if reg is not None and reg not in ('trend', 'sideways',
+                                           'volatile', 'unknown'):
+            raise ValueError('regime_invalido')
         c = {'symbol': s['symbol'], 'direction': s['direction'],
              'confianca': aplica(mapa, conf) if calibrada else conf}
+        if reg is not None:
+            c['regime'] = reg
         if s.get('forcada') is True:
             c['forcada'] = True
         out.append(c)
