@@ -3,6 +3,10 @@
 Este comportamento vale somente para o DEMO; o fluxo REAL permanece intocado.
 O contador e persistido em arquivo no work_root, vale entre boots e zera somente
 apos um ciclo bom.
+
+O contador permanece em 3 depois do HALT_SISTEMA. Se o dono limpar o HALT sem
+consertar a engrenagem, a primeira recusa seguinte para a sessao de novo, pois
+o contador so zera em ciclo bom.
 """
 
 

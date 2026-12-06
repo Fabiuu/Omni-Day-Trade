@@ -643,3 +643,35 @@ async def test_persist_com_erro_inesperado_nao_crasha_e_segue_recusando(
         linha.get('gate_reason') == 'streak_stake_diverge'
         for linha in linhas
     )
+
+
+@pytest.mark.asyncio
+async def test_halt_nao_gravado_avisa_no_stderr(tmp_path, monkeypatch, capsys):
+    _prepara_streak_para_divergir(monkeypatch)
+    monkeypatch.setattr(runner, 'grava_halt_stake', lambda work_root: False)
+    erro = io.StringIO()
+    monkeypatch.setattr(sys, 'stderr', erro)
+    work = tmp_path / 'work'
+    work.mkdir(parents=True, exist_ok=True)
+    (work / 'stake_diverge_consecutivas.json').write_text(
+        json.dumps({'consecutivas': 2}), encoding='utf-8'
+    )
+    borda = 1000800
+    feeds = {
+        simbolo: fx._BatchFeed([borda - 120], last_rx=borda - 33)
+        for simbolo in runner.PAIRS
+    }
+
+    code, buy_at, out = await fx._run_opcao_b(
+        tmp_path,
+        monkeypatch,
+        capsys,
+        feeds=feeds,
+        rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
+        clock_start=borda - 30,
+    )
+
+    assert code is not None
+    assert buy_at == []
+    assert not (work / 'HALT_SISTEMA').exists()
+    assert 'stake_spin: HALT_SISTEMA nao gravado' in erro.getvalue()
