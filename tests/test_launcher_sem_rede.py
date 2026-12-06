@@ -127,3 +127,56 @@ def test_halt_durante_a_espera_sai_em_ate_10s_sem_novo_spawn(tmp_path):
     assert len(spawn.chamadas) == 1
     assert dormidas[0] == 10.0 and dormidas[1] == 10.0
     assert len(dormidas) == 2
+
+
+def test_rede_desde_gravado_na_espera_e_limpo_ao_voltar(tmp_path):
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    _cycle_log_gate(work, 'session_failed_rede')
+    rel = Relogio(1_000_000.0)
+    spawn = SpawnFalso(rel, rcs=[1, 1, 0])
+    desdes = []
+
+    def dormir(segundos):
+        caminho = work / 'launcher-continuo-estado.json'
+        if caminho.exists():
+            estado = json.loads(caminho.read_text(encoding='utf-8'))
+            if 'rede_desde' in estado:
+                desdes.append(estado['rede_desde'])
+        rel.dormir(segundos)
+
+    d, _ = _loop(
+        cfg, rel, spawn, dormir=dormir, sentinela=_para_apos(3, spawn, work)
+    )
+    assert d == 'stop'
+    assert desdes and len(set(desdes)) == 1
+    assert 1_000_000.0 <= desdes[0] <= 1_003_600.0
+    final = json.loads(
+        (work / 'launcher-continuo-estado.json').read_text(encoding='utf-8')
+    )
+    assert 'rede_desde' not in final
+
+
+def test_sem_rede_longa_avisa_uma_vez_apos_30_min_sem_halt(tmp_path):
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    _cycle_log_gate(work, 'session_failed_rede')
+    rel = Relogio(1_000_000.0)
+    spawn = SpawnFalso(rel, rcs=[1] * 20 + [0])
+    d, _ = _loop(cfg, rel, spawn, sentinela=_para_apos(21, spawn, work))
+    assert d == 'stop'
+    longas = _eventos(work, 'sem_rede_longa')
+    assert len(longas) == 1
+    assert longas[0]['segundos'] >= 1800.0
+    assert not (work / 'HALT_SISTEMA').exists()
+
+
+def test_sem_rede_curta_nao_avisa_sem_rede_longa(tmp_path):
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    _cycle_log_gate(work, 'session_failed_rede')
+    rel = Relogio(1_000_000.0)
+    spawn = SpawnFalso(rel, rcs=[1, 1, 0])
+    d, _ = _loop(cfg, rel, spawn, sentinela=_para_apos(3, spawn, work))
+    assert d == 'stop'
+    assert _eventos(work, 'sem_rede_longa') == []
