@@ -59,6 +59,9 @@ class SpinStakeDemo:
             or dados["consecutivas"] < 0
         ):
             self._avisa("Contador de recusas ilegivel; tratado como zero.")
+            return
+
+        self._contagem = dados["consecutivas"]
 
     def _persistir(self) -> None:
         if self._caminho is None:
