@@ -11,6 +11,11 @@ Ordem aprovada (Quadro 30/11, decisoes 14:41 + correcao 14:42):
 2. tier de confianca (item 2): >=0.65 cheio; [0.55,0.65) metade;
    <0.55 = SOMBRa (stake 0). Toda entrada forcada (forcada=True) vira
    sombra - entrada forcada com dinheiro esta APOSENTADA (rev4).
+   Item 14: mercado lateral manda o sinal FRACO para a sombra -
+   confianca no tier metade ([0.55,0.65)) com regime 'sideways' vira
+   sombra (motivo 'mercado_lateral_sombra', regra 20: registrado,
+   nunca operado); confianca >=0.65 em lateral opera normal (nao e
+   sinal fraco) e sem regime (None/'unknown') nada muda.
    Rotulo obrigatorio: enquanto a calibracao nao tem amostra minima
    (100 ops, item 12), a confianca entra com calibrada=False e sai
    rotulada 'bruta_nao_calibrada' - os tiers valem sobre a bruta
@@ -58,8 +63,13 @@ def _base(kelly_apto, saldo):
 
 def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
                 saldo=None, mult_streak=1.0, limite_diario_usd=None,
-                perda_acumulada_usd=0.0, reservado_usd=0.0):
-    """Calcula o stake final pela cadeia aprovada. Veja docstring do modulo."""
+                perda_acumulada_usd=0.0, reservado_usd=0.0, regime=None):
+    """Calcula o stake final pela cadeia aprovada. Veja docstring do modulo.
+
+    regime: None (sem informacao = comportamento atual) ou um dos
+    valores de engine.models.Regime ('trend','sideways','volatile',
+    'unknown'); 'unknown' equivale a None (nunca bloqueia). Qualquer
+    outro valor = ValueError (fail-closed)."""
     conf = _num('confianca', confianca)
     if not 0.0 <= conf <= 1.0:
         raise ValueError('confianca fora de [0,1]')
@@ -67,6 +77,9 @@ def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
         raise ValueError('calibrada deve ser bool')
     if type(forcada) is not bool:
         raise ValueError('forcada deve ser bool')
+    if regime is not None and regime not in ('trend', 'sideways',
+                                            'volatile', 'unknown'):
+        raise ValueError('regime invalido')
     mult = _num('mult_streak', mult_streak)
     if not 0.0 < mult <= 1.0:
         raise ValueError('mult_streak fora de (0,1] - nunca dobra')
@@ -89,6 +102,11 @@ def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
         if mult_tier == 0.0:
             sombra = True
             motivos.append('confianca_abaixo_0.55_sombra')
+        elif mult_tier < 1.0 and regime == 'sideways':
+            # Item 14: mercado lateral + sinal fraco (tier metade) =
+            # sombra (regra 20). O sinal segue registrado, nunca operado.
+            sombra = True
+            motivos.append('mercado_lateral_sombra')
         else:
             stake = base * mult_tier
             if mult_tier < 1.0:
