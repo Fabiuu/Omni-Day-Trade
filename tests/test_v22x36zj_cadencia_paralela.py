@@ -6,6 +6,7 @@ proprio; NENHUM limite diario bloqueia a DEMO (removido no 4daa5569,
 decisão registrada. REAL e o caminho sem a flag
 seguem byte-identicos (coberto pelas suites existentes).
 """
+from collections import Counter
 from decimal import Decimal
 import importlib.util
 import json
@@ -28,6 +29,45 @@ E3 = E + 1800
 
 def _feeds():
     return {s: fx._BatchFeed([E - 120], last_rx=E - 33) for s in runner.PAIRS}
+
+
+def _motivos_cycle_log(clog):
+    # Contagem curta dos motivos do cycle-log (cabe nos primeiros 500
+    # caracteres do atributo message do junit).
+    contagem = Counter()
+    for bruta in clog.splitlines():
+        try:
+            reg = json.loads(bruta)
+        except ValueError:
+            continue
+        if not isinstance(reg, dict):
+            continue
+        for chave in sorted(reg):
+            if any(p in chave for p in ('gate', 'reason', 'motivo', 'evento', 'event')):
+                contagem['%s=%s' % (chave, reg[chave])] += 1
+    return '; '.join('%s x%d' % (k, n) for k, n in contagem.most_common())[:300]
+
+
+def _resumo_cycle_log(clog):
+    # Resumo curto do cycle-log para a mensagem de falha (uma linha por
+    # evento: ts_epoch e os campos de motivo/evento/contratos).
+    linhas = []
+    for bruta in clog.splitlines():
+        try:
+            reg = json.loads(bruta)
+        except ValueError:
+            continue
+        if not isinstance(reg, dict):
+            continue
+        campos = ['ts_epoch=%s' % reg.get('ts_epoch')]
+        for chave in sorted(reg):
+            if any(p in chave for p in ('gate', 'reason', 'motivo', 'evento', 'event')):
+                campos.append('%s=%s' % (chave, reg[chave]))
+        for chave in ('contratos_abertos', 'segundos_desde_borda'):
+            if chave in reg:
+                campos.append('%s=%s' % (chave, reg[chave]))
+        linhas.append(' '.join(campos))
+    return '\n'.join(linhas[-60:])
 
 
 def _rx_ate(*edges):
@@ -89,8 +129,10 @@ async def test_teto_dois_contratos_pula_borda_com_motivo(
         poc_overrides=tarde,
         extra_argv=('--perfil-demo-96', '--max-minutes', '32'))
     clog = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
-    # diagnostico permanente (#165): na falha mostra o cycle-log (gate_reason).
-    assert len(buy_at) == 2, (buy_at, clog[-3000:])
+    # diagnostico permanente (#165, #211): na falha mostra o resumo do cycle-log.
+    if len(buy_at) != 2:
+        pytest.fail('buy_at=%r motivos: %s\n%s' % (
+            buy_at, _motivos_cycle_log(clog), _resumo_cycle_log(clog)))
     assert E <= buy_at[0] < E + 2
     assert E2 <= buy_at[1] < E2 + 2
     assert 'exposicao_maxima_2' in clog
