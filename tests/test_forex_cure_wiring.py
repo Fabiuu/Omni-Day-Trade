@@ -425,7 +425,7 @@ def test_boot_cure_pending_connection_then_runner_cures_contract():
     from decimal import Decimal
     from engine.application.forex_cure_session import CureSessionManager
     from engine.application.forex_settlement_cure import CureRunner, run_cure
-    from test_invalid_settlement_cura import _seed
+    from tests.helpers.db_real import _seed
     from test_forex_settlement_cure import ACCOUNT, _poc
 
     conn = sqlite3.connect(':memory:', isolation_level=None)
@@ -562,7 +562,7 @@ def test_depois_do_aclose_a_cura_vira_indisponivel_sem_tocar_sessao_fechada():
     from decimal import Decimal
     from engine.application.forex_cure_session import CureSessionManager, CureSessaoIndisponivel
     from engine.application.forex_settlement_cure import run_cure
-    from test_invalid_settlement_cura import _seed
+    from tests.helpers.db_real import _seed
     from test_forex_settlement_cure import ACCOUNT
     conn = sqlite3.connect(':memory:', isolation_level=None)
     conn.executescript((ROOT / 'engine/storage/schema.sql').read_text())

@@ -5,7 +5,7 @@ import pytest
 from engine.execution.executor import _tx
 from engine.risk.forex_control import install_control, observe_net
 from test_forex_session_net_risk import risk
-from test_invalid_settlement_cura import _seed, conn  # noqa: F401
+from tests.helpers.db_real import _seed, conn  # noqa: F401
 
 
 PAIRS = {'frxEURUSD': 'eur', 'frxGBPUSD': 'gbp', 'frxUSDJPY': 'jpy'}
