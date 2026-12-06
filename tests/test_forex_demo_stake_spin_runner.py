@@ -291,8 +291,7 @@ async def test_spin_para_apos_3_recusas(tmp_path, monkeypatch, capsys):
     """Item 1c: tres divergencias encerram o DEMO sem comprar."""
     _prepara_streak_para_divergir(monkeypatch)
     borda = 1000800
-    monkeypatch.setattr(runner, 'DURATION_S', 1)
-    bordas = tuple(borda + i for i in range(5))
+    bordas = tuple(borda + i * runner.DURATION_S for i in range(5))
     feeds = {
         simbolo: fx._BatchFeed(
             [b - 120 for b in bordas],
@@ -311,6 +310,7 @@ async def test_spin_para_apos_3_recusas(tmp_path, monkeypatch, capsys):
             for b in bordas
             for instante in (b - 33, b - 3, b + 2, b + 32)
         ),
+        stop_at_clock=bordas[-1] + 40,
     )
 
     assert code is not None
@@ -339,8 +339,7 @@ async def test_duas_recusas_bom_duas_recusas_nao_para(tmp_path, monkeypatch, cap
 
     monkeypatch.setattr(runner.streak_stake, 'le_flag_streak_stake', lambda: True)
     monkeypatch.setattr(runner.streak_stake, 'aplica', aplica)
-    monkeypatch.setattr(runner, 'DURATION_S', 1)
-    bordas = tuple(borda + i for i in range(5))
+    bordas = tuple(borda + i * runner.DURATION_S for i in range(5))
     feeds = {
         simbolo: fx._BatchFeed(
             [b - 120 for b in bordas],
@@ -359,6 +358,7 @@ async def test_duas_recusas_bom_duas_recusas_nao_para(tmp_path, monkeypatch, cap
             for b in bordas
             for instante in (b - 33, b - 3, b + 2, b + 32)
         ),
+        stop_at_clock=bordas[-1] + 40,
     )
 
     assert code is not None
