@@ -208,37 +208,47 @@ def test_outros_retries_de_borda_sao_neutros_para_o_spin():
     _, _, tail = _tail_compra_borda_da_aceite()
     divergencia = _if_divergencia(tail)
 
-    recusas = _chamadas(tail, 'recusa')
-    assert recusas
-    for recusa in recusas:
-        assert recusa in ast.walk(divergencia)
+    def descendentes(raiz, alvo):
+        return any(alvo is node for node in ast.walk(raiz))
 
-    Retries = [
+    retries = [
         node for node in ast.walk(tail)
         if isinstance(node, ast.Return)
         and isinstance(node.value, ast.Constant)
         and node.value.value == 'retry_borda'
     ]
-    for retorno in Retries:
-        if retorno in ast.walk(divergencia):
-            continue
-        caminho = []
-        for node in ast.walk(tail):
-            if (
-                isinstance(node, (ast.List, ast.body))
-                and retorno in node
-            ):
-                caminho.append(node)
-        for bloco in caminho:
-            chamadas = _chamadas(bloco, 'recusa') + _chamadas(bloco, 'ciclo_bom')
-            if chamadas:
-                posicao_retorno = bloco.index(retorno)
-                anteriores = bloco[:posicao_retorno]
-                assert not any(
-                    chamada in ast.walk(stmt)
-                    for stmt in anteriores
-                    for chamada in chamadas
-                )
+    retries = [retorno for retorno in retries
+               if not descendentes(divergencia, retorno)]
+
+    blocos_lig = [
+        node for node in ast.walk(tail)
+        if isinstance(node, ast.If)
+        and isinstance(node.test, ast.Name)
+        and node.test.id == '_lig15'
+    ]
+    assert len(blocos_lig) == 1
+    lig = blocos_lig[0]
+    posicao_divergencia = next(
+        indice for indice, stmt in enumerate(lig.body) if stmt is divergencia
+    )
+    permitido_ciclo_bom = [
+        call
+        for stmt in lig.body[posicao_divergencia + 1:]
+        for call in _chamadas(stmt, 'ciclo_bom')
+    ]
+
+    recusas = [
+        call for call in _chamadas(tail, 'recusa')
+        if not descendentes(divergencia, call)
+    ]
+    ciclos_bom = [
+        call for call in _chamadas(tail, 'ciclo_bom')
+        if not descendentes(divergencia, call)
+        and not any(call is permitido for permitido in permitido_ciclo_bom)
+    ]
+
+    assert recusas == []
+    assert ciclos_bom == []
 
 
 def _ciclo_log(work_root):
@@ -281,8 +291,13 @@ async def test_spin_para_apos_3_recusas(tmp_path, monkeypatch, capsys):
     """Item 1c: tres divergencias encerram o DEMO sem comprar."""
     _prepara_streak_para_divergir(monkeypatch)
     borda = 1000800
+    monkeypatch.setattr(runner, 'DURATION_S', 1)
+    bordas = tuple(borda + i for i in range(5))
     feeds = {
-        simbolo: fx._BatchFeed([borda - 120], last_rx=borda - 33)
+        simbolo: fx._BatchFeed(
+            [b - 120 for b in bordas],
+            last_rx=borda - 33,
+        )
         for simbolo in runner.PAIRS
     }
 
@@ -291,7 +306,11 @@ async def test_spin_para_apos_3_recusas(tmp_path, monkeypatch, capsys):
         monkeypatch,
         capsys,
         feeds=feeds,
-        rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
+        rx_schedule=tuple(
+            instante
+            for b in bordas
+            for instante in (b - 33, b - 3, b + 2, b + 32)
+        ),
     )
 
     assert code is not None
@@ -309,10 +328,24 @@ async def test_spin_para_apos_3_recusas(tmp_path, monkeypatch, capsys):
 @pytest.mark.asyncio
 async def test_duas_recusas_bom_duas_recusas_nao_para(tmp_path, monkeypatch, capsys):
     """Item 1c: duas recusas nao param a sessao."""
-    _prepara_streak_para_divergir(monkeypatch)
     borda = 1000800
+    contador = {'n': 0}
+
+    def aplica(conn, stake_base, *, agora, log=None, symbol=None):
+        contador['n'] += 1
+        if contador['n'] == 3:
+            return stake_base
+        return '999.00'
+
+    monkeypatch.setattr(runner.streak_stake, 'le_flag_streak_stake', lambda: True)
+    monkeypatch.setattr(runner.streak_stake, 'aplica', aplica)
+    monkeypatch.setattr(runner, 'DURATION_S', 1)
+    bordas = tuple(borda + i for i in range(5))
     feeds = {
-        simbolo: fx._BatchFeed([borda - 120], last_rx=borda - 33)
+        simbolo: fx._BatchFeed(
+            [b - 120 for b in bordas],
+            last_rx=borda - 33,
+        )
         for simbolo in runner.PAIRS
     }
 
@@ -321,8 +354,11 @@ async def test_duas_recusas_bom_duas_recusas_nao_para(tmp_path, monkeypatch, cap
         monkeypatch,
         capsys,
         feeds=feeds,
-        rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
-        stop_at_clock=borda + 1,
+        rx_schedule=tuple(
+            instante
+            for b in bordas
+            for instante in (b - 33, b - 3, b + 2, b + 32)
+        ),
     )
 
     assert code is not None
@@ -331,3 +367,6 @@ async def test_duas_recusas_bom_duas_recusas_nao_para(tmp_path, monkeypatch, cap
         linha.get('gate_reason') == MOTIVO_PARADA_STAKE
         for linha in _ciclo_log(tmp_path / 'work')
     )
+    assert contador['n'] >= 5
+    abortadas = _decisoes_abortadas(tmp_path / 'a.sqlite')
+    assert len(abortadas) == 4
