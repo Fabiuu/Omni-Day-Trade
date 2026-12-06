@@ -60,7 +60,7 @@ from engine.application.forex_demo_dispatch_ledger import persist_demo_corte_no_
 from engine.application.forex_demo_owner_stop import create_demo_stop_command
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
 from engine.application.forex_decision_evidence import SourceStamp
-from engine.application.forex_demo_stake_spin import SpinStakeDemo, MOTIVO_PARADA_STAKE
+from engine.application.forex_demo_stake_spin import SpinStakeDemo, MOTIVO_PARADA_STAKE, grava_halt_stake
 from engine.data.deriv_demo_write_boundary import StopWriteBoundary
 from engine.data.deriv_demo_reconciliation import DemoSettlementEvidence, achado_unico_na_janela, parse_demo_profit_table, parse_demo_poc_settlement
 from engine.application.forex_demo_dispatch_ledger import stake_kw
@@ -9903,7 +9903,6 @@ async def _feed_smoke(seconds, *, monotonic, utc, sleep, feed_pump,
                                  extra_symbols=extra_symbols)
               for s in (symbols or sorted(PAIRS))})
     stop_flag = {'stop': False}
-    _spin = SpinStakeDemo()
     diag = {}
     # v22x36zo (decisão registrada): endpoint alternativo (smoke
     # discriminador); None = endpoint publico de sempre (byte-identico).
@@ -12488,6 +12487,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         pass
                     return _d
 
+                _spin = (SpinStakeDemo(caminho=work_root / 'stake_diverge_consecutivas.json',
+                                       aviso=lambda _t: print(_t, file=sys.stderr))
+                         if getattr(args, 'expected_env', 'demo') != 'real' else None)
+
                 async def _tail_compra_borda(_pk=None, *, conf_3b=None):
                     nonlocal _, _comprando, _compras_borda, _t, orders_sent, orders_unknown, outcome, traded, winner_conf
                     if _pk is None:
@@ -12865,6 +12868,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     if _spin.recusa():
                                         log_cycle(symbol=symbol, direction=direction, approved=True,
                                                   gate_reason=MOTIVO_PARADA_STAKE)
+                                        grava_halt_stake(work_root)
                                         stop_flag['stop'] = True
                                     return 'retry_borda'
                                 _spin.ciclo_bom()
