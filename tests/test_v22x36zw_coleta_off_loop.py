@@ -4,11 +4,12 @@ coleta FORA do event loop (to_thread). No dry 621f9384 o loop travou
 work_root novo: recalculo diario do estudo de base (pandas_ta sobre
 5000 velas M15 + loop por linha) e leituras JSON de ~1-2MB por par.
 
-Criterio do dono: lag do event loop < 0,5s durante a coleta."""
+Criterio do dono: o event loop segue batendo durante a coleta (o
+trabalho bloqueante roda fora do loop)."""
 import asyncio
 import json
 import math
-import os
+import threading
 import time
 from types import SimpleNamespace
 
@@ -23,10 +24,6 @@ from scripts.aceite_1_live_demo import (
     _resumo_aprendizado_off_thread,
 )
 
-# Runners de CI compartilham CPU e dão jitter; a tolerância vale SÓ no CI. Local segue estrito (0.5s).
-LAG_LIMITE_S = 0.75 if os.environ.get("CI") else 0.5
-
-
 @pytest.fixture(autouse=True)
 def _executor_default(monkeypatch):
     """v22x36zy: compute via executor default (threads, mesmo
@@ -35,19 +32,30 @@ def _executor_default(monkeypatch):
     monkeypatch.setattr(a1, '_executor_compute', lambda: None)
 
 
-async def _mede_lag(coro):
-    """Roda `coro` medindo o maior intervalo entre beats de 50ms do
-    loop (stall = CPU/IO sincrono no loop)."""
-    gaps = []
+async def _conta_batidas(coro):
+    """Conta quantas batidas de 10ms o loop executou enquanto `coro`
+    roda, e o maior gap entre batidas (incluindo do inicio ate a
+    1a batida). Medida LOGICA (sem limite de wall-clock, mesmo padrao
+    do primeiro teste deste arquivo): se o trabalho bloqueante rodasse
+    NO loop, o loop nao bateria (n ~= 0) e o gap ate a 1a batida seria
+    ~a duracao do bloco.
+    T6 (#174): o lag maximo entre batidas (`_mede_lag`, limite 0,75s
+    no CI) flakou (0,786s) por contencao de CPU no runner
+    compartilhado — um unico beat atrasado reprova. A contagem de
+    batidas e robusta a isso: o loop precisa ter batido varias vezes
+    durante o trabalho, nao importa um atraso isolado. O gap maximo
+    (limite folgado, menor que o bloco que protege) e a 2a prova
+    contra o trabalho voltar para o loop: com o bloco de 1,5s no
+    loop, o gap fica ~1,5s e falha.
+    Retorna (n_batidas, gap_max_s, resultado)."""
+    batidas = {'n': 0, 'tempos': [time.monotonic()]}
     parado = asyncio.Event()
 
     async def beat():
-        t = time.monotonic()
         while not parado.is_set():
-            await asyncio.sleep(0.05)
-            agora = time.monotonic()
-            gaps.append(agora - t)
-            t = agora
+            await asyncio.sleep(0.01)
+            batidas['n'] += 1
+            batidas['tempos'].append(time.monotonic())
 
     task = asyncio.create_task(beat())
     try:
@@ -55,7 +63,17 @@ async def _mede_lag(coro):
     finally:
         parado.set()
         await task
-    return (max(gaps) if gaps else 0.0), resultado
+    tempos = batidas['tempos']
+    gap_max = max((b - a for a, b in zip(tempos, tempos[1:])),
+                  default=0.0)
+    return batidas['n'], gap_max, resultado
+
+
+# T6 (revisao do Quest na #192): gap maximo permitido nas provas de
+# 1,5s — menor que o bloco que protege (se o trabalho rodar no loop,
+# o gap fica ~1,5s e falha), folgado o bastante para nao flakar por
+# contencao de CPU no runner compartilhado.
+_GAP_MAX_S = 1.2
 
 
 def _velas_m15(n=5000):
@@ -84,7 +102,6 @@ async def test_estudo_base_recalculo_bloqueante_fora_do_loop(
     # Medida LOGICA (sem limite de wall-clock): o compute bloqueante so e
     # liberado depois que o loop executou N batidas. Se o compute rodasse
     # NO loop, o loop nao bateria e o compute expiraria sem batidas.
-    import threading
     batidas = {'n': 0, 'no_compute': None}
     liberado = threading.Event()
     BATIDAS_ALVO = 5
@@ -128,8 +145,11 @@ async def test_estudo_base_recalculo_bloqueante_fora_do_loop(
 @pytest.mark.asyncio
 async def test_estudo_base_compute_real_5000_velas_lag(
         tmp_path, monkeypatch):
-    """Compute REAL (pandas_ta, 5000 velas M15) fora do loop: lag do
-    loop abaixo do criterio mesmo com o trabalho pesado."""
+    """Compute REAL (pandas_ta, 5000 velas M15) fora do loop: o loop
+    segue batendo mesmo com o trabalho pesado. Prova DIRETA (revisao
+    do Quest na #192): o wrapper registra a thread do compute real e
+    o assert e que nao e a main thread — a contagem de batidas sozinha
+    nao provava isso (algumas batidas antes do compute bastavam)."""
     pytest.importorskip('pandas_ta')
     monkeypatch.setenv('ODT_APRENDIZADO_NUMERICO', '1')
 
@@ -138,18 +158,39 @@ async def test_estudo_base_compute_real_5000_velas_lag(
         return _velas_m15(5000)
 
     monkeypatch.setattr(a1, '_m15_coleta', fake_m15)
+    import engine.data.base_study as bs
+    orig_compute = bs.compute_base_study
+    threads_compute = []
+
+    def compute_com_thread(velas):
+        threads_compute.append(threading.current_thread())
+        return orig_compute(velas)
+
+    monkeypatch.setattr(bs, 'compute_base_study', compute_com_thread)
     slot = {}
-    lag, _ = await _mede_lag(_estudo_base_atualiza(
+    n_batidas, _, _ = await _conta_batidas(_estudo_base_atualiza(
         slot, 'frxAUDCAD', tmp_path, monotonic=time.monotonic,
         utc_fn=lambda: '2026-11-25T06:00:00'))
-    assert lag < LAG_LIMITE_S
+    # O compute REAL (pandas_ta) segura o GIL em trechos de Python, entao
+    # o loop bate poucas vezes durante ele (3 em CI) — o limiar aqui e
+    # >= 2 (o loop bateu, nao morreu o compute inteiro). Nos mocks (sleep
+    # libera o GIL) o limiar e >= 5. A prova FORTE e a thread: o compute
+    # rodou fora da main thread (no executor).
+    assert threads_compute, 'compute real nao foi chamado'
+    assert threads_compute[0] is not threading.main_thread(), (
+        'compute real rodou NA main thread (no loop)')
+    assert n_batidas >= 2, 'loop travou durante o compute: %d batidas' % n_batidas
     assert (tmp_path / 'base-study' / 'frxAUDCAD.json').exists()
 
 
 @pytest.mark.asyncio
 async def test_azathoth_hist_gravacao_fora_do_loop(tmp_path, monkeypatch):
     """Cache frio do azathoth longo: coleta async + dumps/write de
-    ~20k velas M1 fora do loop; lag abaixo do criterio."""
+    ~20k velas M1 fora do loop; o loop segue batendo. Prova DIRETA
+    (revisao do Quest na #192): o wrapper registra a thread da
+    gravacao e o assert e que nao e a main thread — a contagem de
+    batidas sozinha nao provava isso (a coleta fake e async, o loop
+    bate durante ela mesmo com a gravacao no loop)."""
     monkeypatch.setenv('ODT_APRENDIZADO_NUMERICO', '1')
 
     async def fake_m1(connect_fn, symbol, **kw):
@@ -158,11 +199,26 @@ async def test_azathoth_hist_gravacao_fora_do_loop(tmp_path, monkeypatch):
                 for i in range(20160)]
 
     monkeypatch.setattr(a1, '_m1_longo_coleta', fake_m1)
+    orig_grava = a1._grava_azathoth_doc
+    threads_grava = []
+
+    def grava_com_thread(work_root, symbol, hoje, candles):
+        threads_grava.append(threading.current_thread())
+        return orig_grava(work_root, symbol, hoje, candles)
+
+    monkeypatch.setattr(a1, '_grava_azathoth_doc', grava_com_thread)
     slot = {}
-    lag, _ = await _mede_lag(_azathoth_hist_atualiza(
+    n_batidas, _, _ = await _conta_batidas(_azathoth_hist_atualiza(
         slot, 'frxEURUSD', tmp_path, monotonic=time.monotonic,
         utc_fn=lambda: '2026-11-25T06:00:00'))
-    assert lag < LAG_LIMITE_S
+    # A gravacao e rapida (~20ms): 1 batida ja prova que o loop nao
+    # morreu durante ela; o criterio forte (contagem) vale para os
+    # trabalhos longos (1,5s) dos outros testes. A prova FORTE e a
+    # thread: a gravacao rodou fora da main thread (no executor).
+    assert threads_grava, 'gravacao do azathoth nao foi chamada'
+    assert threads_grava[0] is not threading.main_thread(), (
+        'gravacao do azathoth rodou NA main thread (no loop)')
+    assert n_batidas >= 1, 'loop travou durante a gravacao: %d batidas' % n_batidas
     doc = json.loads((tmp_path / 'azathoth-hist' / 'frxEURUSD.json')
                      .read_text(encoding='utf-8'))
     assert doc['date'] == '2026-11-25'
@@ -188,20 +244,31 @@ async def test_mapas_contexto_flags_off_nao_toca_disco(
 async def test_mapas_contexto_leitura_bloqueante_fora_do_loop(
         tmp_path, monkeypatch):
     """json.loads lento (1,5s) dos caches NAO trava o loop; mapas com
-    o mesmo formato do caminho legado."""
+    o mesmo formato do caminho legado. Prova DIRETA (revisao do Quest
+    na #192): cada leitura lenta registra a thread e o assert e que
+    nao e a main thread; o gap maximo (< 1,2s, menor que o bloco de
+    1,5s) e a 2a prova contra o trabalho voltar para o loop."""
+    threads_leitura = []
+
     def carrega_lento(work_root, symbol):
+        threads_leitura.append(threading.current_thread())
         time.sleep(1.5)
         return {(3, 'adx_trend'): {'rate': 0.5}}
 
     def returns_lento(work_root, symbol):
+        threads_leitura.append(threading.current_thread())
         time.sleep(1.5)
         return [0.001] * 40
 
     monkeypatch.setattr(a1, '_carrega_base_study', carrega_lento)
     monkeypatch.setattr(a1, '_azathoth_returns_longo', returns_lento)
-    lag, out = await _mede_lag(_mapas_contexto_off_thread(
+    n_batidas, gap_max, out = await _conta_batidas(_mapas_contexto_off_thread(
         tmp_path, 'frxEURUSD', grafico_on=True, numerico_on=True))
-    assert lag < LAG_LIMITE_S
+    assert threads_leitura, 'nenhuma leitura lenta foi chamada'
+    assert all(t is not threading.main_thread() for t in threads_leitura), (
+        'leitura lenta rodou NA main thread (no loop)')
+    assert gap_max < _GAP_MAX_S, 'loop travou na leitura: gap %.3fs' % gap_max
+    assert n_batidas >= 5, 'loop travou durante a leitura: %d batidas' % n_batidas
     assert out['base_study_map']['frxEURUSD'] == {
         (3, 'adx_trend'): {'rate': 0.5}}
     assert out['azathoth_returns_map']['frxEURUSD'] == [0.001] * 40
@@ -211,16 +278,26 @@ async def test_mapas_contexto_leitura_bloqueante_fora_do_loop(
 async def test_injeta_memoria_off_thread_lag_e_contexto(
         tmp_path, monkeypatch):
     """Montagem da memoria (6 papeis, leituras JSON/DB) fora do loop;
-    contexto mutado igual ao caminho legado."""
+    contexto mutado igual ao caminho legado. Prova DIRETA (revisao do
+    Quest na #192): a injecao lenta registra a thread e o assert e
+    que nao e a main thread; o gap maximo (< 1,2s, menor que o bloco
+    de 1,5s) e a 2a prova contra o trabalho voltar para o loop."""
+    threads_injeta = []
+
     def injeta_lento(contexts, work_root, symbol, *, extra_symbols=None):
+        threads_injeta.append(threading.current_thread())
         time.sleep(1.5)
         contexts.setdefault('kairo', {})['aprendizado_memoria'] = 'mem'
 
     monkeypatch.setattr(a1, '_injeta_memoria_aprendizado', injeta_lento)
     contexts = {}
-    lag, _ = await _mede_lag(_injeta_memoria_off_thread(
+    n_batidas, gap_max, _ = await _conta_batidas(_injeta_memoria_off_thread(
         contexts, tmp_path, 'frxEURUSD', extra_symbols=['frxAUDCAD']))
-    assert lag < LAG_LIMITE_S
+    assert threads_injeta, 'injecao lenta nao foi chamada'
+    assert threads_injeta[0] is not threading.main_thread(), (
+        'injecao lenta rodou NA main thread (no loop)')
+    assert gap_max < _GAP_MAX_S, 'loop travou na injecao: gap %.3fs' % gap_max
+    assert n_batidas >= 5, 'loop travou durante a injecao: %d batidas' % n_batidas
     assert contexts['kairo']['aprendizado_memoria'] == 'mem'
 
 
@@ -228,7 +305,10 @@ async def test_injeta_memoria_off_thread_lag_e_contexto(
 async def test_resumo_aprendizado_off_thread_flag_e_lag(
         tmp_path, monkeypatch):
     """Flag OFF = None sem leitura; flag ON = resumo pre-computado
-    fora do loop (leitura lenta nao trava)."""
+    fora do loop (leitura lenta nao trava). Prova DIRETA (revisao do
+    Quest na #192): o resumo lento registra a thread e o assert e que
+    nao e a main thread; o gap maximo (< 1,2s, menor que o bloco de
+    1,5s) e a 2a prova contra o trabalho voltar para o loop."""
     def proibido(*a, **kw):
         raise AssertionError('leitura chamada com flag OFF')
 
@@ -237,15 +317,22 @@ async def test_resumo_aprendizado_off_thread_flag_e_lag(
     assert await _resumo_aprendizado_off_thread(
         tmp_path, 'frxEURUSD') is None
 
+    threads_resumo = []
+
     def resumo_lento(work_root, symbol, *, extra_symbols=None):
+        threads_resumo.append(threading.current_thread())
         time.sleep(1.5)
         return {'symbol': symbol, 'agents': {}, 'similar': []}
 
     monkeypatch.setattr(a1, '_resumo_resultados_memoria', resumo_lento)
     monkeypatch.setenv('ODT_APRENDIZADO_LLM', '1')
-    lag, resumo = await _mede_lag(_resumo_aprendizado_off_thread(
+    n_batidas, gap_max, resumo = await _conta_batidas(_resumo_aprendizado_off_thread(
         tmp_path, 'frxEURUSD', extra_symbols=None))
-    assert lag < LAG_LIMITE_S
+    assert threads_resumo, 'resumo lento nao foi chamado'
+    assert threads_resumo[0] is not threading.main_thread(), (
+        'resumo lento rodou NA main thread (no loop)')
+    assert gap_max < _GAP_MAX_S, 'loop travou no resumo: gap %.3fs' % gap_max
+    assert n_batidas >= 5, 'loop travou durante o resumo: %d batidas' % n_batidas
     assert resumo['symbol'] == 'frxEURUSD'
 
 

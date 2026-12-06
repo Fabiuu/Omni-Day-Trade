@@ -5,6 +5,7 @@ preservados; default max_paralelo=1 segue sequencial byte-identico
 (coberto em test_v22x36zx_warmup_caches.py)."""
 import asyncio
 import json
+import threading
 import time
 
 import pytest
@@ -40,25 +41,39 @@ def _fakes_coleta(monkeypatch):
 @pytest.mark.asyncio
 async def test_warmup_paralelo_mais_rapido_e_completo(
         tmp_path, monkeypatch):
-    """8 pares com compute sincrono de 1,5s/par: sequencial custaria
-    ~12s; com teto 4 o total cai p/ ~2 rodadas (~3-4s) e TODOS os
-    caches sao gravados (fail-closed individual preservado)."""
+    """8 pares com compute sincrono de 1,5s/par: com teto 4 os 4 slots
+    rodam juntos (~2 rodadas) e TODOS os caches sao gravados
+    (fail-closed individual preservado).
+    T6 (#173): o paralelismo e provado por CONCORRENCIA MAXIMA
+    (deterministico), nao por wall-clock — o limite `duracao < 9.0`
+    flakou em CI (9,085s) por contencao de CPU no runner
+    compartilhado, nao por regressao do warm-up."""
     _liga_flags(monkeypatch)
     _fakes_coleta(monkeypatch)
     import engine.data.base_study as bs
 
+    conc = {'atual': 0, 'max': 0}
+    trava = threading.Lock()
+
     def compute_lento(velas):
-        time.sleep(1.5)
-        return {(3, 'rsi_extreme'): {'rate': 0.6, 'n': 40}}
+        with trava:
+            conc['atual'] += 1
+            conc['max'] = max(conc['max'], conc['atual'])
+        try:
+            time.sleep(1.5)
+            return {(3, 'rsi_extreme'): {'rate': 0.6, 'n': 40}}
+        finally:
+            with trava:
+                conc['atual'] -= 1
 
     monkeypatch.setattr(bs, 'compute_base_study', compute_lento)
     pares = ['frxPAR%d' % i for i in range(8)]
-    t0 = time.monotonic()
     await _caches_aprendizado_warmup(
         tmp_path, pares, monotonic=time.monotonic,
         utc_fn=lambda: '2026-11-25T09:00:00', max_paralelo=4)
-    duracao = time.monotonic() - t0
-    assert duracao < 9.0, 'paralelo estourou: %.1fs' % duracao
+    # teto 4 honrado: os 4 slots chegam a rodar juntos (sequencial
+    # daria max 1); 8 pares em 2 rodadas, sem wall-clock.
+    assert conc['max'] == 4, 'paralelo nao usou o teto: max=%d' % conc['max']
     for par in pares:
         doc = json.loads((tmp_path / 'base-study' / (par + '.json'))
                          .read_text(encoding='utf-8'))
