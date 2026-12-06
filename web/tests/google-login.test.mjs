@@ -99,7 +99,11 @@ test('google: redireciona ao provider e grava verifier em cookie httpOnly de 10 
   supaAuth = {
     signInWithOAuth: async ({ provider, options }) => {
       assert.equal(provider, 'google');
-      assert.equal(options.redirectTo, 'https://seu-painel.vercel.app/api/auth/callback');
+      // Preview login (PR auth-base-url): a base vem da origem da
+      // requisição, não do placeholder fixo — o request é https://painel,
+      // então o redirectTo é https://painel/... (PANEL_BASE_URL é só
+      // fallback quando a origem não dá pra derivar).
+      assert.equal(options.redirectTo, 'https://painel/api/auth/callback');
       // o supabase-js grava o verifier via storage antes de retornar
       clientesCriados[0]._opts.auth.storage.setItem('sb-proj-auth-token-code-verifier', 'verifier-abc');
       return { data: { url: 'https://accounts.google.com/o/oauth2/auth?x=1' }, error: null };
