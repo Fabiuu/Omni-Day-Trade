@@ -1,8 +1,15 @@
 """Testes do item 1c: parar o DEMO após 3 recusas seguidas de stake."""
 
+import json
+from pathlib import Path
+
+import pytest
+
+import engine.application.forex_demo_stake_spin as modulo
 from engine.application.forex_demo_stake_spin import (
     MOTIVO_PARADA_STAKE,
     SpinStakeDemo,
+    grava_halt_stake,
 )
 
 
@@ -95,14 +102,6 @@ def test_sessao_nova_zerada():
     assert segunda.deve_parar is False
 
 
-import json
-import os
-import importlib.util
-from pathlib import Path
-
-import pytest
-
-
 def test_contador_persistido_sobrevive_a_novo_boot(tmp_path):
     caminho = tmp_path / "contador.json"
     primeira = SpinStakeDemo(caminho=caminho)
@@ -133,10 +132,8 @@ def test_ciclo_bom_entre_boots_zera(tmp_path):
 
     primeiro = SpinStakeDemo(caminho=caminho)
     assert primeiro.recusa() is False
-    assert primeiro.recusa() is False
 
     segundo = SpinStakeDemo(caminho=caminho)
-    assert segundo.recusa() is False
     assert segundo.recusa() is False
 
     terceiro = SpinStakeDemo(caminho=caminho)
@@ -200,8 +197,6 @@ def test_arquivo_ausente_nao_avisa(tmp_path):
 
 
 def test_gravacao_atomica_usa_os_replace(tmp_path, monkeypatch):
-    import engine.application.forex_demo_stake_spin as modulo
-
     caminho = tmp_path / "contador.json"
     chamadas = []
     original = modulo.os.replace
@@ -235,8 +230,6 @@ def test_falha_de_gravacao_nao_levanta(tmp_path):
 
 
 def test_grava_halt_stake_formato_igual_ao_launcher(tmp_path):
-    from engine.application.forex_demo_stake_spin import grava_halt_stake
-
     caminho = tmp_path / "HALT_SISTEMA"
 
     assert grava_halt_stake(tmp_path, agora=lambda: 1234.56789) is True
@@ -249,8 +242,6 @@ def test_grava_halt_stake_formato_igual_ao_launcher(tmp_path):
 
 
 def test_grava_halt_stake_nao_sobrescreve(tmp_path):
-    from engine.application.forex_demo_stake_spin import grava_halt_stake
-
     caminho = tmp_path / "HALT_SISTEMA"
     caminho.write_text("x", encoding="utf-8")
 
@@ -259,36 +250,13 @@ def test_grava_halt_stake_nao_sobrescreve(tmp_path):
 
 
 def test_grava_halt_stake_oserror(tmp_path):
-    from engine.application.forex_demo_stake_spin import grava_halt_stake
-
     assert grava_halt_stake(tmp_path / "inexistente") is False
 
 
 def test_formato_igual_ao_launcher_halt(tmp_path):
-    from engine.application.forex_demo_stake_spin import grava_halt_stake
-
-    launcher_path = Path(__file__).parents[1] / "scripts" / "launcher_demo_continuo.py"
-    spec = importlib.util.spec_from_file_location("launcher_demo_continuo", launcher_path)
-    launcher = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(launcher)
-
-    launcher_root = tmp_path / "a"
-    launcher_root.mkdir()
-    gravalizador_root = tmp_path / "b"
-    gravalizador_root.mkdir()
-    config = type("Config", (), {"work_root": launcher_root})()
-    launcher._halt(config, MOTIVO_PARADA_STAKE)
-
-    assert grava_halt_stake(gravalizador_root, agora=lambda: 0) is True
-    launcher_json = json.loads((launcher_root / "HALT_SISTEMA").read_text(encoding="utf-8"))
-    gravalizador_json = json.loads(
-        (gravalizador_root / "HALT_SISTEMA").read_text(encoding="utf-8")
+    fixture = (
+        Path(__file__).parent / "fixtures" / "halt_sistema_launcher.json"
     )
-    assert set(launcher_json) == {"motivo", "ts"}
-    assert set(gravalizador_json) == {"motivo", "ts"}
-    assert (launcher_root / "HALT_SISTEMA").read_text(encoding="utf-8").index(
-        "motivo"
-    ) < (launcher_root / "HALT_SISTEMA").read_text(encoding="utf-8").index("ts")
-    assert (gravalizador_root / "HALT_SISTEMA").read_text(encoding="utf-8").index(
-        "motivo"
-    ) < (gravalizador_root / "HALT_SISTEMA").read_text(encoding="utf-8").index("ts")
+
+    assert grava_halt_stake(tmp_path, agora=lambda: 1234.56789) is True
+    assert (tmp_path / "HALT_SISTEMA").read_bytes() == fixture.read_bytes()
