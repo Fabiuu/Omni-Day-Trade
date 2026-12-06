@@ -39,7 +39,10 @@ def test_polling_pausa_com_janela_oculta_e_retoma():
     # f9w (decisão registrada): intervalo por env de build; o DEFAULT de
     # 5000 ms e o comportamento (pausa oculta, retoma no foco) seguem
     # pinados.
-    assert TSX.count("setInterval(()=>{if(!document.hidden)refresh();},FX_POLL_MS)") == 2
+    # Disk IO 06/12: sem status (desconectado), o intervalo e o longo
+    # (POLL_DESCONECTADO_MS, 30 s) ate o status voltar; com dado, o
+    # base FX_POLL_MS. A guarda de janela oculta segue nos DOIS loops.
+    assert TSX.count("setInterval(()=>{if(!document.hidden)refresh();},intervaloPoll(temStatus,FX_POLL_MS))") == 2
     assert 'NEXT_PUBLIC_PAINEL_POLL_MS) || 5000' in TSX
     assert TSX.count("document.addEventListener('visibilitychange',visivel)") == 2
     assert TSX.count('document.hidden') >= 4

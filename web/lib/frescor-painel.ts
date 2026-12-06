@@ -43,3 +43,12 @@ export function aplicaPoll<T>(estadoAnterior: EstadoPoll<T>, resultado: { sucess
     ? { dado: resultado.dado, reconectando: false }
     : { dado: estadoAnterior.dado, reconectando: true };
 }
+
+// diagnóstico Disk IO Supabase 06/12: com o painel desconectado (sem
+// status), o polling repete leituras em tabelas vazias a cada 5 s; o
+// intervalo longo reduz essas leituras até o status voltar. Com dado,
+// o intervalo base não muda.
+export const POLL_DESCONECTADO_MS = 30000;
+export function intervaloPoll(temDado: boolean, baseMs: number): number {
+  return temDado ? baseMs : POLL_DESCONECTADO_MS;
+}

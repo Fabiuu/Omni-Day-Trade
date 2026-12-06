@@ -8,6 +8,20 @@ import { ownerEmail } from '../../../../lib/panel-auth';
 
 export const dynamic = 'force-dynamic';
 
+// Preview login: a base vem da origem da requisição (cada preview tem
+// seu host); PANEL_BASE_URL é só fallback quando a origem não dá pra
+// derivar (origem opaca ou URL inválida). Mesmo padrão do
+// /api/auth/callback (que usa new URL('/', request.url)).
+function baseDaRequisicao(request: NextRequest): string {
+  try {
+    const origem = new URL(request.url).origin;
+    if (origem && origem !== 'null') return origem.replace(/\/+$/, '');
+  } catch {
+    // origem indisponível: cai no fallback
+  }
+  return (process.env.PANEL_BASE_URL || 'https://seu-painel.vercel.app').replace(/\/+$/, '');
+}
+
 export async function POST(request: NextRequest) {
   const url = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
   const anon = process.env.SUPABASE_ANON_KEY || '';
@@ -23,7 +37,7 @@ export async function POST(request: NextRequest) {
   }
   const dono = ownerEmail();
   if (dono && email && email.trim().toLowerCase() === dono) {
-    const base = (process.env.PANEL_BASE_URL || 'https://seu-painel.vercel.app').replace(/\/+$/, '');
+    const base = baseDaRequisicao(request);
     const sb = createClient(url, anon, { auth: { autoRefreshToken: false, persistSession: false } });
     try {
       await sb.auth.signInWithOtp({

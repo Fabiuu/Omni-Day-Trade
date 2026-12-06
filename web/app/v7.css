@@ -186,7 +186,7 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-config-foot .v7-ver{position:absolute;right:0;display:flex;align-items:center;gap:5px;font-size:8px;color:var(--muted)}
 .v7-config-foot .v7-ver b{font-family:OmniOrbitron;color:#c4b5fd;font-size:9px}
 .v7-navtabs{position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:8px}
-.v7-navtab{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--muted);padding:6px 12px;border-radius:10px;border:1px solid transparent}
+.v7-navtab{display:flex;align-items:center;gap:5px;font-size:9px;color:var(--muted);padding:6px 12px;border-radius:10px;border:1px solid transparent;text-decoration:none}
 .v7-navtab svg{width:11px;height:11px}
 .v7-navtab.on{color:#fff;border-color:#caa3ff77;background:linear-gradient(135deg,#8c4cdb44,#55269b44)}
 .v7-demo-drop{display:flex;align-items:center;gap:4px;font-size:9px;font-weight:700;padding:6px 12px;border-radius:9px;background:#0e102688;border:1px solid #ffffff38;backdrop-filter:blur(14px)}

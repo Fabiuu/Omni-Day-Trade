@@ -70,3 +70,14 @@ test('poll falho preserva dado bom e sucesso posterior atualiza', () => {
   assert.equal(aposSucesso.reconectando, false,
     `poll sucesso deve desligar reconectando; recebido ${aposSucesso.reconectando}`);
 });
+
+// diagnóstico Disk IO Supabase 06/12: sem status (painel
+// desconectado), o polling usa o intervalo longo até o status voltar;
+// com dado, o intervalo base não muda.
+test('poll sem dado usa intervalo longo; com dado usa o base', () => {
+  assert.equal(lib.POLL_DESCONECTADO_MS, 30000);
+  assert.equal(lib.intervaloPoll(true, 5000), 5000);
+  assert.equal(lib.intervaloPoll(false, 5000), 30000);
+  assert.equal(lib.intervaloPoll(true, 10000), 10000);
+  assert.equal(lib.intervaloPoll(false, 10000), 30000);
+});
