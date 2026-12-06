@@ -37,8 +37,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 'lts/*'
           cache: npm
@@ -113,7 +113,7 @@ jobs:
           Write-Output "EXE: $($exe.Name) SHA256: $hash"
 
       - name: artefato instalador (retencao 7 dias)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: instalador-${{ github.sha }}
           path: installer\saida\
