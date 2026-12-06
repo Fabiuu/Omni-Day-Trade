@@ -12875,6 +12875,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         log_cycle(symbol=symbol, direction=direction, approved=True,
                                                   gate_reason=MOTIVO_PARADA_STAKE)
                                         grava_halt_stake(work_root)
+                                        stopped['sentinela'] = 'HALT_SISTEMA'
+                                        stopped['ack'] = None
                                         stop_flag['stop'] = True
                                     return 'retry_borda'
                                 _spin.ciclo_bom()

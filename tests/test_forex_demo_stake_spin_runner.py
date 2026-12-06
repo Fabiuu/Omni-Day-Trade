@@ -416,7 +416,6 @@ async def test_tres_recusas_em_dois_boots_param_com_halt_sistema(
         for simbolo in runner.PAIRS
     }
 
-    # profit_table vazia deixa o drain do boot 2 resolver as intents orfas do boot 1
     code, buy_at, out = await fx._run_opcao_b(
         tmp_path,
         monkeypatch,
@@ -424,7 +423,6 @@ async def test_tres_recusas_em_dois_boots_param_com_halt_sistema(
         feeds=feeds,
         rx_schedule=(borda - 33, borda - 3, borda + 2, borda + 32),
         clock_start=borda - 30,
-        profit_mode='empty',
     )
 
     assert code is not None
@@ -456,7 +454,6 @@ async def test_tres_recusas_em_dois_boots_param_com_halt_sistema(
         feeds=feeds2,
         rx_schedule=(borda2 - 33, borda2 - 3, borda2 + 2, borda2 + 32),
         clock_start=borda2 - 30,
-        profit_mode='empty',
     )
 
     assert code2 is not None
