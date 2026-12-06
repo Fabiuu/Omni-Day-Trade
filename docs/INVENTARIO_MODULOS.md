@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 350; alcancaveis das raizes: 198; sem import alcancavel: 152.
+- modulos engine: 351; alcancaveis das raizes: 198; sem import alcancavel: 153.
 
 ## Modulos sem import alcancavel
 
@@ -85,7 +85,8 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/data/macro_collector.py | 515 | faltando ligacao | so testes importam | 0 | 1 | 4 |
 | engine/data/par_hora_bloqueio.py | 96 | faltando ligacao | so outros sem-import importam: engine/application/par_hora_sombra_ciclo.py, engine/data/sombra_estado.py | 2 | 2 | 1 |
 | engine/data/payout_peso.py | 80 | faltando ligacao | so testes importam | 0 | 2 | 1 |
-| engine/data/peso_scorecard.py | 235 | faltando ligacao | so testes importam | 0 | 1 | 1 |
+| engine/data/peso_regime.py | 275 | faltando ligacao | so testes importam | 0 | 1 | 1 |
+| engine/data/peso_scorecard.py | 235 | faltando ligacao | so testes importam | 0 | 2 | 1 |
 | engine/data/public_research_contract.py | 35 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 1 | 2 |
 | engine/data/rate_calendars.py | 86 | ativo via script | importado por scripts/normalize_rate_calendar.py | 1 | 1 | 0 |
 | engine/data/rss_connector.py | 851 | faltando ligacao | so testes importam | 0 | 3 | 3 |
@@ -165,7 +166,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 169; o calculo acima achou 152.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 170; o calculo acima achou 153.
 - so na lista (hoje alcancaveis ou removidos): engine/application/candidatos_borda.py, engine/application/dispatch_multi_ciclo.py, engine/application/execucao_plano.py, engine/application/reserva_plano.py, engine/data/confidence_calibration.py, engine/data/fed_demo_window.py, engine/data/gdelt_doc.py, engine/data/latencia_medicao.py, engine/data/multi_par_politica.py, engine/data/plano_borda.py, engine/data/revisao_semanal.py, engine/ops/ciclo_preso.py, engine/ops/flags_update1.py, engine/relay/resource_guard.py, engine/risk/stake_cadeia.py, engine/storage/medidor_acerto.py, engine/storage/medidor_estatistica.py
 - so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
@@ -173,7 +174,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 ## Contagem por classe mecanica
 
 - ativo via script: 33
-- faltando ligacao: 86
+- faltando ligacao: 87
 - ferramenta: 18
 - incompleto: 15
 
