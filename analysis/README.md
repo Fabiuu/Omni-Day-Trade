@@ -1,0 +1,105 @@
+# Harness da prova do item 29 (24/7)
+
+Mede a prova do modo continuo 24/7 (decisao registrada 06/12: janela
+>= 2x o intervalo usual de reinicio voluntario E atravessando 00:00
+UTC). O 24/7 em si e da Instinct; este harness so MEDE e reporta.
+Nunca edita o motor, nunca toca em ordem, stake ou sentinela.
+
+## Criterios (todos precisam passar)
+
+| Criterio | Regra |
+|---|---|
+| mesmo_pid | O PID do LAUNCHER e o mesmo do inicio ao fim; nenhum evento do jsonl com outro pid; sem divergencia de runner_commit. |
+| zero_bordas_perdidas | Toda borda M15 em (inicio, fim] tem episodio terminal (settled ou no_signal_documented). Mercado fechado e bloqueio por manual_review nao sao perda (sao contados a parte). |
+| ram_plana | Inclinacao do RSS do launcher <= 5 MB/h apos 2 h de aquecimento; idem para o WS max por episodio do runner (se houver dados). |
+| reconexao | >= 1 linha `reconectado` no token-probe.jsonl dentro da janela (o socket caiu e foi reconectado + reautenticado). |
+| cruzou_00utc | Ha uma virada 00:00 UTC dentro de [inicio, fim], ou o inicio esta ate 15 min apos uma virada (a prova comecou NA virada). |
+
+Gates duros (FAIL direto): halt do sistema, runner_commit divergente,
+launcher morto no meio, nenhum episodio na janela.
+
+## Fontes (todas leitura, todas ja existiam)
+
+- `launcher-continuo.jsonl` (eventos: runner_commit_episodio,
+  saida_rc_contagem, halt, stop, crash).
+- `episodios/ep-<borda>-a<n>.stdout.txt` (status final = ultima linha
+  JSON com `status`) e `.stderr.txt` (linhas `market_probe` e
+  `mercado_fechado_decisao` — nunca no stdout).
+- `token-probe.jsonl` (`reconectado` = reconexao do websocket).
+- `runner-ram-metrics.csv` (WS do runner por episodio).
+- `launcher-continuo-estado.json` (ultimo_terminal).
+- `/proc/<pid>/status` (RSS do launcher, amostrado pelo harness).
+
+## Como rodar (Cloud Shell, DEMO, depois das 21h)
+
+Rode dentro de um tmux (a prova dura horas). O checkout do runner e
+a main atual; o commit e o HEAD da main no momento do run.
+
+```bash
+# 1) no checkout do repo, na main atualizada:
+git checkout main && git pull --ff-only origin main
+COMMIT=$(git rev-parse HEAD)   # 40 hex; o harness valida o formato
+
+# 2) rode o harness (o --pin vem do cofre do operador; nunca em arquivo):
+python3 analysis/prova29_harness.py \
+  --runner-root "$PWD" \
+  --runner-commit "$COMMIT" \
+  --work-root "$WORK_ROOT" \
+  --db-path "$DB_PATH" \
+  --pin "$PIN" \
+  --duracao-min 420 \
+  --saida ./prova29-20261206
+```
+
+`$WORK_ROOT`, `$DB_PATH` e `$PIN` sao os mesmos que o operador ja usa
+para rodar o launcher direto; `--service`/`--username` e os de LLM
+tem os mesmos defaults do launcher (passe-os se o seu setup usa
+outros). `--max-minutes` default 30 (por episodio, como no launcher).
+
+**Horario de inicio:** para o criterio `cruzou_00utc` passar, comece
+a prova as 21:00 BRT em ponto (ou ate 15 min antes, com o mercado
+ainda fechado — o runner reporta `market_closed` ate a reabertura).
+Comecando depois das 21:15 BRT, a proxima virada 00:00 UTC so vem
+24 h depois e o criterio falha; nesse caso estenda a janela.
+
+**Parada:** no fim da janela o harness para o launcher pelo PARAR
+TUDO (POST no stop server, porta 8137 por padrao) — saida limpa
+entre episodios, com o episodio em curso terminando antes. Se o stop
+server nao responder, usa SIGTERM e, em ultimo caso, SIGKILL (o
+metodo fica registrado no relatorio).
+
+## Se o Cloud Shell reiniciar no meio
+
+O launcher segue rodando (orfo). Retome o acompanhamento com:
+
+```bash
+python3 analysis/prova29_harness.py --anexar --saida ./prova29-20261206
+```
+
+O estado (inicio, pid do launcher, amostras de RAM) esta em
+`./prova29-20261206/estado.json`. Sem estado (harness novo), passe
+`--inicio <epoch ou ISO> --launcher-pid <pid> --work-root <dir>`.
+
+## Saida
+
+Em `--saida`:
+
+- `relatorio.json` + `relatorio.md`: criterios, contagens por borda,
+  reconexoes, RAM, eventos e o veredito PASS/FAIL.
+- `amostras-ram.csv`: amostras de RSS do launcher.
+- `launcher.stdout.txt` / `launcher.stderr.txt`: saida do launcher
+  (so no modo spawn).
+- `estado.json`: estado do harness (para retomar com `--anexar`).
+
+Codigo de saida: 0 = PASS, 1 = FAIL, 2 = erro de argumentos.
+
+## O que o harness NAO faz
+
+- Nao edita `scripts/aceite_1_live_demo.py` nem nenhum arquivo do
+  motor; nao cria/move/apaga sentinela diretamente. A unica escrita
+  no work_root vem da parada planejada no fim da janela, feita pelo
+  PARAR TUDO do proprio launcher (o stop server grava STOP_DONO,
+  como desenhado) — e o relatorio registra que a parada foi do harness.
+- Nao opera em REAL (DEMO por construcao do launcher).
+- Nao registra segredo: `--pin`/`--pin-dpapi` sao redigidos em
+  toda saida do harness.
