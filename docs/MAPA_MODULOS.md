@@ -405,6 +405,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/revisao_semanal.py`: Revisao automatica semanal de domingo (item 19 rev4). Relatorio + sugestoes tighten-only; nunca aplica. Pura, sem IO.
 - `engine/risk/stake_cadeia.py`: Cadeia do stake final (3B rev4: base fixa/Kelly limitado, tiers 0.65/0.55, forcada vira sombra, streak x0.5, clamp limite diario opcional). Pura, sem IO.
 - `engine/data/payout_peso.py`: Payout como peso (item 4 rev4): breakeven = 1/payout + 3pp, fator clampado [0.80;1.25]. Pura, sem IO.
+- `engine/data/peso_scorecard.py`: Pesos por desempenho via evidence_scorecard (item 5): junta journal (payout real, state='settled') com votos da agents-memory por contract_id, agrega multiplicador por par com piso ATIVO 0.5 (sombra fica 0.25) e compoe no policy_weights com clamp [0.5;2.0], versao inalterada; fail-closed = pesos originais. Pura, sem IO, sem relogio.
 - `engine/data/par_hora_bloqueio.py`: Bloqueio par×hora (item 3 rev4): n>=30, acerto < breakeven-2pp, tighten-only, sombra (regra 20). Pura, sem IO.
 - `engine/data/multi_par_politica.py`: Politica multi-par por borda (item 1 rev4) + regra de pernas (item 16): max 3, 1 por par, mesma moeda mesmo sinal recusa; SINTETICO PROIBIDO (15:16): fora do universo dos 25 = recusa auditavel. Pura, sem IO.
 - `engine/ops/flags_update1.py`: Flags do 1o update (ODT_MULTI_PAR, ODT_STAKE_CADEIA, ODT_PAR_HORA_SOMBRA) - default do build LIGADO (15:23), '0' = rollback, valor estranho = fail-closed.

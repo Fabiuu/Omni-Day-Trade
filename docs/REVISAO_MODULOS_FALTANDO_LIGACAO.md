@@ -2,7 +2,7 @@
 
 Decisao por modulo, a partir de docs/INVENTARIO_MODULOS.md (codigo) e docs/MAPA_MODULOS.md. As decisoes sao PROPOSTA/HIPOTESE do Dev; a decisao final e do dono. Nada foi ligado as cegas.
 
-Totais: ATIVO fora das 3 raizes 9, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 42
+Totais: ATIVO fora das 3 raizes 9, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 43
 
 Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o dono concordar. "LIGAR" so entra como opt-in com teste depois que o dono escolher o consumidor.
 
@@ -54,6 +54,7 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/data/sombra_estado.py | faltando ligacao | so testes importam | MANTER PREPARADO | regra 20: store do estado de sombra; sera ligado pelo ciclo na ligacao 3B |
 | engine/data/par_hora_bloqueio.py | faltando ligacao | so testes importam | MANTER PREPARADO | item 3 rev4: bloqueio par×hora em sombra (regra 20); sera ligado ao gate do ciclo no 3B apos dry+soak |
 | engine/data/payout_peso.py | faltando ligacao | so testes importam | MANTER PREPARADO | item 4 rev4: peso pronto; sera ligado ao score/cadeia no 3B |
+| engine/data/peso_scorecard.py | faltando ligacao | so testes importam | MANTER PREPARADO | item 5: multiplicador por par via evidence_scorecard (piso ATIVO 0.5) sobre o policy_weights; liga no runner apos _aplica_fator_numerico, atras de ODT_APRENDIZADO_LLM (patch de fiacao) |
 | engine/data/extra_data_adapters.py | faltando ligacao | so outros sem-import importam: engine/data/fontes_trilhob.py | LEGADO (marcado parado) | preparado sem consumidor |
 | engine/data/fontes_trilhob.py | faltando ligacao | so outros sem-import importam: engine/ops/coletor_fontes.py | LEGADO (marcado parado) | preparado sem consumidor |
 | engine/data/forex_news_capture_audit.py | faltando ligacao | so outros sem-import importam: engine/application/forex_coll | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
