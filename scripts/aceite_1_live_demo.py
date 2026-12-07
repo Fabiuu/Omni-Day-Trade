@@ -9195,6 +9195,22 @@ def _decisao_dentro_da_janela(decisao_epoch, borda_epoch, *,
     return abs(int(decisao_epoch) - int(borda_epoch)) <= tolerancia_s
 
 
+def _e8_veredito(resta, *, comprando, universo25, despacho_pronto,
+                 passou_limite):
+    """Decisao pura do timer E-8: 'espera' (ainda nao passou do E-8, resta
+    >= 0: a fronteira exata NAO cancela), 'reavalia' (passou, mas ha compra
+    em voo, universo sem timer, ou dispatch pronto dentro do limite),
+    'aborta_sem_compra' (dispatch pronto e a compra nao saiu ate o limite
+    de janela da borda) ou 'cancela' (passou do E-8 sem dispatch)."""
+    if resta >= 0:
+        return 'espera'
+    if comprando or not universo25:
+        return 'reavalia'
+    if despacho_pronto:
+        return 'aborta_sem_compra' if passou_limite else 'reavalia'
+    return 'cancela'
+
+
 async def _owner_stop(conn, boundary_holder, refusals):
     """Fail-closed owner stop: True only when the persisted kill confirmed.
 
@@ -12330,6 +12346,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         _settle_tasks = []
         _settle_desfechos = []
         _entries_puladas = set()
+        _despacho = {'pronto': False}
         _borda_stats = {'encerradas_teto': 0, 'reentradas': {}}
         orders_sent = 0
         # v22x36zj: total de compras do run (perfil paralelo compra
@@ -12521,6 +12538,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     symbol = _pk.get('symbol')
                     if stop_flag['stop']:
                         return 'stop_borda'
+                    # Selecao valida e nao vazia numa borda ainda nao
+                    # processada nem cancelada: o dispatch terminou e o
+                    # timer E-8 nao cancela mais (liga sem await no meio).
+                    if (selection and symbol and direction
+                            and entry_s not in _entries_puladas
+                            and not _e8['cancelou']):
+                        _despacho['pronto'] = True
                     # Intent freshness at dispatch is <2s, so the reservation
                     # must happen inside the final 1.5s before entry.
                     # v22k (decisão registrada): idem, relogio parado.
@@ -15949,26 +15973,36 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # task principal; o cancel e distinguido de um stop
                 # externo pelo flag _e8. Relogio injetado (sleep 1s
                 # nao avanca clock fake). Compra em voo NUNCA cancela.
-                _e8 = {'cancelou': False}
+                _e8 = {'cancelou': False, 'despacho_sem_compra': False}
+                _despacho['pronto'] = False
                 _main_task = asyncio.current_task()
 
                 async def _timer_e8(_borda=entry_s):
-                    # Dorme e decide pelo MESMO relogio injetado do runner
-                    # (sleep e utc_borda): em producao e o relogio real; na
-                    # suite anda junto com o relogio falso, deterministico.
-                    # Compra em voo (_comprando) so reavalia a cada 0,25s.
+                    # Decide pelo relogio injetado do runner (utc_borda);
+                    # espera em tempo REAL do loop (asyncio.sleep): o
+                    # relogio fake dos testes nao deve ser empurrado pelo
+                    # proprio timer. Cancela so quando passa ESTRITAMENTE
+                    # do E-8; confere a cada 0,25s.
                     while True:
                         _resta = _borda - _teto_fallback_s() - utc_borda()
-                        if _resta >= 0:
-                            await sleep(min(_resta, 1.0) or 0.25)
+                        _v = _e8_veredito(
+                            _resta, comprando=_comprando,
+                            universo25=bool(getattr(
+                                args, 'universo_forex_25', False)),
+                            despacho_pronto=_despacho['pronto'],
+                            passou_limite=(utc_borda() > _borda
+                                           + JANELA_BORDA_TOLERANCIA_S))
+                        if _v == 'espera':
+                            await asyncio.sleep(min(_resta, 1.0) or 0.25)
                             continue
-                        if (not _comprando
-                                and getattr(args, 'universo_forex_25',
-                                            False)):
-                            _e8['cancelou'] = True
-                            _main_task.cancel()
-                            return
-                        await sleep(0.25)
+                        if _v == 'reavalia':
+                            await asyncio.sleep(0.25)
+                            continue
+                        if _v == 'aborta_sem_compra':
+                            _e8['despacho_sem_compra'] = True
+                        _e8['cancelou'] = True
+                        _main_task.cancel()
+                        return
 
                 _timer_task = asyncio.ensure_future(_timer_e8())
                 try:
@@ -15984,6 +16018,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _rc_pipe = _exc_pipe
                 finally:
                     _timer_task.cancel()
+                    _despacho['pronto'] = False
                 if _vigia is not None:
                     _vigia.borda_resolvida()
                 if (_multi_par_ativo and _staged_3b and not traded
@@ -16262,7 +16297,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _entries_puladas.add(entry_s)
                     if not traded:
                         log_cycle(symbol=None, approved=False,
-                                  gate_reason='e8_sem_sinal',
+                                  gate_reason=('e8_despacho_sem_compra'
+                                               if _e8['despacho_sem_compra']
+                                               else 'e8_sem_sinal'),
                                   cycle_id=None, entry_s=entry_s)
                 if (traded and not _demo96_paralelo) or outcome in (
                         'settled', 'manual_review_unknown',

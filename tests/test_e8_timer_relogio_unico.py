@@ -1,3 +1,4 @@
+import ast
 import asyncio
 import json
 import sys
@@ -37,22 +38,87 @@ async def test_timer_e8_cancelando_pula_cada_borda_uma_vez_fora_do_demo96(
     assert len(linhas) < 100, len(linhas)
 
 
+@pytest.mark.parametrize('resta,comprando,universo25,pronto,passou,esperado', [
+    (0.0, False, True, False, False, 'espera'),
+    (0.25, False, True, False, False, 'espera'),
+    (-0.25, False, True, False, False, 'cancela'),
+    (-0.25, True, True, False, False, 'reavalia'),
+    (-0.25, False, False, False, False, 'reavalia'),
+    (-0.25, False, True, True, False, 'reavalia'),
+    (-0.25, False, True, True, True, 'aborta_sem_compra'),
+])
+def test_e8_veredito_fronteira_estrita_e_dispatch_pronto(
+        resta, comprando, universo25, pronto, passou, esperado):
+    assert runner._e8_veredito(
+        resta, comprando=comprando, universo25=universo25,
+        despacho_pronto=pronto, passou_limite=passou) == esperado
+
+
 @pytest.mark.asyncio
-async def test_timer_e8_nao_usa_asyncio_sleep_real(
+async def test_dispatch_pronto_no_e8_exato_compra(
         tmp_path, monkeypatch, capsys):
-    # O timer dorme e decide pelo MESMO relogio injetado (sleep do
-    # runner): nenhuma espera real positiva na borda do fixture.
+    # A selecao do fixture fica pronta exatamente no E-8: o dispatch pronto
+    # compra (o fixture afirma orders_sent == 1 e status settled).
     monkeypatch.setenv('ODT_MULTI_PAR', '0')
     monkeypatch.setenv('ODT_GOLDEN_REPLAY', '1')
     monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
-    reais = []
-    original = asyncio.sleep
+    out = await golden._dirige_borda_fixture(tmp_path, monkeypatch, capsys)
+    assert out['orders_sent'] == 1, out
+    linhas = _linhas_cycle_log(tmp_path)
+    assert not [r for r in linhas if r.get('gate_reason') in (
+        'e8_sem_sinal', 'e8_despacho_sem_compra')], linhas
 
-    async def espia(atraso, *args, **kwargs):
-        if atraso:
-            reais.append(atraso)
-        return await original(atraso, *args, **kwargs)
 
-    monkeypatch.setattr(asyncio, 'sleep', espia)
-    await golden._dirige_borda_fixture(tmp_path, monkeypatch, capsys)
-    assert reais == [], reais
+@pytest.mark.asyncio
+async def test_dispatch_pronto_sem_compra_ate_o_limite_aborta_e_loga(
+        tmp_path, monkeypatch, capsys):
+    # Rede de seguranca: com o limite de janela da borda ja vencido para o
+    # dispatch pronto, o timer aborta SEM comprar e loga o motivo.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')
+    monkeypatch.setenv('ODT_GOLDEN_REPLAY', '1')
+    monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
+    monkeypatch.setattr(runner, 'JANELA_BORDA_TOLERANCIA_S', -9)
+    original_sleep = asyncio.sleep
+
+    async def sleep_sem_espera(atraso, *args, **kwargs):
+        # o timer E-8 confere a cada volta do loop, sem espera real
+        return await original_sleep(0)
+
+    monkeypatch.setattr(asyncio, 'sleep', sleep_sem_espera)
+    with pytest.raises(AssertionError):
+        await golden._dirige_borda_fixture(tmp_path, monkeypatch, capsys)
+    linhas = _linhas_cycle_log(tmp_path)
+    motivos = [r for r in linhas
+               if r.get('gate_reason') == 'e8_despacho_sem_compra']
+    assert motivos, linhas
+    assert not [r for r in linhas if r.get('result') == 'win'], linhas
+
+
+def test_flag_despacho_volta_a_false_no_finally_do_pipeline():
+    arvore = ast.parse(Path(runner.__file__).read_text(encoding='utf-8'))
+    run = next(n for n in arvore.body
+               if isinstance(n, ast.AsyncFunctionDef) and n.name == 'run')
+
+    def cancela_timer(stmt):
+        return (isinstance(stmt, ast.Expr)
+                and isinstance(stmt.value, ast.Call)
+                and isinstance(stmt.value.func, ast.Attribute)
+                and stmt.value.func.attr == 'cancel'
+                and isinstance(stmt.value.func.value, ast.Name)
+                and stmt.value.func.value.id == '_timer_task')
+
+    def zera_flag(stmt):
+        return (isinstance(stmt, ast.Assign)
+                and isinstance(stmt.value, ast.Constant)
+                and stmt.value.value is False
+                and any(isinstance(t, ast.Subscript)
+                        and isinstance(t.value, ast.Name)
+                        and t.value.id == '_despacho'
+                        and getattr(t.slice, 'value', None) == 'pronto'
+                        for t in stmt.targets))
+
+    finais = [n.finalbody for n in ast.walk(run)
+              if isinstance(n, ast.Try)
+              and any(cancela_timer(s) for s in n.finalbody)]
+    assert len(finais) == 1, finais
+    assert any(zera_flag(s) for s in finais[0])
