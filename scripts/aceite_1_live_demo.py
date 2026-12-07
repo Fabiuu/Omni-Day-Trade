@@ -5908,6 +5908,52 @@ def _resolve_orfas_sem_ordem(conn, *, now_ms, prova, pair_scopes,
     return out
 
 
+def _resolve_intent_orfa_sem_compra(conn, *, decision_id, now_ms,
+                                    pair_scopes, extra_symbols=None,
+                                    forex_symbols=None, risk_context=None):
+    """fix (c) (decisão registrada): a excecao do bloco da borda
+    (risk_session_edge_error) acontece SEMPRE antes de qualquer frame
+    BUY (o buy so sai com o kernel criado), entao a reserva desta
+    decisao NAO tem como ter compra: ela vira resolved_no_buy pela
+    MESMA transicao exata do corte da variante
+    (persist_demo_corte_no_buy). Sem isso a intent ficava reservada
+    ate a reconciliacao de boot e o launcher HALTAVA no fim do
+    episodio (terminal_sem_prova). Sem intent pra decisao =
+    'sem_intent'; intent fora do estado reservado (unknown/bought/
+    terminal) = 'nao_reservada' (NUNCA toca: unknown segue para a
+    reconciliacao com prova da corretora); persist falhou (estado
+    divergente) = 'falha' e a intent segue pendente (fail-closed:
+    audit sujo -> HALT). Nunca retry de buy, nunca ordem nova."""
+    oi = conn.execute(
+        'SELECT idempotency_key,scope,proposal_id,created_ms,state'
+        ' FROM order_intents WHERE decision_id=?', (decision_id,)).fetchone()
+    if oi is None:
+        return 'sem_intent'
+    if oi[4] != 'intent':
+        return 'nao_reservada'
+    row = conn.execute(
+        'SELECT d.id,d.signal_id,s.symbol,s.epoch,d.direction,d.payout,'
+        'd.duration_s,d.approved,d.stake FROM decisions d'
+        ' JOIN signals s ON s.id=d.signal_id WHERE d.id=?',
+        (decision_id,)).fetchone()
+    if row is None:
+        return 'falha'
+    ctx = risk_context
+    if ctx is None:
+        ctx = load_or_create_risk_context(
+            conn, pair_scopes=pair_scopes, now_ms=now_ms,
+            extra_symbols=extra_symbols, forex_symbols=forex_symbols)
+    binding = ReservedDemoIntent(oi[0], oi[1], oi[2], row[2], row, oi[3],
+                                 stake_gravado(row))
+    try:
+        persist_demo_corte_no_buy(
+            conn, binding=binding, context=ctx, now_ms=now_ms,
+            extra_symbols=extra_symbols, forex_symbols=forex_symbols)
+    except Exception:
+        return 'falha'
+    return 'resolved_no_buy'
+
+
 # Desfechos INFORMATIVOS do drain de boot (issue 70 fatia 2b launcher):
 # par excluido do universo segue monitorado; estes resultados registram
 # o acompanhamento e NUNCA bloqueiam o boot (o bloqueio real do par e o
@@ -13243,10 +13289,28 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                       traceback=traceback.format_exc())
                         except Exception:
                             pass
+                        # fix (c) (decisão registrada): a reserva desta
+                        # decisao NAO fica orfa - a excecao deste try e
+                        # sempre anterior a qualquer frame BUY (o buy so
+                        # sai com o kernel criado abaixo), entao a
+                        # intent desta decisao vira resolved_no_buy pela
+                        # MESMA transicao exata do corte da variante. Se
+                        # o fechamento falhar, segue o fail-closed de
+                        # sempre: intent pendente -> audit sujo -> HALT.
+                        # Nunca retry de buy, nunca ordem nova.
+                        _rc_orfa = _resolve_intent_orfa_sem_compra(
+                            conn, decision_id=did, now_ms=now_ms(),
+                            pair_scopes={s: ref + ':' + _scope_ns(s) + ':' + s
+                                         for s in symbols},
+                            extra_symbols=extra_syms,
+                            forex_symbols=_forex_reserva,
+                            risk_context=holder.get('ctx'))
+                        if _rc_orfa == 'falha':
+                            print('risk_session_edge_error: intent nao'
+                                  ' fechada', file=sys.stderr)
                         # v22x36f: mesma marca da reserva recusada -
                         # decisao aprovada SEM despacho fica ABORTADA
-                        # com motivo (diagnoso; o intent segue expirando
-                        # sem rearme, desenho v22w inalterado).
+                        # com motivo (diagnoso).
                         _marca_decisao_abortada(conn, did,
                                                 'risk_session_edge_error')
                         return 'retry_borda'
