@@ -3426,9 +3426,17 @@ def test_v15_pump_geracao_atomica_e_reqids_novos():
     active_symbols SOZINHO nao aplica nada; resposta de geracao velha (mesmo
     contraditoria) e ignorada; so agenda-do-dia + active da MESMA geracao
     aplicam atomicamente."""
-    from datetime import date as _date
+    from datetime import datetime as _dt, timezone as _tz
     clock = {'t': time.time()}
-    day = _date.today().isoformat()
+    # #215: TODA data do teste deriva do relogio INJETADO (clock['t']),
+    # nunca da parede — _schedule_frames() sem base_day usava o dia UTC
+    # de parede, e o salto de 400s do 'JUMP' cruzava a virada: o pump
+    # pedia a gen 2 no dia seguinte e o frame pre-montado trazia o dia
+    # anterior, entao apply_schedule() nao aplicava nada.
+    day_gen1 = _dt.fromtimestamp(clock['t'], _tz.utc).date()
+    day = day_gen1.isoformat()
+    _jump_s = 400  # mesmo salto do 'JUMP' abaixo: a gen 2 e pedida DEPOIS dele
+    day_gen2 = _dt.fromtimestamp(clock['t'] + _jump_s, _tz.utc).date()
 
     class _GenWS:
         def __init__(self, frames, stop_flag):
@@ -3449,8 +3457,8 @@ def test_v15_pump_geracao_atomica_e_reqids_novos():
                 self.stop_flag['stop'] = True
                 raise asyncio.TimeoutError()
             frame = self.frames.pop(0)
-            if frame == 'JUMP':  # relogio anda 400s -> refresh da geracao 2
-                clock['t'] += 400
+            if frame == 'JUMP':  # relogio anda _jump_s -> refresh da geracao 2
+                clock['t'] += _jump_s
                 return await self.recv()
             return frame
 
@@ -3463,11 +3471,11 @@ def test_v15_pump_geracao_atomica_e_reqids_novos():
         trading_times=dict(markets=[dict(submarkets=[dict(symbols=[
             dict(underlying_symbol='frxEURUSD',
                  times=dict(open=['--'], close=['--']))])])])))
-    frames = (_schedule_frames()            # geracao 1 completa (aberta)
+    frames = (_schedule_frames(base_day=day_gen1)  # geracao 1 completa (aberta)
               + ['JUMP']
-              + _schedule_frames(gen=2)[4:]  # gen 2: SO active_symbols
+              + _schedule_frames(gen=2, base_day=day_gen2)[4:]  # gen 2: SO active_symbols
               + [late_old_gen]               # lixo de geracao velha
-              + _schedule_frames(gen=2)[:1]) # gen 2: agenda do dia
+              + _schedule_frames(gen=2, base_day=day_gen2)[:1]) # gen 2: agenda do dia
     stop_flag = {'stop': False}
     feed = ForexPublicFeed('frxEURUSD', duration_s=2100, history_count=3)
     ws = _GenWS(frames, stop_flag)
@@ -3479,7 +3487,9 @@ def test_v15_pump_geracao_atomica_e_reqids_novos():
     assert sched_rids == [16, 17, 18, 19, 20,         # geracao 1
                           32, 33, 34, 35, 36]         # geracao 2 (req_ids novos)
     # estado final: verificado ABERTO pela geracao 2 (frescor >= agora)
-    assert feed.market_status(time.time()) == 'open'
+    # "agora" e o relogio INJETADO (clock['t'], pos-salto), nao a parede:
+    # depois da virada a agenda verificada e a do dia pos-salto.
+    assert feed.market_status(clock['t']) == 'open'
     assert feed._market_verified_at >= clock['t'] - 1
     assert feed.stopped_reason is None
 
