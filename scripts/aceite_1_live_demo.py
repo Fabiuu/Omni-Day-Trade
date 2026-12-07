@@ -10817,7 +10817,7 @@ def _abre_conn_runner(path):
 async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
               monotonic=time.monotonic, utc=time.time, feed_pump=_feed_pump,
               now_ms=_utc_ms, feeds_factory=None, market_probe=None,
-              official_calendar_factory=None):
+              official_calendar_factory=None, sleep_e8=None):
     _cura_manager = None
     _cura_runner = None
     parser = argparse.ArgumentParser(prog='aceite_1_live_demo')
@@ -16037,12 +16037,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 _despacho['pronto'] = False
                 _main_task = asyncio.current_task()
 
+                # Espera do timer E-8: real por padrao; injetavel nos testes.
+                _sleep_e8 = sleep_e8 if sleep_e8 is not None else asyncio.sleep
                 async def _timer_e8(_borda=entry_s):
                     # Decide pelo relogio injetado do runner (utc_borda);
                     # espera em tempo REAL do loop (asyncio.sleep): o
                     # relogio fake dos testes nao deve ser empurrado pelo
                     # proprio timer. Cancela so quando passa ESTRITAMENTE
                     # do E-8; confere a cada 0,25s.
+                    # `sleep_e8` (injetavel) troca a espera; o padrao e real.
                     while True:
                         _resta = _borda - _teto_fallback_s() - utc_borda()
                         _v = _e8_veredito(
@@ -16053,10 +16056,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             passou_limite=(utc_borda() > _borda
                                            + JANELA_BORDA_TOLERANCIA_S))
                         if _v == 'espera':
-                            await asyncio.sleep(min(_resta, 1.0) or 0.25)
+                            await _sleep_e8(min(_resta, 1.0) or 0.25)
                             continue
                         if _v == 'reavalia':
-                            await asyncio.sleep(0.25)
+                            await _sleep_e8(0.25)
                             continue
                         if _v == 'aborta_sem_compra':
                             _e8['despacho_sem_compra'] = True

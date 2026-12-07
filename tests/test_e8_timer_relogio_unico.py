@@ -120,6 +120,50 @@ async def test_dispatch_pronto_sem_compra_ate_o_limite_aborta_e_loga(
     assert not [r for r in linhas if r.get('result') == 'win'], linhas
 
 
+@pytest.mark.asyncio
+async def test_timer_e8_usa_a_espera_injetada(tmp_path, monkeypatch, capsys):
+    # A espera do timer E-8 e injetavel (`sleep_e8`, real por padrao): a
+    # decisao continua no relogio injetado, mas a espera entre checagens
+    # passa pela funcao injetada em vez do asyncio.sleep real.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')
+    monkeypatch.setenv('ODT_GOLDEN_REPLAY', '1')
+    monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
+    original_run = runner.run
+    original_sleep = asyncio.sleep
+    esperas = []
+
+    async def sleep_e8_espiao(atraso):
+        esperas.append(atraso)
+        return await original_sleep(atraso)
+
+    async def run_com_espera(**kw):
+        kw['sleep_e8'] = sleep_e8_espiao
+        return await original_run(**kw)
+
+    monkeypatch.setattr(runner, 'run', run_com_espera)
+    out = await golden._dirige_borda_fixture(tmp_path, monkeypatch, capsys)
+    assert out['orders_sent'] == 1, out
+    assert esperas, esperas
+    assert all(0 < d <= 1.0 for d in esperas), esperas
+
+
+def test_timer_e8_nao_chama_asyncio_sleep_direto():
+    arvore = ast.parse(Path(runner.__file__).read_text(encoding='utf-8'))
+    run = next(n for n in arvore.body
+               if isinstance(n, ast.AsyncFunctionDef) and n.name == 'run')
+    timer = next(n for n in ast.walk(run)
+                 if isinstance(n, ast.AsyncFunctionDef)
+                 and n.name == '_timer_e8')
+    chamadas = [n.func for n in ast.walk(timer) if isinstance(n, ast.Call)]
+    diretas = [f for f in chamadas
+               if isinstance(f, ast.Attribute) and f.attr == 'sleep'
+               and isinstance(f.value, ast.Name) and f.value.id == 'asyncio']
+    injetadas = [f for f in chamadas
+                 if isinstance(f, ast.Name) and f.id == '_sleep_e8']
+    assert diretas == []
+    assert len(injetadas) == 2
+
+
 def test_flag_despacho_volta_a_false_no_finally_do_pipeline():
     arvore = ast.parse(Path(runner.__file__).read_text(encoding='utf-8'))
     run = next(n for n in arvore.body
