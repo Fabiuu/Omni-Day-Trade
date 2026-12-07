@@ -16184,6 +16184,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         else None)
                     if (not traded and not _fallback_tentado
                             and not _divergencia_reconnect
+                            and not _e8['despacho_sem_compra']
                             and getattr(args, 'universo_forex_25', False)
                             and _perfil_demo96_ativo(args, _conta_fb)):
                         _fallback_tentado = True
