@@ -88,6 +88,7 @@ engine/data/macro_collector.py
 engine/data/multi_par_politica.py
 engine/data/par_hora_bloqueio.py
 engine/data/payout_peso.py
+engine/data/peso_regime.py
 engine/data/peso_scorecard.py
 engine/data/plano_borda.py
 engine/data/public_research_contract.py

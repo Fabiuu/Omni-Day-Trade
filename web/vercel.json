@@ -1,1 +1,1 @@
-{"$schema":"https://openapi.vercel.sh/vercel.json","ignoreCommand":"node scripts/ignore-build.mjs"}
+{"$schema":"https://openapi.vercel.sh/vercel.json","git":{"deploymentEnabled":{"analysis/**":false,"ci/**":false,"fix/**":false,"motor/**":false,"release-please--**":false,"stake-*":false,"tests/**":false,"wip/**":false}},"ignoreCommand":"node scripts/ignore-build.mjs"}
