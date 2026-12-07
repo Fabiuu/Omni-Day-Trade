@@ -46,6 +46,10 @@ from engine.data.peso_scorecard import (
     aplica_peso_scorecard as _aplica_peso_scorecard,
     decisoes_scorecard as _decisoes_scorecard,
 )
+from engine.data.peso_regime import (
+    aplica_peso_regime as _aplica_peso_regime,
+    decisoes_regime as _decisoes_regime,
+)
 from engine.agents.evidence_scorecard import score_decisions as _score_decisions
 from engine.data.dolar_contexto_medicao import (
     le_flag_dolar_amplo_medicao, mede_dolar_contexto)
@@ -2534,6 +2538,45 @@ def _aplica_peso_scorecard_ciclo(policy_weights, versao, conn, work_root, *,
     except Exception as _exc:
         from engine.data.falha_memoria import registra_falha
         registra_falha('peso_scorecard_neutro', _exc)
+        return policy_weights, versao
+
+
+def _regime_do_ciclo(contexts):
+    """Regime do ciclo: o 1o str nao vazio em contexts[*]['regime'] (mesmo
+    padrao de _banda96_vol). Sem regime = None."""
+    for per in (contexts or {}).values():
+        if type(per) is not dict:
+            continue
+        reg = per.get('regime')
+        if type(reg) is str and reg:
+            return reg
+    return None
+
+
+def _aplica_peso_regime_ciclo(policy_weights, versao, conn, work_root, *,
+                              contexts, conta, extra_symbols=None):
+    """item 17 (fiacao): multiplicador por regime (agente+regime, amostra
+    minima 30, piso ativo 0,5) sobre o peso de politica, DEPOIS do peso do
+    scorecard. Flag ODT_APRENDIZADO_LLM=1 (default OFF = policy inalterada,
+    nenhuma funcao do modulo e chamada). Regime ausente/invalido = policy
+    inalterada SEM ler o journal. Peso final = recebido*sqrt(mult), clamp
+    [0,5; 2,0], versao igual. Fail-closed: qualquer falha = policy e versao
+    originais."""
+    if os.environ.get('ODT_APRENDIZADO_LLM') != '1':
+        return policy_weights, versao
+    try:
+        regime = _regime_do_ciclo(contexts)
+        if regime not in ('trend', 'sideways', 'volatile'):
+            return policy_weights, versao
+        decisoes = _decisoes_regime(
+            conn, work_root, broker='deriv', product='options',
+            environment=conta.lower(), provenance=_prov_conta(conta),
+            extra_symbols=extra_symbols, conta=conta)
+        return _aplica_peso_regime(
+            policy_weights, versao, decisoes, regime=regime)
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('peso_regime_neutro', _exc)
         return policy_weights, versao
 
 
@@ -14464,6 +14507,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # fator numerico (flag ODT_APRENDIZADO_LLM, default OFF).
                     _pw, _wv = _aplica_peso_scorecard_ciclo(
                         _pw, _wv, conn, work_root, symbol=symbol,
+                        conta=_conta_args(args), extra_symbols=extra_syms)
+                    # item 17 (fiacao): peso por regime, depois do peso do
+                    # scorecard (flag ODT_APRENDIZADO_LLM, default OFF).
+                    _pw, _wv = _aplica_peso_regime_ciclo(
+                        _pw, _wv, conn, work_root, contexts=contexts,
                         conta=_conta_args(args), extra_symbols=extra_syms)
                     _prep_marks['prep_numerico_s'] = round(
                         monotonic() - _pm_t, 3)
