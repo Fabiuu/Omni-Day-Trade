@@ -22,8 +22,10 @@ def _env_mockado(monkeypatch, modo):
     # 'baseline': sem o perfil demo96. 'real_mockado': a flag do perfil e
     # passada, mas a confirmacao de conta DEMO esta ausente (como em REAL),
     # entao a guarda fail-closed ignora a flag. Sem token real, sem rede,
+    # 'demo96': a mesma flag com a conta DEMO confirmada pela sessao do
+    # fixture (a guarda deixa o perfil demo96 valer).
     # sem ordem: a sessao e a do fixture golden.
-    if modo != 'real_mockado':
+    if modo not in ('real_mockado', 'demo96'):
         return
     original_run = runner.run
 
@@ -32,8 +34,9 @@ def _env_mockado(monkeypatch, modo):
         return await original_run(**kw)
 
     monkeypatch.setattr(runner, 'run', run_com_perfil)
-    monkeypatch.setattr(runner, '_perfil_demo96_ativo',
-                        lambda args, conta_confirmada=None: False)
+    if modo == 'real_mockado':
+        monkeypatch.setattr(runner, '_perfil_demo96_ativo',
+                            lambda args, conta_confirmada=None: False)
 
 
 @pytest.mark.parametrize('modo', ['baseline', 'real_mockado'])
@@ -90,7 +93,7 @@ async def test_dispatch_pronto_no_e8_exato_compra(
         'e8_sem_sinal', 'e8_despacho_sem_compra')], linhas
 
 
-@pytest.mark.parametrize('modo', ['baseline', 'real_mockado'])
+@pytest.mark.parametrize('modo', ['baseline', 'real_mockado', 'demo96'])
 @pytest.mark.asyncio
 async def test_dispatch_pronto_sem_compra_ate_o_limite_aborta_e_loga(
         tmp_path, monkeypatch, capsys, modo):
