@@ -22,7 +22,8 @@ def _kinds_migration():
 
 def test_check_da_migration_cobre_a_rota():
     assert _kinds_rota() == {'stop', 'resume', 'pause', 'unpause',
-                             'set_stake', 'backtest'}
+                             'set_stake', 'set_limite_diario',
+                             'set_limite_sessao', 'backtest'}
     assert _kinds_rota() <= _kinds_migration()
 
 
