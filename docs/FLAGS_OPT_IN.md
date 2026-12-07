@@ -69,7 +69,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_GDELT_DOC_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_DB | - | scripts/news_runtime_service.py | 0 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 1 | (sem nota) | (sem nota) |
-| ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 3 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
+| ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 4 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
 | ODT_GRAFICO | `1` | engine/agents/team.py, engine/storage/forex_agent_settlement_json.py +2 | 8 | (sem nota) | (sem nota) |
 | ODT_HEALTH_HOST | - | engine/orchestrator.py | 1 | (sem nota) | (sem nota) |
 | ODT_HOME | - | engine/bridge/odt_logger.py, engine/coletor.py +1 | 6 | (sem nota) | (sem nota) |
@@ -84,7 +84,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_MEDIDOR_SKIP_SEM_HTTP | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_MEMORIA_CONSOLIDADA | `1` | engine/data/agent_learning.py, scripts/aceite_1_live_demo.py +1 | 3 | Resumo diario por agente e por par em agents-memory/consolidado, injetado em results.consolidado_diario da memoria dos agentes | LIGADA no perfil DEMO no 1o update (ordem 30/11 13:51); consolidado/ derivado, nunca apaga registros |
 | ODT_MOTIVO_VOTO | `1` | engine/storage/forex_agent_settlement_json.py, scripts/aceite_1_live_demo.py +1 | 3 | Motivo detalhado por voto indisponivel (ligado no perfil) | Tirar do perfil |
-| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 2 | (sem nota) | (sem nota) |
+| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 3 | (sem nota) | (sem nota) |
 | ODT_NETWORK_WATCHDOG_JSON | - | engine/api/painel_estatico.py, engine/api/painel_readonly.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_BOOT_DIAG | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_FF_CACHE_PATH | - | engine/jobs/news_runtime.py, scripts/news_runtime_service.py | 2 | (sem nota) | (sem nota) |
