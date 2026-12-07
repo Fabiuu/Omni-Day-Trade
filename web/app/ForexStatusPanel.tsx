@@ -15,7 +15,7 @@ import { pulaRotasLocais } from '../lib/fonte-painel';
 // docs/design/referencia-front-novo-FINAL-20261130.jpg. Mesmos
 // fetch/hooks/handlers/endpoints; so HTML/CSS/layout mudam. Tudo que
 // nao esta na imagem foi para a engrenagem (/config).
-import { adaptRelayStatus, adaptRelayTrades, adaptRelayCandles, placarBreakeven } from '../lib/relay-painel';
+import { adaptRelayStatus, adaptRelayTrades, adaptRelayCandles, placarBreakeven, limiteDiarioEstado } from '../lib/relay-painel';
 import VERSAO from '../lib/versao';
 import { FOREX_PARES, rotuloPar } from '../lib/forex-pares';
 import type { ReinicioStatus } from '../lib/modo-real';
@@ -27,6 +27,9 @@ type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string
   contrato_aberto_informado?:boolean; estado_robo?:string|null; halt_reason?:string|null; conta_demo_autenticada?:boolean|null; contrato_aberto?:any; ultimo_buy?:any; saldo_demo?:number|null; saldo_demo_ts?:number|null;
   decisoes?:Array<{ts:number;symbol:string;acao:string;motivo:string|null}>|null;
   stake_usd?:string; stake_usd_pendente?:string|null; real_somente_leitura?:boolean; stats_dia_real?:Record<string,number>|null; contrato_aberto_real?:Record<string,unknown>|null;
+  // item 9: limites de perda manuais (ativo + pendente) e REAL ativo,
+  // publicados pelo relay (ver adaptRelayStatus); ausente = null/false.
+  limite_perda_diaria_usd?:string|null; limite_perda_diaria_usd_pendente?:string|null; limite_perda_sessao_usd?:string|null; limite_perda_sessao_usd_pendente?:string|null; real_ativo?:boolean;
   // ui/modo-real-avisos: ultimo reinicio do motor (payload local ou relay);
   // ausente/null/malformado = aviso escondido (ver lib/modo-real).
   reinicio?:ReinicioStatus|null;
@@ -401,8 +404,9 @@ export default function ForexStatusPanel() {
   const parExibicao=data?.symbol??symbol;
 
   // v22x28: stats da faixa (maquete v7). Fonte unica de resultado/
-  // trades = stats_dia (state.json local ou heartbeat relay); saldo,
-  // limite diario e parada automatica NAO tem fonte real = "sem dado".
+  // trades = stats_dia (state.json local ou heartbeat relay); saldo e
+  // parada automatica NAO tem fonte real = "sem dado". O limite diario
+  // tem fonte real (item 9, relay) — ver limiteDiarioTxt abaixo.
   const stats=candlesView?.stats_dia??null;
   // v22x29 (decisão registrada): Saldo Atual = saldo DEMO real. Relay:
   // coluna saldo_demo do heartbeat (saldo.json ou balance_after do
@@ -417,6 +421,13 @@ export default function ForexStatusPanel() {
     return (ehRelay&&!observed)?null:p;})();
   const money=(v:number)=>`${v<0?'-':''}$${Math.abs(v).toFixed(2)}`;
   const moneyBR=(v:number)=>money(v).replace('.',',');
+  // item 9: LIMITE DIARIO = valor configurado (relay, odt-config.json)
+  // + acumulado do dia (stats_dia.resultado_dia) + estado derivado
+  // 'limite atingido' (resultado_dia <= -limite). Sem relay o status
+  // local nao publica o limite = 'sem dado' (nunca 'sem limite' sem
+  // prova); com relay e limite null = DESLIGADO = 'sem limite'.
+  const limiteDiario=limiteDiarioEstado(data?.limite_perda_diaria_usd, stats?.resultado_dia ?? null);
+  const limiteDiarioTxt=!ehRelay ? 'sem dado' : !limiteDiario.configurado ? 'sem limite' : `US$ ${data?.limite_perda_diaria_usd}${stats&&stats.resultado_dia!==null?` · dia ${moneyBR(stats.resultado_dia)}`:''}${limiteDiario.atingido?' · limite atingido':''}`;
   const candlesDoSimbolo=(candlesView&&candlesView.symbol===symbol&&candlesView.status==='observed')?candlesView.candles:[];
   const ultimoClose=candlesDoSimbolo.length?candlesDoSimbolo[candlesDoSimbolo.length-1][4]:null;
   // placar breakeven (so tela, leitura do odt_trades; zero motor): por par E total
@@ -590,10 +601,11 @@ export default function ForexStatusPanel() {
         <div><small>TOTAL ACERTO</small><b>{acertoTotal!==null?pctBR(acertoTotal):'sem dado'}</b></div>
         <div title="Taxa de acerto do par vs breakeven da corretora (1/(payout/stake) médio). Taxa histórica não é garantia."><small>BREAKEVEN PAR</small><b>{placarPar.breakeven!==null?pctBR(placarPar.breakeven):'sem dado'}</b></div>
         <div title="Taxa de acerto de todos os pares vs breakeven da corretora (1/(payout/stake) médio). Taxa histórica não é garantia."><small>BREAKEVEN TOTAL</small><b>{placarTotal.breakeven!==null?pctBR(placarTotal.breakeven):'sem dado'}</b></div>
-        {/* STUB (item 4; itens 30/31): limite diario e parada auto nao
-            tem endpoint — o valor exibido ("sem limite"/"desligada") e o
-            estado atual honesto, nao uma configuracao. Listado no PR. */}
-        <div title="Sem limite de perda diaria em DEMO"><small>LIMITE DIÁRIO</small><b>sem limite</b></div>
+        {/* item 9: limite diario configurado (relay) + acumulado do dia
+            + estado 'limite atingido' derivado no painel; 'sem limite'
+            so quando o relay confirma DESLIGADO, 'sem dado' sem relay.
+            A parada automatica segue sem fonte real (STUB). */}
+        <div title={limiteDiario.atingido?'Limite diário de perda atingido':ehRelay?(limiteDiario.configurado?`Limite diário de perda: US$ ${data?.limite_perda_diaria_usd}`:'Sem limite de perda diário'):'Limite diário sem dado do relay'}><small>LIMITE DIÁRIO</small><b className={limiteDiario.atingido?'v7-neg':undefined}>{limiteDiarioTxt}</b></div>
         <div title="Parada automática desligada em DEMO"><small>PARADA AUTO</small><b>desligada</b></div>
       </div>
 

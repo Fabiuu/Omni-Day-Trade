@@ -18,7 +18,11 @@ export const dynamic = 'force-dynamic';
 // pelo motor (so o clique humano no PC).
 // v22x36f (registroitem 1): set_stake = valor da entrada
 // (DEMO muda direto; a Deriv valida o min/max antes de ativar).
-const KINDS = new Set(['stop', 'resume', 'pause', 'unpause', 'set_stake', 'backtest']);
+// item 9: set_limite_diario / set_limite_sessao = limites de perda
+// manuais (sessao + diario) pelo painel; mesmo canal do stake, mesma
+// regra (DEMO direto, REAL so por clique humano — verificado no relay,
+// nao so na UI).
+const KINDS = new Set(['stop', 'resume', 'pause', 'unpause', 'set_stake', 'set_limite_diario', 'set_limite_sessao', 'backtest']);
 
 // Mesma canonicalizacao do motor (Python json.dumps ensure_ascii=True,
 // sort_keys=True, separators=(',',':')): chaves ordenadas em TODO
@@ -70,6 +74,26 @@ export async function POST(req: NextRequest) {
     const v = (payload as Record<string, unknown>).stake_usd;
     if (typeof v !== 'string' || !/^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(v) || Number(v) <= 0) {
       return NextResponse.json({detail:'Formato de valor invalido'},{status:400});
+    }
+  }
+  // item 9: set_limite_diario / set_limite_sessao exigem o valor como
+  // STRING no formato pinado ("" = limpar/desligar), origem 'humano'
+  // (clique do dono no painel) e confirmacao_ts (epoch do clique).
+  // O relay revalida formato, REAL e exclusividade; a rota so valida
+  // o shape (fail-closed: sem origem/confirmacao nao enfileira).
+  if (kind === 'set_limite_diario' || kind === 'set_limite_sessao') {
+    const chave = kind === 'set_limite_diario' ? 'limite_perda_diaria_usd' : 'limite_perda_sessao_usd';
+    const p = payload as Record<string, unknown>;
+    const v = p[chave];
+    if (typeof v !== 'string' || (v !== '' && (!/^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(v) || Number(v) <= 0))) {
+      return NextResponse.json({detail:'Formato de limite invalido'},{status:400});
+    }
+    if (p.origem !== 'humano') {
+      return NextResponse.json({detail:'Origem invalida: limite so por clique humano no painel'},{status:400});
+    }
+    const cts = p.confirmacao_ts;
+    if (typeof cts !== 'number' || !Number.isInteger(cts) || cts <= 0) {
+      return NextResponse.json({detail:'confirmacao_ts invalido'},{status:400});
     }
   }
   // item 6: backtest sob demanda; grafico e string '0'/'1' (canon HMAC).

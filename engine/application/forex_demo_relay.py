@@ -112,7 +112,11 @@ def verificar_comando(segredo, row, *, agora=None, janela_s=JANELA_COMANDO_S,
     # v22x37zd: real_ativar / real_desativar (REAL pelo site).
     # v22x37ze: pause/unpause entram na lista (antes o site os enfileirava
     # mas o PC os descartava aqui; executar_comando ja os tratava).
+    # item 9: set_limite_diario / set_limite_sessao = limites de perda
+    # manuais pelo painel (mesma regra do stake: DEMO direto, REAL so
+    # por clique humano, verificado em executar_comando).
     if kind not in ('stop', 'resume', 'pause', 'unpause', 'set_stake',
+                    'set_limite_diario', 'set_limite_sessao',
                     'real_ativar', 'real_desativar',
                     'backtest') or not nonce or not sig:
         return False
@@ -222,6 +226,21 @@ def _backtest_bloco(work_root):
         return None
 
 
+def _limite_valido(valor):
+    """String de limite valida (item 9, mesmo formato do stake, nao
+    vazio): 1-6 digitos, ate 2 casas, > 0. "" e lixo = False."""
+    if type(valor) is not str or not valor:
+        return False
+    if re.fullmatch(r'[0-9]{1,6}(\.[0-9]{1,2})?', valor) is None:
+        return False
+    from decimal import Decimal, InvalidOperation
+    try:
+        numero = Decimal(valor)
+    except InvalidOperation:
+        return False
+    return numero.is_finite() and numero > 0
+
+
 def executar_comando(work_root, kind, payload=None, *, pin_loader=None):
     """stop grava STOP_DONO persistente. v22x19 (Driver 08:06 achado 5
     + sentinela sagrada): resume NUNCA remove STOP_DONO por fila
@@ -309,6 +328,56 @@ def executar_comando(work_root, kind, payload=None, *, pin_loader=None):
                        encoding='utf-8')
         tmp.replace(cfg_path)
         return 'set_stake_pendente'
+    if kind in ('set_limite_diario', 'set_limite_sessao'):
+        # item 9: limite de perda manual (sessao ou diario) pelo painel.
+        # Mesmo padrao do set_stake: grava o PENDENTE em odt-config.json
+        # (atomico .json.tmp + replace); o runner (limit_watch) valida e
+        # promove ou reverte. String vazia "" = limpar (desligar).
+        # Fail-closed em 3 camadas: (1) formato; (2) REAL ativo exige
+        # origem 'humano' (clique do dono no painel, nunca agente ou
+        # automacao); (3) exclusividade — sessao e diario sao mutuamente
+        # exclusivos (o motor recusa os dois juntos); o outro limite nao
+        # pode estar ativo nem pendente (valor valido nao vazio).
+        # Limpar ("") nunca e bloqueado pela exclusividade.
+        diario = kind == 'set_limite_diario'
+        chave = ('limite_perda_diaria_usd' if diario
+                 else 'limite_perda_sessao_usd')
+        chave_outro = ('limite_perda_sessao_usd' if diario
+                       else 'limite_perda_diaria_usd')
+        valor = None
+        origem = None
+        if type(payload) is dict:
+            valor = payload.get(chave)
+            origem = payload.get('origem')
+        if type(valor) is not str or (valor != '' and not _limite_valido(valor)):
+            return f'{kind}_recusado_formato'
+        # (2) REAL ativo: so clique humano do dono no painel.
+        from engine.ops import real_config
+        real_ativo = real_config.ativo_e_valido(
+            real_config.carregar(work_root))
+        if real_ativo and origem != 'humano':
+            return f'{kind}_recusado_real_sem_humano'
+        cfg_path = Path(work_root) / 'odt-config.json'
+        cfg = {}
+        try:
+            atual = json.loads(cfg_path.read_text(encoding='utf-8'))
+            if type(atual) is dict:
+                cfg = atual
+        except (OSError, ValueError):
+            pass
+        # (3) exclusividade: o outro limite nao pode estar ativo nem
+        # pendente (valor valido nao vazio). Limpar ("") nao conflita.
+        if valor != '' and (_limite_valido(cfg.get(chave_outro))
+                            or _limite_valido(cfg.get(chave_outro + '_pendente'))):
+            return f'{kind}_recusado_exclusividade'
+        cfg[chave + '_pendente'] = valor
+        if type(origem) is str:
+            cfg['origem'] = origem
+        tmp = cfg_path.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps(cfg, allow_nan=False, sort_keys=True),
+                       encoding='utf-8')
+        tmp.replace(cfg_path)
+        return f'{kind}_pendente'
     raise ValueError('comando desconhecido')
 
 
@@ -394,11 +463,16 @@ LATENCIA_P95_TOTAL_ALERTA_S = 3.0  # p95 sinal->preenchimento: alerta
 LATENCIA_SEM_COLUNA_RETRY_S = 3600
 # (valor INICIAL aprovado 03/12; recalibrar com o p95 real do soak DEMO)
 # Chaves ADITIVAS do status (item 13 latencia, item 16 exposicao_moeda,
-# item 12 calibracao_estabilidade): se a base ainda nao tem a coluna
-# (PGRST204), o loop do relay refaz o upsert sem ela e lembra nos
-# offsets; volta sozinha apos a migration.
+# item 12 calibracao_estabilidade, item 9 limites de perda + real_ativo):
+# se a base ainda nao tem a coluna (PGRST204), o loop do relay refaz o
+# upsert sem ela e lembra nos offsets; volta sozinha apos a migration.
 _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
-                                'calibracao_estabilidade')
+                                'calibracao_estabilidade',
+                                'limite_perda_diaria_usd',
+                                'limite_perda_diaria_usd_pendente',
+                                'limite_perda_sessao_usd',
+                                'limite_perda_sessao_usd_pendente',
+                                'real_ativo')
 
 
 def _exposicao_moeda(db_path):
@@ -711,8 +785,16 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # v22x36f (registroitem 1): valor da entrada configurado
     # (ativo + pendente de validacao pela Deriv), lido do odt-config.json
     # que o runner grava; ausente = '1' (default legado).
+    # item 9: limites de perda (sessao + diario), ativo + pendente;
+    # ausente = None (desligado). 'real_ativo' = REAL ativo na sessao
+    # atual (mesma fonte que o runner usa); ausente/erro = False.
     stake_usd = '1'
     stake_pendente = None
+    limite_diario = None
+    limite_diario_pendente = None
+    limite_sessao = None
+    limite_sessao_pendente = None
+    real_ativo = False
     try:
         cfg = json.loads((root / 'odt-config.json').read_text(
             encoding='utf-8'))
@@ -723,8 +805,22 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             if (type(cfg.get('stake_usd_pendente')) is str and re.fullmatch(
                     r'[0-9]{1,6}(\.[0-9]{1,2})?', cfg['stake_usd_pendente'])):
                 stake_pendente = cfg['stake_usd_pendente']
+            if _limite_valido(cfg.get('limite_perda_diaria_usd')):
+                limite_diario = cfg['limite_perda_diaria_usd']
+            if _limite_valido(cfg.get('limite_perda_diaria_usd_pendente')):
+                limite_diario_pendente = cfg['limite_perda_diaria_usd_pendente']
+            if _limite_valido(cfg.get('limite_perda_sessao_usd')):
+                limite_sessao = cfg['limite_perda_sessao_usd']
+            if _limite_valido(cfg.get('limite_perda_sessao_usd_pendente')):
+                limite_sessao_pendente = cfg['limite_perda_sessao_usd_pendente']
     except (OSError, ValueError):
         pass
+    try:
+        from engine.ops import real_config
+        real_ativo = bool(real_config.ativo_e_valido(
+            real_config.carregar(work_root)))
+    except Exception:
+        real_ativo = False
     ultimo = _ultimo_buy(work_root)
     # v22x29 (decisão registrada): sem saldo.json, o saldo DEMO vem do
     # balance_after do recibo do ultimo BUY (fonte real, mesma leitura).
@@ -877,6 +973,13 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             'decisoes': decisoes,
             'stake_usd': stake_usd,
             'stake_usd_pendente': stake_pendente,
+            # item 9: limites de perda (ativo + pendente) e REAL ativo;
+            # chaves ADITIVAS, None = desligado / sem dado (a UI nao inventa).
+            'limite_perda_diaria_usd': limite_diario,
+            'limite_perda_diaria_usd_pendente': limite_diario_pendente,
+            'limite_perda_sessao_usd': limite_sessao,
+            'limite_perda_sessao_usd_pendente': limite_sessao_pendente,
+            'real_ativo': real_ativo,
             'cycle_log_tail': linhas,
             'erros_recentes': erros,
             # A5 (dono, 1o update): chave ADITIVA; None quando o relay
