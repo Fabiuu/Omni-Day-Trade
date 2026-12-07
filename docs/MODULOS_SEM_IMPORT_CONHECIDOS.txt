@@ -82,11 +82,14 @@ engine/data/forex_public_catalog_receipt.py
 engine/data/forex_universe_contract.py
 engine/data/gdelt_doc.py
 engine/data/history_normalization.py
+engine/data/journal_ops.py
 engine/data/latencia_medicao.py
 engine/data/macro_collector.py
 engine/data/multi_par_politica.py
 engine/data/par_hora_bloqueio.py
 engine/data/payout_peso.py
+engine/data/peso_regime.py
+engine/data/peso_scorecard.py
 engine/data/plano_borda.py
 engine/data/public_research_contract.py
 engine/data/rate_calendars.py

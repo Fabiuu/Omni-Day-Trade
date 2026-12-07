@@ -34,6 +34,8 @@
     "atlas",
     "saude_fontes",
     "latencia",
+    "exposicao_moeda",
+    "calibracao_estabilidade",
     "id"
   ],
   "condicionais_sem_coluna": {

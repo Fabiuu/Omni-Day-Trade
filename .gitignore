@@ -32,3 +32,6 @@ ops/host/.test-gate/
 # artefatos de runtime locais
 data.db
 engine/data/out/
+
+# dados locais do backtest offline (item 4), fora do git
+analysis/dados/

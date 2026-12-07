@@ -7,7 +7,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
 | ODT_ANTI_OVERFIT | - | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +1 | 5 | (sem nota) | (sem nota) |
-| ODT_APRENDIZADO_LLM | `1` | engine/application/forex_demo_relay.py, scripts/aceite_1_live_demo.py +1 | 7 | (sem nota) | (sem nota) |
+| ODT_APRENDIZADO_LLM | `1` | engine/application/forex_demo_relay.py, scripts/aceite_1_live_demo.py +1 | 9 | (sem nota) | (sem nota) |
 | ODT_APRENDIZADO_NUMERICO | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +2 | 15 | (sem nota) | (sem nota) |
 | ODT_ATLAS_CALIBRA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
 | ODT_ATLAS_MOEDAS | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
@@ -69,7 +69,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_GDELT_DOC_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_DB | - | scripts/news_runtime_service.py | 0 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 1 | (sem nota) | (sem nota) |
-| ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 3 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
+| ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 4 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
 | ODT_GRAFICO | `1` | engine/agents/team.py, engine/storage/forex_agent_settlement_json.py +2 | 8 | (sem nota) | (sem nota) |
 | ODT_HEALTH_HOST | - | engine/orchestrator.py | 1 | (sem nota) | (sem nota) |
 | ODT_HOME | - | engine/bridge/odt_logger.py, engine/coletor.py +1 | 6 | (sem nota) | (sem nota) |
@@ -84,7 +84,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_MEDIDOR_SKIP_SEM_HTTP | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_MEMORIA_CONSOLIDADA | `1` | engine/data/agent_learning.py, scripts/aceite_1_live_demo.py +1 | 3 | Resumo diario por agente e por par em agents-memory/consolidado, injetado em results.consolidado_diario da memoria dos agentes | LIGADA no perfil DEMO no 1o update (ordem 30/11 13:51); consolidado/ derivado, nunca apaga registros |
 | ODT_MOTIVO_VOTO | `1` | engine/storage/forex_agent_settlement_json.py, scripts/aceite_1_live_demo.py +1 | 3 | Motivo detalhado por voto indisponivel (ligado no perfil) | Tirar do perfil |
-| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 2 | (sem nota) | (sem nota) |
+| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 3 | (sem nota) | (sem nota) |
 | ODT_NETWORK_WATCHDOG_JSON | - | engine/api/painel_estatico.py, engine/api/painel_readonly.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_BOOT_DIAG | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_FF_CACHE_PATH | - | engine/jobs/news_runtime.py, scripts/news_runtime_service.py | 2 | (sem nota) | (sem nota) |
@@ -101,8 +101,8 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_RAM_AVISO_PCT | - | scripts/aceite_5_monitor.py | 2 | (sem nota) | (sem nota) |
 | ODT_RECONCILIA_NO_BOOT | `1` | scripts/launcher_demo_continuo.py | 2 | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia |
 | ODT_RECONCILIA_UNKNOWN | - | engine/application/forex_demo_dispatch_ledger.py, engine/data/deriv_demo_reconciliation.py +1 | 6 | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence) |
-| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 7 | (sem nota) | (sem nota) |
-| ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 6 | (sem nota) | (sem nota) |
+| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 8 | (sem nota) | (sem nota) |
+| ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 7 | (sem nota) | (sem nota) |
 | ODT_RESERVA_FALLBACK_PCT | - | scripts/aceite_1_live_demo.py | 2 | Reserva de prazo para o fallback (Ultra no maximo pct% do restante, 10 a 90; Groq antes do Gemini sem ModelPolicy) | Remover a flag |
 | ODT_RESUMO_FINAL | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_RETENCAO_APAGA | - | scripts/run_backup_daily.py | 1 | (sem nota) | (sem nota) |

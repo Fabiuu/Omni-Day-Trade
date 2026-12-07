@@ -91,6 +91,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/application/forex_demo_refusal_log.py`: offline DEMO refusal log; OFF by default; fixed reason codes only; per-reason summary; no IO unless persist_directory opt-in, no secrets, no
 - `engine/application/forex_demo_relay.py`: v22x4 (dono aprovado (a); projeto Supabase NOVO,
 - `engine/application/forex_demo_reservation.py`: Default-OFF local intent reservation rehearsal, not an execution bridge.
+- `engine/application/forex_demo_stake_spin.py`: Contador persistido de recusas consecutivas de stake do DEMO; a 3a grava HALT_SISTEMA no formato do launcher; zera so em ciclo bom; fora do REAL.
 - `engine/application/forex_demo_stop_bridge.py`: Ponte dedicada UI v7 -> DemoOwnerStop; OFF por padrao; sem servidor HTTP/IPC proprio; autenticacao UI->dono NAO resolvida (loopback apenas);
 - `engine/application/forex_demo_stop_server.py`: Dedicated DEMO stop server; OFF by default; loopback only; UI->owner authentication NOT solved (loopback only); never alters legacy routes; 
 - `engine/application/forex_demo_terminal.py`: Explicit atomic DEMO terminal application, no network or auto-retry.
@@ -401,11 +402,15 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 
 - `engine/storage/halt_status.py`: Leitura limitada do codigo HALT sem detalhes livres; painel local e relay.
 - `engine/data/confidence_calibration.py`: Calibracao isotonica da confianca (item 12 rev4). Pura, sem IO; mapa so com >=100 ops liquidadas.
+- `engine/data/calibracao_estabilidade.py`: Estabilidade da calibracao confianca x acerto (item 12): split-half fora da amostra + consistencia com o medidor; veredito {estavel, desvio_split_half, desvio_medidor, n}, None sem amostra minima. Pura, sem IO; telemetria (regra 20).
 - `engine/data/latencia_medicao.py`: Medicao de latencia borda/intencao/preenchimento + slippage (item 13 rev4). Pura, sem IO.
 - `engine/data/revisao_semanal.py`: Revisao automatica semanal de domingo (item 19 rev4). Relatorio + sugestoes tighten-only; nunca aplica. Pura, sem IO.
 - `engine/risk/stake_cadeia.py`: Cadeia do stake final (3B rev4: base fixa/Kelly limitado, tiers 0.65/0.55, forcada vira sombra, streak x0.5, clamp limite diario opcional). Pura, sem IO.
 - `engine/data/payout_peso.py`: Payout como peso (item 4 rev4): breakeven = 1/payout + 3pp, fator clampado [0.80;1.25]. Pura, sem IO.
+- `engine/data/peso_scorecard.py`: Pesos por desempenho via evidence_scorecard (item 5): junta journal (payout real, state='settled') com votos da agents-memory por contract_id, agrega multiplicador por par com piso ATIVO 0.5 (sombra fica 0.25) e compoe no policy_weights pela media geometrica do peso de entrada e do peso com o multiplicador aplicado (base * sqrt(mult), sem contagem dupla — a mesma evidencia nao empurra o peso duas vezes; sem evidencia o peso sai byte-identico), clamp [0.5;2.0], versao inalterada; fail-closed = pesos originais. Pura, sem IO, sem relogio.
+- `engine/data/peso_regime.py`: Pesos por regime de mercado (item 17): junta journal (payout real, state='settled', signals.regime) com votos da agents-memory por contract_id, agrega multiplicador por agente+regime (sem par; amostra minima 30 ops) com piso ATIVO 0.5 e compoe no policy_weights pela media geometrica do peso de entrada (Beta + scorecard) e do peso com o multiplicador aplicado (base * sqrt(mult_regime), sem contagem dupla — a mesma evidencia nao empurra o peso tres vezes; sem regime ou sem evidencia o peso sai byte-identico), clamp [0.5;2.0], versao inalterada; fail-closed = pesos originais. Pura, sem IO, sem relogio.
 - `engine/data/par_hora_bloqueio.py`: Bloqueio par×hora (item 3 rev4): n>=30, acerto < breakeven-2pp, tighten-only, sombra (regra 20). Pura, sem IO.
+- `engine/data/journal_ops.py`: Ops liquidadas do journal para o aprendizado par×hora (itens 3+10): leitura read-only (order_intents JOIN decisions JOIN signals, state='settled') no formato do avalia (decided_at da decisao, symbol, result, profit); fail-closed = [] (nunca quebra a borda).
 - `engine/data/multi_par_politica.py`: Politica multi-par por borda (item 1 rev4) + regra de pernas (item 16): max 3, 1 por par, mesma moeda mesmo sinal recusa; SINTETICO PROIBIDO (15:16): fora do universo dos 25 = recusa auditavel. Pura, sem IO.
 - `engine/ops/flags_update1.py`: Flags do 1o update (ODT_MULTI_PAR, ODT_STAKE_CADEIA, ODT_PAR_HORA_SOMBRA) - default do build LIGADO (15:23), '0' = rollback, valor estranho = fail-closed.
 - `engine/data/sombra_estado.py`: Persistencia do estado de sombra do 3B (regra 20) - JSON atomico por work_root, leitura fail-closed.

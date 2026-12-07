@@ -13,6 +13,7 @@ documentadas e saida 2.
 from contextlib import closing
 import argparse
 import asyncio
+import errno
 import hashlib
 import os
 import hmac
@@ -21,12 +22,15 @@ import math
 import random
 import re
 import secrets
+import socket
 import sqlite3
 import sys
 import time
 import traceback
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
+import httpx
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 from pathlib import Path
 
 if __package__ in (None, ''):
@@ -38,6 +42,11 @@ from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.storage import streak_stake
 from engine.storage import exposicao_moeda as _exp_moeda
 from engine.data.agent_learning import banda_vol_alta
+from engine.data.peso_scorecard import (
+    aplica_peso_scorecard as _aplica_peso_scorecard,
+    decisoes_scorecard as _decisoes_scorecard,
+)
+from engine.agents.evidence_scorecard import score_decisions as _score_decisions
 from engine.data.dolar_contexto_medicao import (
     le_flag_dolar_amplo_medicao, mede_dolar_contexto)
 from engine.execution.executor import install_intent_schema, _tx
@@ -60,6 +69,7 @@ from engine.application.forex_demo_dispatch_ledger import persist_demo_corte_no_
 from engine.application.forex_demo_owner_stop import create_demo_stop_command
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
 from engine.application.forex_decision_evidence import SourceStamp
+from engine.application.forex_demo_stake_spin import SpinStakeDemo, MOTIVO_PARADA_STAKE, grava_halt_stake
 from engine.data.deriv_demo_write_boundary import StopWriteBoundary
 from engine.data.deriv_demo_reconciliation import DemoSettlementEvidence, achado_unico_na_janela, parse_demo_profit_table, parse_demo_poc_settlement
 from engine.application.forex_demo_dispatch_ledger import stake_kw
@@ -314,6 +324,34 @@ SAFE_STATUS = {'disabled': 0, 'settled': 0, 'config_valid': 0,
                # v22x36y (decisão registrada): saida limpa do runner pelo
                # endpoint de shutdown do stop-server (ENCERRAR_RUNNER).
                'shutdown_endpoint': 0}
+
+
+_ERRNOS_REDE = frozenset({
+    errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ECONNREFUSED,
+    errno.ECONNRESET, errno.ETIMEDOUT, errno.ENETDOWN, errno.ECONNABORTED,
+})
+
+
+def _causa_session_failed(exc):
+    """Causa da queda de sessao para o cycle-log: rede, auth ou outra.
+
+    OSError generico (PermissionError, disco cheio) NAO e rede: so os
+    tipos de conexao/DNS/timeout ou OSError com errno de rede."""
+    if isinstance(exc, (ConnectionError, TimeoutError, asyncio.TimeoutError,
+                        socket.gaierror, socket.herror, ConnectionClosed,
+                        httpx.TransportError)):
+        return 'session_failed_rede'
+    if isinstance(exc, OSError) and exc.errno in _ERRNOS_REDE:
+        return 'session_failed_rede'
+    if isinstance(exc, InvalidStatus):
+        status = exc.response.status_code
+        if status >= 500 or status == 429:
+            return 'session_failed_rede'
+        return 'session_failed_auth'
+    for classe in type(exc).__mro__:
+        if classe.__module__.split('.')[0] == 'aiohttp' and classe.__name__ == 'ClientError':
+            return 'session_failed_rede'
+    return 'session_failed_outro'
 
 
 def _emit(status, **extra):
@@ -2472,6 +2510,30 @@ def _aplica_fator_numerico(policy_weights, versao, work_root, contexts,
     except Exception as _exc:
         from engine.data.falha_memoria import registra_falha
         registra_falha('peso_numerico_neutro', _exc)
+        return policy_weights, versao
+
+
+def _aplica_peso_scorecard_ciclo(policy_weights, versao, conn, work_root, *,
+                                 symbol, conta, extra_symbols=None):
+    """item 5 (fiacao): multiplicador por par do scorecard (piso ativo 0,5)
+    sobre o peso de politica, DEPOIS do fator numerico. Flag
+    ODT_APRENDIZADO_LLM=1 (default OFF = policy inalterada, nenhuma funcao
+    do modulo e chamada). Peso final = base*sqrt(mult), clamp [0,5; 2,0],
+    versao igual (peso_scorecard). Fail-closed: qualquer falha = policy e
+    versao originais."""
+    if os.environ.get('ODT_APRENDIZADO_LLM') != '1':
+        return policy_weights, versao
+    try:
+        decisoes = _decisoes_scorecard(
+            conn, work_root, broker='deriv', product='options',
+            environment=conta.lower(), provenance=_prov_conta(conta),
+            extra_symbols=extra_symbols, conta=conta)
+        scores = _score_decisions(decisoes)
+        return _aplica_peso_scorecard(
+            policy_weights, versao, scores, symbol=symbol)
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('peso_scorecard_neutro', _exc)
         return policy_weights, versao
 
 
@@ -5103,7 +5165,7 @@ def forca_pares_dry(environ, dry_dispatch, conta, symbols, entry_s):
 
 
 def _ordem_borda_ciclo(args, symbols, feeds, *, utc, monotonic,
-                       work_root=None, log_cycle=None):
+                       work_root=None, log_cycle=None, conn=None):
     """Ordem da borda do ciclo. Prioridade: par validado do DRY
     (--par-validado-dry, v22x2 Driver 00:30 - fail-closed: so o par
     validado, ausente = sem despacho) > fallback de par (v22w) >
@@ -5118,14 +5180,14 @@ def _ordem_borda_ciclo(args, symbols, feeds, *, utc, monotonic,
         return _ordem_pares_com_fallback(
             symbols, feeds, utc=utc, monotonic=monotonic,
             demo_relax_piso=bool(getattr(args, 'perfil_demo_96', False)),
-            work_root=work_root, log_cycle=log_cycle)
+            work_root=work_root, log_cycle=log_cycle, conn=conn)
     return list(symbols)
 
 
 def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                               min_payout=MIN_PAYOUT_TOTAL,
                               demo_relax_piso=False, work_root=None,
-                              log_cycle=None):
+                              log_cycle=None, conn=None):
     """v22w (decisão registrada): fallback simples de par (DEMO).
     Se o feed do par operado morrer, a borda tenta os demais pares
     candidatos com snapshot FRESCO e gross_payout comprovado >=
@@ -5145,6 +5207,26 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
         return []
     _diag_a = _diag_borda_a(candidatos, demo_relax_piso=demo_relax_piso,
                             min_payout=min_payout)
+    # itens 3+10: avaliacao par x hora EM SOMBRA - avalia, persiste
+    # tighten-only e marca; NUNCA recusa nem reordena. Atras da mesma
+    # flag do ranking (default OFF); falha = sem marca.
+    if (os.environ.get('ODT_APRENDIZADO_LLM') == '1'
+            and work_root is not None and conn is not None):
+        try:
+            from engine.data.journal_ops import ops_liquidadas
+            from engine.application.par_hora_sombra_ciclo import (
+                ciclo as _ciclo_sombra)
+            _res_sombra = _ciclo_sombra(
+                work_root, ops_liquidadas(conn), candidatos,
+                agora=utc(), payout=None)
+            candidatos = _res_sombra['candidatos']
+            if log_cycle is not None:
+                log_cycle(
+                    par_hora_sombra_marcados=sum(
+                        1 for _c in _res_sombra['candidatos']
+                        if _c.get('par_hora_sombra')))
+        except Exception:
+            pass
 
     def _alternativo_ok(c):
         return (c['feed_ok'] and c['payout'] is not None
@@ -5166,7 +5248,8 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
             and work_root is not None):
         try:
             from engine.data.forex_pair_ranking import (
-                janela_bloqueada, rank_candidates)
+                historico_com_amostra_minima, janela_bloqueada,
+                rank_candidates)
             from engine.data.pair_memory import pair_stats
             from engine.agents.analysts import _score_side
             from engine.models import Direction
@@ -5191,9 +5274,9 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                 for c in elegiveis:
                     s = c['symbol']
                     try:
-                        historico[s] = pair_stats(
-                            str(Path(work_root) / 'pair-memory'),
-                            s).get('hit_rate')
+                        historico[s] = historico_com_amostra_minima(
+                            pair_stats(
+                                str(Path(work_root) / 'pair-memory'), s))
                     except Exception:
                         historico[s] = None
                     try:
@@ -9194,6 +9277,22 @@ def _decisao_dentro_da_janela(decisao_epoch, borda_epoch, *,
     return abs(int(decisao_epoch) - int(borda_epoch)) <= tolerancia_s
 
 
+def _e8_veredito(resta, *, comprando, universo25, despacho_pronto,
+                 passou_limite):
+    """Decisao pura do timer E-8: 'espera' (ainda nao passou do E-8, resta
+    >= 0: a fronteira exata NAO cancela), 'reavalia' (passou, mas ha compra
+    em voo, universo sem timer, ou dispatch pronto dentro do limite),
+    'aborta_sem_compra' (dispatch pronto e a compra nao saiu ate o limite
+    de janela da borda) ou 'cancela' (passou do E-8 sem dispatch)."""
+    if resta >= 0:
+        return 'espera'
+    if comprando or not universo25:
+        return 'reavalia'
+    if despacho_pronto:
+        return 'aborta_sem_compra' if passou_limite else 'reavalia'
+    return 'cancela'
+
+
 async def _owner_stop(conn, boundary_holder, refusals):
     """Fail-closed owner stop: True only when the persisted kill confirmed.
 
@@ -10747,7 +10846,7 @@ def _abre_conn_runner(path):
 async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
               monotonic=time.monotonic, utc=time.time, feed_pump=_feed_pump,
               now_ms=_utc_ms, feeds_factory=None, market_probe=None,
-              official_calendar_factory=None):
+              official_calendar_factory=None, sleep_e8=None):
     _cura_manager = None
     _cura_runner = None
     parser = argparse.ArgumentParser(prog='aceite_1_live_demo')
@@ -11115,6 +11214,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'par_troca_recusa_motivo', 'executadas',
             'motivo_fim', 'aguardava_settle', 'segundos_desde_borda',
             'segundos_aguardando_settle',
+            'par_hora_sombra_marcados',
         'bloqueadas', 'sombras', 'recusados', 'gate_chamadas',
             # v22x4 hotfix 9b (decisão registrada): classe + codigo engine
             # + frames basename:linha de excecao em gate de
@@ -11357,11 +11457,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             auth = await session.connect_and_verify()
             _expected_env = getattr(args, 'expected_env', 'demo')
             if auth.get('environment') != _expected_env or auth.get('verified') is not True:
+                log_cycle(gate_reason='session_failed_auth')
                 return _emit('session_failed', orders_sent=0)
             _bal0 = await session.balance()
             _saldo_json('grava_boot', work_root, _bal0,
                         environment=_expected_env)
-        except Exception:
+        except Exception as _exc_sf:
+            log_cycle(gate_reason=_causa_session_failed(_exc_sf))
             return _emit('session_failed', orders_sent=0)
         # v22x36zj (decisão registrada, aprovado 00:16): modo de cadencia
         # paralela da DEMO - SO com o perfil 96/dia confirmado em
@@ -11956,6 +12058,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         if getattr(args, 'real_somente_leitura', False):
             _pin_d = getattr(args, 'pin_demo', None)
             if not isinstance(_pin_d, str) or not _pin_d:
+                log_cycle(gate_reason='session_failed_config')
                 return _emit('session_failed', orders_sent=0)
             try:
                 try:
@@ -11971,6 +12074,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     pass
                 _novo = _real_session_factory(args)
                 if args.expected_env != 'demo':
+                    log_cycle(gate_reason='session_failed_config')
                     return _emit('session_failed', orders_sent=0)
                 # troca in-place (mesmo objeto, mesmo tipo: tasks que seguram
                 # a sessao e checagens de tipo seguem validas)
@@ -11978,11 +12082,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 session.__dict__.update(_novo.__dict__)
                 auth = await session.connect_and_verify()
                 if auth.get('environment') != 'demo' or auth.get('verified') is not True:
+                    log_cycle(gate_reason='session_failed_auth')
                     return _emit('session_failed', orders_sent=0)
                 _bal1 = await session.balance()
                 _saldo_json('grava_boot', work_root, _bal1,
                             environment='demo')
-            except Exception:
+            except Exception as _exc_sf:
+                log_cycle(gate_reason=_causa_session_failed(_exc_sf))
                 return _emit('session_failed', orders_sent=0)
             # banco DEMO (o REAL fica aberto: o loop de candles o segura)
             conn_real_leitura = conn
@@ -12329,6 +12435,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         _settle_tasks = []
         _settle_desfechos = []
         _entries_puladas = set()
+        _despacho = {'pronto': False}
         _borda_stats = {'encerradas_teto': 0, 'reentradas': {}}
         orders_sent = 0
         # v22x36zj: total de compras do run (perfil paralelo compra
@@ -12486,6 +12593,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         pass
                     return _d
 
+                _spin = (SpinStakeDemo(caminho=work_root / 'stake_diverge_consecutivas.json',
+                                       aviso=lambda _t: print(_t, file=sys.stderr))
+                         if getattr(args, 'expected_env', 'demo') != 'real' else None)
+
                 async def _tail_compra_borda(_pk=None, *, conf_3b=None):
                     nonlocal _, _comprando, _compras_borda, _t, orders_sent, orders_unknown, outcome, traded, winner_conf
                     if _pk is None:
@@ -12516,6 +12627,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     symbol = _pk.get('symbol')
                     if stop_flag['stop']:
                         return 'stop_borda'
+                    # Selecao valida e nao vazia numa borda ainda nao
+                    # processada nem cancelada: o dispatch terminou e o
+                    # timer E-8 nao cancela mais (liga sem await no meio).
+                    if (selection and symbol and direction
+                            and entry_s not in _entries_puladas
+                            and not _e8['cancelou']):
+                        _despacho['pronto'] = True
                     # Intent freshness at dispatch is <2s, so the reservation
                     # must happen inside the final 1.5s before entry.
                     # v22k (decisão registrada): idem, relogio parado.
@@ -12859,8 +12977,23 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     log_cycle(symbol=symbol, direction=direction,
                                               approved=True,
                                               gate_reason='streak_stake_diverge')
+                                    try:
+                                        persist_demo_corte_no_buy(
+                                            conn, binding=binding, context=ctx, now_ms=now_ms(),
+                                            extra_symbols=extra_syms, forex_symbols=_forex_reserva)
+                                    except Exception as exc:
+                                        print(f'streak_stake_diverge: intent nao fechada ({type(exc).__name__})', file=sys.stderr)
                                     _marca_decisao_abortada(conn, did, 'streak_stake_diverge')
+                                    if _spin.recusa():
+                                        log_cycle(symbol=symbol, direction=direction, approved=True,
+                                                  gate_reason=MOTIVO_PARADA_STAKE)
+                                        if not grava_halt_stake(work_root) and not (work_root / 'HALT_SISTEMA').exists():
+                                            print('stake_spin: HALT_SISTEMA nao gravado', file=sys.stderr)
+                                        stopped['sentinela'] = 'HALT_SISTEMA'
+                                        stopped['ack'] = None
+                                        stop_flag['stop'] = True
                                     return 'retry_borda'
+                                _spin.ciclo_bom()
                         # v22x36g (assistente): REAL ligado => o guard
                         # valida ANTES de cada buy (limite atingido ou
                         # qualquer erro PARA o REAL: sem buy) e o price
@@ -14327,6 +14460,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _pw, _wv = _aplica_fator_numerico(
                         _pw, _wv, work_root, contexts,
                         extra_symbols=extra_syms, symbol=symbol)
+                    # item 5 (fiacao): peso por par do scorecard, depois do
+                    # fator numerico (flag ODT_APRENDIZADO_LLM, default OFF).
+                    _pw, _wv = _aplica_peso_scorecard_ciclo(
+                        _pw, _wv, conn, work_root, symbol=symbol,
+                        conta=_conta_args(args), extra_symbols=extra_syms)
                     _prep_marks['prep_numerico_s'] = round(
                         monotonic() - _pm_t, 3)
                     _loop_close_t0 = monotonic()
@@ -15683,7 +15821,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # segue byte-identico.
                 _ordem_borda = _ordem_borda_ciclo(
                     args, symbols, feeds, utc=utc, monotonic=monotonic,
-                    work_root=work_root, log_cycle=log_cycle)
+                    work_root=work_root, log_cycle=log_cycle, conn=conn)
                 _forca = forca_pares_dry(
                     os.environ, bool(getattr(args, 'dry_dispatch', False)),
                     _conta_par, symbols, entry_s)
@@ -15929,28 +16067,39 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # task principal; o cancel e distinguido de um stop
                 # externo pelo flag _e8. Relogio injetado (sleep 1s
                 # nao avanca clock fake). Compra em voo NUNCA cancela.
-                _e8 = {'cancelou': False}
+                _e8 = {'cancelou': False, 'despacho_sem_compra': False}
+                _despacho['pronto'] = False
                 _main_task = asyncio.current_task()
 
+                # Espera do timer E-8: real por padrao; injetavel nos testes.
+                _sleep_e8 = sleep_e8 if sleep_e8 is not None else asyncio.sleep
                 async def _timer_e8(_borda=entry_s):
-                    # Espera REAL (loop) do que falta ate o E-8 pelo
-                    # relogio injetado, como o timer v22x37b: o clock
-                    # fake dos testes pode correr mais que o real e
-                    # nao deve antecipar o teto. Com o clock ja alem do
-                    # E-8 o resto e 0 (sem espera). Compra em voo
-                    # (_comprando) so reavalia a cada 0,25s reais.
+                    # Decide pelo relogio injetado do runner (utc_borda);
+                    # espera em tempo REAL do loop (asyncio.sleep): o
+                    # relogio fake dos testes nao deve ser empurrado pelo
+                    # proprio timer. Cancela so quando passa ESTRITAMENTE
+                    # do E-8; confere a cada 0,25s.
+                    # `sleep_e8` (injetavel) troca a espera; o padrao e real.
                     while True:
                         _resta = _borda - _teto_fallback_s() - utc_borda()
-                        if _resta > 0:
-                            await asyncio.sleep(min(_resta, 1.0))
+                        _v = _e8_veredito(
+                            _resta, comprando=_comprando,
+                            universo25=bool(getattr(
+                                args, 'universo_forex_25', False)),
+                            despacho_pronto=_despacho['pronto'],
+                            passou_limite=(utc_borda() > _borda
+                                           + JANELA_BORDA_TOLERANCIA_S))
+                        if _v == 'espera':
+                            await _sleep_e8(min(_resta, 1.0) or 0.25)
                             continue
-                        if (not _comprando
-                                and getattr(args, 'universo_forex_25',
-                                            False)):
-                            _e8['cancelou'] = True
-                            _main_task.cancel()
-                            return
-                        await asyncio.sleep(0.25)
+                        if _v == 'reavalia':
+                            await _sleep_e8(0.25)
+                            continue
+                        if _v == 'aborta_sem_compra':
+                            _e8['despacho_sem_compra'] = True
+                        _e8['cancelou'] = True
+                        _main_task.cancel()
+                        return
 
                 _timer_task = asyncio.ensure_future(_timer_e8())
                 try:
@@ -15966,6 +16115,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _rc_pipe = _exc_pipe
                 finally:
                     _timer_task.cancel()
+                    _despacho['pronto'] = False
                 if _vigia is not None:
                     _vigia.borda_resolvida()
                 if (_multi_par_ativo and _staged_3b and not traded
@@ -16093,6 +16243,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         else None)
                     if (not traded and not _fallback_tentado
                             and not _divergencia_reconnect
+                            and not _e8['despacho_sem_compra']
                             and getattr(args, 'universo_forex_25', False)
                             and _perfil_demo96_ativo(args, _conta_fb)):
                         _fallback_tentado = True
@@ -16237,6 +16388,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   fases=dict(_fases) if type(
                                       _fases) is dict else None)
                         _entries_puladas.add(entry_s)
+                if _pipe_cancelado:
+                    # Timer E-8 cancelou o pipeline: a borda conta como
+                    # processada SEMPRE (nao so no demo96), senao o loop
+                    # reentra na mesma borda sem fim.
+                    _entries_puladas.add(entry_s)
+                    if not traded:
+                        log_cycle(symbol=None, approved=False,
+                                  gate_reason=('e8_despacho_sem_compra'
+                                               if _e8['despacho_sem_compra']
+                                               else 'e8_sem_sinal'),
+                                  cycle_id=None, entry_s=entry_s)
                 if (traded and not _demo96_paralelo) or outcome in (
                         'settled', 'manual_review_unknown',
                         'stopped_by_owner', 'dry_dispatch_validated'):
@@ -16513,6 +16675,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                      refusals={'total': refusals.total()},
                      startup_drain=drain_report)
     except DemoReadOnlyError:
+        log_cycle(gate_reason='session_failed_auth')
         return _emit('session_failed', orders_sent=0)
     except Exception as exc:
         if not locals().get('_motivo_fim_emitido', False):
