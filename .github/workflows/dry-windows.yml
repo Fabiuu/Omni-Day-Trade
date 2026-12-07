@@ -161,7 +161,37 @@ jobs:
             Write-Output 'PANEL_OK: /saude 200 on 127.0.0.1:3100'
           } finally {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            # Item 34: a sonda grava app\painel-api.log no runner do CI
+            # (dry-windows); o manifesto do update confere o conjunto EXATO
+            # de app\, entao o log sai depois da sonda. So o runner.
+            Start-Sleep -Seconds 1
+            Remove-Item -LiteralPath (Join-Path $d 'app\painel-api.log') -Force -ErrorAction SilentlyContinue
           }
+
+      - name: 'item34: update A->B + rollback (migracao sem perda)'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $log='dry-install.log'
+          function L($m){ $m | Tee-Object -FilePath $log -Append }
+          $d='C:\Omni Teste Com Espaço AcentoÇÃO'
+          $py=Join-Path $d 'python\python.exe'
+          # O python embed do instalado roda o driver (installer/update_dry.py)
+          # contra o diretorio instalado de verdade: semeia dados falsos
+          # (agents-memory, pair-memory, recusas, payouts, votos, banco com
+          # o esquema real), atualiza A->B pelo zip de staging (backup +
+          # rollback) com o smoke REAL, prova byte a byte que os dados
+          # ficaram e prova o rollback com smoke falho. Nada de REAL.
+          $driver=Join-Path $env:GITHUB_WORKSPACE 'installer\update_dry.py'
+          $payload=Join-Path $env:GITHUB_WORKSPACE 'installer\payload'
+          $schema=Join-Path $d 'app\engine\storage'
+          $saida=& $py $driver --install-dir $d --payload-dir $payload --schema-dir $schema 2>&1
+          $saida | Tee-Object -FilePath $log -Append
+          if($LASTEXITCODE -ne 0){ throw "item34 falhou rc=$LASTEXITCODE" }
+          $txt=$saida -join "`n"
+          if($txt -notmatch 'UPDATE_A_B_OK'){ throw 'item34 sem UPDATE_A_B_OK' }
+          if($txt -notmatch 'ROLLBACK_OK'){ throw 'item34 sem ROLLBACK_OK' }
+          L 'ITEM34_OK: update A->B byte a byte + rollback'
 
       - name: uninstall clean
         shell: pwsh
