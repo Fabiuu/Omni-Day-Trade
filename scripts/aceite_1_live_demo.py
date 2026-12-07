@@ -15953,16 +15953,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 _main_task = asyncio.current_task()
 
                 async def _timer_e8(_borda=entry_s):
-                    # Espera REAL (loop) do que falta ate o E-8 pelo
-                    # relogio injetado, como o timer v22x37b: o clock
-                    # fake dos testes pode correr mais que o real e
-                    # nao deve antecipar o teto. Com o clock ja alem do
-                    # E-8 o resto e 0 (sem espera). Compra em voo
-                    # (_comprando) so reavalia a cada 0,25s reais.
+                    # Dorme e decide pelo MESMO relogio injetado do runner
+                    # (sleep e utc_borda): em producao e o relogio real; na
+                    # suite anda junto com o relogio falso, deterministico.
+                    # Compra em voo (_comprando) so reavalia a cada 0,25s.
                     while True:
                         _resta = _borda - _teto_fallback_s() - utc_borda()
-                        if _resta > 0:
-                            await asyncio.sleep(min(_resta, 1.0))
+                        if _resta >= 0:
+                            await sleep(min(_resta, 1.0) or 0.25)
                             continue
                         if (not _comprando
                                 and getattr(args, 'universo_forex_25',
@@ -15970,7 +15968,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _e8['cancelou'] = True
                             _main_task.cancel()
                             return
-                        await asyncio.sleep(0.25)
+                        await sleep(0.25)
 
                 _timer_task = asyncio.ensure_future(_timer_e8())
                 try:
@@ -16257,6 +16255,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   fases=dict(_fases) if type(
                                       _fases) is dict else None)
                         _entries_puladas.add(entry_s)
+                if _pipe_cancelado:
+                    # Timer E-8 cancelou o pipeline: a borda conta como
+                    # processada SEMPRE (nao so no demo96), senao o loop
+                    # reentra na mesma borda sem fim.
+                    _entries_puladas.add(entry_s)
+                    if not traded:
+                        log_cycle(symbol=None, approved=False,
+                                  gate_reason='e8_sem_sinal',
+                                  cycle_id=None, entry_s=entry_s)
                 if (traded and not _demo96_paralelo) or outcome in (
                         'settled', 'manual_review_unknown',
                         'stopped_by_owner', 'dry_dispatch_validated'):
