@@ -124,6 +124,10 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         elif principal['dormindo'] and d != 1:
             clock['t'] += max(d,.001); _aplicar_instantes(); await asyncio.sleep(0)
         else: await asyncio.sleep(0)
+    async def fake_sleep_e8(d):
+        alvo = clock['t'] + d
+        while clock['t'] < alvo:
+            await asyncio.sleep(0)
     async def fake_pump(*args): return None
     from engine.data.deriv_demo_readonly import DemoReadOnlySession
     def session_factory(args):
@@ -142,7 +146,7 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                                    http_factory=dry.FakeHttp,
                                    socket_factory=socket_factory,
                                    forex_extra=frozenset({'frxAUDJPY'}))
-    kwargs=dict(session_factory=session_factory,llm_factory=lambda args: dry.FakeLlm(),calendar_factory=lambda:None,sleep=fake_sleep,feed_pump=fake_pump,utc=lambda:clock['t'],now_ms=lambda:int(clock['t']*1000),feeds_factory=lambda:feeds,argv=['--aceite1-live-demo','--service','svc','--username','usr','--pin','DOT_TEST','--llm-service','lsvc','--llm-username','lusr','--db-path',str(tmp_path/'a.sqlite'),'--work-root',str(tmp_path/'work'),'--max-minutes','5',*extra_argv])
+    kwargs=dict(session_factory=session_factory,llm_factory=lambda args: dry.FakeLlm(),calendar_factory=lambda:None,sleep=fake_sleep,sleep_e8=fake_sleep_e8,feed_pump=fake_pump,utc=lambda:clock['t'],now_ms=lambda:int(clock['t']*1000),feeds_factory=lambda:feeds,argv=['--aceite1-live-demo','--service','svc','--username','usr','--pin','DOT_TEST','--llm-service','lsvc','--llm-username','lusr','--db-path',str(tmp_path/'a.sqlite'),'--work-root',str(tmp_path/'work'),'--max-minutes','5',*extra_argv])
     tasks=[asyncio.ensure_future(selective()),asyncio.ensure_future(broker())]
     try: code=await runner.run(**kwargs)
     finally:

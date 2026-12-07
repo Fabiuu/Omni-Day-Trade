@@ -2961,6 +2961,11 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         else:
             await asyncio.sleep(0)
 
+    async def fake_sleep_e8(d):
+        alvo = clock['t'] + d
+        while clock['t'] < alvo:
+            await asyncio.sleep(0)
+
     async def fake_pump(feeds_arg, sf):
         return None
 
@@ -2968,7 +2973,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         session_factory=dry._session_factory_with(ws_holder),
         llm_factory=lambda args: dry.FakeLlm(),
         calendar_factory=lambda: None,
-        sleep=fake_sleep, feed_pump=fake_pump,
+        sleep=fake_sleep, sleep_e8=fake_sleep_e8, feed_pump=fake_pump,
         utc=lambda: clock['t'], now_ms=lambda: int(clock['t'] * 1000),
         feeds_factory=lambda: feeds,
         argv=['--aceite1-live-demo', '--service', 'svc', '--username', 'usr',
