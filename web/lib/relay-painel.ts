@@ -35,6 +35,15 @@ export type RelayStatusAdaptado = {
   // pendente de validacao pela Deriv (string '1' e null por padrao).
   stake_usd: string;
   stake_usd_pendente: string | null;
+  // item 9: limites de perda manuais (sessao + diario), ativo e
+  // pendente (string ou null = DESLIGADO); real_ativo = REAL ativo na
+  // sessao atual, publicado pelo relay (a UI usa para o dialogo de
+  // confirmacao em REAL). Ausente = null / false (nunca inventa).
+  limite_perda_diaria_usd: string | null;
+  limite_perda_diaria_usd_pendente: string | null;
+  limite_perda_sessao_usd: string | null;
+  limite_perda_sessao_usd_pendente: string | null;
+  real_ativo: boolean;
   // decisão registrada: conta REAL separada da DEMO. real_somente_leitura =
   // true enquanto o robo so liquida contrato REAL aberto (sem compra).
   real_somente_leitura: boolean;
@@ -215,6 +224,14 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     // valor da entrada; formato validado, ausente = '1'/null.
     stake_usd: (() => { const s = statusRow.stake_usd; return typeof s === 'string' && /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(s) ? s : '1'; })(),
     stake_usd_pendente: (() => { const s = statusRow.stake_usd_pendente; return typeof s === 'string' && /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(s) ? s : null; })(),
+    // item 9: passthrough sanitizado dos limites de perda
+    // (sessao + diario, ativo + pendente); formato validado, ausente
+    // ou invalido = null (DESLIGADO). real_ativo: booleano do relay.
+    limite_perda_diaria_usd: (() => { const s = statusRow.limite_perda_diaria_usd; return typeof s === 'string' && /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(s) && Number(s) > 0 ? s : null; })(),
+    limite_perda_diaria_usd_pendente: (() => { const s = statusRow.limite_perda_diaria_usd_pendente; return typeof s === 'string' && /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(s) && Number(s) > 0 ? s : null; })(),
+    limite_perda_sessao_usd: (() => { const s = statusRow.limite_perda_sessao_usd; return typeof s === 'string' && /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(s) && Number(s) > 0 ? s : null; })(),
+    limite_perda_sessao_usd_pendente: (() => { const s = statusRow.limite_perda_sessao_usd_pendente; return typeof s === 'string' && /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(s) && Number(s) > 0 ? s : null; })(),
+    real_ativo: statusRow.real_ativo === true,
     // v22x36f (decisão registrada, fila 13:48): passthrough sanitizado do
     // bloco 'o que aprendeu'; so numeros finitos, ausente = null.
     desempenho: isRecord(statusRow.desempenho) ? statusRow.desempenho : null,
@@ -283,6 +300,19 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
       return out;
     })(),
   };
+}
+
+// item 9: estado derivado da celula LIMITE DIARIO do painel.
+// limite: string do relay (null = DESLIGADO); resultadoDia: acumulado
+// do dia (null = sem dado). 'limite atingido' quando
+// resultadoDia <= -limite. Funcao pura (testavel); a UI formata o texto.
+export function limiteDiarioEstado(limite: string | null | undefined, resultadoDia: number | null | undefined): { configurado: boolean; atingido: boolean; limite: number | null } {
+  if (typeof limite !== 'string' || !/^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(limite) || Number(limite) <= 0) {
+    return { configurado: false, atingido: false, limite: null };
+  }
+  const valor = Number(limite);
+  const atingido = typeof resultadoDia === 'number' && Number.isFinite(resultadoDia) && resultadoDia <= -valor;
+  return { configurado: true, atingido, limite: valor };
 }
 
 export type RelayHistoryAdaptado = {
