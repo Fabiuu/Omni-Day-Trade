@@ -13,6 +13,7 @@ documentadas e saida 2.
 from contextlib import closing
 import argparse
 import asyncio
+import errno
 import hashlib
 import os
 import hmac
@@ -21,12 +22,15 @@ import math
 import random
 import re
 import secrets
+import socket
 import sqlite3
 import sys
 import time
 import traceback
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
+import httpx
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 from pathlib import Path
 
 if __package__ in (None, ''):
@@ -315,6 +319,34 @@ SAFE_STATUS = {'disabled': 0, 'settled': 0, 'config_valid': 0,
                # v22x36y (decisão registrada): saida limpa do runner pelo
                # endpoint de shutdown do stop-server (ENCERRAR_RUNNER).
                'shutdown_endpoint': 0}
+
+
+_ERRNOS_REDE = frozenset({
+    errno.ENETUNREACH, errno.EHOSTUNREACH, errno.ECONNREFUSED,
+    errno.ECONNRESET, errno.ETIMEDOUT, errno.ENETDOWN, errno.ECONNABORTED,
+})
+
+
+def _causa_session_failed(exc):
+    """Causa da queda de sessao para o cycle-log: rede, auth ou outra.
+
+    OSError generico (PermissionError, disco cheio) NAO e rede: so os
+    tipos de conexao/DNS/timeout ou OSError com errno de rede."""
+    if isinstance(exc, (ConnectionError, TimeoutError, asyncio.TimeoutError,
+                        socket.gaierror, socket.herror, ConnectionClosed,
+                        httpx.TransportError)):
+        return 'session_failed_rede'
+    if isinstance(exc, OSError) and exc.errno in _ERRNOS_REDE:
+        return 'session_failed_rede'
+    if isinstance(exc, InvalidStatus):
+        status = exc.response.status_code
+        if status >= 500 or status == 429:
+            return 'session_failed_rede'
+        return 'session_failed_auth'
+    for classe in type(exc).__mro__:
+        if classe.__module__.split('.')[0] == 'aiohttp' and classe.__name__ == 'ClientError':
+            return 'session_failed_rede'
+    return 'session_failed_outro'
 
 
 def _emit(status, **extra):
@@ -11380,11 +11412,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             auth = await session.connect_and_verify()
             _expected_env = getattr(args, 'expected_env', 'demo')
             if auth.get('environment') != _expected_env or auth.get('verified') is not True:
+                log_cycle(gate_reason='session_failed_auth')
                 return _emit('session_failed', orders_sent=0)
             _bal0 = await session.balance()
             _saldo_json('grava_boot', work_root, _bal0,
                         environment=_expected_env)
-        except Exception:
+        except Exception as _exc_sf:
+            log_cycle(gate_reason=_causa_session_failed(_exc_sf))
             return _emit('session_failed', orders_sent=0)
         # v22x36zj (decisão registrada, aprovado 00:16): modo de cadencia
         # paralela da DEMO - SO com o perfil 96/dia confirmado em
@@ -11979,6 +12013,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         if getattr(args, 'real_somente_leitura', False):
             _pin_d = getattr(args, 'pin_demo', None)
             if not isinstance(_pin_d, str) or not _pin_d:
+                log_cycle(gate_reason='session_failed_config')
                 return _emit('session_failed', orders_sent=0)
             try:
                 try:
@@ -11994,6 +12029,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     pass
                 _novo = _real_session_factory(args)
                 if args.expected_env != 'demo':
+                    log_cycle(gate_reason='session_failed_config')
                     return _emit('session_failed', orders_sent=0)
                 # troca in-place (mesmo objeto, mesmo tipo: tasks que seguram
                 # a sessao e checagens de tipo seguem validas)
@@ -12001,11 +12037,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 session.__dict__.update(_novo.__dict__)
                 auth = await session.connect_and_verify()
                 if auth.get('environment') != 'demo' or auth.get('verified') is not True:
+                    log_cycle(gate_reason='session_failed_auth')
                     return _emit('session_failed', orders_sent=0)
                 _bal1 = await session.balance()
                 _saldo_json('grava_boot', work_root, _bal1,
                             environment='demo')
-            except Exception:
+            except Exception as _exc_sf:
+                log_cycle(gate_reason=_causa_session_failed(_exc_sf))
                 return _emit('session_failed', orders_sent=0)
             # banco DEMO (o REAL fica aberto: o loop de candles o segura)
             conn_real_leitura = conn
@@ -16555,6 +16593,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                      refusals={'total': refusals.total()},
                      startup_drain=drain_report)
     except DemoReadOnlyError:
+        log_cycle(gate_reason='session_failed_auth')
         return _emit('session_failed', orders_sent=0)
     except Exception as exc:
         if not locals().get('_motivo_fim_emitido', False):
