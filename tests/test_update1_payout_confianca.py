@@ -64,9 +64,10 @@ def test_payout_velho_tratado_como_ausente_pelo_chamador():
 
 
 def test_sem_wiring_fora_de_tests():
-    """Fase de VERIFICACAO: confianca_exigida NAO pode ser chamada por
-    nada em engine/ ou scripts/ - so tests/. Se um dia ligar, o wiring
-    passa por revisao antes."""
+    """Wiring do item 6 (aprovacao do dono): SOMENTE o runner
+    (scripts/aceite_1_live_demo.py) chama confianca_exigida, alem do
+    proprio modulo. Qualquer chamador NOVO derruba este teste - wiring
+    novo passa por revisao antes."""
     import pathlib
     raiz = pathlib.Path(__file__).resolve().parent.parent
     usos = []
@@ -74,4 +75,5 @@ def test_sem_wiring_fora_de_tests():
         for arq in (raiz / pasta).rglob('*.py'):
             if 'confianca_exigida' in arq.read_text(encoding='utf-8'):
                 usos.append(arq.relative_to(raiz).as_posix())
-    assert usos == ['engine/data/payout_peso.py']
+    assert usos == ['engine/data/payout_peso.py',
+                    'scripts/aceite_1_live_demo.py']

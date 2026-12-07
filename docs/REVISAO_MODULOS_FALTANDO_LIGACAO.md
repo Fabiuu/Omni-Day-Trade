@@ -50,7 +50,6 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/data/cftc_legacy_transform.py | faltando ligacao | so testes importam | COBERTO | engine/data/cot_semanal.py ja alimenta a fonte cot (confirmar se cobre o formato Legacy) |
 | engine/data/dtrader_capture.py | faltando ligacao | so testes importam | LEGADO (marcado parado) | preparado sem consumidor |
 | engine/application/aplicador_contrato.py | faltando ligacao | so testes importam | MANTER PREPARADO | ligacao 3B: aplicador por contrato pronto (mesmo caminho atomico); liga no runner (dispatch multi-candidato) apos dry+soak |
-| engine/data/payout_peso.py | faltando ligacao | so testes importam | MANTER PREPARADO | item 4 rev4: peso pronto; sera ligado ao score/cadeia no 3B |
 | engine/data/extra_data_adapters.py | faltando ligacao | so outros sem-import importam: engine/data/fontes_trilhob.py | LEGADO (marcado parado) | preparado sem consumidor |
 | engine/data/fontes_trilhob.py | faltando ligacao | so outros sem-import importam: engine/ops/coletor_fontes.py | LEGADO (marcado parado) | preparado sem consumidor |
 | engine/data/forex_news_capture_audit.py | faltando ligacao | so outros sem-import importam: engine/application/forex_coll | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |

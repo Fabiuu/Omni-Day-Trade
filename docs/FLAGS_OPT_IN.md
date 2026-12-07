@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 132; no perfil: 33; com nota: 21.
+- flags lidas no codigo: 133; no perfil: 33; com nota: 21.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -74,6 +74,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_HEALTH_HOST | - | engine/orchestrator.py | 1 | (sem nota) | (sem nota) |
 | ODT_HOME | - | engine/bridge/odt_logger.py, engine/coletor.py +1 | 6 | (sem nota) | (sem nota) |
 | ODT_ITEM11_PAYOUT_SINAL | - | engine/storage/payout_sinal_medicao.py | 0 | Medicao pura do payout do sinal (cotado do contrato vs usado na decisao, item 11): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
+| ODT_ITEM6_PAYOUT_CONF | - | engine/data/payout_peso.py | 2 | (sem nota) | (sem nota) |
 | ODT_LLM_MODEL_ARG | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_LLM_TOP_N | - | scripts/simula_cota_dia.py | 0 | (sem nota) | (sem nota) |
 | ODT_LLM_TOP_N_REAL | - | scripts/aceite_1_live_demo.py | 3 | Limite de candidatos com LLM no REAL (fora do perfil) | Remover a flag |
@@ -84,7 +85,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_MEDIDOR_SKIP_SEM_HTTP | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_MEMORIA_CONSOLIDADA | `1` | engine/data/agent_learning.py, scripts/aceite_1_live_demo.py +1 | 3 | Resumo diario por agente e por par em agents-memory/consolidado, injetado em results.consolidado_diario da memoria dos agentes | LIGADA no perfil DEMO no 1o update (ordem 30/11 13:51); consolidado/ derivado, nunca apaga registros |
 | ODT_MOTIVO_VOTO | `1` | engine/storage/forex_agent_settlement_json.py, scripts/aceite_1_live_demo.py +1 | 3 | Motivo detalhado por voto indisponivel (ligado no perfil) | Tirar do perfil |
-| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 3 | (sem nota) | (sem nota) |
+| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 4 | (sem nota) | (sem nota) |
 | ODT_NETWORK_WATCHDOG_JSON | - | engine/api/painel_estatico.py, engine/api/painel_readonly.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_BOOT_DIAG | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_FF_CACHE_PATH | - | engine/jobs/news_runtime.py, scripts/news_runtime_service.py | 2 | (sem nota) | (sem nota) |

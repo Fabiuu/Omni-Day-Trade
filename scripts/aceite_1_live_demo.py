@@ -63,6 +63,9 @@ from engine.application.forex_demo_reservation import prepare_demo_reservation
 from engine.application.dispatch_multi_ciclo import executar_borda_async
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.confidence_calibration import mapa_isotonic
+from engine.config import Settings
+from engine.data.payout_peso import confianca_exigida, le_flag_item6
+from engine.storage.payout_sinal_medicao import mede_payout_comprado
 from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
 from engine.application.forex_settlement_cure import run_cure, CureRunner
 from engine.application.forex_cure_session import CureSessionManager
@@ -3077,6 +3080,62 @@ def _grava_confianca_borda_3b(conn, *, proposal_id, decision_id, symbol,
     except Exception as _exc_conf3b:
         from engine.data.falha_memoria import registra_falha
         registra_falha('borda_confianca_3b', _exc_conf3b)
+
+_PAYOUT_COMPRADO_DDL = """CREATE TABLE IF NOT EXISTS payout_comprado_journal (
+    contract_id INTEGER PRIMARY KEY,
+    decision_id INTEGER,
+    cotado REAL NOT NULL,
+    comprado REAL NOT NULL,
+    divergente INTEGER NOT NULL,
+    recorded_epoch INTEGER NOT NULL
+)"""
+
+
+def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
+    """Item 11 (aprovacao do dono): payout COTADO na decisao vs
+    payout do CONTRATO COMPRADO (poc['payout']/buy_price do frame POC),
+    1 linha por contrato (INSERT OR IGNORE = idempotente; o poll de
+    settlement repete o mesmo frame). Medicao pura: NUNCA bloqueia nem
+    altera o settlement; lado ausente ou invalido = sem registro
+    (None-esconde); qualquer falha vira registra_falha e o ciclo segue.
+    """
+    try:
+        poc = json.loads(raw2).get('proposal_open_contract')
+        if type(poc) is not dict:
+            return
+        _pay = poc.get('payout')
+        _buy = poc.get('buy_price')
+        if (type(_pay) not in (int, float) or isinstance(_pay, bool)
+                or type(_buy) not in (int, float) or isinstance(_buy, bool)
+                or not _buy > 0):
+            return
+        row = conn.execute(
+            'SELECT oi.decision_id, d.payout FROM order_intents oi'
+            ' JOIN decisions d ON d.id = oi.decision_id'
+            ' WHERE oi.contract_id = ?', (int(contract_id),)).fetchone()
+        m = mede_payout_comprado(None if row is None else row[1],
+                                 comprado=float(_pay) / float(_buy))
+        if m is None:
+            return
+        try:
+            with _tx(conn):
+                conn.execute(_PAYOUT_COMPRADO_DDL)
+                conn.execute(
+                    'INSERT OR IGNORE INTO payout_comprado_journal'
+                    '(contract_id,decision_id,cotado,comprado,divergente,'
+                    'recorded_epoch) VALUES(?,?,?,?,?,?)',
+                    (int(contract_id),
+                     None if row is None else int(row[0]),
+                     m['payout_cotado'], m['payout_comprado'],
+                     1 if m['divergente'] else 0, int(utc())))
+        except Exception as _exc_j:
+            from engine.data.falha_memoria import registra_falha
+            registra_falha('payout_comprado_journal', _exc_j)
+        if m['divergente']:
+            log_event(m)
+    except Exception as _exc11:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('payout_comprado_medicao', _exc11)
 
 
 def _ops_calibracao_3b(conn):
@@ -10890,6 +10949,18 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                 parser=(parse_demo_poc_settlement
                         if _fonte == 'poc'
                         else parse_demo_profit_table))
+
+            # Item 11 (aprovacao do dono): payout cotado vs
+            # contrato comprado, 1x por contrato, journal aditivo;
+            # NUNCA bloqueia o settlement.
+            if _fonte == 'poc':
+                _registra_payout_comprado(
+                    conn, utc, raw2, res.contract_id,
+                    log_event=lambda _m: log_cycle(
+                        symbol=symbol, direction=direction, approved=True,
+                        gate_reason='payout_comprado_divergente',
+                        contract_id=res.contract_id, **_m))
+
             # Espelho com identidade DETERMINISTICA por
             # contrato (revisao Driver, v15): o mesmo op:<cid>
             # no ciclo e no drain — restart nunca duplica.
@@ -11506,8 +11577,18 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # issue 70 fatia 2b (criterio do dono): resultado da
             # reconciliacao do recibo perdido e o ask da proposta gravado
             # a parte para auditoria (o recibo leva o buy_price REAL).
-            'achado', 'proposal_ask',
+            'achado', 'proposal_ask', 'confianca_exigida',
             'fila_suprimidas')}
+        # itens 6+11 (aprovado pelo dono): campos novos so passam nos
+        # eventos novos (por nome); nenhum evento legado muda.
+        if fields.get('gate_reason') in (
+                'payout_conf_insuficiente', 'payout_conf_ausente',
+                'payout_comprado_divergente', 'item6_flag_invalida',
+                'item6_exigida_erro'):
+            for _k6 in ('confianca_exigida', 'payout_cotado',
+                        'payout_comprado', 'divergente', 'contract_id'):
+                if _k6 in fields:
+                    safe[_k6] = fields[_k6]
         if (os.environ.get('ODT_RESUMO_FINAL') == '1'
                 and safe.get('symbol') and safe.get('gate_reason') != 'resumo_ciclo'):
             _RESUMO_ESTADO[str(safe['symbol'])] = {
@@ -12901,7 +12982,68 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # recoleta do mesmo par/cycle_id (v22x3).
                         _entries_puladas.add(entry_s)
                         return 'retry_borda'
+                    # Item 6 (aprovacao do dono): payout ligado na
+                    # confianca exigida, ponta a ponta, SO na DEMO (REAL
+                    # intocado). Tighten-only: so recusa, nunca libera.
+                    # conf ausente = sem gate (padrao raiden: sem dados
+                    # NUNCA bloqueia). Toda recusa loga conf + exigida
+                    # (medicao de impacto pedida pelo dono).
+                    _lig6, _err6 = le_flag_item6()
+                    if _err6 is not None:
+                        log_cycle(symbol=symbol, direction=direction,
+                                  approved=True,
+                                  gate_reason='item6_flag_invalida',
+                                  erro=_err6)
+                    _conf6 = (None if conf_3b is None
+                              else conf_3b.get('confianca_bruta'))
+                    if (_lig6
+                            and getattr(args, 'expected_env', 'demo') != 'real'
+                            and type(_conf6) in (int, float)
+                            and not isinstance(_conf6, bool)):
+                        _ratio6 = (None if ratio is None
+                                   or isinstance(ratio, bool)
+                                   or type(ratio) not in (int, float, Decimal)
+                                   else float(ratio))
+                        try:
+                            _exig6 = confianca_exigida(
+                                _ratio6, piso=float(
+                                    Settings.model_fields[
+                                        'forex_min_payout_total'].default))
+                        except Exception as _exc6:
+                            log_cycle(symbol=symbol, direction=direction,
+                                      approved=True,
+                                      gate_reason='item6_exigida_erro',
+                                      erro=type(_exc6).__name__)
+                        else:
+                            if float(_conf6) < _exig6:
+                                refusals.record(
+                                    reason='payout_conf_insuficiente')
+                                log_cycle(symbol=symbol, direction=direction,
+                                          approved=False,
+                                          gate_reason='payout_conf_insuficiente',
+                                          payout=_ratio6,
+                                          confidence=float(_conf6),
+                                          confianca_exigida=_exig6,
+                                          **(_override_log or {}))
+                                _entries_puladas.add(entry_s)
+                                return 'retry_borda'
+                    elif (_lig6
+                            and getattr(args, 'expected_env', 'demo') != 'real'):
+                        # ajuste do dono: conf ausente segue SEM
+                        # gate (padrao raiden), mas NUNCA em silencio -
+                        # evento payout_conf_ausente pra medir a cobertura
+                        # da confianca 3B.
+                        log_cycle(symbol=symbol, direction=direction,
+                                  approved=True,
+                                  gate_reason='payout_conf_ausente',
+                                  payout=(None if ratio is None
+                                          or isinstance(ratio, bool)
+                                          or type(ratio) not in (int, float, Decimal)
+                                          else float(ratio)),
+                                  **(_override_log or {}))
+
                     stake_decisao = risk.forex_cfg.stake_usd
+
                     now = now_ms()
                     sid, did = _persist_decision(
                         conn, symbol=symbol, direction=direction,
@@ -13884,6 +14026,20 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     parser=(parse_demo_poc_settlement
                                             if _fonte == 'poc'
                                             else parse_demo_profit_table))
+
+                                # Item 11 (aprovacao do dono):
+                                # payout cotado vs contrato comprado,
+                                # 1x por contrato, journal aditivo;
+                                # NUNCA bloqueia o settlement.
+                                if _fonte == 'poc':
+                                    _registra_payout_comprado(
+                                        conn, utc, raw2, res.contract_id,
+                                        log_event=lambda _m: log_cycle(
+                                            symbol=symbol, direction=direction,
+                                            approved=True,
+                                            gate_reason='payout_comprado_divergente',
+                                            contract_id=res.contract_id, **_m))
+
                                 # Espelho com identidade DETERMINISTICA por
                                 # contrato (revisao Driver, v15): o mesmo op:<cid>
                                 # no ciclo e no drain — restart nunca duplica.

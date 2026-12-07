@@ -68,3 +68,27 @@ def mede_payout_sinal(disponivel, *, fonte, usado, origem_usado, duration_s,
     if origem_usado is not None:
         registro['payout_origem'] = str(origem_usado)
     return registro
+
+
+def mede_payout_comprado(cotado, *, comprado):
+    """Medicao do payout COMPRADO (item 11, aprovacao do dono):
+    payout cotado na decisao vs payout do contrato de fato comprado
+    (poc['payout'] / buy_price do frame POC), convencao TOTAL nas duas
+    pontas.
+
+    Registro aditivo para o journal; NUNCA bloqueia, NUNCA altera
+    decisao, ordem, settlement ou dinheiro. Divergente quando
+    |cotado - comprado| > TOLERANCIA_DIVERGENCIA_PAYOUT. Lado ausente,
+    invalido ou nao-finito = None (padrao None-esconde da medicao).
+    """
+    for valor in (cotado, comprado):
+        if (type(valor) not in (int, float) or isinstance(valor, bool)
+                or not math.isfinite(valor) or valor <= 0):
+            return None
+    # Round antes da comparacao: mesma razao do round de
+    # mede_payout_sinal (1.80 - 1.75 = 0.050000000000000044 em binario).
+    divergencia = round(abs(float(cotado) - float(comprado)), 6)
+    return dict(
+        payout_cotado=float(cotado),
+        payout_comprado=float(comprado),
+        divergente=divergencia > TOLERANCIA_DIVERGENCIA_PAYOUT)
