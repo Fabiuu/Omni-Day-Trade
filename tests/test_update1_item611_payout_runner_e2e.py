@@ -1,7 +1,6 @@
 """Itens 6+11 E2E pelo runner: gate payout->confianca exigida (item 6)
 e payout cotado vs comprado (item 11), ciclos completos do harness
 _run_opcao_b, flag por ENV, sem monkeypatch do aplica."""
-import json
 import sqlite3
 
 import pytest
