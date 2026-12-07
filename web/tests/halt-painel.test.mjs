@@ -9,6 +9,23 @@ test('HALT has cause and next action, unknown reason does not leak',()=>{
   assert.ok(!JSON.stringify(lib.haltView('halt','SECRET')).includes('SECRET'));
   assert.equal(lib.haltView('pausado','rc_manual_review'),null);
 });
+test('bug 1 do painel: motivo valido fora do vocabulario aparece, nao vira indisponivel',()=>{
+  const v=lib.haltView('halt','crash_sem_motivo');
+  assert.ok(v.cause.includes('crash_sem_motivo'),'mostra o codigo do relay');
+  assert.ok(!v.cause.includes('indisponível'),'nao esconde motivo presente');
+  assert.ok(v.cause.includes('Motivo detalhado'),'rotulo do motivo');
+  assert.ok(v.next.includes('erros do motor'));
+  assert.ok(lib.haltView('halt','session_failed').cause.includes('session_failed'));
+});
+test('bug 1 do painel: sem motivo mantem o fallback, sem inventar; texto livre nao vaza',()=>{
+  assert.ok(lib.haltView('halt',null).cause.includes('Motivo detalhado indisponível'));
+  assert.ok(lib.haltView('halt',undefined).cause.includes('Motivo detalhado indisponível'));
+  assert.ok(lib.haltView('halt','').cause.includes('Motivo detalhado indisponível'));
+  const inj=lib.haltView('halt','crash_sem_motivo; rm -rf /');
+  assert.ok(inj.cause.includes('Motivo detalhado indisponível'),'texto livre fora do padrao nao vaza');
+  assert.ok(!JSON.stringify(inj).includes('rm -rf'));
+  assert.ok(lib.haltView('halt',123).cause.includes('Motivo detalhado indisponível'));
+});
 test('HALT text uses correct PT accents (variante aprovada 14:05)',()=>{
   const v=lib.haltView('halt','rc_manual_review');
   assert.ok(v.cause.includes('operação'));
