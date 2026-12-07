@@ -39,6 +39,7 @@ jobs:
         run: bash scripts/run_tests.sh tests/test_06_backtest.py tests/test_18_backtest_novos_agentes.py tests/test_25_backtest_multiativo.py tests/test_v22x37f_replay_identico.py tests/test_v22x37zx_backtest_m15.py tests/test_v22x37zy_backtest_painel.py tests/test_golden_borda_off_byte_a_byte.py
 
       - name: upload nightly result (no PII, 14-day retention)
+        if: always()
         uses: actions/upload-artifact@v6
         with:
           name: nightly-backtest-${{ github.run_id }}
