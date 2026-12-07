@@ -10,12 +10,13 @@ cache do motor: lista de `[epoch, open, high, low, close]`.
 
 Saida: 0 = ok, 1 = erro de rede/dados, 2 = argumentos invalidos.
 
-Status honesto (06/12/2026): o download NAO foi validado ao vivo a
-partir desta VM — a Deriv REST nao tem endpoint de candles (404) e o
-WebSocket devolve HTTP 520 daqui (egress bloqueado, nao e problema de
-app_id). O primeiro download real tem que rodar de um ambiente com
-acesso WebSocket a Deriv (PC da recepcao / Cloud Shell / maquina do
-usuario). Aqui ele e validado com WebSocket mockado nos testes.
+Endpoint: o WebSocket publico do motor (sem app_id, so leitura de dados de
+mercado). O endpoint antigo ws.derivws.com/websockets/v3 devolve HTTP 520.
+O publico devolve no maximo ~1400 candles por request, entao a paginacao
+anda pra tras ate cobrir `dias`. O primeiro candle de uma pagina pode vir
+desalinhado (parcial) e e descartado. Buraco so e aceito se for fechamento
+de fim de semana do forex (regra estrita em `_buraco_fim_de_semana`);
+qualquer outro buraco e erro.
 
 Fail-closed: qualquer falha de rede ou resposta invalida e erro claro;
 NUNCA se inventa candle. Arquivo local invalido tambem e erro, nunca
@@ -29,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import datetime
 import json
 import math
 import os
@@ -40,8 +42,7 @@ from websockets.asyncio.client import connect
 
 from engine.backtest.job import PARES_25
 
-WS_URL = ('wss://ws.derivws.com/websockets/v3'
-          '?app_id=34YSM5ltRRCowl5WA0J7w')  # App-ID registrado "Omni Day Trade"
+WS_URL = 'wss://api.derivws.com/trading/v1/options/ws/public'  # publico do motor
 GRANULARIDADE_S = 900  # M15
 COUNT_MAX = 5000  # maximo por request do ticks_history
 DIAS_PADRAO = 182  # ~6 meses corridos (~12.500 candles uteis: forex fecha fds)
@@ -60,11 +61,50 @@ def _numero(v):
     return type(v) in (int, float) and math.isfinite(v)
 
 
+def _segundos_da_semana(epoch):
+    """Segundos desde a segunda 00:00 UTC da semana do epoch."""
+    t = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc)
+    return t.weekday() * 86400 + t.hour * 3600 + t.minute * 60 + t.second
+
+
+def _buraco_fim_de_semana(ultimo, proximo):
+    """True so se o buraco entre dois candles e um fim de semana do forex.
+
+    Regra estrita (UTC): o buraco comeca (ultimo + 900) na sexta entre
+    20:00 e 22:00, termina (proximo) entre domingo 20:00 e segunda 01:00
+    e dura de 46 h a 52 h. Qualquer outro buraco (feriado, queda, meio de
+    semana) NAO e fim de semana.
+    """
+    inicio = ultimo + GRANULARIDADE_S
+    duracao = proximo - inicio
+    if not 46 * 3600 <= duracao <= 52 * 3600:
+        return False
+    s_ini = _segundos_da_semana(inicio)
+    s_fim = _segundos_da_semana(proximo)
+    if not 4 * 86400 + 20 * 3600 <= s_ini <= 4 * 86400 + 22 * 3600:
+        return False
+    return s_fim >= 6 * 86400 + 20 * 3600 or s_fim <= 3600
+
+
+def resumo_candles(rows):
+    """Resumo de candles ja validados: n, primeiro, ultimo, buracos.
+
+    `fins_de_semana` conta os buracos de fim de semana aceitos;
+    `outros_buracos` e sempre 0 (qualquer outro buraco e erro).
+    """
+    rows = valida_candles(rows)
+    fins = sum(1 for a, b in zip(rows, rows[1:])
+               if b[0] - a[0] != GRANULARIDADE_S)
+    return {'n': len(rows), 'primeiro': rows[0][0], 'ultimo': rows[-1][0],
+            'fins_de_semana': fins, 'outros_buracos': 0}
+
+
 def valida_candles(rows):
     """Valida lista de [epoch, o, h, l, c] M15; erro em vez de ignorar.
 
     Regras: nao vazia; epochs inteiros, multiplos de 900, estritamente
-    crescentes com passo exato de 900 (sem duplicata nem buraco);
+    crescentes com passo de 900 (sem duplicata; buraco so se for fim de
+    semana do forex);
     OHLC finitos com high >= max(open, close) >= min(open, close) >= low.
     Devolve a lista normalizada (listas de [int, float x4]).
     """
@@ -82,8 +122,9 @@ def valida_candles(rows):
         if anterior is not None:
             if epoch <= anterior:
                 raise ValueError('vela_duplicada_ou_desordenada')
-            if epoch - anterior != GRANULARIDADE_S:
-                raise ValueError('buraco_nas_velas')
+            if epoch - anterior != GRANULARIDADE_S \
+                    and not _buraco_fim_de_semana(anterior, epoch):
+                raise ValueError('buraco_fora_de_fim_de_semana')
         if not all(_numero(v) for v in (o, h, l, c)):
             raise ValueError('ohlc_invalido')
         if not (h >= max(o, c) and l <= min(o, c) and h >= l):
@@ -149,6 +190,8 @@ async def _pagina(ws, symbol, end, count):
                         r['close']])
         except (KeyError, TypeError, ValueError) as exc:
             raise ValueError('vela_invalida') from exc
+    if out and out[0][0] % GRANULARIDADE_S != 0:
+        out = out[1:]  # primeiro candle parcial, desalinhado
     return out
 
 
@@ -159,8 +202,8 @@ async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
     Paginas de ate `count` candles; cada pagina seguinte usa
     `end = epoch_mais_antigo - 900` (sem sobreposicao, sem buraco — a
     continuidade e validada no conjunto final). Para quando o candle
-    mais antigo cobre `dias` ou a Deriv devolve menos que `count`
-    (fim do historico). `conectar` e o `connect` do websockets
+    mais antigo cobre `dias`; pagina sem avanco e erro. `conectar` e o
+    `connect` do websockets
     (injetavel nos testes); `agora` e o epoch de referencia.
     """
     if symbol not in PARES_25:
@@ -173,12 +216,12 @@ async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
     todas = []
     fim = end
     primeira = True
-    max_paginas = (dias * 86400) // (count * GRANULARIDADE_S) + 2
+    limite = None
+    max_paginas = (dias * 86400) // (GRANULARIDADE_S * 100) + 2
     for _ in range(max_paginas):
         async with conectar(WS_URL, open_timeout=25, close_timeout=5,
                             max_size=4194304) as ws:
             pagina = await _pagina(ws, symbol, fim, count)
-        n_pagina = len(pagina)  # antes do descarte do candle incompleto
         if primeira and fim == 'latest':
             pagina = pagina[:-1]  # ultimo candle incompleto, como o motor
         primeira = False
@@ -186,7 +229,10 @@ async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
             raise ValueError('sem_velas')
         todas.extend(pagina)
         mais_antigo = min(r[0] for r in pagina)
-        if mais_antigo <= alvo or n_pagina < count:
+        if limite is not None and mais_antigo >= limite:
+            raise ValueError('paginacao_sem_avanco')
+        limite = mais_antigo
+        if mais_antigo <= alvo:
             break
         fim = mais_antigo - GRANULARIDADE_S
     else:
@@ -242,6 +288,11 @@ def main(argv=None) -> int:
         return 1
     for s, total in n.items():
         print('candles: %s: %d velas em %s' % (s, total, args.saida))
+        r = resumo_candles(carrega_candles(args.saida, s))
+        print('candles: %s: primeiro=%d ultimo=%d fins_de_semana=%d '
+              'outros_buracos=%d' % (s, r['primeiro'], r['ultimo'],
+                                     r['fins_de_semana'],
+                                     r['outros_buracos']))
     return 0
 
 
