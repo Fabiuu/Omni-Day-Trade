@@ -76,6 +76,8 @@ _RC_STOP_OWNER = 4
 _RC_CONHECIDOS = _RC_LIMPOS | _RC_CRASH_RELIAVEL | frozenset({_RC_STOP_OWNER})
 _MAX_RELANCAMENTOS = 5
 _JANELA_TAXA_S = 600.0
+_REDE_FATIA_S = 10.0
+_REDE_LONGA_S = 1800.0
 
 
 def _resumo_rc(contagem):
@@ -1962,6 +1964,8 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             **perfil_feed(cfg)})
         anomalia_espera = False
         quedas = []
+        rede_falhas = 0
+        rede_longa_avisada = False
         episodio = 0
         piso = None  # 9d4: market_closed reagenda a borda SEM gravar terminal
         terminou_episodio = False  # v22x24: saida versionada so ENTRE episodios
@@ -2224,6 +2228,13 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                 _registra(cfg, {'evento': 'stop', 'sentinela': 'runner_rc4',
                                 'episodios': episodio})
                 return 'stop', 'stopped_by_owner'
+            if rc in _RC_LIMPOS and rede_falhas:
+                rede_falhas = 0
+                rede_longa_avisada = False
+                estado.pop('rede', None)
+                estado.pop('rede_desde', None)
+                _grava_estado(cfg, estado)
+
             if rc in _RC_LIMPOS:
                 # Driver 05:54 (9d4, gate terminal): o status JSON FINAL
                 # do arquivo EXATO do episodio (vinculado ao run_id)
@@ -2315,6 +2326,42 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                                 'returncode': rc,
                                 'crash_motivo': motivo})
                 return 'exit_after_current', []
+            # Queda de REDE (causa gravada pelo runner antes do
+            # session_failed): espera e tenta de novo, SEM limite e sem
+            # contar em quedas; nunca opera desconectado (o runner novo
+            # refaz o drain de partida). Outras causas seguem o limite.
+            if motivo.startswith('gate_reason=session_failed_rede'):
+                rede_falhas += 1
+                if rede_falhas == 1:
+                    estado['rede_desde'] = round(agora(), 3)
+                espera = 30.0 * (2 ** min(rede_falhas - 1, 10))
+                espera = min(espera, 300.0)
+                estado['rede'] = 'sem rede, tentando de novo'
+                _grava_estado(cfg, estado)
+                _desde = estado.get('rede_desde')
+                if (not rede_longa_avisada and type(_desde) in (int, float)
+                        and agora() - _desde >= _REDE_LONGA_S):
+                    rede_longa_avisada = True
+                    _registra(cfg, {'evento': 'sem_rede_longa',
+                                    'episodio': episodio,
+                                    'desde': _desde,
+                                    'segundos': round(agora() - _desde, 3)})
+                _registra(cfg, {'evento': 'sem_rede', 'episodio': episodio,
+                                'borda_alvo': alvo, 'returncode': rc,
+                                'tentativa': rede_falhas,
+                                'espera_s': espera,
+                                'estado': 'sem rede, tentando de novo'})
+                print('launcher: sem rede, tentando de novo em %.0fs'
+                      % espera, file=sys.stderr)
+                restante = espera
+                while restante > 0:
+                    fatia = min(_REDE_FATIA_S, restante)
+                    dormir(fatia)
+                    restante -= fatia
+                    if sentinela(cfg.work_root) is not None:
+                        break
+                continue
+
             # v22x36f (Driver 11:47): exit code NORMALIZADO (signed +
             # nome do sinal quando houver) e o tail do faulthandler (a
             # pilha do crash duro) junto do motivo - a anomalia RC
