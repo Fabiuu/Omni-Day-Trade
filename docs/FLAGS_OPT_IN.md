@@ -7,7 +7,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
 | ODT_ANTI_OVERFIT | - | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +1 | 5 | (sem nota) | (sem nota) |
-| ODT_APRENDIZADO_LLM | `1` | engine/application/forex_demo_relay.py, scripts/aceite_1_live_demo.py +1 | 9 | (sem nota) | (sem nota) |
+| ODT_APRENDIZADO_LLM | `1` | engine/application/forex_demo_relay.py, scripts/aceite_1_live_demo.py +1 | 10 | (sem nota) | (sem nota) |
 | ODT_APRENDIZADO_NUMERICO | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +2 | 15 | (sem nota) | (sem nota) |
 | ODT_ATLAS_CALIBRA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
 | ODT_ATLAS_MOEDAS | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
