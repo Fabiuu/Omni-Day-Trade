@@ -362,6 +362,9 @@ async def test_golden_off_byte_a_byte(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv('ODT_GOLDEN_REPLAY', '1')
     # tooling que honra SOURCE_DATE_EPOCH fica deterministico entre runs
     monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
+    # rollback explicito do item 6 (gate payout->confianca): flag OFF =
+    # legado byte-identico, o digest esperado nao muda.
+    monkeypatch.setenv('ODT_ITEM6_PAYOUT_CONF', '0')
     out_a = await _dirige_borda_fixture(tmp_path / 'a', monkeypatch, capsys)
     digest_a, _ = _digest_run(tmp_path / 'a', out_a)
     out_b = await _dirige_borda_fixture(tmp_path / 'b', monkeypatch, capsys)

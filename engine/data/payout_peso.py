@@ -77,3 +77,31 @@ def confianca_exigida(payout, *, piso):
             origem, p)
         payout = p
     return _breakeven_total(payout)
+
+
+FLAG_ITEM6 = 'ODT_ITEM6_PAYOUT_CONF'
+_VALORES_ON_ITEM6 = ('1', 'true', 'yes', 'on')
+_VALORES_OFF_ITEM6 = ('0', 'false', 'no', 'off')
+
+
+def le_flag_item6(env=None):
+    """Le a flag do gate payout->confianca exigida (item 6, aprovacao do
+    dono). Ligada por padrao (gate tighten-only, so na DEMO).
+
+    '1'/'true'/'yes'/'on' liga; '0'/'false'/'no'/'off' desliga
+    (case-insensitive). Valor invalido: recusa o valor e cai no default
+    ligado, devolvendo (True, erro) para o chamador logar o erro de forma
+    clara - a leitura da flag NUNCA derruba o ciclo (mesmo padrao da
+    flag da medicao item 11).
+    """
+    import os
+    environ = os.environ if env is None else env
+    bruto = environ.get(FLAG_ITEM6)
+    if bruto is None:
+        return True, None
+    valor = str(bruto).strip().lower()
+    if valor in _VALORES_ON_ITEM6:
+        return True, None
+    if valor in _VALORES_OFF_ITEM6:
+        return False, None
+    return True, 'flag_invalida_%s=%r' % (FLAG_ITEM6, bruto)
