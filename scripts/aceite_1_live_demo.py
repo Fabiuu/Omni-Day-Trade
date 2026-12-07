@@ -11577,7 +11577,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # issue 70 fatia 2b (criterio do dono): resultado da
             # reconciliacao do recibo perdido e o ask da proposta gravado
             # a parte para auditoria (o recibo leva o buy_price REAL).
-            'achado', 'proposal_ask',
+            'achado', 'proposal_ask', 'confianca_exigida',
             'fila_suprimidas')}
         # itens 6+11 (aprovado pelo dono): campos novos so passam nos
         # eventos novos (por nome); nenhum evento legado muda.
