@@ -463,11 +463,16 @@ LATENCIA_P95_TOTAL_ALERTA_S = 3.0  # p95 sinal->preenchimento: alerta
 LATENCIA_SEM_COLUNA_RETRY_S = 3600
 # (valor INICIAL aprovado 03/12; recalibrar com o p95 real do soak DEMO)
 # Chaves ADITIVAS do status (item 13 latencia, item 16 exposicao_moeda,
-# item 12 calibracao_estabilidade): se a base ainda nao tem a coluna
-# (PGRST204), o loop do relay refaz o upsert sem ela e lembra nos
-# offsets; volta sozinha apos a migration.
+# item 12 calibracao_estabilidade, item 9 limites de perda + real_ativo):
+# se a base ainda nao tem a coluna (PGRST204), o loop do relay refaz o
+# upsert sem ela e lembra nos offsets; volta sozinha apos a migration.
 _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
-                                'calibracao_estabilidade')
+                                'calibracao_estabilidade',
+                                'limite_perda_diaria_usd',
+                                'limite_perda_diaria_usd_pendente',
+                                'limite_perda_sessao_usd',
+                                'limite_perda_sessao_usd_pendente',
+                                'real_ativo')
 
 
 def _exposicao_moeda(db_path):

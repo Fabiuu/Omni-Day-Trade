@@ -36,6 +36,11 @@
     "latencia",
     "exposicao_moeda",
     "calibracao_estabilidade",
+    "limite_perda_diaria_usd",
+    "limite_perda_diaria_usd_pendente",
+    "limite_perda_sessao_usd",
+    "limite_perda_sessao_usd_pendente",
+    "real_ativo",
     "id"
   ],
   "condicionais_sem_coluna": {
