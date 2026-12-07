@@ -13,6 +13,7 @@ documentadas e saida 2.
 from contextlib import closing
 import argparse
 import asyncio
+import dataclasses
 import errno
 import hashlib
 import os
@@ -80,7 +81,7 @@ from engine.application.forex_demo_dispatch_ledger import stake_kw
 from engine.risk.manager import RiskManager, RiskLimits
 from engine.risk.stake_regra import stake_valido
 from engine.risk.forex_persistent_session import load_or_create_risk_context
-from engine.risk.forex_stake_cfg import abre_cfg_da_sessao
+from engine.risk.forex_stake_cfg import abre_cfg_da_sessao, avisos_limites, parse_limite_usd
 from engine.risk.forex_perda_dia import net_dia_conta, inicio_dia_brt_s
 from engine.storage.forex_operation_json import load_operation, save_operation
 from engine.orchestrator import Orchestrator
@@ -3235,6 +3236,117 @@ def _stake_config_gravar(work_root, *, ativo=None, promover=None,
     tmp.write_text(json.dumps(cfg, allow_nan=False, sort_keys=True),
                    encoding='utf-8')
     tmp.replace(caminho)
+
+
+_LIM_DIA = 'limite_perda_diaria_usd'
+_LIM_SES = 'limite_perda_sessao_usd'
+_AVISO_LIMITE = 'limite de perda menor que 1 entrada'
+
+
+def _limites_cfg_ler(work_root):
+    """item 9: odt-config.json como dict ({} se ausente/invalido). NUNCA lanca."""
+    try:
+        cfg = json.loads((Path(work_root) / 'odt-config.json').read_text(
+            encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return cfg if type(cfg) is dict else {}
+
+
+def _limite_texto_valido(valor):
+    if type(valor) is not str or not _STAKE_RE.fullmatch(valor):
+        return False
+    try:
+        return parse_limite_usd(valor) > 0
+    except Exception:
+        return False
+
+def _limites_config_gravar(work_root, chave, *, promover=None, limpar=False):
+    """item 9: atomico (.json.tmp + replace). Rele o arquivo logo antes de
+    gravar e mexe SO na chave do limite; o pendente sai sempre."""
+    caminho = Path(work_root) / 'odt-config.json'
+    cfg = _limites_cfg_ler(work_root)
+    if promover is not None:
+        cfg[chave] = promover
+    if limpar:
+        cfg.pop(chave, None)
+    cfg.pop(chave + '_pendente', None)
+    tmp = caminho.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(cfg, allow_nan=False, sort_keys=True),
+                   encoding='utf-8')
+    tmp.replace(caminho)
+
+
+def _cfg_com_limites(cfg, ses, dia):
+    """item 9: ForexCfg NOVO (frozen, nunca muta) com os avisos recalculados."""
+    avisos = tuple(a for a in cfg.avisos if a != _AVISO_LIMITE) + avisos_limites(
+        cfg.stake_usd, ses, dia)
+    return dataclasses.replace(cfg, limite_perda_sessao_usd=ses,
+                               limite_perda_diaria_usd=dia, avisos=avisos)
+
+def _forex_cfg_com_ativos(cfg, work_root):
+    """item 9 (D1): o limite ATIVO do odt-config.json vence o env; o env vale
+    sem chave ativa. Valor do arquivo que conflita com limite do OUTRO tipo no
+    env e IGNORADO (+ alerta). Sem work_root = cfg inalterado."""
+    if work_root is None:
+        return cfg
+    arq = _limites_cfg_ler(work_root)
+    atual = {_LIM_DIA: cfg.limite_perda_diaria_usd,
+             _LIM_SES: cfg.limite_perda_sessao_usd}
+    mudou = False
+    for chave, outra in ((_LIM_DIA, _LIM_SES), (_LIM_SES, _LIM_DIA)):
+        valor = arq.get(chave)
+        if not _limite_texto_valido(valor):
+            continue
+        if atual[outra] is not None:
+            _alerta_stake(work_root, 'limite de perda do arquivo ignorado '
+                          '(exclusividade com o limite do ambiente): '
+                          + chave, role='limit_watch')
+            continue
+        atual[chave] = parse_limite_usd(valor)
+        mudou = True
+    if not mudou:
+        return cfg
+    return _cfg_com_limites(cfg, atual[_LIM_SES], atual[_LIM_DIA])
+
+def _aplica_limites_pendentes(work_root, risk, *, real_conta, alerta):
+    """item 9: valida e promove limites de perda pendentes do painel.
+    Limpezas ('') primeiro. Recusa = so tira o pendente + alerta. Aplica
+    trocando risk.forex_cfg por um ForexCfg NOVO. Devolve [(chave, resultado]]."""
+    arq = _limites_cfg_ler(work_root)
+    origem = arq.get('origem')
+    chaves = [c for c in (_LIM_DIA, _LIM_SES) if (c + '_pendente') in arq]
+    chaves.sort(key=lambda c: arq[c + '_pendente'] != '')
+    saida = []
+    for chave in chaves:
+        pend = arq[chave + '_pendente']
+        outra = _LIM_SES if chave == _LIM_DIA else _LIM_DIA
+        motivo = None
+        if pend != '' and not _limite_texto_valido(pend):
+            motivo = 'formato'
+        elif real_conta and origem != 'humano':
+            motivo = 'real_sem_humano'
+        elif pend != '' and getattr(risk.forex_cfg, outra) is not None:
+            motivo = 'exclusividade'
+        if motivo is not None:
+            _limites_config_gravar(work_root, chave)
+            alerta(work_root, 'limite de perda recusado (' + motivo + '): ' + chave)
+            saida.append((chave, 'recusado_' + motivo))
+            continue
+        atual = risk.forex_cfg
+        novo = None if pend == '' else parse_limite_usd(pend)
+        dia = novo if chave == _LIM_DIA else atual.limite_perda_diaria_usd
+        ses = novo if chave == _LIM_SES else atual.limite_perda_sessao_usd
+        risk.forex_cfg = _cfg_com_limites(atual, ses, dia)
+        if pend == '':
+            _limites_config_gravar(work_root, chave, limpar=True)
+            alerta(work_root, 'limite de perda desligado: ' + chave)
+            saida.append((chave, 'limpo'))
+        else:
+            _limites_config_gravar(work_root, chave, promover=pend)
+            alerta(work_root, 'limite de perda atualizado: ' + chave + ' ' + pend)
+            saida.append((chave, 'aplicado'))
+    return saida
 
 
 def _derive_local_key(pin):
@@ -7075,7 +7187,7 @@ def _marca_news_stale(collected, symbol, now_epoch=None):
         rec['reason_code'] = _classifica_ausencia_news(symbol, now_epoch)
 
 
-def _alerta_stake(work_root, corpo):
+def _alerta_stake(work_root, corpo, role='stake_watch'):
     """v22x36f (escopo item 5): resultado da validacao do valor da
     entrada vira linha no canal Erros do motor (invalid-responses.jsonl
     -> relay -> odt_erros). NUNCA derruba o ciclo."""
@@ -7089,7 +7201,7 @@ def _alerta_stake(work_root, corpo):
         with open(destino, 'a', encoding='utf-8') as fh:
             fh.write(json.dumps(dict(
                 ts=datetime.now(timezone.utc).isoformat(),
-                role='stake_watch', model='',
+                role=role, model='',
                 body=str(corpo).replace('\n', ' ')[:4096]),
                 allow_nan=False, sort_keys=True) + '\n')
     except Exception:
@@ -11536,6 +11648,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         conn_real_leitura = None
         risk = RiskManager(RiskLimits(), journal_conn=conn, intent_conn=conn, scope=ref,
                            forex_cfg=_forex_cfg_boot())
+        risk.forex_cfg = _forex_cfg_com_ativos(risk.forex_cfg, work_root)
 
         stop_flag = {'stop': False}
         holder = {'boundary': None, 'ctx': None}
@@ -11630,11 +11743,36 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                      allow_nan=False, sort_keys=True))
                 await asyncio.sleep(20)
 
+        async def limit_watch():
+            # item 9: limites de perda pelo painel. Tarefa separada (fora do
+            # caminho de decisao do ciclo): le o odt-config.json a cada 20 s e
+            # valida/promove pendentes. Conta REAL ou duvida = fail-closed.
+            while not stop_flag['stop']:
+                try:
+                    try:
+                        real_conta = (
+                            getattr(args, 'expected_env', 'demo') == 'real'
+                            or real_config.ativo_e_valido(
+                                real_config.carregar(work_root)))
+                    except Exception:
+                        real_conta = True
+                    _aplica_limites_pendentes(
+                        work_root, risk, real_conta=real_conta,
+                        alerta=lambda wr, c: _alerta_stake(
+                            wr, c, role='limit_watch'))
+                except Exception as exc:
+                    print(json.dumps(dict(limit_watch_error=
+                                          type(exc).__name__),
+                                     allow_nan=False, sort_keys=True))
+                await asyncio.sleep(20)
+
         sentinel_task = (None if getattr(args, 'reconcile_only', False)
                          else asyncio.ensure_future(sentinel_watch()))
         ram_task = asyncio.ensure_future(ram_self_watch())
         stake_task = (None if getattr(args, 'reconcile_only', False)
                       else asyncio.ensure_future(stake_watch()))
+        limit_task = (None if getattr(args, 'reconcile_only', False)
+                      else asyncio.ensure_future(limit_watch()))
         calendar = calendar_factory()
         # Calendario oficial ECB/FOMC/BEA (gate de entrada): so com factory
         # explicita (producao); sem ela = legado, sem rede.
@@ -12152,6 +12290,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             risk = RiskManager(RiskLimits(), journal_conn=conn,
                                intent_conn=conn, scope=ref,
                                forex_cfg=_forex_cfg_boot())
+            risk.forex_cfg = _forex_cfg_com_ativos(risk.forex_cfg, work_root)
             _conta_par = ('DEMO'
                           if (auth.get('account_type') == 'demo')
                           else None)
@@ -16613,6 +16752,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             flush_saude_final(work_root)
             sentinel_task.cancel()
             ram_task.cancel()
+            if limit_task is not None:
+                limit_task.cancel()
             pump.cancel()
             relay_task.cancel()
             try:
