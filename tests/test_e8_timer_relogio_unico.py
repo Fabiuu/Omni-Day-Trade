@@ -18,17 +18,37 @@ def _linhas_cycle_log(raiz):
             if linha.strip().startswith('{')]
 
 
+def _env_mockado(monkeypatch, modo):
+    # 'baseline': sem o perfil demo96. 'real_mockado': a flag do perfil e
+    # passada, mas a confirmacao de conta DEMO esta ausente (como em REAL),
+    # entao a guarda fail-closed ignora a flag. Sem token real, sem rede,
+    # sem ordem: a sessao e a do fixture golden.
+    if modo != 'real_mockado':
+        return
+    original_run = runner.run
+
+    async def run_com_perfil(**kw):
+        kw['argv'] = list(kw['argv']) + ['--perfil-demo-96']
+        return await original_run(**kw)
+
+    monkeypatch.setattr(runner, 'run', run_com_perfil)
+    monkeypatch.setattr(runner, '_perfil_demo96_ativo',
+                        lambda args, conta_confirmada=None: False)
+
+
+@pytest.mark.parametrize('modo', ['baseline', 'real_mockado'])
 @pytest.mark.asyncio
 async def test_timer_e8_cancelando_pula_cada_borda_uma_vez_fora_do_demo96(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, modo):
     # Livelock (#194): fora do demo96 (caminho do REAL) a borda cancelada
     # pelo timer E-8 voltava ao loop. Agora cada borda cancelada vira
     # processada UMA vez, com o motivo e8_sem_sinal, e o runner avanca.
+    _env_mockado(monkeypatch, modo)
     monkeypatch.setenv('ODT_MULTI_PAR', '0')
     monkeypatch.setenv('ODT_GOLDEN_REPLAY', '1')
     monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
     monkeypatch.setattr(runner, '_teto_fallback_s', lambda *a, **k: 10 ** 9)
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError, match="'status': 'no_signal_documented'"):
         await golden._dirige_borda_fixture(tmp_path, monkeypatch, capsys)
     linhas = _linhas_cycle_log(tmp_path)
     bordas = [r['entry_s'] for r in linhas
@@ -41,6 +61,7 @@ async def test_timer_e8_cancelando_pula_cada_borda_uma_vez_fora_do_demo96(
 @pytest.mark.parametrize('resta,comprando,universo25,pronto,passou,esperado', [
     (0.0, False, True, False, False, 'espera'),
     (0.25, False, True, False, False, 'espera'),
+    (0.0, False, True, True, True, 'espera'),
     (-0.25, False, True, False, False, 'cancela'),
     (-0.25, True, True, False, False, 'reavalia'),
     (-0.25, False, False, False, False, 'reavalia'),
@@ -69,11 +90,13 @@ async def test_dispatch_pronto_no_e8_exato_compra(
         'e8_sem_sinal', 'e8_despacho_sem_compra')], linhas
 
 
+@pytest.mark.parametrize('modo', ['baseline', 'real_mockado'])
 @pytest.mark.asyncio
 async def test_dispatch_pronto_sem_compra_ate_o_limite_aborta_e_loga(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, modo):
     # Rede de seguranca: com o limite de janela da borda ja vencido para o
     # dispatch pronto, o timer aborta SEM comprar e loga o motivo.
+    _env_mockado(monkeypatch, modo)
     monkeypatch.setenv('ODT_MULTI_PAR', '0')
     monkeypatch.setenv('ODT_GOLDEN_REPLAY', '1')
     monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
@@ -85,7 +108,7 @@ async def test_dispatch_pronto_sem_compra_ate_o_limite_aborta_e_loga(
         return await original_sleep(0)
 
     monkeypatch.setattr(asyncio, 'sleep', sleep_sem_espera)
-    with pytest.raises(AssertionError):
+    with pytest.raises(AssertionError, match="'status': 'no_signal_documented'"):
         await golden._dirige_borda_fixture(tmp_path, monkeypatch, capsys)
     linhas = _linhas_cycle_log(tmp_path)
     motivos = [r for r in linhas
