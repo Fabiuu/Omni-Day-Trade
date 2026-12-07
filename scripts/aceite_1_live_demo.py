@@ -42,6 +42,11 @@ from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.storage import streak_stake
 from engine.storage import exposicao_moeda as _exp_moeda
 from engine.data.agent_learning import banda_vol_alta
+from engine.data.peso_scorecard import (
+    aplica_peso_scorecard as _aplica_peso_scorecard,
+    decisoes_scorecard as _decisoes_scorecard,
+)
+from engine.agents.evidence_scorecard import score_decisions as _score_decisions
 from engine.data.dolar_contexto_medicao import (
     le_flag_dolar_amplo_medicao, mede_dolar_contexto)
 from engine.execution.executor import install_intent_schema, _tx
@@ -2505,6 +2510,30 @@ def _aplica_fator_numerico(policy_weights, versao, work_root, contexts,
     except Exception as _exc:
         from engine.data.falha_memoria import registra_falha
         registra_falha('peso_numerico_neutro', _exc)
+        return policy_weights, versao
+
+
+def _aplica_peso_scorecard_ciclo(policy_weights, versao, conn, work_root, *,
+                                 symbol, conta, extra_symbols=None):
+    """item 5 (fiacao): multiplicador por par do scorecard (piso ativo 0,5)
+    sobre o peso de politica, DEPOIS do fator numerico. Flag
+    ODT_APRENDIZADO_LLM=1 (default OFF = policy inalterada, nenhuma funcao
+    do modulo e chamada). Peso final = base*sqrt(mult), clamp [0,5; 2,0],
+    versao igual (peso_scorecard). Fail-closed: qualquer falha = policy e
+    versao originais."""
+    if os.environ.get('ODT_APRENDIZADO_LLM') != '1':
+        return policy_weights, versao
+    try:
+        decisoes = _decisoes_scorecard(
+            conn, work_root, broker='deriv', product='options',
+            environment=conta.lower(), provenance=_prov_conta(conta),
+            extra_symbols=extra_symbols, conta=conta)
+        scores = _score_decisions(decisoes)
+        return _aplica_peso_scorecard(
+            policy_weights, versao, scores, symbol=symbol)
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('peso_scorecard_neutro', _exc)
         return policy_weights, versao
 
 
@@ -14431,6 +14460,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _pw, _wv = _aplica_fator_numerico(
                         _pw, _wv, work_root, contexts,
                         extra_symbols=extra_syms, symbol=symbol)
+                    # item 5 (fiacao): peso por par do scorecard, depois do
+                    # fator numerico (flag ODT_APRENDIZADO_LLM, default OFF).
+                    _pw, _wv = _aplica_peso_scorecard_ciclo(
+                        _pw, _wv, conn, work_root, symbol=symbol,
+                        conta=_conta_args(args), extra_symbols=extra_syms)
                     _prep_marks['prep_numerico_s'] = round(
                         monotonic() - _pm_t, 3)
                     _loop_close_t0 = monotonic()
