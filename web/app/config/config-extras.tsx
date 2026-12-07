@@ -606,21 +606,131 @@ export function StakeSection() {
   </>;
 }
 
-// ui/painel-novo: limites de perda manuais.
-// STUB — itens 30/31, sem endpoint.
+// ui/painel-novo: limites de perda manuais (item 9).
+// Sessao e diario sao mutuamente exclusivos (o motor recusa os dois
+// juntos): preencher um campo desabilita o outro; o Salvar so envia
+// um por vez. Vazio = desligado ('sem valor, sem limite'). Em REAL,
+// Salvar/Desligar pede confirmacao na tela; o comando leva origem
+// 'humano' + confirmacao_ts (o relay verifica de verdade, nao so a
+// UI). Limite menor que a stake e so um AVISO (a sessao continua; o
+// painel/log mostram 'limite de perda menor que 1 entrada') — nao
+// recusa a sessao. Canal: relay/command (sem rota local).
 export function LimitesSection() {
+  const [sessaoInput, setSessaoInput] = useState('');
+  const [diarioInput, setDiarioInput] = useState('');
+  const [sessaoAtual, setSessaoAtual] = useState<string | null>(null);
+  const [sessaoPendente, setSessaoPendente] = useState<string | null>(null);
+  const [diarioAtual, setDiarioAtual] = useState<string | null>(null);
+  const [diarioPendente, setDiarioPendente] = useState<string | null>(null);
+  const [ehRelay, setEhRelay] = useState(false);
+  const [realAtivo, setRealAtivo] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [confirmando, setConfirmando] = useState<{ kind: 'set_limite_diario' | 'set_limite_sessao'; valor: string } | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    async function ler() {
+      try {
+        const r1 = await fetch('/api/forex/relay/status', { cache: 'no-store' });
+        if (!r1.ok) return;
+        const sj = await r1.json();
+        const v = adaptRelayStatus(sj, [], 'frxEURUSD', Date.now() / 1000);
+        if (vivo && v) {
+          setEhRelay(true);
+          setSessaoAtual(v.limite_perda_sessao_usd);
+          setSessaoPendente(v.limite_perda_sessao_usd_pendente);
+          setDiarioAtual(v.limite_perda_diaria_usd);
+          setDiarioPendente(v.limite_perda_diaria_usd_pendente);
+          setRealAtivo(v.real_ativo);
+        }
+      } catch { /* sem dado do relay */ }
+    }
+    ler();
+    const id = setInterval(ler, 10000);
+    return () => { vivo = false; clearInterval(id); };
+  }, []);
+  function normalizar(v: string) { return v.trim().replace(',', '.'); }
+  function valorValido(v: string) {
+    const n = normalizar(v);
+    return /^[0-9]{1,6}(\.[0-9]{1,2})?$/.test(n) && Number(n) > 0;
+  }
+  function estadoTexto(atual: string | null, pendente: string | null) {
+    if (!ehRelay) return 'sem dado do relay';
+    if (atual) return `US$ ${atual}${pendente ? ` · validando US$ ${pendente}` : ''}`;
+    if (pendente) return `validando US$ ${pendente}`;
+    return 'sem valor, sem limite';
+  }
+  // o Salvar envia UM limite por vez (exclusividade); vazio nao envia.
+  function alvoSalvar(): { kind: 'set_limite_diario' | 'set_limite_sessao'; valor: string } | null {
+    if (sessaoInput.trim() !== '' && valorValido(sessaoInput)) return { kind: 'set_limite_sessao', valor: normalizar(sessaoInput) };
+    if (diarioInput.trim() !== '' && valorValido(diarioInput)) return { kind: 'set_limite_diario', valor: normalizar(diarioInput) };
+    return null;
+  }
+  function pedirSalvar() {
+    const alvo = alvoSalvar();
+    if (!alvo) return;
+    if (realAtivo) { setConfirmando(alvo); return; }
+    enviar(alvo.kind, alvo.valor);
+  }
+  function pedirDesligar(kind: 'set_limite_diario' | 'set_limite_sessao') {
+    if (realAtivo) { setConfirmando({ kind, valor: '' }); return; }
+    enviar(kind, '');
+  }
+  async function enviar(kind: 'set_limite_diario' | 'set_limite_sessao', valor: string) {
+    setConfirmando(null);
+    setOcupado(true); setMsg('');
+    const chave = kind === 'set_limite_diario' ? 'limite_perda_diaria_usd' : 'limite_perda_sessao_usd';
+    const rotulo = kind === 'set_limite_diario' ? 'diário' : 'da sessão';
+    try {
+      const r = await fetch('/api/forex/relay/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload: { [chave]: valor, origem: 'humano', confirmacao_ts: Math.floor(Date.now() / 1000) } }) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) {
+        setMsg(valor === '' ? `Limite ${rotulo} desligado. O motor aplica em até 20 s.` : `Limite ${rotulo} de US$ ${valor} enviado ao motor. O motor valida e aplica em até 20 s.`);
+        if (valor !== '') { if (kind === 'set_limite_diario') setDiarioInput(''); else setSessaoInput(''); }
+      } else {
+        setMsg('Falha ao enfileirar: ' + (j.detail || r.status));
+      }
+    } catch { setMsg('Sem conexão com a rota de limites.'); }
+    finally { setOcupado(false); }
+  }
+  const alvo = alvoSalvar();
+  const sessaoDesabilitada = diarioInput.trim() !== '';
+  const diarioDesabilitado = sessaoInput.trim() !== '';
   return <>
-    <div className="v7-cfg-sub"><h3>Limites de perda</h3><p>Limite da sessão e limite diário, manuais.</p></div>
+    <div className="v7-cfg-sub"><h3>Limites de perda</h3><p>Limite da sessão e limite diário, manuais. Em DEMO muda direto; REAL segue só por clique humano.</p></div>
     <div className="v7-cfg-secao">
       <div className="v7-cfg-row">
-        <div><h3>Limite de perda da sessão</h3><p>Estado atual: <b>limite de perda: DESLIGADO</b> — sem valor configurado, sem limite.</p></div>
-        <div className="v7-cfg-ctl"><input className="v7-cfg-input" type="text" placeholder="US$ por sessão" disabled aria-label="Limite de perda da sessão (sem endpoint)" /></div>
+        <div><h3>Limite de perda da sessão</h3><p>Estado atual: <b>{estadoTexto(sessaoAtual, sessaoPendente)}</b> — sem valor, sem limite.</p></div>
+        <div className="v7-cfg-ctl">
+          <input className="v7-cfg-input" value={sessaoInput} onChange={(e) => { setSessaoInput(e.target.value); if (e.target.value.trim() !== '') setDiarioInput(''); }} placeholder="US$ por sessão" inputMode="decimal" aria-label="Limite de perda da sessão em dólares" disabled={ocupado || !ehRelay || sessaoDesabilitada} />
+          {(sessaoAtual || sessaoPendente) && <button type="button" className="v7-conn-btn" disabled={ocupado || !ehRelay} onClick={() => pedirDesligar('set_limite_sessao')}>{ocupado ? 'Enviando…' : 'Desligar'}</button>}
+        </div>
       </div>
       <div className="v7-cfg-row">
-        <div><h3>Limite de perda diário</h3><p>Mesma regra da sessão: sem valor, sem limite.</p></div>
-        <div className="v7-cfg-ctl"><input className="v7-cfg-input" type="text" placeholder="US$ por dia" disabled aria-label="Limite de perda diário (sem endpoint)" /></div>
+        <div><h3>Limite de perda diário</h3><p>Estado atual: <b>{estadoTexto(diarioAtual, diarioPendente)}</b> — sem valor, sem limite.</p></div>
+        <div className="v7-cfg-ctl">
+          <input className="v7-cfg-input" value={diarioInput} onChange={(e) => { setDiarioInput(e.target.value); if (e.target.value.trim() !== '') setSessaoInput(''); }} placeholder="US$ por dia" inputMode="decimal" aria-label="Limite de perda diário em dólares" disabled={ocupado || !ehRelay || diarioDesabilitado} />
+          {(diarioAtual || diarioPendente) && <button type="button" className="v7-conn-btn" disabled={ocupado || !ehRelay} onClick={() => pedirDesligar('set_limite_diario')}>{ocupado ? 'Enviando…' : 'Desligar'}</button>}
+        </div>
       </div>
-      <p className="v7-stub">STUB (itens 30/31): limite diário e parada automática não têm endpoint — os campos estão desabilitados até o item 30/31. O valor fixo de −US$ 10 da sessão vira manual (ODT_FOREX_LIMITE_PERDA_SESSAO_USD); limite menor que a stake recusa a sessão.</p>
+      <div className="v7-cfg-row">
+        <div><h3>Salvar limite</h3><p>Sessão e diário são mutuamente exclusivos — só um pode estar ativo. Preencher um campo desabilita o outro. Para trocar de limite, desligue o atual e aguarde aplicar (até 20 s) antes de ligar o outro.</p></div>
+        <div className="v7-cfg-ctl">
+          <button type="button" className="v7-conn-btn" disabled={ocupado || !ehRelay || !alvo} onClick={pedirSalvar}>{ocupado ? 'Enviando…' : 'Salvar'}</button>
+        </div>
+      </div>
+      {!ehRelay && <p>Sem conexão com o relay — os limites só mudam pelo relay.</p>}
+      <p>Limite menor que a stake é só um aviso: a sessão continua e o painel/log mostram &apos;limite de perda menor que 1 entrada&apos; — não recusa a sessão.</p>
+      {msg && <p>{msg}</p>}
+      {confirmando && <div className="v7-cfg-secao" role="alertdialog" aria-modal="true" aria-label="Confirmar limite em REAL">
+        <h3>Confirmar em REAL</h3>
+        <p>{confirmando.valor === '' ? `Desligar o limite ${confirmando.kind === 'set_limite_diario' ? 'diário' : 'da sessão'}?` : `Definir o limite ${confirmando.kind === 'set_limite_diario' ? 'diário' : 'da sessão'} em US$ ${confirmando.valor}?`}</p>
+        <p>Você está em REAL. Só o seu clique confirma — nenhum agente ou automação muda o limite.</p>
+        <div className="v7-cfg-ctl">
+          <button type="button" className="v7-conn-btn" disabled={ocupado} onClick={() => enviar(confirmando.kind, confirmando.valor)}>{ocupado ? 'Enviando…' : 'Confirmar'}</button>
+          <button type="button" className="v7-conn-btn" disabled={ocupado} onClick={() => setConfirmando(null)}>Cancelar</button>
+        </div>
+      </div>}
     </div>
   </>;
 }
