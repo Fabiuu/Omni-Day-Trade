@@ -243,8 +243,8 @@ def test_ast_flag_e_a_primeira_guarda_da_funcao():
 def test_ponta_a_ponta_regime_vem_do_contexts_real_do_runner(
         tmp_path, monkeypatch):
     """Mesma montagem de run(): build_team com as flags do runner ->
-    _feed_contexts com 60 velas -> o regime esta em contexts (cond. do
-    Fabin) e a funcao ACHA a evidencia gravada pelo runner no regime."""
+    _feed_contexts com 60 velas -> o regime esta em contexts (condicao de
+    aceite) e a funcao ACHA a evidencia gravada pelo runner no regime."""
     from engine.agents.llm import FakeLlmClient
     from engine.agents.team import build_team
     from tests.test_v20_failover import _fake_feed_com_candles
