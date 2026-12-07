@@ -123,3 +123,61 @@ Codigo de saida: 0 = PASS, 1 = FAIL, 2 = erro de argumentos.
 - Nao opera em REAL (DEMO por construcao do launcher).
 - Nao registra segredo: `--pin`/`--pin-dpapi` sao redigidos em
   toda saida do harness.
+
+## Backtest offline (item 4)
+
+Baixa candles M15 da Deriv e roda o backtest offline sobre os dados
+locais, reutilizando a logica deterministica do motor por import
+(`engine.backtest.backtest_m15.simula_par/roda/relatorio` e
+`PAYOUT_PADRAO` TOTAL 1.75 de `engine.backtest.payout_map`). Nada da
+estrategia e copiado — pra nao divergir do motor.
+
+### Status do download (honesto, 06/12/2026)
+
+O download NAO foi validado ao vivo a partir desta VM: a Deriv REST
+nao tem endpoint de candles (POST em `/ticks_history` e variantes =
+404) e o WebSocket `wss://ws.derivws.com/websockets/v3` devolve
+HTTP 520 daqui (egress bloqueado; nao e problema de app_id). O
+primeiro download real tem que rodar de um ambiente com acesso
+WebSocket a Deriv (PC da recepcao / Cloud Shell / maquina do
+usuario). Nesta VM o download e validado com WebSocket mockado nos
+testes (`tests/analysis/test_candles.py`); nenhum candle e inventado.
+
+### Como baixar os candles
+
+```bash
+# de um ambiente com acesso WebSocket a Deriv:
+python3 analysis/candles.py --pares frxEURUSD --saida analysis/dados
+python3 analysis/candles.py --pares frxEURUSD,frxGBPUSD --saida analysis/dados --dias 182
+```
+
+Baixa via `ticks_history` (mesmo formato do motor, app_id registrado
+"Omni Day Trade"), pagina pra tras em lotes de 5000 ate cobrir ~6
+meses (~12.500 candles por par; forex fecha no fim de semana),
+descarta o ultimo candle (incompleto) e grava em
+`analysis/dados/<symbol>.json` (lista de `[epoch, open, high, low,
+close]`, escrita atomica). Falha de rede/resposta = erro claro, nunca
+dado inventado. Os dados ficam fora do git (`analysis/dados/` no
+`.gitignore`).
+
+### Como rodar o backtest
+
+```bash
+python3 analysis/backtest.py --candles analysis/dados --saida ./backtest-relatorio
+python3 analysis/backtest.py --candles analysis/dados --saida ./backtest-relatorio --pares frxEURUSD --stake 1.0
+```
+
+Escreve `relatorio.json` + `relatorio.md` em `--saida` (deterministico:
+chaves ordenadas, sem relogio). Saida 0 = ok, 1 = erro de dados,
+2 = argumentos invalidos. Regras iguais ao backtest do motor (item 6):
+entrada na abertura do candle seguinte ao sinal, expiracao de 15 min,
+payout TOTAL, stake fixo, empate de fecho = devolucao (fora da
+contagem). Metricas por par e no total: n trades, wins, losses,
+win_rate, profit_total, EV por trade, profit factor, breakeven (do
+payout) e win_rate vs breakeven.
+
+### O que esta fora
+
+Agentes LLM, Atlas e TimeMachine — igual ao backtest do motor. O
+backtest nunca escreve em agents-memory, nunca alimenta aprendizado e
+nunca toca no motor. O resultado e historico, NAO e garantia.
