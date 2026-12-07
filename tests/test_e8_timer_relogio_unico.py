@@ -148,3 +148,36 @@ def test_flag_despacho_volta_a_false_no_finally_do_pipeline():
               and any(cancela_timer(s) for s in n.finalbody)]
     assert len(finais) == 1, finais
     assert any(zera_flag(s) for s in finais[0])
+
+
+@pytest.mark.asyncio
+async def test_real_mockado_aborta_sem_compra_nao_alcanca_o_fallback(
+        tmp_path, monkeypatch, capsys):
+    # REAL mockado: o fallback forcado e escolhido por candidato com voto da
+    # borda; aqui o espiao registra toda escolha. Com o veredito
+    # aborta_sem_compra a borda nao compra e o fallback nao e consultado.
+    _env_mockado(monkeypatch, 'real_mockado')
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')
+    monkeypatch.setenv('ODT_GOLDEN_REPLAY', '1')
+    monkeypatch.setenv('SOURCE_DATE_EPOCH', '1700000000')
+    monkeypatch.setattr(runner, 'JANELA_BORDA_TOLERANCIA_S', -9)
+    original_sleep = asyncio.sleep
+    escolhas = []
+    original_escolhe = runner._escolhe_candidato_fallback
+
+    async def sleep_sem_espera(atraso, *args, **kwargs):
+        return await original_sleep(0)
+
+    def escolhe_espiao(*args, **kwargs):
+        escolhas.append(args)
+        return original_escolhe(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, 'sleep', sleep_sem_espera)
+    monkeypatch.setattr(runner, '_escolhe_candidato_fallback', escolhe_espiao)
+    with pytest.raises(AssertionError, match="'status': 'no_signal_documented'"):
+        await golden._dirige_borda_fixture(tmp_path, monkeypatch, capsys)
+    assert escolhas == [], escolhas
+    linhas = _linhas_cycle_log(tmp_path)
+    assert [r for r in linhas
+            if r.get('gate_reason') == 'e8_despacho_sem_compra'], linhas
+    assert not [r for r in linhas if r.get('result') == 'win'], linhas
