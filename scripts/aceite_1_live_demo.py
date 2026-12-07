@@ -5136,7 +5136,7 @@ def forca_pares_dry(environ, dry_dispatch, conta, symbols, entry_s):
 
 
 def _ordem_borda_ciclo(args, symbols, feeds, *, utc, monotonic,
-                       work_root=None, log_cycle=None):
+                       work_root=None, log_cycle=None, conn=None):
     """Ordem da borda do ciclo. Prioridade: par validado do DRY
     (--par-validado-dry, v22x2 Driver 00:30 - fail-closed: so o par
     validado, ausente = sem despacho) > fallback de par (v22w) >
@@ -5151,14 +5151,14 @@ def _ordem_borda_ciclo(args, symbols, feeds, *, utc, monotonic,
         return _ordem_pares_com_fallback(
             symbols, feeds, utc=utc, monotonic=monotonic,
             demo_relax_piso=bool(getattr(args, 'perfil_demo_96', False)),
-            work_root=work_root, log_cycle=log_cycle)
+            work_root=work_root, log_cycle=log_cycle, conn=conn)
     return list(symbols)
 
 
 def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                               min_payout=MIN_PAYOUT_TOTAL,
                               demo_relax_piso=False, work_root=None,
-                              log_cycle=None):
+                              log_cycle=None, conn=None):
     """v22w (decisão registrada): fallback simples de par (DEMO).
     Se o feed do par operado morrer, a borda tenta os demais pares
     candidatos com snapshot FRESCO e gross_payout comprovado >=
@@ -5178,6 +5178,26 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
         return []
     _diag_a = _diag_borda_a(candidatos, demo_relax_piso=demo_relax_piso,
                             min_payout=min_payout)
+    # itens 3+10: avaliacao par x hora EM SOMBRA - avalia, persiste
+    # tighten-only e marca; NUNCA recusa nem reordena. Atras da mesma
+    # flag do ranking (default OFF); falha = sem marca.
+    if (os.environ.get('ODT_APRENDIZADO_LLM') == '1'
+            and work_root is not None and conn is not None):
+        try:
+            from engine.data.journal_ops import ops_liquidadas
+            from engine.application.par_hora_sombra_ciclo import (
+                ciclo as _ciclo_sombra)
+            _res_sombra = _ciclo_sombra(
+                work_root, ops_liquidadas(conn), candidatos,
+                agora=utc(), payout=None)
+            candidatos = _res_sombra['candidatos']
+            if log_cycle is not None:
+                log_cycle(
+                    par_hora_sombra_marcados=sum(
+                        1 for _c in _res_sombra['candidatos']
+                        if _c.get('par_hora_sombra')))
+        except Exception:
+            pass
 
     def _alternativo_ok(c):
         return (c['feed_ok'] and c['payout'] is not None
@@ -5199,7 +5219,8 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
             and work_root is not None):
         try:
             from engine.data.forex_pair_ranking import (
-                janela_bloqueada, rank_candidates)
+                historico_com_amostra_minima, janela_bloqueada,
+                rank_candidates)
             from engine.data.pair_memory import pair_stats
             from engine.agents.analysts import _score_side
             from engine.models import Direction
@@ -5224,9 +5245,9 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                 for c in elegiveis:
                     s = c['symbol']
                     try:
-                        historico[s] = pair_stats(
-                            str(Path(work_root) / 'pair-memory'),
-                            s).get('hit_rate')
+                        historico[s] = historico_com_amostra_minima(
+                            pair_stats(
+                                str(Path(work_root) / 'pair-memory'), s))
                     except Exception:
                         historico[s] = None
                     try:
@@ -11164,6 +11185,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'par_troca_recusa_motivo', 'executadas',
             'motivo_fim', 'aguardava_settle', 'segundos_desde_borda',
             'segundos_aguardando_settle',
+            'par_hora_sombra_marcados',
         'bloqueadas', 'sombras', 'recusados', 'gate_chamadas',
             # v22x4 hotfix 9b (decisão registrada): classe + codigo engine
             # + frames basename:linha de excecao em gate de
@@ -15765,7 +15787,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # segue byte-identico.
                 _ordem_borda = _ordem_borda_ciclo(
                     args, symbols, feeds, utc=utc, monotonic=monotonic,
-                    work_root=work_root, log_cycle=log_cycle)
+                    work_root=work_root, log_cycle=log_cycle, conn=conn)
                 _forca = forca_pares_dry(
                     os.environ, bool(getattr(args, 'dry_dispatch', False)),
                     _conta_par, symbols, entry_s)
