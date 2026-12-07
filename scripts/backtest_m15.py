@@ -4,9 +4,14 @@
       [--payouts arq.json] [--payout 0.85] [--stake 1]
       [--grafico-ultimas N] [--json]
 
---coleta-publica baixa ~5000 velas M15 por par pelo WS publico da Deriv
-(read-only, sem token) e as grava SO em --candles-dir (cache proprio do
-backtest, nunca em agents-memory).
+--coleta-publica baixa ~75 dias de velas M15 por par (~5000 uteis)
+reutilizando analysis/candles.py: WS PUBLICO do motor (read-only, sem
+token; o endpoint antigo devolve HTTP 520), paginacao pra tras,
+validacao estrita e gravacao atomica. Grava SO em --candles-dir (cache
+proprio do backtest, nunca em agents-memory). Falha de coleta (rede,
+erro da corretora ou validacao): imprime o marcador
+{"status":"sem_sinal","motivo":...} e sai com codigo 3 (distinto de
+crash; NUNCA 0 - verde com falha seria silencioso).
 """
 import argparse
 import asyncio
@@ -18,23 +23,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from engine.backtest import backtest_m15 as bt  # noqa: E402
 
-WS = 'wss://ws.derivws.com/websockets/v3?app_id=1089'
+DIAS_COLETA = 75  # ~5000 velas uteis M15 (o count=5000 do coletor antigo)
+SEM_SINAL_RC = 3  # saida distinta de crash; o artefato sobe com o marcador
 
 
-async def _coleta(symbols, destino):
-    from websockets.asyncio.client import connect
-    Path(destino).mkdir(parents=True, exist_ok=True)
-    for s in symbols:
-        req = {'ticks_history': s, 'adjust_start_time': 1, 'count': 5000,
-               'end': 'latest', 'granularity': 900, 'style': 'candles'}
-        async with connect(WS, open_timeout=25, max_size=4194304) as ws:
-            await ws.send(json.dumps(req))
-            resp = json.loads(await ws.recv())
-        rows = resp.get('candles') if type(resp) is dict else None
-        if type(rows) is list and len(rows) > 201:
-            fecha = [[r['epoch'], r['open'], r['high'], r['low'], r['close']]
-                     for r in rows[:-1]]
-            (Path(destino) / ('%s.json' % s)).write_text(json.dumps(fecha))
+async def _coleta(symbols, destino, conectar=None):
+    """Coleta pelo candles.py (endpoint publico do motor, paginacao e
+    validacao estritas). Fail-closed: a primeira falha aborta tudo."""
+    from analysis import candles as dl
+    await dl.baixa_pares([s for s in symbols if s], str(destino),
+                         dias=DIAS_COLETA, conectar=conectar)
 
 
 def main(argv=None):
@@ -49,8 +47,12 @@ def main(argv=None):
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
     if a.coleta_publica:
-        asyncio.run(_coleta([s for s in a.coleta_publica.split(',') if s],
-                            a.candles_dir))
+        try:
+            asyncio.run(_coleta(a.coleta_publica.split(','), a.candles_dir))
+        except Exception as exc:
+            print(json.dumps({'motivo': type(exc).__name__,
+                              'status': 'sem_sinal'}, sort_keys=True))
+            return SEM_SINAL_RC
     payouts = None
     if a.payouts:
         try:
