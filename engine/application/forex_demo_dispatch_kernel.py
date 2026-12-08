@@ -20,6 +20,14 @@ from engine.application.forex_decision_evidence import bind_dispatch_evidence, E
 MARGEM_CORTE_1O_GUARD_MS=5000
 
 
+class _FrescorIntentExpirado(ValueError):
+    """issue 251: recusa EXATA de frescor do unknown (ledger).
+
+    Subclasse de ValueError para compatibilidade com asserts existentes;
+    permite distinguir SOMENTE a recusa de frescor de outros erros pre-send.
+    """
+
+
 class DemoDispatchKernel:
     def __init__(self,*,conn,binding,context,risk,boundary,ws,evidence_provider,session_guard,utc_ms,request_id,extra_symbols=None,cycle_id=None,price=None,
                 forex_symbols=None,corte_ms=None):
@@ -65,6 +73,8 @@ class DemoDispatchKernel:
             raise ValueError('invalid_corte_ms')
         self._corte_ms=corte_ms
         self._guard_chamadas=0
+        # issue 251: motivo da recusa pre-send (None = sem recusa registrada).
+        self.dispatch_refusal_reason=None
 
     @property
     def written(self):
@@ -124,8 +134,15 @@ class DemoDispatchKernel:
         if self._attempted:raise ValueError('dispatch_attempt_already_consumed')
         self._attempted=True
         def unknown():
-            return persist_demo_unknown(self._conn,binding=self._binding,context=self._context,risk=self._risk,now_ms=self._clock(),
+            try:
+                return persist_demo_unknown(self._conn,binding=self._binding,context=self._context,risk=self._risk,now_ms=self._clock(),
                 extra_symbols=self._extra,forex_symbols=self._forex)
+            except ValueError as exc:
+                # issue 251: SOMENTE a recusa exata de frescor (mensagem
+                # unica) vira tipo proprio; outros erros continuam intactos.
+                if exc.args==('unknown_requires_fresh_exact_intent',):
+                    raise _FrescorIntentExpirado(*exc.args) from exc
+                raise
         request=dict(buy=self._binding.proposal_id,price=self._price,req_id=self._rid)
         try:
             await self._boundary.write_once(ws=self._ws,text=json.dumps(request,sort_keys=True,separators=(',',':')),
@@ -141,6 +158,18 @@ class DemoDispatchKernel:
                 persist_demo_corte_no_buy(self._conn,binding=self._binding,context=self._context,now_ms=self._clock(),
                     extra_symbols=self._extra,forex_symbols=self._forex)
                 self._pre_send_refused=True
+            raise
+        except _FrescorIntentExpirado:
+            # issue 251: write_once marca used=True ANTES de chamar a funcao
+            # real; a recusa de frescor acontece ANTES de qualquer write
+            # (rollback no ledger). Este e o UNICO erro do caminho unknown
+            # que prova pre-send sem bytes. Resolve como corte (no-buy),
+            # registra o motivo e re-levanta (nunca engolir). Outros erros
+            # continuam no except generico (nunca no-buy).
+            persist_demo_corte_no_buy(self._conn,binding=self._binding,context=self._context,now_ms=self._clock(),
+                extra_symbols=self._extra,forex_symbols=self._forex)
+            self._pre_send_refused=True
+            self.dispatch_refusal_reason='dispatch_tardio_frescor'
             raise
         except Exception:
             # v22x18: boundary NAO usada = recusa pre-envio (nada saiu);
