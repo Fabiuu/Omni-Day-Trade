@@ -2569,6 +2569,16 @@ def _regime_do_ciclo(contexts):
     return None
 
 
+def _regime_para_selecao_3b(pk3, symbol):
+    """Item 14: regime do par para a selecao 3B (fonte pk_3b['contexts']).
+    str nao-vazia passa; qualquer outra coisa = None (sem regime, comportamento
+    byte-identico ao anterior). Valor invalido NAO e filtrado aqui: str passa
+    e o montar_candidatos/stake_final falham fechado (fail-closed)."""
+    ctx = (pk3.get('contexts') or {}).get(symbol) or {}
+    reg = ctx.get('regime')
+    return reg if (type(reg) is str and reg) else None
+
+
 def _aplica_peso_regime_ciclo(policy_weights, versao, conn, work_root, *,
                               contexts, conta, extra_symbols=None):
     """item 17 (fiacao): multiplicador por regime (agente+regime, amostra
@@ -16714,9 +16724,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                  if r.get('status') == 'available'
                                  and r.get('action') == _dir3
                                  and r.get('confidence') is not None]
-                        _sels_3b.append({'symbol': _s3, 'direction': _dir3,
-                                         'confianca': (sum(_cfs3) / len(_cfs3)
-                                                       if _cfs3 else 0.5)})
+                        _sel3 = {'symbol': _s3, 'direction': _dir3,
+                                 'confianca': (sum(_cfs3) / len(_cfs3)
+                                               if _cfs3 else 0.5)}
+                        # item 14: regime do par vai para a selecao 3B.
+                        _reg3 = _regime_para_selecao_3b(_pk3, _s3)
+                        if _reg3 is not None:
+                            _sel3['regime'] = _reg3
+                        _sels_3b.append(_sel3)
                     # Item B lote 1: tiers sobre confianca CALIBRADA.
                     # Mapa isotonico das ops 3B liquidadas: >=100 = mapa e
                     # calibrada=True; abaixo disso None = confianca BRUTA
