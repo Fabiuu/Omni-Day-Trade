@@ -107,10 +107,15 @@ def create_app(*, database_path=None, host_root=None):
     def medidor_acerto():
         # Medidor de acerto por segmento (par, hora, direcao, agente).
         # Somente leitura, fail-closed, sem alteracao de fluxo.
+        # item 2 (recortes par/hora/direcao/agente na leitura final;
+        # reuso analysis.medicao, C5).
         try:
+            from analysis.medicao import gerar_relatorio
             medidor = get_medidor(_db())
-            return medidor.ler_medidor()
-        except (sqlite3.Error, OSError, TypeError, KeyError):
+            saida = medidor.ler_medidor()
+            saida['recortes'] = gerar_relatorio(_db())
+            return saida
+        except (sqlite3.Error, OSError, TypeError, KeyError, ValueError):
             raise HTTPException(503, 'Medidor de acerto indisponivel') from None
 
     return app
