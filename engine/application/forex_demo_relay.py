@@ -561,6 +561,8 @@ def _acerto_cache(db_path, agora):
     # Reusa scripts/acerto_direcional.py (pacote7) sem mover codigo (C5).
     # db_path None/ausente = None (a UI nao mostra); falha = None com
     # fallback contado, nunca derruba o status.
+    # item 2 (recortes par/hora/direcao/agente na leitura final;
+    # reuso analysis.medicao, C5).
     chave = str(db_path)
     ant = _ACERTO_CACHE.get(chave)
     if ant is not None and 0 <= agora - ant[0] < 60:
@@ -568,6 +570,7 @@ def _acerto_cache(db_path, agora):
     out = None
     try:
         if db_path:
+            from analysis.medicao import gerar_relatorio
             from scripts.acerto_direcional import (
                 AVISO, _ro, avalia, carrega_sinais, relatorio,
                 relatorio_sombras)
@@ -579,7 +582,8 @@ def _acerto_cache(db_path, agora):
                 conn.close()
             rel = relatorio(itens)
             out = {'total': rel['total'], 'aviso': AVISO,
-                   'por_motivo_sombra_3b': sombras}
+                   'por_motivo_sombra_3b': sombras,
+                   'recortes': gerar_relatorio(str(db_path))}
             out = json.loads(json.dumps(out, allow_nan=False))
     except Exception as _e:
         _conta_fallback('acerto_direcional', _e)
