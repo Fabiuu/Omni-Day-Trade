@@ -4,6 +4,7 @@ Reuses demo_common validators and the existing REST accounts -> OTP -> exact WS
 flow. Original generic request is deliberately not exposed. No buy capability.
 """
 import asyncio
+import contextlib
 from decimal import Decimal
 import json
 import logging
@@ -277,6 +278,17 @@ class DemoReadOnlySession:
         self.__receipt=None
         self.__receipts_multi={}
         self.__lock=asyncio.Lock()
+        # Item 8: transacao de sessao. O buy (envio + leitura do recibo) e
+        # as demais operacoes pedido/resposta do socket nunca se intercalam:
+        # uma resposta de outra operacao consumia o recibo do buy.
+        self.__tx=asyncio.Lock()
+
+    @contextlib.asynccontextmanager
+    async def transacao_compra(self):
+        """Segura a transacao da sessao durante buy-send + receipt-recv.
+        Ordem de locks fixa: transacao (externo) e lock do socket (interno)."""
+        async with self.__tx:
+            yield
 
     def envios_recentes(self, janela_s=60.0) -> int:
         try:
@@ -519,7 +531,7 @@ class DemoReadOnlySession:
         return obj[kind]
 
     async def balance(self):
-        async with self.__lock:
+        async with self.__tx, self.__lock:
             try:
                 value=await self.__request({'balance':1},'balance')
                 amount=common.number(value.get('balance'))
@@ -533,7 +545,7 @@ class DemoReadOnlySession:
                 await self.__falhar(exc)
 
     async def __quote(self, *, symbol, direction, receipt, multi=False):
-        async with self.__lock:
+        async with self.__tx, self.__lock:
             try:
                 common.require(type(symbol) is str and symbol in self.__symbols and type(direction) is str
                     and direction in {'CALL','PUT'},'PROPOSAL_SCOPE')
@@ -686,7 +698,7 @@ class DemoReadOnlySession:
         if type(contract_id) is not int or isinstance(contract_id, bool) \
                 or contract_id <= 0:
             raise DemoReadOnlyError()
-        async with self.__lock:
+        async with self.__tx, self.__lock:
             try:
                 ws=self.__ws;generation=self.__generation
                 self.__guard(generation,ws)
@@ -724,7 +736,7 @@ class DemoReadOnlySession:
         TODA reconexao, pega contrato aberto que a memoria nao conhece.
         Read-only; nunca canal de buy/ordem. Retorna (raw_text, req_id),
         mesmo contrato de _profit_table_message."""
-        async with self.__lock:
+        async with self.__tx, self.__lock:
             try:
                 ws=self.__ws;generation=self.__generation
                 self.__guard(generation,ws)
@@ -761,7 +773,7 @@ class DemoReadOnlySession:
         offset local (janela de 5s e bordas do ciclo corrigidas).
         Read-only; retorna (raw_text, req_id), mesmo contrato de
         _portfolio_message."""
-        async with self.__lock:
+        async with self.__tx, self.__lock:
             try:
                 ws=self.__ws;generation=self.__generation
                 self.__guard(generation,ws)
@@ -800,7 +812,7 @@ class DemoReadOnlySession:
         canonico completo: o echo_req do broker bate com a reconstrucao do
         parser (response_correlation); sem ele, o echo minimo diverge e TODA
         reconciliacao falharia fechada contra o broker real."""
-        async with self.__lock:
+        async with self.__tx, self.__lock:
             try:
                 ws=self.__ws;generation=self.__generation
                 self.__guard(generation,ws)
