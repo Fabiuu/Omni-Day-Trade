@@ -615,3 +615,10 @@ def test_factory_do_runner_monta_clientes_com_cache_desligado(
     cliente = runner._real_llm_factory(args)
     assert cliente._clients, 'factory sem clientes'
     assert all(c._cache_enabled is False for c in cliente._clients)
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

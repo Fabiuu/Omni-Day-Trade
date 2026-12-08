@@ -134,3 +134,10 @@ async def test_excecao_generica_registra_motivo_error_sem_mensagem(tmp_path, cap
 def test_motivo_fim_terminal(outcome, deadline_atingido, em_excecao, esperado):
     assert runner._motivo_fim_terminal(
         outcome, deadline_atingido, em_excecao) == esperado
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

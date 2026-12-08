@@ -44,3 +44,10 @@ async def test_desfecho_settled_nao_se_perde_quando_callback_roda_depois(
     assert estado['armado'], 'espera dos settles nao foi exercitada'
     assert out['status'] == 'settled', out
     assert code == 0, out
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

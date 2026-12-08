@@ -225,3 +225,12 @@ def test_t7_ast_risk_manager_do_runner_recebe_o_cfg_do_env_e_o_gate_le_o_limite(
     gate = [n for n in arvore.body if isinstance(n, ast.FunctionDef)
             and n.name == '_gate_3b_motivo'][0]
     assert 'limite_perda_diaria_usd' in ast.unparse(gate)
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(request, monkeypatch):
+    # Item 8: so t3/t4/t6 pinam o legado (2a compra legitima do multi);
+    # t1/t2 exigem o multi ligado.
+    if request.node.name.startswith(
+            ('test_t3_', 'test_t4_', 'test_t6_')):
+        monkeypatch.setenv('ODT_MULTI_PAR', '0')
