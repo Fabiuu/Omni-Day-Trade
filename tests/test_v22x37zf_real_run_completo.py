@@ -434,3 +434,10 @@ async def test_real_em_db_com_binding_demo_usa_sqlite_proprio(
     con = sqlite3.connect(str(tmp_path / 'a.sqlite'))
     assert con.execute("SELECT COUNT(*) FROM order_intents").fetchone()[0] == n_demo
     con.close()
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

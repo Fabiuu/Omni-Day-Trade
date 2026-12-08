@@ -314,3 +314,10 @@ def _make_role_inputs(clock):
         return dict(events=[event], broker_market_open=True, usd_context=None,
                     max_age_s=120)
     return role_inputs
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

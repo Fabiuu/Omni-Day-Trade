@@ -1074,3 +1074,10 @@ async def test_forcado_recusado_pelo_hook_nao_compra(
             borda = linha['ts_epoch'] // 900
             exposicoes_por_borda[borda] = exposicoes_por_borda.get(borda, 0) + 1
     assert max(exposicoes_por_borda.values(), default=0) == 1, (exposicoes_por_borda, linhas)
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

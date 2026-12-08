@@ -75,3 +75,10 @@ async def test_run_real_com_limiar_baixo_compra_como_antes(
     code, buy_at, out = await zf._run(tmp_path, monkeypatch, capsys, mock)
     assert out['orders_sent'] == 1 and len(buy_at) == 1, out
     assert [b['price'] for b in mock.buys()] == [3.5]
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

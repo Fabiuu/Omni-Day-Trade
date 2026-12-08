@@ -275,6 +275,7 @@ class DemoReadOnlySession:
         self.__ultimo_trafego=None
         self.__conectado_em=None
         self.__receipt=None
+        self.__receipts_multi={}
         self.__lock=asyncio.Lock()
 
     def envios_recentes(self, janela_s=60.0) -> int:
@@ -326,6 +327,7 @@ class DemoReadOnlySession:
         self.__stopped=True
         self.__verified=None
         self.__receipt=None
+        self.__receipts_multi={}
         self.__generation+=1
         self.__event('demo_readonly_stopped')
 
@@ -372,6 +374,7 @@ class DemoReadOnlySession:
         self.__conectado_em=None
         self.__verified=None
         self.__receipt=None
+        self.__receipts_multi={}
         if owner is not None:
             try:
                 await asyncio.wait_for(owner.__aexit__(None,None,None),6)
@@ -529,7 +532,7 @@ class DemoReadOnlySession:
             except Exception as exc:
                 await self.__falhar(exc)
 
-    async def __quote(self, *, symbol, direction, receipt):
+    async def __quote(self, *, symbol, direction, receipt, multi=False):
         async with self.__lock:
             try:
                 common.require(type(symbol) is str and symbol in self.__symbols and type(direction) is str
@@ -547,7 +550,13 @@ class DemoReadOnlySession:
                     return result
                 common.require(value['id']==value['id'].strip() and len(value['id'])<=128,'PROPOSAL_ID_FORMAT')
                 handle=object()
-                self.__receipt=(handle,self.__generation,self.__ws,symbol,direction,value['id'],time.monotonic(),result)
+                item=(handle,self.__generation,self.__ws,symbol,direction,value['id'],time.monotonic(),result)
+                if multi:
+                    agora=time.monotonic()
+                    self.__receipts_multi={h:i for h,i in self.__receipts_multi.items() if 0<=agora-i[6]<=30}
+                    self.__receipts_multi[handle]=item
+                else:
+                    self.__receipt=item
                 return handle
             except asyncio.CancelledError:
                 await self.__abort();raise
@@ -560,6 +569,38 @@ class DemoReadOnlySession:
     async def _prepare_reservation_quote(self, *, symbol, direction):
         """Internal opaque handle, not a buy or a reportable proposal identifier."""
         return await self.__quote(symbol=symbol,direction=direction,receipt=True)
+
+    async def _prepare_reservation_quote_multi(self, *, symbol, direction):
+        """Aditivo (item 8): como _prepare_reservation_quote, mas guarda o recibo
+        num dicionario por handle (varios pendentes ao mesmo tempo, o consume de
+        um nao apaga o outro). Devolve (handle, recebido_mono). Nunca compra."""
+        handle=await self.__quote(symbol=symbol,direction=direction,receipt=True,multi=True)
+        item=self.__receipts_multi.get(handle)
+        common.require(item is not None and item[0] is handle,'QUOTE_RECEIPT_INVALID')
+        return handle,item[6]
+
+    def _consume_reservation_quote_multi(self, handle, *, symbol, direction, local_key, reserve, min_payout_total=None):
+        """Aditivo (item 8): consome SO o recibo deste handle (single-use, local,
+        sincrono, NUNCA rede/buy). Mesmas checagens do consume legado."""
+        item=self.__receipts_multi.pop(handle,None)
+        common.require(item is not None and item[0] is handle,'QUOTE_RECEIPT_INVALID')
+        _,generation,ws,pair,side,pid,received,summary=item
+        self.__guard(generation,ws)
+        age=time.monotonic()-received
+        common.require(0<=age<=30 and pair==symbol and side==direction,'QUOTE_RECEIPT_STALE_OR_SCOPE')
+        common.require(type(local_key) is bytes and len(local_key)>=16 and callable(reserve),'RESERVATION_BOUNDARY')
+        if min_payout_total is not None:
+            minimum=common.number(min_payout_total)
+            common.require(1<=minimum<=100 and common.number(summary['payout'])/common.number(summary['ask_price'])>=minimum,'PAYOUT_BELOW_MIN')
+        ref='dot-'+hmac.new(local_key,('deriv:'+self.__expected_env+':'+self.__pin).encode(),hashlib.sha256).hexdigest()[:32]
+        scopes={p:ref+':forex:'+p for p in (PAIRS | self.__forex)
+                if p in self.__universe}
+        scopes.update({s:ref+':synthetic_index:'+s for s in self.__extra
+                       if s in self.__universe})
+        result=reserve(pid,scopes)
+        common.require(not hasattr(result,'__await__'),'ASYNC_RESERVATION_FORBIDDEN')
+        self.__guard(generation,ws)
+        return result
 
     def _consume_reservation_quote(self, handle, *, symbol, direction, local_key, reserve, min_payout_total=None):
         """Synchronous single-use handoff to local reservation, NEVER network/buy.

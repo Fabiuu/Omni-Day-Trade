@@ -54,7 +54,7 @@ async def executar_borda_async(candidatos, ativos, *, cycle_id, calibrada,
                                kelly_apto=False, saldo=None, mult_streak=1.0,
                                limite_diario_usd=None,
                                perda_acumulada_usd=0.0, reservado_usd=0.0,
-                               max_pares=3):
+                               max_pares=3, em_fases=None):
     """Variante async de executar_borda (ligacao 3B no runner): mesmo
     plano, mesmas sombras registradas ANTES de qualquer reserva; a
     execucao segue por executar_reservas_async com o aplicador do
@@ -76,8 +76,13 @@ async def executar_borda_async(candidatos, ativos, *, cycle_id, calibrada,
             raise ValueError('registrar_sombra_invalido')
         for s in sombras:
             registrar_sombra(s)
-    execucao = await executar_reservas_async(prep['reservas'], gate=gate,
-                                             aplicar=aplicar)
+    if em_fases is not None and len(prep['reservas']) > 1:
+        from engine.application.borda_fases import executar_em_fases
+        execucao = await executar_em_fases(prep['reservas'], gate=gate,
+                                           aplicar=aplicar, **em_fases)
+    else:
+        execucao = await executar_reservas_async(prep['reservas'], gate=gate,
+                                                 aplicar=aplicar)
     return {'plano': plano['planos'], 'recusados': plano['recusados'],
             'reservas': prep['reservas'], 'sombras': sombras,
             'execucao': execucao}

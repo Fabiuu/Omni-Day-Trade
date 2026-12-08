@@ -230,3 +230,10 @@ async def test_golden_ciclo_flag_on_sem_evidencia_igual_ao_off(tmp_path, monkeyp
     assert code == 0 and out['status'] == 'settled', out
     assert out['orders_sent'] == 1
     assert len(buy_at) == 1 and E <= buy_at[0] < E + 2
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

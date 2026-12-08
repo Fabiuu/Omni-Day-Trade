@@ -95,3 +95,10 @@ async def test_demo_apos_perda_o_proximo_buy_mantem_o_stake(
     # ... e a compra seguinte saiu com o mesmo stake do config, nunca maior
     precos = [b['price'] for b in mock2.buys()]
     assert precos == [3.5], precos
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

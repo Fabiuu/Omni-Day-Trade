@@ -37,3 +37,10 @@ async def test_candles_reiniciam_no_db_demo_apos_swap(tmp_path, monkeypatch, cap
     assert len(chamadas) == 2, chamadas
     assert chamadas[0].endswith('a-real.sqlite'), chamadas
     assert chamadas[1].endswith('a.sqlite'), chamadas
+
+
+@pytest.fixture(autouse=True)
+def _item8_multi_par_off(monkeypatch):
+    # Item 8: este arquivo pina o comportamento legado (borda sem fases).
+    # O multi-par fica coberto pelos testes test_item8_*.
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')

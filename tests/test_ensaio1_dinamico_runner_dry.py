@@ -81,15 +81,18 @@ async def test_runner_real_dry_checker_aprova(tmp_path, monkeypatch, capsys):
     assert not any('buy' in q for q in requests)
     c = sqlite3.connect(db)
     assert c.execute('SELECT count(*) FROM orders').fetchone()[0] == 0
+    # Item 8 (#237): a borda de 2 contratos reserva as 2 antes do dispatch;
+    # em dry as 2 fecham resolved_no_buy (antes: so 1 intent).
     assert c.execute(
         'SELECT state,contract_id FROM order_intents').fetchall() == [
-        ('resolved_no_buy', None)]
+        ('resolved_no_buy', None), ('resolved_no_buy', None)]
     c.close()
     # atraso_s GRAVADO na linha dispatch_validated (furo 1 do Driver).
     disp = [json.loads(l) for l in
             (work / 'cycle-log.jsonl').read_text().splitlines()
             if json.loads(l).get('gate_reason') == 'dispatch_validated']
-    assert len(disp) == 1 and type(disp[0].get('atraso_s')) in (int, float)
+    # Item 8 (#237): 2 dispatch_validated na borda de 2 contratos.
+    assert len(disp) == 2 and type(disp[0].get('atraso_s')) in (int, float)
     # O simbolo do ensaio e o do par DESPACHADO (a borda vota todos os
     # pares da fila, entao ha varios sinais no banco - v22x37zz28t).
     symbol = disp[0]['symbol']

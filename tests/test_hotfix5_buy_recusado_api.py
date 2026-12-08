@@ -155,6 +155,7 @@ def _intent_states(tmp_path):
 @pytest.mark.asyncio
 async def test_buy_recusado_api_explicita_resolve_sem_compra_e_segue(
         tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')
     # Recusa EXPLICITA (InvalidtoBuy, com codigo): prova de nao-compra.
     # A borda resolve sem compra (resolved_no_buy) e o ciclo SEGUE -
     # a borda seguinte compra e liquida, sem HALT (rc 0).
@@ -188,6 +189,7 @@ async def test_buy_recusado_api_explicita_resolve_sem_compra_e_segue(
 @pytest.mark.asyncio
 async def test_buy_erro_sem_codigo_segue_ambiguo_e_para(
         tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv('ODT_MULTI_PAR', '0')
     # Erro cuja classe NAO prova a nao-compra (codigo fora do padrao
     # sanitizado -> codigo None): ambiguidade = caminho de sempre,
     # manual_review_unknown (fail-closed intacto, NUNCA vira no_buy).

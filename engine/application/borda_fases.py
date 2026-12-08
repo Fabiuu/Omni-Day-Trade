@@ -1,0 +1,185 @@
+"""Coordenador de fases da borda multi (item 8).
+
+Quando a borda aprovou mais de um contrato, cada contrato roda o tail de compra
+numa task propria e este coordenador ORDENA tres turnos, sempre na ordem de
+prioridade (indice 0 = maior confianca):
+
+  A0  cotacao (rede) de cada contrato, em serie, a partir de E - a0_antes_s;
+  A1  reserva local (gate + exposicao + intent + kernel), em serie, so depois de
+      TODAS as A0 terminarem e a partir de E - a1_antes_s (created_ms fresco);
+  B   dispatch + recibo, em serie, depois de E (a janela [E, E+5s] e checada pelo
+      proprio tail no seu turno).
+
+Nada aqui fala com rede, banco ou corretora: so ordem, relogio injetado e o
+registro das reservas para o fechamento das pendentes (resolved_no_buy) no
+chamador. Um contrato que sai por qualquer motivo chama fim(idx) e libera os
+seguintes: nenhum turno fica preso.
+"""
+
+import asyncio
+
+IDADE_MAX_PROPOSAL_S = 4.0
+A0_ANTES_S = 3.2
+A1_ANTES_S = 0.35
+
+
+class BordaFases:
+    def __init__(self, n, *, utc, sleep, entry_s, a0_antes_s=A0_ANTES_S,
+                 a1_antes_s=A1_ANTES_S, idade_max_proposal_s=IDADE_MAX_PROPOSAL_S,
+                 passo_s=0.001):
+        if type(n) is not int or isinstance(n, bool) or n < 1:
+            raise ValueError('n_invalido')
+        if not callable(utc) or not callable(sleep):
+            raise ValueError('utc_e_sleep_obrigatorios')
+        self.n = n
+        self.utc = utc
+        self.sleep = sleep
+        self.entry_s = entry_s
+        self.a0_antes_s = a0_antes_s
+        self.a1_antes_s = a1_antes_s
+        self.idade_max_proposal_s = idade_max_proposal_s
+        self.passo_s = passo_s
+        self._fim = {'a0': set(), 'a1': set(), 'b': set()}
+        self._reservas = {}
+        self._despachadas = set()
+        self.abortada = None
+
+    async def _espera_relogio(self, alvo_s):
+        while self.utc() < alvo_s:
+            await self.sleep(self.passo_s)
+
+    async def _espera_turno(self, estagio, idx):
+        while any(j not in self._fim[estagio] for j in range(idx)):
+            await self.sleep(self.passo_s)
+
+    async def a0(self, idx, fn):
+        """Turno A0: espera E - a0_antes_s e a vez; roda fn() (awaitable) e
+        libera o proximo mesmo se fn levantar."""
+        await self._espera_relogio(self.entry_s - self.a0_antes_s)
+        await self._espera_turno('a0', idx)
+        try:
+            return await fn()
+        finally:
+            self._fim['a0'].add(idx)
+
+    async def a1_inicio(self, idx):
+        """Barreira A1: todas as A0 terminadas, relogio >= E - a1_antes_s e a
+        vez deste indice. O chamador roda a reserva (sincrona) e chama a1_fim."""
+        while len(self._fim['a0']) < self.n:
+            await self.sleep(self.passo_s)
+        await self._espera_relogio(self.entry_s - self.a1_antes_s)
+        await self._espera_turno('a1', idx)
+
+    def a1_fim(self, idx):
+        self._fim['a1'].add(idx)
+
+    async def b_inicio(self, idx):
+        """Turno B: so depois que todos os A1 terminaram e os B anteriores
+        acabaram (dispatch+recibo ou saida)."""
+        while len(self._fim['a1']) < self.n:
+            await self.sleep(self.passo_s)
+        await self._espera_turno('b', idx)
+
+    def b_fim(self, idx):
+        self._fim['b'].add(idx)
+
+    def fim(self, idx):
+        """Saida de qualquer ponto: libera todos os turnos deste indice."""
+        for estagio in ('a0', 'a1', 'b'):
+            self._fim[estagio].add(idx)
+
+    def registra(self, idx, **info):
+        self._reservas.setdefault(idx, {}).update(info)
+
+    def info(self, idx):
+        return dict(self._reservas.get(idx, {}))
+
+    def aborta(self, motivo):
+        """Recusa de API nao-tempo: os contratos seguintes da borda nao compram."""
+        if self.abortada is None:
+            self.abortada = motivo
+
+    def marca_despachada(self, idx):
+        self._despachadas.add(idx)
+
+    def pendentes(self):
+        """Indices com reserva registrada (chave 'did') que nunca chegaram ao
+        dispatch: o chamador fecha cada um como resolved_no_buy."""
+        return [i for i in sorted(self._reservas)
+                if self._reservas[i].get('did') is not None
+                and i not in self._despachadas]
+
+    def proposal_velho(self, recebido_mono, agora_mono):
+        """True se a idade do proposal passou do corte local (nao envia)."""
+        return (agora_mono - recebido_mono) > self.idade_max_proposal_s
+
+    def idade_proposal_s(self, recebido_mono, agora_mono):
+        return round(agora_mono - recebido_mono, 3)
+
+
+async def reservar_em_fases(fases, idx, *, quote, gate, exposicao, reserva):
+    """Fases A0 e A1 de UM contrato. quote: callable sem args que devolve um
+    awaitable (cotacao). gate: () -> motivo|None. exposicao: () -> (bool, motivo).
+    reserva: (cotacao) -> result (sincrono). Devolve (status, motivo, result,
+    cotacao) com status 'ok' | 'gate' | 'exposicao'. O A1 do contrato sempre
+    termina (finally) para nao prender os seguintes."""
+    cot = await fases.a0(idx, quote)
+    await fases.a1_inicio(idx)
+    try:
+        motivo = gate()
+        if motivo is not None:
+            return ('gate', motivo, None, cot)
+        permitido, motivo_exp = exposicao()
+        if not permitido:
+            return ('exposicao', motivo_exp, None, cot)
+        return ('ok', None, reserva(cot), cot)
+    finally:
+        fases.a1_fim(idx)
+
+
+async def executar_em_fases(reservas, *, gate, aplicar, utc, sleep, entry_s,
+                            fechar_pendentes):
+    """Borda multi (N>1): um aplicar por contrato, TODOS em paralelo, mas a
+    ordem real e imposta por BordaFases (A0 em serie, A1 em serie, B em
+    serie, por prioridade = ordem de reservas). aplicar(r, fase) recebe
+    fase=dict(fases, idx, gate). Qualquer saida de um contrato o libera.
+    fechar_pendentes(fases) (sincrono) roda SEMPRE no fim. Retorna o mesmo
+    formato de executar_reservas_async."""
+    if not callable(gate) or not callable(aplicar) or not callable(fechar_pendentes):
+        raise ValueError('gate_aplicar_fechar_obrigatorios')
+    fases = BordaFases(len(reservas), utc=utc, sleep=sleep, entry_s=entry_s)
+
+    async def _um(idx, r):
+        try:
+            await aplicar(r, dict(fases=fases, idx=idx, gate=gate))
+        finally:
+            fases.fim(idx)
+
+    _tasks = []
+    try:
+        _tasks = [asyncio.ensure_future(_um(i, r))
+                  for i, r in enumerate(reservas[:-1])]
+        try:
+            _ult = await _um(len(reservas) - 1, reservas[-1])
+        except asyncio.CancelledError:
+            for _t in _tasks:
+                _t.cancel()
+            raise
+        except Exception as _exc_ult:
+            _ult = _exc_ult
+        res = list(await asyncio.gather(*_tasks, return_exceptions=True)) + [_ult]
+    finally:
+        fechar_pendentes(fases)
+    erro = next((x for x in res if isinstance(x, BaseException)), None)
+    if erro is not None:
+        raise erro
+    executadas = []
+    bloqueadas = []
+    for i, r in enumerate(reservas):
+        motivo = fases.info(i).get('bloqueio')
+        if motivo is None:
+            executadas.append(r)
+        else:
+            bloqueadas.append({'reserva': r, 'motivo': motivo})
+    return {'executadas': executadas, 'bloqueadas': bloqueadas,
+            'gate_chamadas': len(reservas)}

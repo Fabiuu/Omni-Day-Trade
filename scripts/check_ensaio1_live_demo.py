@@ -305,7 +305,8 @@ def _parse_cycle_id(cycle_id, symbol):
     return ancora, borda
 
 
-def _verifica_ciclo(work_root, clog, dec, sinal, symbol, motivos):
+def _verifica_ciclo(work_root, clog, dec, sinal, symbol, motivos,
+                    disp_par=None):
     """Cycle_id REAL da linha dispatch_validated, cruzada com a borda, o
     epoch da reserva (ANTES da borda) e a linha aprovada do sinal.
     Devolve a cycle_id validada ou None."""
@@ -325,6 +326,10 @@ def _verifica_ciclo(work_root, clog, dec, sinal, symbol, motivos):
     disp = [l for l in clog
             if type(l) is dict and l.get('approved') is True
             and l.get('gate_reason') == 'dispatch_validated']
+    if disp_par is not None:
+        # Item 8 (#237): dry com N pares na borda - 1 dispatch_validated
+        # POR par; duplicata no MESMO par segue reprovando abaixo.
+        disp = [l for l in disp if l.get('symbol') == disp_par]
     if not disp:
         motivos.append('dispatch_validated_ausente')
         return None
@@ -807,8 +812,17 @@ def _verifica_dry(work_root, db_path, saida, st, *, symbol, pin):
     disp_linhas = [l for l in clog or []
                    if type(l) is dict and l.get('approved') is True
                    and l.get('gate_reason') == 'dispatch_validated']
-    par_disp = (disp_linhas[0].get('symbol')
-                if len(disp_linhas) == 1 else None)
+    pares_disp = [l.get('symbol') for l in disp_linhas]
+    if len(disp_linhas) == 1:
+        par_disp = pares_disp[0]
+    elif len(disp_linhas) > 1 and symbol in pares_disp:
+        # Item 8 (#237): N pares na borda, 1 dispatch_validated por par.
+        par_disp = symbol
+    else:
+        par_disp = None
+    if len(set(pares_disp)) != len(pares_disp):
+        # duplicata no MESMO par reprova sempre.
+        motivos.append('dispatch_validated_multiplo')
     dec = None
     sinal = None
     for d, sinal_d, par_d in decs:
@@ -819,24 +833,40 @@ def _verifica_dry(work_root, db_path, saida, st, *, symbol, pin):
     if banco['ordens']:
         motivos.append('dry_com_ordem')
     intents = banco['intents']
-    if len(intents) != 1:
+    # Item 8 (#237): N = pares DISTINTOS despachados na borda, 1 intent
+    # por par (zero ordem em dry). Duplicata no MESMO par nao conta.
+    n_disp = len(set(pares_disp)) if disp_linhas else 1
+    if len(intents) != n_disp:
         motivos.append('dry_intents_diferente_de_1')
     else:
-        it = intents[0]
-        if it['state'] != 'resolved_no_buy' or it['contract_id'] is not None:
-            motivos.append('dry_intent_nao_resolvida')
-        if dec is not None and it['decision_id'] != dec['id']:
-            motivos.append('intent_nao_ligada_a_decisao')
-        if pin is not None:
-            esperado = account_ref_esperado(pin)
-            escopo = it['scope']
-            if type(escopo) is not str \
-                    or escopo != esperado + ':' + _escopo_ns(symbol) + ':' \
-                    + symbol:
-                motivos.append('conta_despacho_diverge_do_pin')
+        par_por_decisao = {d_['id']: p_ for d_, _s, p_ in decs}
+        decisoes_vistas = set()
+        for it in intents:
+            if it['state'] != 'resolved_no_buy' \
+                    or it['contract_id'] is not None:
+                motivos.append('dry_intent_nao_resolvida')
+            if n_disp == 1:
+                if dec is not None and it['decision_id'] != dec['id']:
+                    motivos.append('intent_nao_ligada_a_decisao')
+                par_it = symbol
+            else:
+                par_it = par_por_decisao.get(it['decision_id'])
+                if (par_it is None or par_it not in pares_disp
+                        or it['decision_id'] in decisoes_vistas):
+                    motivos.append('intent_nao_ligada_a_decisao')
+                decisoes_vistas.add(it['decision_id'])
+            if pin is not None and par_it is not None:
+                esperado = account_ref_esperado(pin)
+                escopo = it['scope']
+                if type(escopo) is not str \
+                        or escopo != esperado + ':' + _escopo_ns(par_it) \
+                        + ':' + par_it:
+                    motivos.append('conta_despacho_diverge_do_pin')
     if banco['outbox']:
         motivos.append('outbox_com_contrato_estranho')
-    ciclo_id = _verifica_ciclo(work_root, clog, dec, sinal, symbol, motivos)
+    ciclo_id = _verifica_ciclo(work_root, clog, dec, sinal, symbol, motivos,
+                               disp_par=(par_disp if len(disp_linhas) > 1
+                                         else None))
     ciclos_vistos = set()
     if ciclo_id is not None:
         ciclos_vistos.add(ciclo_id)
