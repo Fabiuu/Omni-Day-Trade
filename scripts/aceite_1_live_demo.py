@@ -10,7 +10,7 @@ reserva local, UM frame de compra via kernel+boundary, receipt, profit_table,
 settlement, memoria JSON conta=DEMO. Sem sinal em --max-minutes: recusas
 documentadas e saida 2.
 """
-from contextlib import closing
+from contextlib import closing, nullcontext
 import argparse
 import asyncio
 import dataclasses
@@ -116,6 +116,16 @@ DURATION_S = CONTRATO_DURACAO_S
 # do runner para R_100. PAIRS segue pinada e o default (sem a flag) e
 # byte-identico ao comportamento forex anterior.
 SYNTHETIC_SYMBOLS = frozenset({'R_100'})
+
+
+def _tx_compra(session):
+    """Item 8: buy-send + receipt-recv sob a transacao da sessao DEMO real;
+    sessoes de teste sem a transacao seguem sem ela (nullcontext). Checagem
+    por capacidade: testes injetam a sessao via monkeypatch no simbolo."""
+    tx = getattr(session, 'transacao_compra', None)
+    if callable(tx):
+        return tx()
+    return nullcontext()
 
 
 def _forex_cfg_boot(minimo=None, fonte_minimo=None):
@@ -13725,11 +13735,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _comprando = True
                     try:
                         _disp_t0 = monotonic()
-                        await kernel.dispatch_once()
-                        _fases['dispatch_s'] = round(
-                            monotonic() - _disp_t0, 3)
-                        orders_sent = 1
-                        raw = await session._await_incoming_message(timeout_s=RECEIPT_TIMEOUT_S)
+                        # Item 8: o envio do buy e a leitura do recibo ficam
+                        # na mesma transacao da sessao; o POC da settle de
+                        # outro contrato nao entra no meio e nao consome o
+                        # recibo.
+                        async with _tx_compra(session):
+                            await kernel.dispatch_once()
+                            _fases['dispatch_s'] = round(
+                                monotonic() - _disp_t0, 3)
+                            orders_sent = 1
+                            raw = await session._await_incoming_message(timeout_s=RECEIPT_TIMEOUT_S)
                         receipt = kernel.record_buy_receipt(raw)
                         _compras_borda += 1
                         persist_evidence(receipt=json.loads(raw))

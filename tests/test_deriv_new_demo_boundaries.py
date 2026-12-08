@@ -137,7 +137,9 @@ def test_allowlist_no_public_generic_transport_or_buy():
     # nem buy. Lista exata mantida: qualquer outro publico segue falhando.
     # v22x37c envios_recentes(window_s) = leitura local do contador da cura
     # (balde 80/min), sem chamada de API; NAO transporte generico nem buy.
-    assert public=={'stop','connect_and_verify','balance','proposal','close','stake','set_stake','socket_aberto','envios_recentes'}
+    # v22x38 item 8 (aprovado): transacao_compra() = trava de transacao da
+    # sessao: so segura o lock, nunca envia. NAO transporte generico nem buy.
+    assert public=={'stop','connect_and_verify','balance','proposal','close','stake','set_stake','socket_aberto','envios_recentes','transacao_compra'}
 
 
 def test_envios_recentes_estatico_sem_send_buy_proposal_sell():
