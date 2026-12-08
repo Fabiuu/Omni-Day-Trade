@@ -100,3 +100,83 @@ async def prepare_demo_reservation(*,enabled=False,conn=None,quote_port=None,ris
     return dict(base,status='local_intent_reserved_no_dispatch',decision_id=after.decision_id,
         evidence_digest=after.evidence_digest,needs_dispatch_and_reconciliation=True,
         risk_context=_ctx_box.get('context'))
+
+
+def _bind_multi(conn, risk, evidence_provider, extra_symbols, forex_symbols):
+    """Aditivo (item 8): mesma montagem do bind() de prepare_demo_reservation."""
+    args=evidence_provider()
+    if type(args) is not dict or 'conn' in args:
+        raise ReservationPreparationError('current_evidence_provider_required')
+    dec_id=args.get('decision_id')
+    row_stake=conn.execute('SELECT stake FROM decisions WHERE id=?',(dec_id,)).fetchone() if type(dec_id) is int else None
+    if row_stake is None:
+        raise ReservationPreparationError('persisted_decision_missing')
+    try:
+        stake=stake_de_valor(row_stake[0])
+    except ValueError:
+        raise ReservationPreparationError('invalid_stake')
+    cfg=getattr(risk,'forex_cfg',None)
+    if cfg is not None:
+        try:
+            cfg_stake=stake_de_valor(cfg.stake_usd)
+        except ValueError:
+            raise ReservationPreparationError('invalid_stake')
+        if cfg_stake!=stake:
+            raise ReservationPreparationError('stake_cfg_diverge_decisao')
+    args=dict(args,stake_usd=stake)
+    return bind_decision_evidence(conn=conn,extra_symbols=extra_symbols,
+                                  forex_symbols=forex_symbols,**args)
+
+
+async def prepare_quote_multi(*,conn=None,quote_port=None,risk=None,evidence_provider=None,
+        extra_symbols=None,forex_symbols=None):
+    """Aditivo (item 8), fase A0 da borda multi: SO a cotacao (rede) guardada no
+    dicionario de recibos por handle. NAO reserva nada, NAO cria intent. Devolve
+    dict(handle, recebido_mono, ident) onde ident identifica a decisao vinculada."""
+    if (type(quote_port) is not DemoReadOnlySession or type(risk) is not RiskManager
+            or not callable(evidence_provider)):
+        raise ReservationPreparationError('verified_local_reservation_dependencies_required')
+    before=_bind_multi(conn,risk,evidence_provider,extra_symbols,forex_symbols)
+    handle,recebido=await quote_port._prepare_reservation_quote_multi(symbol=before.symbol,direction=before.direction)
+    return dict(handle=handle,recebido_mono=recebido,
+                ident=(before.decision_id,before.signal_id,before.decision_digest,before.entry_ms),
+                symbol=before.symbol,direction=before.direction)
+
+
+def reserve_from_quote_multi(*,conn=None,quote_port=None,risk=None,evidence_provider=None,
+        local_key=None,cotacao=None,min_payout_total=Decimal('1.75'),
+        extra_symbols=None,forex_symbols=None):
+    """Aditivo (item 8), fase A1 da borda multi: bind NOVO (checked_ms fresco, o
+    created_ms da intent nasce aqui) + consume do recibo deste handle + reserva
+    local atomica, tudo sincrono (sem await). Mesmo retorno de
+    prepare_demo_reservation com persistent_risk=True."""
+    if (type(quote_port) is not DemoReadOnlySession or type(risk) is not RiskManager
+            or not callable(evidence_provider) or type(local_key) is not bytes or len(local_key)<16):
+        raise ReservationPreparationError('verified_local_reservation_dependencies_required')
+    if type(min_payout_total) is not Decimal or not min_payout_total.is_finite() or not 1<=min_payout_total<=100:
+        raise ReservationPreparationError('configured_payout_minimum_required')
+    if type(cotacao) is not dict or 'handle' not in cotacao or 'ident' not in cotacao:
+        raise ReservationPreparationError('cotacao_multi_required')
+    after=_bind_multi(conn,risk,evidence_provider,extra_symbols,forex_symbols)
+    if cotacao['ident']!=(after.decision_id,after.signal_id,after.decision_digest,after.entry_ms):
+        raise ReservationPreparationError('binding_changed_during_quote')
+    row=tuple(json.loads(after.canonical_json)['persisted_row'])
+    _ctx_box={}
+    def reserve(pid,scopes):
+        from engine.risk.forex_persistent_session import load_or_create_risk_context
+        context=load_or_create_risk_context(conn,pair_scopes=scopes,now_ms=after.checked_ms,
+            extra_symbols=extra_symbols,forex_symbols=forex_symbols)
+        _ctx_box['context']=context
+        return risk.reserve_forex_intent(conn,pair_scopes=scopes,session_start_ms=context.session_start_ms,
+            day_start_ms=after.checked_ms//86400000*86400000,symbol=after.symbol,
+            decision_id=after.decision_id,proposal_id=pid,created_ms=after.checked_ms,
+            control_session_id=context.control_session_id,expected_decision_row=row,
+            extra_symbols=extra_symbols,forex_symbols=forex_symbols,
+            expected_risk_context=context)
+    quote_port._consume_reservation_quote_multi(cotacao['handle'],symbol=after.symbol,direction=after.direction,
+        local_key=local_key,reserve=reserve,min_payout_total=min_payout_total)
+    return dict(environment='demo',execution_allowed=False,purchase_allowed=False,orders_sent=0,
+        status='local_intent_reserved_no_dispatch',decision_id=after.decision_id,
+        evidence_digest=after.evidence_digest,needs_dispatch_and_reconciliation=True,
+        risk_context=_ctx_box.get('context'))
+

@@ -60,6 +60,8 @@ from engine.ops.real_executor import RealExecutor
 from engine.ops import real_config
 from engine.ops import ciclo_preso as _ciclo_preso
 from engine.application.forex_demo_reservation import prepare_demo_reservation
+from engine.application.forex_demo_reservation import prepare_quote_multi, reserve_from_quote_multi
+from engine.application.borda_fases import reservar_em_fases
 from engine.application.dispatch_multi_ciclo import executar_borda_async
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.confidence_calibration import mapa_isotonic
@@ -11578,6 +11580,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # reconciliacao do recibo perdido e o ask da proposta gravado
             # a parte para auditoria (o recibo leva o buy_price REAL).
             'achado', 'proposal_ask', 'confianca_exigida',
+            'idade_proposal_s', 'idade_intent_s', 'ordem_borda', 'n_borda',
+            'motivo_guarda',
             'fila_suprimidas')}
         # itens 6+11 (aprovado pelo dono): campos novos so passam nos
         # eventos novos (por nome); nenhum evento legado muda.
@@ -12906,7 +12910,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                        aviso=lambda _t: print(_t, file=sys.stderr))
                          if getattr(args, 'expected_env', 'demo') != 'real' else None)
 
-                async def _tail_compra_borda(_pk=None, *, conf_3b=None):
+                async def _tail_compra_borda(_pk=None, *, conf_3b=None, fase=None):
                     nonlocal _, _comprando, _compras_borda, _t, orders_sent, orders_unknown, outcome, traded, winner_conf
                     if _pk is None:
                         _pk = _pk_atual_3b()
@@ -12949,7 +12953,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _guarda_espera = _RelogioParado()
                     while not stop_flag['stop']:
                         _agora = utc()
-                        if (_agora >= entry_s - 1.5
+                        if (_agora >= entry_s - (1.5 if fase is None else 3.7)
                                 or _guarda_espera.passo(_agora)):
                             break
                         await sleep(0.25)
@@ -13154,7 +13158,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _entries_puladas.add(entry_s)
                         return 'retry_borda'
                     # Ordem do dono: validar exposição antes de reservar; falha fecha.
-                    if _exp_moeda.le_flag_exposicao_moeda():
+                    if fase is None and _exp_moeda.le_flag_exposicao_moeda():
                         try:
                             _permitido_exp, _motivo_exp = _exp_moeda.verifica_exposicao_moeda(
                                 _db_da_conta(args.db_path,
@@ -13188,16 +13192,57 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # gate de frescor que ja existe.
                     _comprando = True
                     try:
-                        result = await prepare_demo_reservation(
-                            enabled=True, conn=conn, quote_port=session, risk=risk,
-                            evidence_provider=evidence_args, local_key=local_key,
-                            persistent_risk=True,
-                            min_payout_total=(Decimal('1')
-                                              if (_override_piso
-                                                  or _demo96_sem_veto)
-                                              else MIN_PAYOUT_TOTAL),
-                            extra_symbols=extra_syms,
-                            forex_symbols=_forex_reserva)
+                        if fase is None:
+                            result = await prepare_demo_reservation(
+                                enabled=True, conn=conn, quote_port=session, risk=risk,
+                                evidence_provider=evidence_args, local_key=local_key,
+                                persistent_risk=True,
+                                min_payout_total=(Decimal('1')
+                                                  if (_override_piso
+                                                      or _demo96_sem_veto)
+                                                  else MIN_PAYOUT_TOTAL),
+                                extra_symbols=extra_syms,
+                                forex_symbols=_forex_reserva)
+                        else:
+                            def _exposicao_fases():
+                                if not _exp_moeda.le_flag_exposicao_moeda():
+                                    return (True, None)
+                                return _exp_moeda.verifica_exposicao_moeda(
+                                    _db_da_conta(args.db_path,
+                                                 getattr(args, 'expected_env', 'demo')),
+                                    _conta_args(args), symbol, direction, True)
+                            _rm = await reservar_em_fases(
+                                fase['fases'], fase['idx'],
+                                quote=lambda: prepare_quote_multi(
+                                    conn=conn, quote_port=session, risk=risk,
+                                    evidence_provider=evidence_args,
+                                    extra_symbols=extra_syms,
+                                    forex_symbols=_forex_reserva),
+                                gate=fase['gate'],
+                                exposicao=_exposicao_fases,
+                                reserva=lambda _cot: reserve_from_quote_multi(
+                                    conn=conn, quote_port=session, risk=risk,
+                                    evidence_provider=evidence_args,
+                                    local_key=local_key, cotacao=_cot,
+                                    min_payout_total=(Decimal('1')
+                                                      if (_override_piso
+                                                          or _demo96_sem_veto)
+                                                      else MIN_PAYOUT_TOTAL),
+                                    extra_symbols=extra_syms,
+                                    forex_symbols=_forex_reserva))
+                            if _rm[0] != 'ok':
+                                _rz = ('exposicao_moeda' if _rm[0] == 'exposicao'
+                                       else re.sub(r'[^a-z_]', '_',
+                                                   str(_rm[1]).lower())[:60])
+                                refusals.record(reason=_rz)
+                                log_cycle(symbol=symbol, direction=direction,
+                                          approved=False, gate_reason=_rz,
+                                          cycle_id=cycle_id)
+                                _marca_decisao_abortada(conn, did, _rz)
+                                fase['fases'].registra(fase['idx'], bloqueio=_rz)
+                                _comprando = False
+                                return 'retry_borda'
+                            result = _rm[2]
                     except Exception as _res_exc:
                         refusals.record(reason='reservation_refused')
                         # v22x4 hotfix 9b (Driver 03:17, decisão registrada):
@@ -13224,6 +13269,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _comprando = False
                         _entries_puladas.add(entry_s)
                         return 'retry_borda'
+                    if fase is not None:
+                        fase['fases'].registra(
+                            fase['idx'], did=did, ctx=result.get('risk_context'),
+                            recebido_mono=_rm[3]['recebido_mono'])
                     traded = True
                     if _fallback_este:
                         log_cycle(symbol=symbol, direction=direction,
@@ -13467,6 +13516,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     if stop_flag['stop']:
                         outcome = 'stopped_by_owner'
                         return 'stop_borda'
+                    if fase is not None:
+                        await fase['fases'].b_inicio(fase['idx'])
                     # Achado 4 do Driver na v13 -> OPCAO B (caminho escolhido
                     # nas instrucoes do Driver em 2026-11-20): o binder mede o
                     # RECEBIMENTO do canal de candles
@@ -13597,6 +13648,51 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                   sort_keys=True, default=str),
                                        encoding='utf-8')
                         tmp.replace(evidence_path)
+                    if fase is not None:
+                        _idade_p = fase['fases'].idade_proposal_s(
+                            fase['fases'].info(fase['idx'])['recebido_mono'],
+                            monotonic())
+                        _cr_i = conn.execute(
+                            'SELECT created_ms FROM order_intents'
+                            ' WHERE decision_id=?', (did,)).fetchone()
+                        _idade_i = (None if _cr_i is None
+                                    else round((now_ms() - int(_cr_i[0])) / 1000, 3))
+                        _motivo_v = (
+                            fase['fases'].abortada
+                            if fase['fases'].abortada is not None
+                            else 'proposal_velho' if _idade_p > fase['fases'].idade_max_proposal_s
+                            else ('intent_velha' if (_idade_i is not None
+                                                     and _idade_i > 1.8)
+                                  else None))
+                        log_cycle(symbol=symbol, direction=direction,
+                                  approved=True, gate_reason='dispatch_timing',
+                                  cycle_id=cycle_id, idade_proposal_s=_idade_p,
+                                  idade_intent_s=_idade_i,
+                                  ordem_borda=fase['idx'],
+                                  n_borda=fase['fases'].n,
+                                  motivo_guarda=(_motivo_v or 'ok'))
+                        if _motivo_v is not None:
+                            refusals.record(reason=_motivo_v)
+                            _rc_v = _resolve_intent_orfa_sem_compra(
+                                conn, decision_id=did, now_ms=now_ms(),
+                                pair_scopes={s: ref + ':' + _scope_ns(s) + ':' + s
+                                             for s in symbols},
+                                extra_symbols=extra_syms,
+                                forex_symbols=_forex_reserva,
+                                risk_context=ctx)
+                            _ok_v = (_rc_v == 'resolved_no_buy')
+                            log_cycle(symbol=symbol, direction=direction,
+                                      approved=False,
+                                      gate_reason=(_motivo_v if _ok_v
+                                                   else _motivo_v + '_sem_resolucao'),
+                                      cycle_id=cycle_id)
+                            _comprando = False
+                            if not _ok_v:
+                                outcome = 'manual_review_unknown'
+                                return 'stop_borda'
+                            _marca_decisao_abortada(conn, did, _motivo_v)
+                            return 'retry_borda'
+
                     # Corte da variante (opt-in por env): checa logo antes
                     # de enviar a compra; passou do corte = nao compra.
                     if _corte_dispatch_passou(
@@ -13624,6 +13720,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # v22x37b (decisão registrada): frame de
                     # compra sai aqui; o cancelamento do E-8
                     # NUNCA pega este trecho
+                    if fase is not None:
+                        fase['fases'].marca_despachada(fase['idx'])
                     _comprando = True
                     try:
                         _disp_t0 = monotonic()
@@ -13710,6 +13808,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             if not _ok_recusa:
                                 outcome = 'manual_review_unknown'
                                 return 'stop_borda'
+                            if fase is not None:
+                                fase['fases'].aborta(
+                                    'abortado_por_sessao_invalidada'
+                                    if _recusa['codigo'] == 'InvalidContractProposal'
+                                    else 'abortado_por_recusa_api')
                             _marca_decisao_abortada(conn, did,
                                                     'buy_recusado_api')
                             _entries_puladas.add(entry_s)
@@ -13723,6 +13826,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                       approved=True,
                                       gate_reason='market_closed',
                                       **_disp_diag)
+                            if fase is not None:
+                                fase['fases'].aborta('abortado_por_recusa_api')
                             _marca_decisao_abortada(conn, did, 'market_closed')
                             _entries_puladas.add(entry_s)
                             _comprando = False  # v22x37b: fim do
@@ -16539,7 +16644,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # MESMA composicao; o match exato de scope lia a
                         # perda SEMPRE como 0 no DEMO multi-par).
                         return _gate_3b_motivo(conn, risk, ref, work_root)
-                    async def _aplicar_contrato_3b(_reserva):
+                    async def _aplicar_contrato_3b(_reserva, _fase=None):
                         # Item B lote 1: a confianca BRUTA da selecao
                         # (pre-mapa) acompanha a compra para o livro
                         # borda_confianca_3b - e ela que o mapa calibra.
@@ -16554,12 +16659,37 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             'decided_epoch': int(entry_s)}
                         await _aplicador_3b['fn'](
                             (_aprovados_borda.get(_reserva['symbol'])
-                             or {}).get('pk_3b'), conf_3b=_conf_3b)
+                             or {}).get('pk_3b'), conf_3b=_conf_3b,
+                            fase=_fase)
                     def _reg_sombra_3b(_sombra):
                         log_cycle(symbol=_sombra.get('symbol'),
                                   direction=_sombra.get('direction'), approved=False,
                                   gate_reason='sombra_regra20_3b',
                                   cycle_id=_sombra.get('cycle_id'))
+                    def _fechar_pendentes_3b(_fases):
+                        # item 8: reserva que NAO chegou ao dispatch fecha como
+                        # resolved_no_buy (so toca intent em estado 'intent').
+                        for _i3 in _fases.pendentes():
+                            _inf3 = _fases.info(_i3)
+                            try:
+                                _rc3 = _resolve_intent_orfa_sem_compra(
+                                    conn, decision_id=_inf3['did'],
+                                    now_ms=now_ms(),
+                                    pair_scopes={s: ref + ':' + _scope_ns(s) + ':' + s
+                                                 for s in symbols},
+                                    extra_symbols=extra_syms,
+                                    forex_symbols=_forex_reserva,
+                                    risk_context=_inf3.get('ctx'))
+                            except Exception:
+                                _rc3 = 'falha'
+                            if _rc3 == 'resolved_no_buy':
+                                refusals.record(reason='pendente_fechada_borda')
+                                log_cycle(approved=False,
+                                          gate_reason='pendente_fechada_borda',
+                                          cycle_id='borda3b:%d' % entry_s)
+                            elif _rc3 == 'falha':
+                                print('pendente_borda: intent nao fechada',
+                                      file=sys.stderr)
                     _sels_3b = []
                     for _s3 in _staged_3b:
                         _pk3 = (_aprovados_borda.get(_s3) or {}).get('pk_3b') or {}
@@ -16583,7 +16713,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         cycle_id='borda3b:%d' % entry_s,
                         calibrada=_mc3['calibrada'],
                         gate=_gate_3b, aplicar=_aplicar_contrato_3b,
-                        registrar_sombra=_reg_sombra_3b, max_pares=3)
+                        registrar_sombra=_reg_sombra_3b, max_pares=3,
+                        em_fases=dict(utc=utc, sleep=sleep, entry_s=entry_s,
+                                      fechar_pendentes=_fechar_pendentes_3b))
                     if _out_3b['execucao']['executadas']:
                         traded = True
                     # Regra 20 (Quadro + assistente): recusado

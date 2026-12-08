@@ -24,7 +24,7 @@ def _abre_ro(db_path):
     return conn
 
 
-def _mapa_exposicao(conn, conta):
+def _mapa_exposicao(conn, conta, incluir_intent=False):
     """Exposicao liquida por moeda a partir das ordens abertas.
 
     Conta apenas ordens abertas (bought_unrecorded, bought), por conta
@@ -33,12 +33,12 @@ def _mapa_exposicao(conn, conta):
     nada e nao aparece na tela).
     """
     rows = conn.execute(
-        'SELECT i.contract_id, s.symbol, d.direction '
-        'FROM order_intents i '
-        'JOIN decisions d ON d.id=i.decision_id '
-        'JOIN signals s ON s.id=d.signal_id '
-        'WHERE i.state IN (\'bought_unrecorded\',\'bought\') '
-        'AND d.conta=? AND s.conta=?',
+        ('SELECT i.contract_id, s.symbol, d.direction '
+         'FROM order_intents i '
+         'JOIN decisions d ON d.id=i.decision_id '
+         'JOIN signals s ON s.id=d.signal_id '
+         'WHERE i.state IN (\'bought_unrecorded\',\'bought\'%s) '
+         'AND d.conta=? AND s.conta=?') % (',\'intent\'' if incluir_intent else ''),
         (conta, conta)
     ).fetchall()
 
@@ -86,7 +86,7 @@ def exposicao_atual(db_path, conta):
             conn.close()
 
 
-def verifica_exposicao_moeda(db_path: str, conta: str, symbol: str, direcao: str):
+def verifica_exposicao_moeda(db_path: str, conta: str, symbol: str, direcao: str, incluir_intent: bool = False):
     """Verifica exposição por moeda com direção.
     
     Args:
@@ -124,7 +124,7 @@ def verifica_exposicao_moeda(db_path: str, conta: str, symbol: str, direcao: str
     conn = None
     try:
         conn = _abre_ro(db_path)
-        exposicao = _mapa_exposicao(conn, conta)
+        exposicao = _mapa_exposicao(conn, conta, incluir_intent)
 
         # Verifica conflito com a nova ordem
         # Bloqueia apenas se a nova ordem criaria exposição != 0 em moeda que já tem exposição != 0
