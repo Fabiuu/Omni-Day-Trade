@@ -6,7 +6,7 @@ Callers must keep account, source, quote and STOP checks at actual write too.
 import re
 from dataclasses import dataclass,field
 from decimal import Decimal
-from engine.execution.executor import _tx,_db_path,require_intent_schema
+from engine.execution.executor import _tx,_db_path,require_intent_schema,slot_intent_key
 from engine.risk.forex_persistent_session import PersistentRiskContext,require_risk_context_in_tx
 from engine.risk.forex_control import observe_net,MS_PER_DAY
 from engine.risk.forex_streak import _state,_time,VALID_SYMBOLS
@@ -113,7 +113,12 @@ def snapshot_reserved_demo_intent(conn,*,context,symbol,decision_row,proposal_id
     with _tx(conn):
         scopes=_context(conn,context);_decision(conn,decision_row,stake_usd=stake_usd,extra_symbols=extra_symbols,forex_symbols=forex_symbols)
         if symbol not in scopes or decision_row[2]!=symbol:raise ValueError('pair_binding_mismatch')
-        scope=scopes[symbol];key=f'{scope}:decision:{decision_row[0]}'
+        scope=scopes[symbol]
+        # Candle fix 1.1.0 (ordem do dono 13:35:04): a chave da intent e
+        # POR SLOT (par + abertura do slot) — mesma formula da reserva
+        # (risk.manager.reserve_forex_intent); a linha da decision traz
+        # s.epoch em [3] e d.duration_s em [6].
+        key=slot_intent_key(scope,decision_row[3],decision_row[6])
         row=_row(conn,key)
         if (row is None or row[:4]!=(scope,decision_row[0],proposal_id,float(stake_usd))
                 or row[5:]!=('intent',None,None) or type(row[4]) is not int
