@@ -268,3 +268,25 @@ def test_double_reserve_mesmo_slot_so_um_passa(conn):
     # O slot SEGUINTE do mesmo par segue livre (chave por slot).
     k2 = reserve(conn, decision_id=3, created_ms=DAY + 2000 + 900_000)
     assert k2 == 'eur:slot:88200'
+
+
+def test_chaves_legadas_decision_coexistem_pos_migracao(conn):
+    # Ordem do dono 14:16:01: a #291 (migracao 1.0.0 -> 1.1.0) importa
+    # historico com chaves no formato ':decision:'. No restart
+    # pos-migracao a reserva por slot CONVIVE com elas:
+    # (a) linha legada SETTLED de slot antigo NAO bloqueia a reserva do
+    #     slot novo por engano (as chaves nunca colidem — formatos
+    #     distintos, e o slot_open do slot novo e outro);
+    seed(conn, 'dot-a:forex:frxEURUSD:decision:41', scope='eur',
+         state='settled', profit='1', epoch=DAY // 1000 + 3)
+    assert reserve(conn) == 'eur:slot:87300'
+    # (b) linha legada ATIVA ('intent', pendente com contract_id NULL)
+    #     segue bloqueando o par via active_pair — a exposure le
+    #     scope+state, o FORMATO da chave e irrelevante = nao duplica.
+    seed(conn, 'dot-a:forex:frxGBPUSD:decision:42', scope='gbp',
+         state='intent')
+    with pytest.raises(ValueError, match='active_pair'):
+        reserve(conn, symbol='frxGBPUSD', decision_id=2)
+    assert conn.execute(
+        "SELECT count(*) FROM order_intents WHERE state='intent'"
+        ).fetchone()[0] == 2
