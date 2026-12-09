@@ -16,6 +16,7 @@ import { pulaRotasLocais } from '../lib/fonte-painel';
 // fetch/hooks/handlers/endpoints; so HTML/CSS/layout mudam. Tudo que
 // nao esta na imagem foi para a engrenagem (/config).
 import { adaptRelayStatus, adaptRelayTrades, adaptRelayCandles, placarBreakeven, limiteDiarioEstado, redeEstado } from '../lib/relay-painel';
+import { isAbstainReason, rotuloAbstain } from '../lib/abstain-painel';
 import type { RecortesRelatorio } from '../lib/relay-painel';
 import VERSAO from '../lib/versao';
 import { FOREX_PARES, rotuloPar } from '../lib/forex-pares';
@@ -467,6 +468,11 @@ export default function ForexStatusPanel() {
   // A cor do numero e da COLUNA (teal na esquerda, vermelho/rosa na
   // direita), como na referencia; a direcao ao vivo segue no tooltip
   // do cartao. Rotulos (Filtro/ajuste/Indisponivel) nao tem cor.
+  // ABSTAIN (#270/#279): votante sem direcao/confianca MAS com
+  // reason_code de abstencao (lib/abstain-painel) NAO e indisponivel
+  // — e abstencao deliberada com motivo. A bolha mostra ABSTAIN e o
+  // motivo vai no tooltip do cartao. Sem dado vivo (heartbeat velho)
+  // segue Indisponível, nunca ABSTAIN de ciclo velho.
   function bolha(a:Agent, lado:'esq'|'dir'){
     const obs=observed&&a.status==='observed';
     if(a.role==='gate')return <span className="v7-agente-bolha">Filtro</span>;
@@ -474,6 +480,7 @@ export default function ForexStatusPanel() {
     if(a.role==='filter')return <span className="v7-agente-bolha">Filtro</span>;
     if(obs&&typeof a.confidence==='number')return <span className={'v7-agente-bolha num '+(lado==='esq'?'esq':'dir')}>{a.confidence.toFixed(2)}</span>;
     if(obs&&a.direction)return <span className={'v7-agente-bolha num '+(lado==='esq'?'esq':'dir')}>—</span>;
+    if(a.role==='vote'&&observed&&isAbstainReason(a.reason_code))return <span className="v7-agente-bolha">ABSTAIN</span>;
     return <span className="v7-agente-bolha">Indisponível</span>;
   }
   function cartaoAgente(id:string,lado:'esq'|'dir'){
@@ -489,7 +496,7 @@ export default function ForexStatusPanel() {
     const obs=observed&&a.status==='observed';
     const titulo=[a.name,
       obs&&a.direction?`${a.direction}${typeof a.confidence==='number'?' · '+a.confidence.toFixed(2):''}`:null,
-      obs&&a.reason_code?`motivo: ${a.reason_code}`:null,
+      a.role==='vote'&&observed&&isAbstainReason(a.reason_code)?`abstain: ${rotuloAbstain(a.reason_code)}`:obs&&a.reason_code?`motivo: ${a.reason_code}`:null,
       a.peso!=null?`peso ${a.peso}`:null].filter(Boolean).join(' · ');
     return <article key={a.id} className={'v7-agente v7-glass'+(lado==='dir'?' dir':'')} title={titulo}>
       {lado==='esq'?<>{ico}{txt}{bolha(a,lado)}</>:<>{bolha(a,lado)}{txt}{ico}</>}

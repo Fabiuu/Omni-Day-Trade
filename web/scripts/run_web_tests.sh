@@ -24,5 +24,6 @@ $T lib/credencial-leitura.ts --outDir /tmp/cred-build
 $T lib/frescor-painel.ts --outDir /tmp/frescor-build
 $T lib/fonte-painel.ts --outDir /tmp/fonte-painel-build
 $T lib/halt-painel.ts --outDir /tmp/halt-painel-build
+$T lib/abstain-painel.ts --outDir /tmp/abstain-painel-build
 $T lib/modo-real.ts --outDir /tmp/modo-real-build
 node --test tests/*.test.mjs
