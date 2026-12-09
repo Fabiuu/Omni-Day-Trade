@@ -1,12 +1,17 @@
 """update1: o export estatico do painel (instalado) exclui /mercado-preview.
 
 Prova ESTATICA: a pagina e exclusiva do deploy Vercel preview (notFound()
-fora de VERCEL_ENV=preview). O dynamic e condicional (0ee55c9b, rotina
+fora de VERCEL_ENV=preview). O dynamic era condicional (0ee55c9b, rotina
 registrada no mapa): PAINEL_EXPORT=1 -> force-static (o output:'export'
-do build estatico nao aceita force-dynamic); na Vercel segue
-force-dynamic byte-identica. A exclusao do build (43f7718c) permanece
-como cinto-e-suspensorios: sem ela o payload levaria uma pagina so de
-preview (run 46461717621, 30/11).
+do build estatico nao aceita force-dynamic); na Vercel seguia
+force-dynamic byte-identica. Next 15 (upgrade 15.5.28) exige literal
+estatico na config de segmento — o condicional com process.env virou
+erro de build — entao o dynamic agora e 'force-static' em todos os
+modos: o gate (VERCEL_ENV) e avaliado no build e a Vercel builda por
+deployment, entao preview renderiza e producao/export dao 404 igual
+a antes; os dados vivos vem dos client components via API. A exclusao
+do build (43f7718c) permanece como cinto-e-suspensorios: sem ela o
+payload levaria uma pagina so de preview (run 46461717621, 30/11).
 """
 from pathlib import Path
 
@@ -16,8 +21,8 @@ PAGINA = (RAIZ / 'web' / 'app' / 'mercado-preview' / 'page.tsx').read_text(encod
 
 
 def test_pagina_e_so_preview_vercel():
-    # dynamic condicional: estatico no export do painel, force-dynamic na Vercel
-    assert "export const dynamic=process.env.PAINEL_EXPORT==='1'?'force-static':'force-dynamic';" in PAGINA
+    # dynamic estatico: Next 15 exige literal estatico na config de segmento
+    assert "export const dynamic='force-static';" in PAGINA
     assert "process.env.VERCEL_ENV!=='preview'" in PAGINA
 
 

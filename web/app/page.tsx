@@ -13,7 +13,7 @@ import HomeClient from './home-client';
 
 export default async function Page() {
   if (process.env.PAINEL_EXPORT !== '1') {
-    const session = await getOwnerSessionFromCookies(cookies());
+    const session = await getOwnerSessionFromCookies(await cookies());
     if (!session) redirect('/login');
   }
   return <HomeClient />;
