@@ -61,6 +61,34 @@ def test_iscc_real_falha_levanta_com_primeira_linha(monkeypatch):
         raise AssertionError('verifica_iss aceitou iscc com rc=1')
 
 
+def test_iscc_falha_real_de_compile_com_payload_presente(monkeypatch, tmp_path):
+    # Dica do dono (04:08 09/12): rc!=0 por falha REAL de compile (a
+    # classe do #13#10: 'Unknown preprocessor directive'), NAO por
+    # payload ausente — a guarda nao pode virar falso verde quando o
+    # payload existe. O payload presente e materializado no tmp_path; o
+    # erro vem no stderr (o ramo stdout do teste acima ja e coberto).
+    payload = tmp_path / 'payload'
+    payload.mkdir()
+    (payload / 'app.txt').write_text('x', encoding='utf-8')
+    iss = tmp_path / 'ok.iss'
+    iss.write_text('[Files]\nSource: "payload\\*"; DestDir: "{app}"\n',
+                   encoding='utf-8')
+
+    class R:
+        returncode = 1
+        stdout = ''
+        stderr = 'Error on line 3: Unknown preprocessor directive\n'
+    monkeypatch.setattr('subprocess.run', lambda *a, **k: R())
+    try:
+        dry.verifica_iss(iss, iscc='iscc-falso')
+    except dry.UpdateDryError as e:
+        assert str(e) == ('iscc_falhou:Error on line 3: '
+                          'Unknown preprocessor directive')
+    else:
+        raise AssertionError(
+            'guarda virou falso verde: iscc rc=1 com payload presente')
+
+
 def test_scan_flagra_tralha_indentada(tmp_path):
     mau = tmp_path / 'mau.iss'
     mau.write_text(
