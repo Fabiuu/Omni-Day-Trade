@@ -394,13 +394,12 @@ async def test_e2e2b_borda_exata_4s_proposal_nao_dispara(
     assert len(disp) == 1, (disp, diag)
     idade = disp[0]['idade_proposal_s']
     motivo = disp[0]['motivo_guarda']
-    # Regiao da borda: o avanco calibrado pousa a idade a +-50ms de 4.0
-    # (o relogio fake tem jitter de +-~30ms no turno B1->B2; pousar
-    # EXATAMENTE em 4.000 nao e' estaticamente garantido).
-    assert abs(idade - 4.0) <= 0.05, (disp, diag)
-    # Semantica > ESTRITO na borda: a decisao da guarda TEM que ser o
-    # predicado (idade > 4.0), e a consequencia (compra ou no-buy) tem
-    # que bater com a decisao.
+    # Sem banda dura de regiao (ordem 23:52): o jitter do clock fake
+    # (observado ate ~91ms sob carga) torna |idade - nominal| <= 0.05
+    # flaky; fica o PREDICADO sobre a idade medida — a decisao da guarda
+    # TEM que ser (idade > 4.0), e a consequencia (compra ou no-buy) tem
+    # que bater com a decisao. A face dispara fica no E2E-2c (+150ms,
+    # acima do jitter observado).
     assert (motivo == 'proposal_velho') == (idade > 4.0), (disp, diag)
     intents = _intents_por_simbolo(tmp_path)
     if motivo == 'ok':
@@ -410,6 +409,36 @@ async def test_e2e2b_borda_exata_4s_proposal_nao_dispara(
     else:
         assert len(buys_req) == 1, diag
         assert intents.get('frxGBPJPY') == 'resolved_no_buy', (intents, diag)
+    assert 'intent' not in intents.values(), (intents, diag)
+    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists(), diag
+
+
+@pytest.mark.asyncio
+async def test_e2e2c_borda_4s_face_dispara_acima_do_jitter(
+        tmp_path, monkeypatch, capsys):
+    """E2E-2c (ordem 23:52): face DISPARA da borda 4.0 amostrada com
+    offset +150ms ACIMA do jitter observado (91ms): o avanco calibrado
+    0.652 + 0.150 = 0.802 pousa a idade do proposal do contrato 2 em
+    ~4.15s (> 4.0 com folga de jitter) -> a guarda TEM que disparar
+    proposal_velho: SEM buy do contrato 2, intent resolved_no_buy, sem
+    HALT, zero intent aberta. rc esperado: 4."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    code, buy_at, buys_req, out, vistos = await _run_guarda(
+        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2, avanca_no_buy_s=0.802)
+    diag = repr((set(vistos), len(buy_at), out))
+    assert code == 4 and out['status'] == 'stopped_by_owner', diag
+    assert len(buys_req) == 1, diag
+    _assert_rota_demo_fake(buys_req, SIMBOLOS2, diag)
+    clog = _clog(tmp_path)
+    disp = [r for r in clog if r.get('gate_reason') == 'dispatch_timing'
+            and r.get('symbol') == 'frxGBPJPY']
+    assert len(disp) == 1, (disp, diag)
+    idade = disp[0]['idade_proposal_s']
+    motivo = disp[0]['motivo_guarda']
+    assert idade > 4.0, (disp, diag)
+    assert (motivo == 'proposal_velho') == (idade > 4.0), (disp, diag)
+    intents = _intents_por_simbolo(tmp_path)
+    assert intents.get('frxGBPJPY') == 'resolved_no_buy', (intents, diag)
     assert 'intent' not in intents.values(), (intents, diag)
     assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists(), diag
 
@@ -480,8 +509,8 @@ async def test_e2e3b_borda_exata_1_8s_intent_nao_dispara(
     assert len(disp) == 1, (disp, diag)
     idade = disp[0]['idade_intent_s']
     motivo = disp[0]['motivo_guarda']
-    assert abs(idade - 1.8) <= 0.05, (disp, diag)
-    # Semantica > ESTRITO na borda (mesma forma do E2E-2b).
+    # Sem banda dura de regiao (ordem 23:52, mesmo motivo do E2E-2b):
+    # fica o PREDICADO sobre a idade medida.
     assert (motivo == 'intent_velha') == (idade > 1.8), (disp, diag)
     intents = _intents_por_simbolo(tmp_path)
     if motivo == 'ok':
