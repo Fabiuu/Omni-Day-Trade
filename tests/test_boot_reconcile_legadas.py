@@ -177,3 +177,154 @@ def test_boot_reconcile_candidato_aberto_ou_ambiguo_manual_review(conn):
         "SELECT count(*) FROM sqlite_master WHERE type='table'"
         " AND name='boot_reconcile_evidence'").fetchone()[0] == 0
     assert not conn.in_transaction
+
+
+class _SessaoFake:
+    """Sessao read-only minima: portfolio + profit_table na ordem."""
+
+    def __init__(self, pf, pt):
+        self._pf = pf
+        self._pt = pt
+        self.chamadas = []
+
+    async def _portfolio_message(self):
+        self.chamadas.append('portfolio')
+        return self._pf, 55
+
+    async def _profit_table_message(self, date_from=0):
+        self.chamadas.append('profit_table')
+        return self._pt, 77
+
+
+def test_gancho_runner_reconcilia_no_boot(conn):
+    # Gancho do runner (ordem do dono 14:24:37): UMA passada no startup,
+    # leituras READ-ONLY da sessao, desfecho gravado pela reconciliacao.
+    import asyncio
+    from scripts.aceite_1_live_demo import _reconcilia_boot_intents_pendentes
+    seed_legada(conn)
+    sess = _SessaoFake(portfolio_raw([]), profit_raw([VENDIDO]))
+    out = asyncio.run(_reconcilia_boot_intents_pendentes(
+        conn=conn, session=sess, now_ms=lambda: OBSERVED))
+    assert out == [dict(key=KEY, result='settled',
+                        motivo='boot_contrato_liquidado')]
+    assert sess.chamadas == ['portfolio', 'profit_table']
+    assert linha(conn)[5:7] == ('settled', 987654321)
+    # Idempotente no boot: segunda passada nao le nem escreve nada.
+    sess2 = _SessaoFake(portfolio_raw([]), profit_raw([VENDIDO]))
+    out2 = asyncio.run(_reconcilia_boot_intents_pendentes(
+        conn=conn, session=sess2, now_ms=lambda: OBSERVED))
+    assert out2 == []
+    assert sess2.chamadas == []
+    assert not conn.in_transaction
+
+
+def test_gancho_runner_falha_na_leitura_nao_toca(conn):
+    # Falha de transporte = manual_review daquela linha, ZERO escrita,
+    # nunca levanta (o boot segue; o par fica bloqueado pela exposure).
+    import asyncio
+    from scripts.aceite_1_live_demo import _reconcilia_boot_intents_pendentes
+
+    class _SessaoQuebra:
+        async def _portfolio_message(self):
+            raise ConnectionError('caiu')
+
+        async def _profit_table_message(self, date_from=0):
+            raise ConnectionError('caiu')
+
+    seed_legada(conn)
+    out = asyncio.run(_reconcilia_boot_intents_pendentes(
+        conn=conn, session=_SessaoQuebra(), now_ms=lambda: OBSERVED))
+    assert out == [dict(key=KEY, result='manual_review',
+                        motivo='falha_na_reconciliacao')]
+    assert linha(conn)[5:7] == ('intent', None)
+    assert not conn.in_transaction
+
+
+def test_boot_chama_o_gancho_de_reconciliacao():
+    # Guarda estrutural: o startup do runner chama o gancho DEPOIS da
+    # reconciliacao dos unknowns (mesma regiao do boot, conta DEMO).
+    import ast
+    import inspect
+    import scripts.aceite_1_live_demo as runner
+    arvore = ast.parse(inspect.getsource(runner))
+    fonte = inspect.getsource(runner)
+    assert fonte.count('_reconcilia_boot_intents_pendentes') >= 2, (
+        'definicao e chamada do gancho ausentes no runner')
+    pos_def = fonte.index('async def _reconcilia_boot_intents_pendentes')
+    pos_chamada = fonte.index(
+        'await _reconcilia_boot_intents_pendentes(', pos_def)
+    pos_unknown = fonte.index('_reconcilia_unknowns_startup(',
+                             fonte.index('ODT_RECONCILIA_UNKNOWN (decisão'))
+    assert pos_chamada > pos_unknown
+    assert arvore is not None
+
+
+def test_resumo_do_boot_vai_pro_cycle_log(conn):
+    # Ordem do dono 15:07:50: o gancho loga o RESUMO do boot
+    # (settled/abandonada/manual_review) — o painel consome o cycle-log
+    # (web/ e da Muse; campo 'boot_reconcile' entrou no allowlist do
+    # log_cycle no mesmo commit).
+    import asyncio
+    from scripts.aceite_1_live_demo import _reconcilia_boot_intents_pendentes
+    registros = []
+
+    def fake_log(**fields):
+        registros.append(fields)
+
+    seed_legada(conn)
+    seed_legada(conn, key='dot-a:forex:frxGBPUSD:decision:42', scope='gbp')
+    sess = _SessaoFake(portfolio_raw([]), profit_raw([VENDIDO]))
+    out = asyncio.run(_reconcilia_boot_intents_pendentes(
+        conn=conn, session=sess, now_ms=lambda: OBSERVED,
+        log_cycle=fake_log))
+    assert len(out) == 2
+    resumo = [r for r in registros
+              if r.get('gate_reason') == 'boot_reconcile_resumo']
+    assert len(resumo) == 1
+    assert resumo[0]['boot_reconcile'] == {
+        'settled': 2, 'abandonada': 0, 'manual_review': 0}
+
+
+def test_manual_review_bloqueia_so_o_par_ambiguo(tmp_path):
+    # Ordem do dono 15:07:50: manual_review bloqueia SO o contrato
+    # ambiguo, NAO o motor inteiro — os outros pares seguem reservando.
+    from engine.risk.forex_control import install_control
+    from engine.risk.forex_streak import install_streak
+    from test_forex_session_net_risk import risk
+    from test_forex_intent_exposure import PAIRS
+    c = sqlite3.connect(tmp_path / 'intent.sqlite', isolation_level=None)
+    try:
+        install_intent_schema(c)
+        install_control(c, 's', DAY + 1000)
+        install_streak(c, 's')
+        # Linha legada do GBP ambigua (2 candidatos) -> manual_review,
+        # segue 'intent' pendente.
+        seed_legada(c, key='dot-a:forex:frxGBPUSD:decision:42',
+                    scope='gbp')
+        out = reconcilia_boot_intent_pendente(
+            c, key='dot-a:forex:frxGBPUSD:decision:42',
+            portfolio_raw=portfolio_raw([]),
+            profit_raw=profit_raw([VENDIDO,
+                                   dict(VENDIDO, contract_id=987654323,
+                                        transaction_id=112)]),
+            portfolio_request_id=55, profit_request_id=77,
+            observed_ms=OBSERVED)
+        assert out['status'] == 'manual_review'
+        # EUR livre: a reserva passa (o motor nao para).
+        k = risk().reserve_forex_intent(
+            c, pair_scopes=PAIRS, session_start_ms=DAY + 1000,
+            day_start_ms=DAY, symbol='frxEURUSD', decision_id=1,
+            proposal_id='p', created_ms=DAY + 2000,
+            control_session_id='s')
+        assert k == 'eur:slot:87300'
+        # GBP segue bloqueado SO pela linha ambigua pendente.
+        import pytest as _pt
+        with _pt.raises(ValueError, match='active_pair'):
+            risk().reserve_forex_intent(
+                c, pair_scopes=PAIRS, session_start_ms=DAY + 1000,
+                day_start_ms=DAY, symbol='frxGBPUSD', decision_id=2,
+                proposal_id='p', created_ms=DAY + 2000,
+                control_session_id='s')
+        assert not c.in_transaction
+    finally:
+        c.close()
