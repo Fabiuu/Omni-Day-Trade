@@ -56,7 +56,7 @@ def test_loss_latched_registrado_mas_nao_bloqueia(tmp_path):
         # ...a reserva PASSA porque a perda REAL de hoje (intents liquidadas) e 0: o latch so
         # registra; quem bloqueia e a perda real contra o limite manual (ordem do dono 03:10).
         acc = {k: 'dot-t:forex:' + v for k, v in PAIRS.items()}
-        assert _reserve(c, daily_limit=True, pair_scopes=acc) == acc['frxEURUSD'] + ':decision:1'
+        assert _reserve(c, daily_limit=True, pair_scopes=acc) == acc['frxEURUSD'] + ':slot:87300'
     finally:
         c.close()
 
@@ -68,6 +68,6 @@ def test_kill_switch_manual_continua_bloqueando(tmp_path):
         with pytest.raises(ValueError, match='forex_kill_switch'):
             _reserve(c)
         set_kill(c, 's', DAY + 1600, False)
-        assert _reserve(c) == 'eur:decision:1'
+        assert _reserve(c) == 'eur:slot:87300'
     finally:
         c.close()
