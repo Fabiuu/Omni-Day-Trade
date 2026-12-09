@@ -40,6 +40,12 @@ def test_repro_intent_a_1_1s_do_fim_do_episodio_nao_e_criada():
     assert _episodio_sem_margem_envio(BORDA_EPOCH, BORDA_EPOCH - 1.1) is True
 
 
+def test_caso_limite_exato_2_9s_recusa():
+    # dica do Fabin 10:00: cobrir o caso limite exato — 2,9s (< 3,0)
+    # RECUSA, 3,0s (margem exata) ainda cria
+    assert _episodio_sem_margem_envio(BORDA_EPOCH, BORDA_EPOCH - 2.9) is True
+
+
 def test_margem_exata_e_folgada_permitem_intent():
     # na margem exata (3,0s) a intent AINDA e criada; meio do episodio
     # (centenas de s para o fim) segue criando normalmente
@@ -121,7 +127,7 @@ def test_gate_da_margem_ligado_antes_da_reserva():
             continue
         if no.lineno >= linha_reserva:
             continue
-        motivo = retorno = False
+        motivo = retorno = logado = False
         for sub in ast.walk(no):
             if isinstance(sub, ast.Call):
                 nome = getattr(sub.func, 'id', None)
@@ -131,18 +137,28 @@ def test_gate_da_margem_ligado_antes_da_reserva():
                                 and arg.value == 'episodio_sem_margem_envio'):
                             motivo = True
                 if nome == 'record':
-                    for arg in sub.args:
+                    for arg in sub.keywords:
                         if (isinstance(arg, ast.keyword)
                                 and arg.arg == 'reason'
                                 and isinstance(arg.value, ast.Constant)
                                 and arg.value.value
                                 == 'episodio_sem_margem_envio'):
                             motivo = motivo and True
+                # dica do Fabin 10:00: o abort grava motivo proprio no
+                # log de ciclo (o painel consome) pra contar ocorrencias
+                if nome == 'log_cycle':
+                    for arg in sub.keywords:
+                        if (isinstance(arg, ast.keyword)
+                                and arg.arg == 'gate_reason'
+                                and isinstance(arg.value, ast.Constant)
+                                and arg.value.value
+                                == 'episodio_sem_margem_envio'):
+                            logado = True
             if isinstance(sub, ast.Return) and isinstance(
                     sub.value, ast.Constant):
                 if sub.value.value == 'retry_borda':
                     retorno = True
-        if motivo and retorno:
+        if motivo and retorno and logado:
             achou = True
     assert achou, ('gate da margem de envio NAO ligado antes da reserva '
-                   'no ciclo de compra')
+                   'no ciclo de compra (abort + log proprio + retry)')
