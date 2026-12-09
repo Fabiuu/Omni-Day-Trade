@@ -62,7 +62,27 @@ entra no perfil fixo depois de dry próprio verde + decisão registrada):
    2 toggles, fechar/reabrir o app e confirmar que `config-local.json` manteve
    `true`/`true` — é a prova instalada da linha 1 da tabela acima.
 
-## 5. Prova do item 19 ANTES das 7h (DECIDIDO 08/12)
+## 5. Requisitos do dono (ordem 02:40 de 09/12)
+
+- **Instalação limpa testada**: o ALVO nunca precisa de Node, Python ou git —
+  o payload leva Python embeddable próprio (`build_payload.ps1`); Node só na
+  máquina de BUILD. Prova automática existente: o job `windows dry
+  (install/boot/panel/uninstall)` do CI roda instalar→boot→painel→desinstalar
+  em runner limpo a cada PR. Antes do corte final: **1 passada manual em
+  VM/máquina limpa** (sem Node global nem nada pré-instalado). O PC da
+  recepção NÃO é ambiente de teste — segue congelado com o motor rodando;
+  reinstalação nele só no passo final, com tudo pronto e testado.
+- **DEMO por padrão + token reaproveitado**: o app instalado sobe em DEMO por
+  padrão; REAL só pelo clique do dono. As credenciais (Deriv e LLM) vivem no
+  Gerenciador de Credenciais do Windows (labels `ODT_CFG_*`), FORA do
+  payload — update/reinstalação por cima (mesmo AppId no `.iss`) reaproveita
+  o token já configurado e NUNCA pede token novo.
+- **Fechamento**: o instalador final só FECHA depois do merge do upgrade do
+  painel para Next 15.5.28 (frente do painel). Até lá, isto é preparação.
+- **Item 4/nightly backtest**: frente da Muse — fora do escopo desta
+  preparação.
+
+## 6. Prova do item 19 ANTES das 7h (DECIDIDO 08/12)
 
 Golden replay com fixtures (relógio injetado), rodado **separado** (nunca no
 vivo), antes do teste de ~7h:
