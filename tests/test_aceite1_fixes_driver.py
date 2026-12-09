@@ -3036,8 +3036,8 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     _horizonte = clock_start
     for _instant in rx_schedule:
         _horizonte = max(_horizonte, _instant)
-    for _instant, _bar in bar_schedule:
-        _horizonte = max(_horizonte, _instant)
+    for _bs_item in bar_schedule:
+        _horizonte = max(_horizonte, _bs_item[0])
     if stop_at_clock is not None:
         _horizonte = max(_horizonte, stop_at_clock)
     _teto_min = max(1, int((_horizonte - clock_start) // 60) + 2)
