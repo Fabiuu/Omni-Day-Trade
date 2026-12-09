@@ -89,8 +89,19 @@ T0 = float(BORDA - 960)
 # cycle-log OFF main x branch: 10 linhas, mesma ordem, mesmos valores;
 # unica diferenca = o nome da chave (valor 60000 igual; posicao na linha
 # muda pela ordenacao alfabetica). Digest 75cac722... -> 9ad66d53....
-DIGEST_ESPERADO = ('9ad66d536b97fd81f075000d6be7486edcc88f10807d92bc'
-                   '72d3b77535d5ab78')
+# Candle fix 1.1.0 (mudanca ORDENADA pelo dono 13:35:04 + 13:49:28 +
+# 14:07:35): a chave idempotente da intent passa de ':decision:<id>' para
+# ':slot:<epoch_abertura>' (par + abertura do slot de 15 min) e TEM que
+# valer tambem no caminho OFF/serial — e o caminho de producao de hoje e
+# a protecao contra dupla compra no restart nao pode depender de flag.
+# Prova com _explica_diff (branch vs main f40bece): a UNICA divergencia
+# da arvore inteira do digest (stdout, DB, arquivos) sao as 5 ocorrencias
+# da chave da intent (order_intents, forex_demo_json_ack,
+# forex_demo_terminal_outbox x2, forex_streak_events) — zero vazamento
+# dos campos novos do log_cycle ou do fallback de vela com a flag OFF.
+# Digest 9ad66d53... -> 2da143d1....
+DIGEST_ESPERADO = ('2da143d1a37d1042f74a0c5f74a9d5218efbdd916d3ff6a5fe'
+                   '737e9a9648e469')
 
 
 class FeedFixture:

@@ -2646,18 +2646,25 @@ def test_derive_local_key_estavel_por_conta():
 # --- Achado 4 do Driver (v14): OPCAO B — binder mede recebimento do canal ---
 
 class _BatchFeed:
-    """Feed de teste COM batch e canal (last_candles_rx), como o real."""
-    def __init__(self, closed_epochs, last_rx=None):
+    """Feed de teste COM batch e canal (last_candles_rx), como o real.
+    ticks: lista opcional de (epoch, quote), como o deque do feed real
+    (candle fix 1.1.0: fallback de fechamento da vela pelos ticks)."""
+    def __init__(self, closed_epochs, last_rx=None, ticks=None):
         self.batch = type('Batch', (), {})()
         self.batch.closed = []
         for ep in closed_epochs:
             self.append_bar(ep)
         self.last_candles_rx = last_rx
+        self.ticks = list(ticks or [])
 
-    def append_bar(self, epoch):
+    def append_bar(self, epoch, ohlc=None):
         bar = type('Bar', (), {})()
         bar.epoch = epoch
         bar.granularity_s = 60
+        # candle fix 1.1.0: OHLC opcional (teste candle_divergente — a
+        # vela oficial da Deriv chega DEPOIS do fallback por ticks).
+        for k, v in dict(ohlc or {}).items():
+            setattr(bar, k, v)
         self.batch.closed.append(bar)
 
     def snapshot(self, now_epoch, now_mono):
@@ -2782,12 +2789,14 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                 delivered.add(instant)
                 for f in feeds.values():
                     f.last_candles_rx = instant
-        for instant, bar_epoch in bar_schedule:
+        for instant, *bar_rest in bar_schedule:
+            bar_epoch = bar_rest[0]
+            bar_ohlc = bar_rest[1] if len(bar_rest) > 1 else None
             key = ('bar', instant)
             if clock['t'] >= instant and key not in delivered:
                 delivered.add(key)
                 for f in feeds.values():
-                    f.append_bar(bar_epoch)
+                    f.append_bar(bar_epoch, bar_ohlc)
 
     async def broker():
         # Refreshes do canal pollado: o broker entrega resposta valida nos
@@ -3027,8 +3036,8 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     _horizonte = clock_start
     for _instant in rx_schedule:
         _horizonte = max(_horizonte, _instant)
-    for _instant, _bar in bar_schedule:
-        _horizonte = max(_horizonte, _instant)
+    for _bs_item in bar_schedule:
+        _horizonte = max(_horizonte, _bs_item[0])
     if stop_at_clock is not None:
         _horizonte = max(_horizonte, stop_at_clock)
     _teto_min = max(1, int((_horizonte - clock_start) // 60) + 2)
