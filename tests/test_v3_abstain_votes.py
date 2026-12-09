@@ -1,0 +1,138 @@
+"""Issue #270 (ABSTAIN SQLite, migração v3): colunas opcionais abstain /
+abstain_reason em votes. Compat: default NULL, INSERTs antigos seguem
+valendo, linhas antigas intactas. NULL NUNCA é voto contra (approve=0
+continua sendo o "contra").
+"""
+import sqlite3
+from pathlib import Path
+
+from engine.storage import migracoes
+from engine.storage.migracoes import aplica_migracoes
+
+SCHEMA_VIVO = Path(__file__).parent / 'fixtures' / 'omni_live_schema.sql'
+
+# INSERT no formato REAL da produção pre-v3 (orquestrador/runner atuais):
+_INSERT_ANTIGO = (
+    "INSERT INTO votes(signal_id,agent_name,approve,confidence,rationale,"
+    "conta) VALUES(?,?,?,?,?,'DEMO')"
+)
+
+# votos antigos realistas (mesmos agentes/razões do ciclo real)
+_VOTOS_ANTIGOS = [
+    (1, 'favor', 1, 0.72, 'estrutura de alta + pullback segurando'),
+    (1, 'contra', 0, 0.61, 'pavio superior em resistencia'),
+    (1, 'analyst_news', 0, 0.0, ''),
+    (1, 'fcc', 1, 0.55, 'consenso parcial'),
+    (2, 'favor', 0, 0.40, 'sem follow-through'),
+    (2, 'contra', 1, 0.66, 'fluxo vendedor'),
+]
+
+
+def _conn_schema_vivo(tmp_path):
+    db = tmp_path / 't.db'
+    conn = sqlite3.connect(str(db), isolation_level=None)
+    conn.executescript(SCHEMA_VIVO.read_text(encoding='utf-8'))
+    return conn, db
+
+
+def _sobe_ate_v2(conn):
+    """Estado v2 REAL: aplica os passos v1/v2 pelo código de migração."""
+    migracoes._v1_baseline(conn)
+    migracoes._v2_episodio_flags(conn)
+    conn.execute('PRAGMA user_version = 2')
+
+
+def _popula_sinais(conn):
+    conn.execute(
+        "INSERT INTO signals(symbol,epoch,regime,indicators,conta)"
+        " VALUES('frxEURUSD',1700000100,'live','{}','DEMO')")
+    conn.execute(
+        "INSERT INTO signals(symbol,epoch,regime,indicators,conta)"
+        " VALUES('frxGBPUSD',1700001000,'live','{}','DEMO')")
+
+
+def test_migracao_v3_cria_colunas(tmp_path):
+    conn, db = _conn_schema_vivo(tmp_path)
+    assert aplica_migracoes(conn, str(db), backup=False) == 3
+    cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
+    assert 'abstain' in cols and 'abstain_reason' in cols
+    conn.close()
+
+
+def test_migracao_v3_idempotente_duas_vezes(tmp_path):
+    conn, db = _conn_schema_vivo(tmp_path)
+    assert aplica_migracoes(conn, str(db), backup=False) == 3
+    # segunda abertura/rodada: no-op, versão segue 3
+    assert aplica_migracoes(conn, str(db), backup=False) == 3
+    # passo v3 direto de novo: PRAGMA table_info guarda, sem erro
+    migracoes._v3_abstain_votes(conn)
+    cols = [r[1] for r in conn.execute('PRAGMA table_info(votes)')]
+    assert cols.count('abstain') == 1 and cols.count('abstain_reason') == 1
+    conn.close()
+
+
+def test_banco_v2_com_votos_antigos_fixture_real_sobe_sem_perder_nada(tmp_path):
+    conn, db = _conn_schema_vivo(tmp_path)
+    _sobe_ate_v2(conn)
+    _popula_sinais(conn)
+    cols_v2 = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
+    assert 'abstain' not in cols_v2  # estado v2 real: sem a coluna
+    for v in _VOTOS_ANTIGOS:
+        conn.execute(_INSERT_ANTIGO, v)
+    antes = conn.execute(
+        'SELECT signal_id,agent_name,approve,confidence,rationale,conta'
+        ' FROM votes ORDER BY rowid').fetchall()
+    assert len(antes) == len(_VOTOS_ANTIGOS)
+    assert aplica_migracoes(conn, str(db), backup=False) == 3
+    depois = conn.execute(
+        'SELECT signal_id,agent_name,approve,confidence,rationale,conta,'
+        'abstain,abstain_reason FROM votes ORDER BY rowid').fetchall()
+    # linhas antigas byte-a-byte intactas nas colunas antigas...
+    assert [r[:6] for r in depois] == [tuple(r) for r in antes]
+    # ...e abstain NULL (NUNCA vira voto contra: approve fica como estava)
+    assert all(r[6] is None and r[7] is None for r in depois)
+    conn.close()
+
+
+def _sel(result=None):
+    return type('S', (), {'result': result})()
+
+
+def _collected():
+    return {'records': {
+        'analyst_news': {'status': 'unavailable', 'action': None,
+                         'confidence': None,
+                         'reason_code': 'no_fresh_news'},
+        'favor': {'status': 'available', 'action': 'CALL',
+                  'confidence': 0.7},
+        'contra': {'status': 'unavailable', 'action': None,
+                   'reason_code': 'invalid_parse'},
+    }}
+
+
+def test_insert_panel_db_marca_abstain(tmp_path):
+    import scripts.aceite_1_live_demo as runner
+    conn, db = _conn_schema_vivo(tmp_path)
+    aplica_migracoes(conn, str(db), backup=False)
+    runner._persist_panel_cycle(conn, symbol='frxEURUSD', epoch=123,
+                                collected=_collected(), selection=_sel())
+    rows = {r[0]: r for r in conn.execute(
+        'SELECT agent_name, approve, abstain, abstain_reason FROM votes')}
+    assert rows['analyst_news'][2] == 1
+    assert rows['analyst_news'][3] == 'no_fresh_news'
+    assert rows['favor'][2] is None      # voto normal: NULL
+    assert rows['contra'][2] is None     # falha LLM NAO e abstain
+    assert rows['favor'][1] == 1         # approve antigo intacto
+    conn.close()
+
+
+def test_insert_antigo_sem_colunas_segue_valendo(tmp_path):
+    # orquestrador/produção com o INSERT ANTIGO funciona no schema migrado
+    conn, db = _conn_schema_vivo(tmp_path)
+    aplica_migracoes(conn, str(db), backup=False)
+    _popula_sinais(conn)
+    conn.execute(_INSERT_ANTIGO, _VOTOS_ANTIGOS[0])
+    row = conn.execute(
+        'SELECT approve, abstain, abstain_reason FROM votes').fetchone()
+    assert row == (1, None, None)
+    conn.close()

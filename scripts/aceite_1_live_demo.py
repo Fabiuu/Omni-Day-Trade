@@ -39,6 +39,7 @@ if __package__ in (None, ''):
 
 from engine.data.deriv_demo_readonly import DemoReadOnlySession, DemoReadOnlyError, PAIRS, CONTRATO_DURACAO_S
 from engine.storage.panel_json import append_panel_cycle_json_debounced
+from engine.storage.panel_json import _RC_ABSTAIN_PANEL
 from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.storage import streak_stake
 from engine.storage import exposicao_moeda as _exp_moeda
@@ -9677,13 +9678,18 @@ def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection):
             if acao is None:
                 acao = rec.get('direction')
             conf = rec.get('confidence')
+            _rc = rec.get('reason_code')
+            _abstain = (1 if type(_rc) is str
+                        and _rc in _RC_ABSTAIN_PANEL else None)
             conn.execute(
                 'INSERT INTO votes(signal_id,agent_name,approve,confidence,'
-                "rationale,conta) VALUES(?,?,?,?,?,'DEMO')",
+                "rationale,conta,abstain,abstain_reason) "
+                "VALUES(?,?,?,?,?,'DEMO',?,?)",
                 (sid, str(papel), 1 if acao in ('CALL', 'PUT') else 0,
                  float(conf) if type(conf) in (int, float)
                  and not isinstance(conf, bool) else 0.0,
-                 razao))
+                 razao, _abstain,
+                 str(_rc) if _abstain else None))
         aprovado = (1 if getattr(selection, 'result', None) in ('CALL', 'PUT')
                     else 0)
         conn.execute(
