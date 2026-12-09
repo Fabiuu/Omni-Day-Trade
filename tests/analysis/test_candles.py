@@ -8,6 +8,7 @@ import datetime
 import json
 
 import pytest
+from websockets.exceptions import InvalidStatus
 
 from analysis import candles as dl
 from engine.backtest.job import PARES_25
@@ -281,3 +282,104 @@ def test_buraco_fora_de_fim_de_semana_e_recusado(ultimo, proximo):
         dl.valida_candles(rows)
     with pytest.raises(ValueError, match='buraco_fora_de_fim_de_semana'):
         dl.resumo_candles(rows)
+
+
+def _resposta_429():
+    """InvalidStatus com HTTP 429 (o mesmo do nightly 09/12)."""
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+    return InvalidStatus(Response(429, 'Too Many Requests', Headers()))
+
+
+class FakeWSFalhaEnter(FakeWS):
+    """FakeWS que falha N vezes no __aenter__ (handshake rejeitado)."""
+
+    def __init__(self, paginas, falhas):
+        super().__init__(paginas)
+        self.falhas = list(falhas)
+        self.enters = 0
+
+    async def __aenter__(self):
+        self.enters += 1
+        if self.falhas:
+            raise self.falhas.pop(0)
+        return self
+
+
+def _conectar_ws(ws):
+    """connect falso que sempre devolve o mesmo FakeWS."""
+    estado = {'urls': []}
+
+    def conectar(url, **kw):
+        estado['urls'].append(url)
+        return ws
+
+    conectar.estado = estado
+    return conectar
+
+
+def test_retry_por_pagina_e_decisao():
+    # 3 tentativas por pagina, backoff 20s/40s (decisao: janela de 429).
+    assert dl.TENTATIVAS_PAGINA == 3
+    assert dl.ESPERA_RETRY_S == (20.0, 40.0)
+
+
+def test_retry_429_na_pagina_e_sucesso(tmp_path, monkeypatch):
+    # 429 no handshake da 1a tentativa; retry conecta e baixa (o caso do
+    # nightly 09/12: a primeira conexao foi rejeitada com HTTP 429).
+    monkeypatch.setattr(dl, 'ESPERA_RETRY_S', (0, 0))
+    ws = FakeWSFalhaEnter([_pagina(BASE, 5)], [_resposta_429()])
+    conectar = _conectar_ws(ws)
+    rows = asyncio.run(dl.baixa_par('frxEURUSD', tmp_path, dias=1,
+                                    count=10, conectar=conectar,
+                                    agora=BASE + 86400))
+    assert len(rows) == 4  # 5 - 1 descartado (incompleto)
+    assert ws.enters == 2
+    assert len(conectar.estado['urls']) == 2
+    assert (tmp_path / 'frxEURUSD.json').exists()
+
+
+def test_retry_429_esgotado_aborta(tmp_path, monkeypatch):
+    # 429 em todas as tentativas: fail-closed, sem arquivo, e o numero
+    # de tentativas e exatamente TENTATIVAS_PAGINA.
+    monkeypatch.setattr(dl, 'ESPERA_RETRY_S', (0, 0))
+    ws = FakeWSFalhaEnter([], [_resposta_429()] * dl.TENTATIVAS_PAGINA)
+    conectar = _conectar_ws(ws)
+    with pytest.raises(InvalidStatus):
+        asyncio.run(dl.baixa_par('frxEURUSD', tmp_path, dias=1, count=10,
+                                 conectar=conectar,
+                                 agora=BASE + 86400))
+    assert ws.enters == dl.TENTATIVAS_PAGINA
+    assert len(conectar.estado['urls']) == dl.TENTATIVAS_PAGINA
+    assert not (tmp_path / 'frxEURUSD.json').exists()
+
+
+def test_erro_de_dados_nao_e_retentado(tmp_path):
+    # Erro da corretora (ValueError) nao e transitorio: uma so tentativa,
+    # sem retry, sem arquivo (fail-closed de dados intacto).
+    class FakeErro(FakeWS):
+        async def recv(self):
+            return json.dumps({'error': {'code': 'MarketIsClosed',
+                                         'message': 'fechado'}})
+
+    ws = FakeErro([])
+    conectar = _conectar_ws(ws)
+    with pytest.raises(ValueError, match='erro_deriv'):
+        asyncio.run(dl.baixa_par('frxEURUSD', tmp_path, dias=1, count=10,
+                                 conectar=conectar,
+                                 agora=BASE + 10 * 900))
+    assert len(conectar.estado['urls']) == 1
+    assert not (tmp_path / 'frxEURUSD.json').exists()
+
+
+def test_retry_oserror_de_rede_e_sucesso(tmp_path, monkeypatch):
+    # OSError na conexao tambem e transitorio e vale retry.
+    monkeypatch.setattr(dl, 'ESPERA_RETRY_S', (0, 0))
+    ws = FakeWSFalhaEnter([_pagina(BASE, 5)], [OSError('sem rota')])
+    conectar = _conectar_ws(ws)
+    rows = asyncio.run(dl.baixa_par('frxEURUSD', tmp_path, dias=1,
+                                    count=10, conectar=conectar,
+                                    agora=BASE + 86400))
+    assert len(rows) == 4
+    assert ws.enters == 2
+    assert (tmp_path / 'frxEURUSD.json').exists()

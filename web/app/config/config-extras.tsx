@@ -684,7 +684,7 @@ export function LimitesSection() {
     const chave = kind === 'set_limite_diario' ? 'limite_perda_diaria_usd' : 'limite_perda_sessao_usd';
     const rotulo = kind === 'set_limite_diario' ? 'diário' : 'da sessão';
     try {
-      const r = await fetch('/api/forex/relay/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload: { [chave]: valor, origem: 'humano', confirmacao_ts: Math.floor(Date.now() / 1000) } }) });
+      const r = await fetch('/api/forex/relay/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload: { [chave]: valor, origem: 'humano', [chave + '_origem']: 'humano', confirmacao_ts: Math.floor(Date.now() / 1000) } }) });
       const j = await r.json().catch(() => ({}));
       if (r.ok) {
         setMsg(valor === '' ? `Limite ${rotulo} desligado. O motor aplica em até 20 s.` : `Limite ${rotulo} de US$ ${valor} enviado ao motor. O motor valida e aplica em até 20 s.`);
