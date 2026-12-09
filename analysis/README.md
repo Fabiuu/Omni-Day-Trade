@@ -132,16 +132,16 @@ locais, reutilizando a logica deterministica do motor por import
 `PAYOUT_PADRAO` TOTAL 1.75 de `engine.backtest.payout_map`). Nada da
 estrategia e copiado — pra nao divergir do motor.
 
-### Status do download (honesto, 06/12/2026)
+### Status do download (honesto, 08/12/2026)
 
-O download NAO foi validado ao vivo a partir desta VM: a Deriv REST
-nao tem endpoint de candles (POST em `/ticks_history` e variantes =
-404) e o WebSocket `wss://ws.derivws.com/websockets/v3` devolve
-HTTP 520 daqui (egress bloqueado; nao e problema de app_id). O
-primeiro download real tem que rodar de um ambiente com acesso
-WebSocket a Deriv (PC da recepcao / Cloud Shell / maquina do
-usuario). Nesta VM o download e validado com WebSocket mockado nos
-testes (`tests/analysis/test_candles.py`); nenhum candle e inventado.
+Em 08/12/2026 o download FOI validado ao vivo a partir desta VM:
+coleta pública dos 25 pares, 5.554 velas cada, janela 2026-09-16
+13:45 BRT → 2026-12-08 22:00 BRT, 113,4 s no total — e o backtest
+rodou rc=0 sobre os dados reais (n=135.933, acerto 49,21% contra
+breakeven 57,14%). Detalhes em
+`analysis/relatorio-backtest-dados-reais-20261208.md`. Segue NÃO
+sendo a prova do item 4: o critério vigente exige o primeiro
+download real a partir do PC da recepção ou do Cloud Shell.
 
 ### Como baixar os candles
 
