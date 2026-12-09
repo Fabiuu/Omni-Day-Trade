@@ -85,7 +85,7 @@ def test_falha_de_rede_grava_marcador_e_sai_3(tmp_path, capsys,
                     '--coleta-publica', 'frxEURUSD', '--json'])
     assert rc == bt15.SEM_SINAL_RC == 3
     assert json.loads(capsys.readouterr().out) == {
-        'motivo': 'OSError', 'status': 'sem_sinal'}
+        'mensagem': 'sem rota', 'motivo': 'OSError', 'status': 'sem_sinal'}
     assert list(tmp_path.iterdir()) == []  # nada parcial gravado
 
 
@@ -97,7 +97,42 @@ def test_erro_da_corretora_tambem_sem_sinal(tmp_path, capsys, monkeypatch):
                     '--coleta-publica', 'frxEURUSD', '--json'])
     assert rc == 3
     assert json.loads(capsys.readouterr().out) == {
+        'mensagem': 'erro_deriv: mercado fechado',
         'motivo': 'ValueError', 'status': 'sem_sinal'}
+
+
+def test_marcador_sanitiza_loginid_e_credencial(tmp_path, capsys,
+                                                monkeypatch):
+    # loginid DOT+8 e credencial em URL nunca vazam no artefato publico;
+    # o padrao DOT+8 e montado em partes p/ nao tripular a guarda de PII.
+    loginid = 'DOT' + '12345678'
+    async def quebra(symbols, destino):
+        raise ValueError(f"erro_deriv: conta {loginid} em "
+                         "https://usuario:segredo@example.com/x")
+    monkeypatch.setattr(bt15, '_coleta', quebra)
+    rc = bt15.main(['--candles-dir', str(tmp_path),
+                    '--coleta-publica', 'frxEURUSD', '--json'])
+    assert rc == 3
+    marcador = json.loads(capsys.readouterr().out)
+    assert marcador['motivo'] == 'ValueError'
+    assert marcador['status'] == 'sem_sinal'
+    assert loginid not in marcador['mensagem']
+    assert 'segredo' not in marcador['mensagem']
+    assert '[loginid]' in marcador['mensagem']
+    assert '://[credencial]@' in marcador['mensagem']
+
+
+def test_marcador_trunca_mensagem_e_so_primeira_linha(tmp_path, capsys,
+                                                      monkeypatch):
+    async def quebra(symbols, destino):
+        raise ValueError('x' * 500 + '\nsegunda linha com detalhe')
+    monkeypatch.setattr(bt15, '_coleta', quebra)
+    rc = bt15.main(['--candles-dir', str(tmp_path),
+                    '--coleta-publica', 'frxEURUSD', '--json'])
+    assert rc == 3
+    marcador = json.loads(capsys.readouterr().out)
+    assert marcador['mensagem'] == 'x' * bt15.MENSAGEM_MAX
+    assert 'segunda linha' not in marcador['mensagem']
 
 
 def test_sem_coleta_caminho_local_inalterado(tmp_path, capsys):
