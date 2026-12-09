@@ -291,3 +291,35 @@ def test_warning_reconexao_avisa_de_novo_1x(tmp_path, caplog):
                   if 'migração v3 não aplicada' in r.getMessage()])
         assert n3 == 2
         c2.close()
+
+
+def test_registro_warning_limitado_sem_vazamento_24h(tmp_path, caplog):
+    """Ordem 09:31 09/12: sqlite3.Connection NAO aceita weakref (provado)
+    e close() nao e interceptavel — o registro de avisos e LIMITADO (FIFO)
+    pra nao reter conexoes pra sempre num app que roda 24h."""
+    import logging
+    import weakref
+    import scripts.aceite_1_live_demo as runner
+
+    # premissa do desenho: weakref nao existe pra sqlite3.Connection
+    with __import__('pytest').raises(TypeError):
+        weakref.ref(sqlite3.connect(':memory:'))
+
+    with caplog.at_level(logging.WARNING, logger='odt.panel'):
+        conns = []
+        total = runner._WARN_SEM_ABSTAIN_MAX + 4
+        for i in range(total):
+            c = sqlite3.connect(str(tmp_path / f'c{i}.db'),
+                                isolation_level=None)
+            c.executescript(SCHEMA_VIVO.read_text(encoding='utf-8'))
+            runner._votes_tem_abstain(c)
+            conns.append(c)
+        # registro LIMITADO: nao cresce alem do teto
+        assert len(runner._WARN_SEM_ABSTAIN) <= runner._WARN_SEM_ABSTAIN_MAX
+        # cada conexao nova avisou 1x
+        avisos = [r for r in caplog.records
+                  if 'migração v3 não aplicada' in r.getMessage()]
+        assert len(avisos) == total
+        for c in conns:
+            c.close()
+    runner._WARN_SEM_ABSTAIN.clear()

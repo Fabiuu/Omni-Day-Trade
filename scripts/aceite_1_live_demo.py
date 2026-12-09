@@ -9649,6 +9649,7 @@ def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
 
 
 _WARN_SEM_ABSTAIN = {}
+_WARN_SEM_ABSTAIN_MAX = 8
 
 
 def _votes_tem_abstain(conn):
@@ -9658,12 +9659,18 @@ def _votes_tem_abstain(conn):
     por ciclo). Banco pre-v3 (schema montado na mao, sem migrar) segue
     no INSERT antigo — NUNCA silencioso: WARNING uma vez por conexao
     (em producao so acontece se a migracao v3 falhar; queremos ver).
-    _WARN_SEM_ABSTAIN guarda REF FORTE da conexao: enquanto referenciada
-    o id() nao pode ser reutilizado, entao uma conexao NOVA (reconexao)
-    tem id diferente e o aviso sai de novo 1x — nunca fica mudo."""
+    _WARN_SEM_ABSTAIN guarda REF FORTE: enquanto referenciada o id() nao
+    e reutilizado, entao conexao NOVA (reconexao) tem id diferente e o
+    aviso sai 1x de novo — nunca fica mudo. sqlite3.Connection NAO
+    aceita weakref (TypeError provado) e close() nao e interceptavel em
+    tipo imutavel, entao o registro e LIMITADO a _WARN_SEM_ABSTAIN_MAX
+    entradas (FIFO): num app 24h o retido e no maximo 8 objetos de
+    conexao fechada (handle C liberado no close), sem crescimento."""
     cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
     tem = 'abstain' in cols and 'abstain_reason' in cols
     if not tem and id(conn) not in _WARN_SEM_ABSTAIN:
+        while len(_WARN_SEM_ABSTAIN) >= _WARN_SEM_ABSTAIN_MAX:
+            _WARN_SEM_ABSTAIN.pop(next(iter(_WARN_SEM_ABSTAIN)))
         _WARN_SEM_ABSTAIN[id(conn)] = conn
         import logging
         logging.getLogger('odt.panel').warning(
