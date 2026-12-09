@@ -152,17 +152,21 @@ _ARQUIVOS_REVISADOS = {
     'scripts/aceite_1_live_demo.py',     # escritor: marca abstain no INSERT
 }
 _RE_VOTES = __import__('re').compile(
-    r'(?i)(from|into|update|table_info\(\s*[\'"])\s*votes\b')
+    r"(?i)(from|into|update|table_info\(\s*['\"])\s*votes\b")
 
 
-def test_guarda_consumidor_de_votes_abstain_trata_null():
+def _violacoes_guarda(raiz):
+    """Arquivos (.py E .sql — cobre SQL cru) que tocam 'abstain' E a
+    tabela votes fora da lista de revisados. Cobre acesso Python e SQL
+    cru em string (SELECT ... abstain ... FROM votes; WHERE abstain)."""
     violacoes = []
     for base in ('engine', 'scripts', 'analysis'):
-        pasta = _RAIZ / base
+        pasta = raiz / base
         if not pasta.is_dir():
             continue
-        for arq in sorted(pasta.rglob('*.py')):
-            rel = arq.relative_to(_RAIZ).as_posix()
+        for arq in sorted(list(pasta.rglob('*.py'))
+                          + list(pasta.rglob('*.sql'))):
+            rel = arq.relative_to(raiz).as_posix()
             if rel in _ARQUIVOS_REVISADOS:
                 continue
             try:
@@ -171,6 +175,37 @@ def test_guarda_consumidor_de_votes_abstain_trata_null():
                 continue
             if 'abstain' in fonte and _RE_VOTES.search(fonte):
                 violacoes.append(rel)
+    return violacoes
+
+
+def test_guarda_consumidor_de_votes_abstain_trata_null():
+    violacoes = _violacoes_guarda(_RAIZ)
     assert violacoes == [], (
         'consumidor novo de votes.abstain sem revisão de NULL '
         '("não registrado", nunca voto contra): ' + ', '.join(violacoes))
+
+
+def test_guarda_autoteste_planta_leitura_proibida_e_falha(tmp_path):
+    """Anti-falso-verde (ordem 09/12): planta leituras proibidas num
+    diretório temporário e PROVA que a guarda as pega."""
+    eng = tmp_path / 'engine' / 'consumidor'
+    eng.mkdir(parents=True)
+    # acesso Python
+    (eng / 'leitor_py.py').write_text(
+        "rows = conn.execute('SELECT abstain FROM votes').fetchall()\n",
+        encoding='utf-8')
+    # SQL cru em string (WHERE)
+    (eng / 'leitor_where.py').write_text(
+        'SQL = "SELECT agent_name FROM votes WHERE abstain IS NULL"\n',
+        encoding='utf-8')
+    # arquivo .sql cru
+    (eng / 'consulta.sql').write_text(
+        'SELECT abstain, abstain_reason FROM votes;\n', encoding='utf-8')
+    # arquivo limpo: 'abstain' sem tocar votes -> NAO flagged
+    (eng / 'limpo.py').write_text(
+        "DICT = {'abstain': 'sem evidencia'}\n", encoding='utf-8')
+    achados = _violacoes_guarda(tmp_path)
+    assert 'engine/consumidor/leitor_py.py' in achados
+    assert 'engine/consumidor/leitor_where.py' in achados
+    assert 'engine/consumidor/consulta.sql' in achados
+    assert 'engine/consumidor/limpo.py' not in achados
