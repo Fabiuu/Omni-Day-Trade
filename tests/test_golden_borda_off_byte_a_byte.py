@@ -83,8 +83,14 @@ T0 = float(BORDA - 960)
 # mais da ordem de insercao, que varia com o scheduling async).
 # Re-pinado em 04/12: motivo_fim adicionado ao cycle-log (linha unica no fim da
 # sessao). Sem essa linha o digest e o pre-cirurgia 2f18b1de7bef746b0a3fbbaa94e7b7f742a707f3c4d64db0251ccbff900513e8.
-DIGEST_ESPERADO = ('75cac72261e17499a7cc7496af24838e9337b0ad'
-                   'bc0e95176d6f08d100cc1229')
+# Re-pinado na #260 (aprovado 00:17): a chave do cycle-log
+# candle_confirm_lag_ms foi renomeada para candle_anchor_offset_ms (#250)
+# e o nome da chave faz parte dos bytes serializados (sort_keys). Diff
+# cycle-log OFF main x branch: 10 linhas, mesma ordem, mesmos valores;
+# unica diferenca = o nome da chave (valor 60000 igual; posicao na linha
+# muda pela ordenacao alfabetica). Digest 75cac722... -> 9ad66d53....
+DIGEST_ESPERADO = ('9ad66d536b97fd81f075000d6be7486edcc88f10807d92bc'
+                   '72d3b77535d5ab78')
 
 
 class FeedFixture:
