@@ -97,6 +97,28 @@ TESTES_DOCS=(
 )
 "$PY" -m pytest -q -p no:cacheprovider "${TESTES_DOCS[@]}" || falha "testes de docs/inventario falharam"
 
+# 5.1) testes do instalador (ordem do patch da Instinct, #263): 16 arquivos,
+# 79 testes, ~2 s. Roda logo apos os testes de docs, antes das guardas
+# estaticas. Falhou qualquer um = "testes do instalador falharam".
+TESTES_INSTALADOR=(
+  tests/test_backup_horario_instalador_pacote7.py
+  tests/test_backup_rotacao_instalador_pacote7.py
+  tests/test_desinstalacao_pacote7.py
+  tests/test_evidencia_zip_pacote7.py
+  tests/test_icone_oficial.py
+  tests/test_instalador_pipeline_t10.py
+  tests/test_installer_updater.py
+  tests/test_iss_guarda_pre_push.py
+  tests/test_item34_migracao_sem_perda.py
+  tests/test_tarefas_unicas_pacote7.py
+  tests/test_tray_arglist_pacote7.py
+  tests/test_update_over_install.py
+  tests/test_updater_checar_pacote7.py
+  tests/test_v22x351_instalador_fixes.py
+  tests/test_v22x37u_backup_tarefa_instalador.py
+  tests/test_versao_build_pacote7.py
+)
+"$PY" -m pytest -q -p no:cacheprovider "${TESTES_INSTALADOR[@]}" || falha "testes do instalador falharam"
 
 # 5.5) guardas ESTATICAS do full (ordem registrada 03/12): estaticas e
 # rapidas (~10 s no conjunto), pegam no pre_pr o que antes so o full via
