@@ -9648,7 +9648,7 @@ def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
     return sid, did
 
 
-_WARN_SEM_ABSTAIN = set()
+_WARN_SEM_ABSTAIN = {}
 
 
 def _votes_tem_abstain(conn):
@@ -9657,11 +9657,14 @@ def _votes_tem_abstain(conn):
     entre testes; o PRAGMA table_info e barato (uma vez por voto, <=5
     por ciclo). Banco pre-v3 (schema montado na mao, sem migrar) segue
     no INSERT antigo — NUNCA silencioso: WARNING uma vez por conexao
-    (em producao so acontece se a migracao v3 falhar; queremos ver)."""
+    (em producao so acontece se a migracao v3 falhar; queremos ver).
+    _WARN_SEM_ABSTAIN guarda REF FORTE da conexao: enquanto referenciada
+    o id() nao pode ser reutilizado, entao uma conexao NOVA (reconexao)
+    tem id diferente e o aviso sai de novo 1x — nunca fica mudo."""
     cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
     tem = 'abstain' in cols and 'abstain_reason' in cols
     if not tem and id(conn) not in _WARN_SEM_ABSTAIN:
-        _WARN_SEM_ABSTAIN.add(id(conn))
+        _WARN_SEM_ABSTAIN[id(conn)] = conn
         import logging
         logging.getLogger('odt.panel').warning(
             'votes sem coluna abstain — migração v3 não aplicada')

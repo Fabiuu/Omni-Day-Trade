@@ -249,3 +249,45 @@ def test_persist_dois_ramos_migrado_grava_legado_insert_antigo_com_warning(
         " WHERE agent_name='analyst_news'").fetchone()
     assert row2 == (0, 0.0)  # colunas antigas, comportamento pre-v3
     conn2.close()
+
+
+def test_warning_reconexao_avisa_de_novo_1x(tmp_path, caplog):
+    """Ordem 09:17 09/12: o aviso NAO pode ficar mudo pra sempre — numa
+    conexao NOVA (reconexao) ele sai de novo, exatamente 1x."""
+    import logging
+    import scripts.aceite_1_live_demo as runner
+
+    def _conn_legado(nome):
+        db = tmp_path / nome
+        c = sqlite3.connect(str(db), isolation_level=None)
+        c.executescript(SCHEMA_VIVO.read_text(encoding='utf-8'))
+        assert 'abstain' not in {
+            r[1] for r in c.execute('PRAGMA table_info(votes)')}
+        return c
+
+    with caplog.at_level(logging.WARNING, logger='odt.panel'):
+        c1 = _conn_legado('a.db')
+        runner._persist_panel_cycle(c1, symbol='frxEURUSD', epoch=1,
+                                    collected=_collected(),
+                                    selection=_sel())
+        n1 = len([r for r in caplog.records
+                  if 'migração v3 não aplicada' in r.getMessage()])
+        assert n1 == 1  # 1x na primeira conexao
+        # segundo ciclo na MESMA conexao: nao repete
+        runner._persist_panel_cycle(c1, symbol='frxEURUSD', epoch=2,
+                                    collected=_collected(),
+                                    selection=_sel())
+        n2 = len([r for r in caplog.records
+                  if 'migração v3 não aplicada' in r.getMessage()])
+        assert n2 == 1
+        c1.close()
+        del c1
+        # RECONEXAO: conexao nova, aviso sai de novo 1x
+        c2 = _conn_legado('b.db')
+        runner._persist_panel_cycle(c2, symbol='frxEURUSD', epoch=3,
+                                    collected=_collected(),
+                                    selection=_sel())
+        n3 = len([r for r in caplog.records
+                  if 'migração v3 não aplicada' in r.getMessage()])
+        assert n3 == 2
+        c2.close()
