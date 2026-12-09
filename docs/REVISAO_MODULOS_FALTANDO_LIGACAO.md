@@ -2,7 +2,9 @@
 
 Decisao por modulo, a partir de docs/INVENTARIO_MODULOS.md (codigo) e docs/MAPA_MODULOS.md. As decisoes sao PROPOSTA/HIPOTESE do Dev; a decisao final e do dono. Nada foi ligado as cegas.
 
-Totais: ATIVO fora das 3 raizes 9, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 41
+Totais: ATIVO fora das 3 raizes 9, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 40
+
+Saida da lista: engine/jobs/rss_recovery.py (09/12, issue #269): ligado ao servico de news de producao (scripts/news_runtime_service.py chama rss_recovery.unlatch_http_cooldown entre rodadas); virou alcancavel da raiz e saiu do inventario.
 
 Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o dono concordar. "LIGAR" so entra como opt-in com teste depois que o dono escolher o consumidor.
 
@@ -76,7 +78,6 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/jobs/forex_shadow_queue.py | faltando ligacao | so outros sem-import importam: engine/jobs/forex_demo_host.p | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
 | engine/jobs/local_ecosystem_cycle.py | faltando ligacao | so testes importam | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
 | engine/jobs/metric_context_cycle.py | faltando ligacao | so outros sem-import importam: engine/jobs/local_ecosystem_c | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
-| engine/jobs/rss_recovery.py | faltando ligacao | so outros sem-import importam: engine/jobs/rss_continuous.py | MANTER PREPARADO | sem consumidor; dono decide |
 | engine/launcher/__main__.py | incompleto | so outros sem-import importam: engine/coletor.py | MANTER PREPARADO | frente nuvem/UI/Windows; ligar e decisao do dono e teste so no Windows pelo Driver |
 | engine/launcher/controller.py | faltando ligacao | so outros sem-import importam: engine/launcher/__main__.py | FERRAMENTA (entrada manual) | LEITURA 22:04: nenhuma chamada em installer, ops, scripts ou portable; so python -m engine.launcher e python -m engine.coletor (manual). A frase do MAPA "alcancavel de script" nao se confirma. HIPOTESE: uso so manual, sem agendador. Nao mexer. |
 | engine/launcher/win_api.py | faltando ligacao | so outros sem-import importam: engine/launcher/__main__.py,  | FERRAMENTA (entrada manual) | LEITURA 22:04: nenhuma chamada em installer, ops, scripts ou portable; so python -m engine.launcher e python -m engine.coletor (manual). A frase do MAPA "alcancavel de script" nao se confirma. HIPOTESE: uso so manual, sem agendador. Nao mexer. |
