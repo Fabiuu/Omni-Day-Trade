@@ -136,3 +136,41 @@ def test_insert_antigo_sem_colunas_segue_valendo(tmp_path):
         'SELECT approve, abstain, abstain_reason FROM votes').fetchone()
     assert row == (1, None, None)
     conn.close()
+
+
+# --- GUARDA (ordem 09/12): nenhum consumidor pode ler votes.abstain sem
+# tratar NULL como "não registrado". A verificação de hoje (nenhum
+# consumidor lê a coluna) não pode envelhecer: este teste FALHA se um
+# arquivo novo tocar a coluna fora da lista de revisados. Para adicionar
+# um consumidor legítimo: tratar NULL como "não registrado" (nunca como
+# voto contra) e incluir o arquivo em _ARQUIVOS_REVISADOS com o motivo.
+
+_RAIZ = Path(__file__).resolve().parents[1]
+_ARQUIVOS_REVISADOS = {
+    'engine/storage/migracoes.py',       # define a coluna (DDL da v3)
+    'engine/storage/panel_json.py',      # _RC_ABSTAIN_PANEL (conjunto de reasons)
+    'scripts/aceite_1_live_demo.py',     # escritor: marca abstain no INSERT
+}
+_RE_VOTES = __import__('re').compile(
+    r'(?i)(from|into|update|table_info\(\s*[\'"])\s*votes\b')
+
+
+def test_guarda_consumidor_de_votes_abstain_trata_null():
+    violacoes = []
+    for base in ('engine', 'scripts', 'analysis'):
+        pasta = _RAIZ / base
+        if not pasta.is_dir():
+            continue
+        for arq in sorted(pasta.rglob('*.py')):
+            rel = arq.relative_to(_RAIZ).as_posix()
+            if rel in _ARQUIVOS_REVISADOS:
+                continue
+            try:
+                fonte = arq.read_text(encoding='utf-8')
+            except UnicodeDecodeError:
+                continue
+            if 'abstain' in fonte and _RE_VOTES.search(fonte):
+                violacoes.append(rel)
+    assert violacoes == [], (
+        'consumidor novo de votes.abstain sem revisão de NULL '
+        '("não registrado", nunca voto contra): ' + ', '.join(violacoes))
