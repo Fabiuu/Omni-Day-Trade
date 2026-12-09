@@ -72,6 +72,7 @@ tests/test_guarda_lock_unico_coletor.py
 tests/test_guarda_partida_news_db.py
 tests/test_guarda_pin_literal.py
 tests/test_guarda_pre_pr_nodeids_existem.py
+tests/test_guarda_ruff_sem_fix.py
 tests/test_guarda_stake_privado_sem_escrita.py
 tests/test_guarda_transport_legado_sem_import.py
 tests/test_guarda_workflows_yaml.py
