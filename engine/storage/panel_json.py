@@ -48,6 +48,10 @@ def read_panel_cycles_json(path: str) -> dict:
     return dados
 
 
+_RC_ABSTAIN_PANEL = ('abstencao_modelo', 'no_fresh_news',
+                     'no_news_for_synthetic')
+
+
 def _registro_ciclo(seq: int, *, symbol, epoch, collected, selection,
                     version) -> dict:
     records = collected.get('records') or {}
@@ -65,13 +69,22 @@ def _registro_ciclo(seq: int, *, symbol, epoch, collected, selection,
         if acao is None:
             acao = rec.get('direction')
         conf = rec.get('confidence')
-        votos.append({
+        voto = {
             'agent': str(papel),
             'approve': 1 if acao in ('CALL', 'PUT') else 0,
             'confidence': (float(conf) if type(conf) in (int, float)
                            and not isinstance(conf, bool) else 0.0),
             'rationale': razao,
-        })
+        }
+        # Issue #270 (decisão registrada 09/12): ABSTAIN data-side —
+        # campos NOVOS OPCIONAIS marcam a abstencao com rotulo proprio
+        # (hoje vira approve=0/conf=0, indistinguivel de recusa). Linhas
+        # antigas sem o campo seguem validas; o render fica pro painel.
+        _rc = rec.get('reason_code')
+        if type(_rc) is str and _rc in _RC_ABSTAIN_PANEL:
+            voto['abstain'] = 1
+            voto['abstain_reason'] = _rc
+        votos.append(voto)
     aprovado = (1 if getattr(selection, 'result', None) in ('CALL', 'PUT')
                 else 0)
     return {
