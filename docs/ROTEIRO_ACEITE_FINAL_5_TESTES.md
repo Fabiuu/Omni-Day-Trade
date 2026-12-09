@@ -42,8 +42,12 @@ dono; STOP é dele (painel/sentinela), nunca dos agentes.
   nunca PASS — sem prova legível não há aceite;
   (3) loginid começando com qualquer outro prefixo = conta REAL →
   PARAR tudo, só o dono decide o próximo passo.
-  Repetir o registro do loginid no log de **cada** um dos 5 testes,
-  pra cada aceite carregar sua própria prova de DEMO.
+  Repetir o registro no log de **cada** um dos 5 testes, pra cada
+  aceite carregar sua própria prova de DEMO. **Formato do registro
+  (dica do dono 04:50 09/12):** loginid **mascarado** — só o prefixo
+  VRTC + os 4 últimos dígitos (ex.: `VRTC…1234`), nunca o loginid
+  completo — seguido do **resultado da regra que bateu** (PASS, ou
+  PARAR + qual das 3 regras). Auditoria clara sem expor a conta.
 - **PASS:** tipo de conta confirmado como DEMO por três vias (painel +
   config + loginid VRTC registrado) antes de seguir para o Teste 1.
 
