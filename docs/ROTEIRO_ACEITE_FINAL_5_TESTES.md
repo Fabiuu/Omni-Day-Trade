@@ -32,8 +32,14 @@ dono; STOP é dele (painel/sentinela), nunca dos agentes.
   modo DEMO (conta virtual, `is_virtual=1`). Qualquer evidência de conta
   REAL → **PARAR tudo e não rodar nenhum aceite**; só o dono decide o
   próximo passo.
-- **PASS:** tipo de conta confirmado como DEMO por duas vias (painel +
-  config) antes de seguir para o Teste 1.
+- **Prova escrita:** registrar o **loginid da conta** no log do aceite
+  (painel ou primeiro receipt de `work\evidence\`). Conta virtual Deriv
+  tem loginid com prefixo **VRTC** — um loginid sem esse prefixo é conta
+  REAL → mesma regra: PARAR tudo. Repetir o registro do loginid no log
+  de **cada** um dos 5 testes, pra cada aceite carregar sua própria
+  prova de DEMO.
+- **PASS:** tipo de conta confirmado como DEMO por três vias (painel +
+  config + loginid VRTC registrado) antes de seguir para o Teste 1.
 
 **Pré-condição comum:** instalador final montado pelo
 `docs/PREP_INSTALADOR_FINAL.md` (checklist pré-build verde, prova do item 19
