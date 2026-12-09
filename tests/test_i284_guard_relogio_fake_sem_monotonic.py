@@ -70,3 +70,57 @@ def test_repo_sem_bundle_novo_de_relogio_fake_sem_monotonic():
         'teste(s) com relogio fake (utc= + sleep_e8=) SEM monotonic= '
         'pinnado no mesmo bundle — issue #284: o monotonic fake e '
         'obrigatorio no pacote de relogio do run: %r' % violacoes)
+
+
+def _fx():
+    import importlib.util
+    _fd = Path(__file__).with_name('test_aceite1_fixes_driver.py')
+    _spec = importlib.util.spec_from_file_location(
+        'aceite1_fixes_harness_guard', _fd)
+    fx = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(fx)
+    return fx
+
+
+def test_assert_mesmo_relogio_pega_monotonic_importado_direto():
+    """Teste negativo (ordem 13:01): um modulo que fez
+    'from time import monotonic' FORA do shim TEM que falhar o assert
+    — prova de que a guarda pega o import direto, nao so a separacao
+    do shim."""
+    import types
+
+    import pytest
+    pino = lambda: 123.0  # noqa: E731
+    mod = types.ModuleType('fake_readonly_neg')
+    # shim correto cobre so o atributo 'time'...
+    mod.time = types.SimpleNamespace(monotonic=pino, time=lambda: 0.0)
+    # ...mas o import direto cria um nome 'monotonic' proprio no
+    # namespace do modulo, fora do alcance do shim:
+    exec('from time import monotonic', mod.__dict__)
+    assert mod.__dict__['monotonic'] is not pino
+    with pytest.raises(AssertionError):
+        _fx()._assert_mesmo_relogio(mod, {'monotonic': pino}, pino)
+
+
+def test_assert_mesmo_relogio_pega_shim_separado():
+    """Teste negativo 2: shim do readonly apontando pra OUTRA funcao
+    (separado do pino da runner) tambem tem que falhar."""
+    import types
+
+    import pytest
+    pino = lambda: 123.0  # noqa: E731
+    outro = lambda: 456.0  # noqa: E731
+    mod = types.ModuleType('fake_readonly_sep')
+    mod.time = types.SimpleNamespace(monotonic=outro, time=lambda: 0.0)
+    with pytest.raises(AssertionError):
+        _fx()._assert_mesmo_relogio(mod, {'monotonic': pino}, pino)
+
+
+def test_assert_mesmo_relogio_positivo_modulo_shimado():
+    """Caso positivo: modulo com o shim correto (mesma funcao nos dois
+    lados, sem 'monotonic' proprio) passa sem levantar."""
+    import types
+    pino = lambda: 123.0  # noqa: E731
+    mod = types.ModuleType('fake_readonly_ok')
+    mod.time = types.SimpleNamespace(monotonic=pino, time=lambda: 0.0)
+    _fx()._assert_mesmo_relogio(mod, {'monotonic': pino}, pino)

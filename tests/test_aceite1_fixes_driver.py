@@ -2727,6 +2727,23 @@ def test_broker_stamps_separados_no_log():
     assert runner._broker_stamps(dict()) == {}
 
 
+def _assert_mesmo_relogio(readonly_mod, kwargs, mono_fake):
+    """Recibo e runner leem o MESMO relogio (a MESMA funcao patchada).
+    Compara identidade da FONTE: pega tanto a separacao do shim do
+    readonly do pino da runner quanto um 'from time import monotonic'
+    direto no readonly (o nome proprio no namespace do modulo escapa
+    do shim de atributo). Teste negativo curto em
+    test_i284_guard_relogio_fake_sem_monotonic.py prova que os dois
+    casos quebram alto. Issue #284."""
+    assert (kwargs['monotonic'] is mono_fake
+            and readonly_mod.time.monotonic is mono_fake
+            and readonly_mod.__dict__.get('monotonic', mono_fake) is mono_fake), (
+        'recibo e runner precisam ler o MESMO relogio (a MESMA funcao '
+        'patchada): alguem separou o shim do readonly do pino da runner '
+        'ou importou monotonic direto (from time import monotonic) no '
+        'readonly (issue #284)')
+
+
 async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                        profit_mode='settled', kill_after_buy=False,
                        clock_start=1000770.0, fallback_base=None, bar_schedule=(),
@@ -3037,13 +3054,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
               '--work-root', str(tmp_path / 'work')]
               + (['--max-minutes', _max_min] if _max_min is not None else [])
               + _argv_extra)
-    assert (kwargs['monotonic'] is _mono_fake
-            and _readonly_mod.time.monotonic is _mono_fake
-            and _readonly_mod.__dict__.get('monotonic', _mono_fake) is _mono_fake), (
-        'recibo e runner precisam ler o MESMO relogio (a MESMA funcao '
-        'patchada): alguem separou o shim do readonly do pino da runner '
-        'ou importou monotonic direto (from time import monotonic) no '
-        'readonly (issue #284)')
+    _assert_mesmo_relogio(_readonly_mod, kwargs, _mono_fake)
     tasks = [asyncio.ensure_future(selective()), asyncio.ensure_future(broker())]
     if stop_file_after_buy:
         # v22x36zj: STOP do dono DEPOIS da 1a compra (settlement em
