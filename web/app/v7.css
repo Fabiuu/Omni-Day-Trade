@@ -280,6 +280,10 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-legacy-diag .mode-card{border:1px solid #4b4068;border-radius:10px;padding:10px}
 .v7-legacy-diag table{width:100%;border-collapse:collapse;font-size:10px}
 .v7-legacy-diag th,.v7-legacy-diag td{text-align:left;padding:3px 6px;border-bottom:1px solid #a59ac333}
+/* item 2 (#253): tabelas dos recortes de acerto (par/hora/direcao/agente). */
+.v7-recortes table{width:100%;border-collapse:collapse;font-size:10px}
+.v7-recortes th,.v7-recortes td{text-align:left;padding:3px 6px;border-bottom:1px solid #a59ac333}
+.v7-recortes td:nth-child(n+2),.v7-recortes th:nth-child(n+2){text-align:right}
 /* ui/painel-novo (restaura v7-pets): fileira de agentes na engrenagem —
    mesmas regras do painel antigo, sem a posicao no grid principal. */
 .v7-cfg-secao .v7-pets-row{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:5px;align-items:stretch}

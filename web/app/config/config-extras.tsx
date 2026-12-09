@@ -12,6 +12,7 @@ import RecusasAviso from '../RecusasAviso';
 import ErrosAba from '../ErrosAba';
 import MarketCards from '../MarketCards';
 import { adaptRelayStatus, adaptRelayTrades, placarBreakeven } from '../../lib/relay-painel';
+import type { RecortesRelatorio, RecorteBalde } from '../../lib/relay-painel';
 import { agregaInvalidParse } from '../../lib/invalid-parse-painel';
 import type { InvalidParseContagem } from '../../lib/invalid-parse-painel';
 import { FOREX_PARES, rotuloPar } from '../../lib/forex-pares';
@@ -914,6 +915,66 @@ export function PaineisAnterioresSection() {
       <div className="v7-lat-esq">{ehRelay ? (() => { const b: any = data?.backtest; const pct = (x: unknown) => typeof x === 'number' ? `${(100 * x).toFixed(1)}%` : '-'; const rodando = b?.estado === 'rodando'; const r: any = b?.estado === 'ok' ? b.resultado : null; const linhas = (o: any) => Object.entries(o || {}).map(([k, v]: [string, any]) => <tr key={k}><td>{String(k).replace('frx', '')}</td><td>{v?.n ?? 0}</td><td>{pct(v?.acerto)}</td><td>{pct(v?.breakeven)}</td><td>{typeof v?.pnl === 'number' ? v.pnl.toFixed(2) : '-'}</td><td>{v?.acima === null || v?.acima === undefined ? '-' : v.acima ? 'acima' : 'abaixo'}</td></tr>); const tab = (titulo: string, o: any) => <table className="v7-bt-tabela"><caption>{titulo}</caption><thead><tr><th>chave</th><th>N</th><th>acerto</th><th>break-even</th><th>P&amp;L (US$)</th><th></th></tr></thead><tbody>{linhas(o)}</tbody></table>; return <article className="v7-backtest v7-glass"><h2>⟲ BACKTEST (M15, somente leitura)</h2><p><label><input type="checkbox" checked={btGrafico} onChange={(e) => setBtGrafico(e.target.checked)} disabled={btBusy || rodando} /> Incluir estudo de gráfico (mais lento)</label> <button type="button" onClick={rodarBacktest} disabled={btBusy || rodando}>Rodar backtest</button> {btMsg ? <small>{btMsg}</small> : null}</p>{rodando ? <p role="status"><small>{b.fase === 'coleta' ? 'Baixando velas M15 (leitura pública)…' : `Simulando ${b.feito ?? 0}/${b.total ?? 25}${b.par ? ` · ${String(b.par).replace('frx', '')}` : ''}`}</small><progress max={b.total ?? 25} value={b.feito ?? 0} /></p> : null}{b?.estado === 'erro' ? <p role="alert"><small>O backtest falhou ({String(b.erro || 'erro')}). Tente de novo.</small></p> : null}{r ? <div><p><strong>Total:</strong> N={r.total?.n} · acerto {pct(r.total?.acerto)} · break-even {pct(r.total?.breakeven)} · P&amp;L US$ {typeof r.total?.pnl === 'number' ? r.total.pnl.toFixed(2) : '-'}</p>{tab('Por par', r.par)}{tab('Por hora (BRT)', r.hora)}{tab('Por direção', r.direcao)}{Array.isArray(r.payout_padrao) && r.payout_padrao.length > 0 ? <p role="alert"><small>AVISO: payout {String(r.payout_padrao_valor)} usado só como último recurso em {r.payout_padrao.map((s: string) => s.replace('frx', '')).join(', ')} (sem payout do seletor nem registrado).</small></p> : null}{Array.isArray(r.coleta_falhou) && r.coleta_falhou.length > 0 ? <p><small>Sem velas: {r.coleta_falhou.map((s: string) => s.replace('frx', '')).join(', ')}.</small></p> : null}<small>{r.aviso} Gráfico: {r.grafico ? 'ligado' : 'desligado'}. Nunca entra no aprendizado.</small></div> : null}</article>; })() : null}</div>
       <article className="v7-noticias v7-glass"><h2>◉ NOTÍCIAS · FUMI + CALENDÁRIO</h2><strong className={fumiObs ? 'positive' : 'warning'}>{fumiObs ? `Fumi: ${fumi.direction || 'sem direção'} · ${percentCfg(fumi.confidence)}` : 'aguardando dados'}</strong><p>Calendário (Tokei): {tokeiObs ? (data?.tokei.block_new_entries ? 'BLOQUEADO' : 'LIVRE NA OBSERVAÇÃO') : 'aguardando leitura'}{tokeiObs ? ` · ${reasonsCfg[data?.tokei.reason_code || ''] || 'Sem leitura de calendário/mercado'}` : ''}{tokeiVolta ? ` · ${tokeiVolta}` : ''}</p><small>Notícias de alto impacto travam entradas 15 min antes e 30 min depois.<br />Os títulos entram na decisão do agente.</small></article>
       <p>Breakeven do par: {placarPar.winrate !== null && placarPar.breakeven !== null ? `acerto ${(100 * placarPar.winrate).toFixed(1)}% · alvo ${(100 * placarPar.breakeven).toFixed(1)}%` : 'sem dado'} · Breakeven total: {placarTotal.winrate !== null && placarTotal.breakeven !== null ? `acerto ${(100 * placarTotal.winrate).toFixed(1)}% · alvo ${(100 * placarTotal.breakeven).toFixed(1)}%` : 'sem dado'}</p>
+    </div>
+  </>;
+}
+
+// item 2 (recortes par/hora/direcao/agente, #253): leitura do relatorio
+// que o relay ja publica dentro de acerto_direcional (cache de 60 s);
+// sem recortes, a secao some (nunca inventa numero). Hora em UTC;
+// win = profit > 0; soma por agente != total (um sinal pode ter varios
+// aprovadores e o paper nao tem atribuicao por agente). Mesmo
+// fetch/adapter do painel principal; sem endpoint novo.
+export function RecortesSection() {
+  const [recortes, setRecortes] = useState<RecortesRelatorio | null>(null);
+  const [aviso, setAviso] = useState('');
+  useEffect(() => {
+    let disposed = false;
+    async function refresh() {
+      try {
+        const r = await fetch('/api/forex/relay/status', { cache: 'no-store' });
+        if (!r.ok) return;
+        const sj = await r.json();
+        const v = adaptRelayStatus(sj, [], 'frxEURUSD', Date.now() / 1000);
+        if (!disposed && v) {
+          setRecortes(v.acerto_direcional?.recortes ?? null);
+          setAviso(typeof v.acerto_direcional?.aviso === 'string' ? v.acerto_direcional.aviso : '');
+        }
+      } catch { /* sem dado do relay */ }
+    }
+    refresh();
+    const id = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+    return () => { disposed = true; clearInterval(id); };
+  }, []);
+  if (!recortes) return null;
+  const resumo = recortes.resumo;
+  const usd = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+  const tabela = (titulo: string, coluna: string, linhas: Array<[string, RecorteBalde]>, rotulo: (k: string) => string) => (
+    <div>
+      <p><small>{titulo}</small></p>
+      {linhas.length === 0
+        ? <p><small>sem dados</small></p>
+        : <table>
+            <thead><tr><th>{coluna}</th><th>n</th><th>wins</th><th>losses</th><th>acerto</th><th>EV (US$)</th></tr></thead>
+            <tbody>{linhas.map(([k, b]) => <tr key={k}><td>{rotulo(k)}</td><td>{b.n}</td><td>{b.wins}</td><td>{b.losses}</td><td>{percentCfg(b.win_rate)}</td><td>{usd(b.ev)}</td></tr>)}</tbody>
+          </table>}
+    </div>
+  );
+  const rotuloChavePar = (k: string) => (FOREX_PARES.includes(k as any) ? rotuloPar(k) : k);
+  return <>
+    <div className="v7-cfg-sub"><h3>Recortes de acerto (item 2)</h3><p>Acerto por par, hora (UTC), direção e agente — operações liquidadas.</p></div>
+    <div className="v7-cfg-secao">
+      <article className="v7-recortes v7-glass">
+        <h2>◈ RECORTES DE ACERTO</h2>
+        <p><small>Operações liquidadas: </small>{resumo.operacoes}<small> · wins: </small>{resumo.wins}<small> · losses: </small>{resumo.losses}<small> · acerto: </small>{percentCfg(resumo.win_rate)}<small> · EV: US$ </small>{usd(resumo.ev)}<small> · P&amp;L: US$ </small>{usd(resumo.profit_total)}</p>
+        {resumo.origens ? <p><small>{Object.entries(resumo.origens).map(([k, v]) => `${k}=${v}`).join(' · ')}{typeof resumo.ignoradas === 'number' ? ` · ignoradas=${resumo.ignoradas}` : ''}{typeof resumo.sem_agente === 'number' ? ` · sem agente=${resumo.sem_agente}` : ''}</small></p> : null}
+        {tabela('Por par', 'Par', Object.entries(recortes.por_par), rotuloChavePar)}
+        {tabela('Por hora (UTC)', 'Hora', Object.entries(recortes.por_hora), (k) => `${k}h`)}
+        {tabela('Por direção', 'Direção', Object.entries(recortes.por_direcao), (k) => k)}
+        {tabela('Por agente', 'Agente', Object.entries(recortes.por_agente), (k) => k)}
+        {recortes.notas.map((n, i) => <p key={i}><small>{n}</small></p>)}
+        {aviso ? <p><small>{aviso}</small></p> : null}
+      </article>
     </div>
   </>;
 }

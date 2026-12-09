@@ -16,6 +16,7 @@ import { pulaRotasLocais } from '../lib/fonte-painel';
 // fetch/hooks/handlers/endpoints; so HTML/CSS/layout mudam. Tudo que
 // nao esta na imagem foi para a engrenagem (/config).
 import { adaptRelayStatus, adaptRelayTrades, adaptRelayCandles, placarBreakeven, limiteDiarioEstado, redeEstado } from '../lib/relay-painel';
+import type { RecortesRelatorio } from '../lib/relay-painel';
 import VERSAO from '../lib/versao';
 import { FOREX_PARES, rotuloPar } from '../lib/forex-pares';
 import type { ReinicioStatus } from '../lib/modo-real';
@@ -35,7 +36,7 @@ type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string
   // ui/modo-real-avisos: ultimo reinicio do motor (payload local ou relay);
   // ausente/null/malformado = aviso escondido (ver lib/modo-real).
   reinicio?:ReinicioStatus|null;
-  desempenho?:Record<string,any>|null;acerto_direcional?:{total?:Record<string,any>;aviso?:string}|null;backtest?:Record<string,any>|null;aprendizado?:{features?:Record<string,number>|null;priors_base?:Record<string,Record<string,number>>|null;vol_fatores?:Record<string,number>|null;anti_overfit?:{encolhidos?:Array<{feature:string;w_antes:number;w_depois:number;z:number}>}|null}|null };
+  desempenho?:Record<string,any>|null;acerto_direcional?:{total?:Record<string,any>;aviso?:string;recortes?:RecortesRelatorio|null}|null;backtest?:Record<string,any>|null;aprendizado?:{features?:Record<string,number>|null;priors_base?:Record<string,Record<string,number>>|null;vol_fatores?:Record<string,number>|null;anti_overfit?:{encolhidos?:Array<{feature:string;w_antes:number;w_depois:number;z:number}>}|null}|null };
 type Candle = [number,number,number,number,number];
 type StatsDia = { resultado_dia:number|null; trades_dia:number|null; limite_diario:null; parada_automatica:null; wins_dia?:number; losses_dia?:number; wins_total?:number; losses_total?:number };
 type CandlesView = { fonte:'local'|'relay'; symbol:string; candles:Candle[]; stats_dia:StatsDia|null; saldo_demo?:number|null; saldo_demo_ts?:number|null; status:string };
