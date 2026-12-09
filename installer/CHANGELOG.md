@@ -26,3 +26,11 @@ superfície.
   item 34).
 - Novo `installer/mede_boot_painel.ps1`: mede RAM/CPU do boot até o
   painel abrir (referência do aceite 5); wiring no CI é frente da Muse.
+- Nova guarda pré-push do `.iss`: `installer/update_dry.verifica_iss()`
+  compila com ISCC de verdade quando ele existe no ambiente e, sem ele
+  (Linux), faz a varredura estática que barra linha iniciando com `#`
+  fora das diretivas ISPP válidas — pega o "Unknown preprocessor
+  directive" antes do CI (testes em `tests/test_iss_guarda_pre_push.py`).
+- `work\desinstalacao.log`: a desinstalação grava (APPEND, criando
+  `work\` se não existir) o caminho dos dados preservados, em qualquer
+  modo — inclusive silencioso — para o suporte achar depois.

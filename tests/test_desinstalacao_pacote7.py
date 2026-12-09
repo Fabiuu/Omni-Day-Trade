@@ -37,6 +37,17 @@ def test_desinstalacao_apaga_app_python_e_so_poupa_dados_se_escolhido():
     assert 'mbInformation' in c and 'not UninstallSilent' in c
 
 
+def test_desinstalacao_log_append_e_cria_work_se_preciso():
+    # ordem 03:46 do dono: o desinstalacao.log e APPEND (nao sobrescreve)
+    # e work\ e criado se nao existir — um teste cobrindo os dois.
+    c = _secao('Code')
+    i_cria = c.index("CreateDir(RaizGlobal + '\\work')")
+    i_save = c.index("SaveStringToFile(RaizGlobal + '\\work\\desinstalacao.log'")
+    assert i_cria < i_save          # cria work\ antes de gravar
+    linha_save = c[i_save:c.index(';', i_save)]
+    assert linha_save.rstrip().endswith(', True)')  # True = append
+
+
 def test_processos_da_instalacao_sao_encerrados_antes_de_apagar():
     r = _secao('UninstallRun').splitlines()
     r = [x for x in r if x.startswith('Filename:')]

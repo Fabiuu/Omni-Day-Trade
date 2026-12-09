@@ -121,14 +121,16 @@ begin
     if not RemoveDir(RaizGlobal) then
       Log('desinstalacao: dados do usuario preservados em ' +
           RaizGlobal + '\work e ' + RaizGlobal + '\data');
-    { Dica (a) 03:37 do dono: em qualquer modo (inclusive silencioso),
-      grava o caminho dos dados preservados em work\desinstalacao.log
-      (work\ NUNCA e apagado) — o suporte acha depois. }
-    if DirExists(RaizGlobal + '\work') then
-      SaveStringToFile(RaizGlobal + '\work\desinstalacao.log',
-        'desinstalacao ' + GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':') +
-        ' — programa removido; dados do usuario preservados em ' +
-        RaizGlobal + '\work e ' + RaizGlobal + '\data' + #13#10, True);
+    { Dica (a) 03:37/03:46 do dono: em qualquer modo (inclusive
+      silencioso), grava o caminho dos dados preservados em
+      work\desinstalacao.log — APPEND (nunca sobrescreve o historico) e
+      cria work\ se nao existir. O suporte acha depois. }
+    if not DirExists(RaizGlobal + '\work') then
+      CreateDir(RaizGlobal + '\work');
+    SaveStringToFile(RaizGlobal + '\work\desinstalacao.log',
+      'desinstalacao ' + GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':') +
+      ' — programa removido; dados do usuario preservados em ' +
+      RaizGlobal + '\work e ' + RaizGlobal + '\data' + #13#10, True);
   end;
 end;
 
