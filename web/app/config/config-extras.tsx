@@ -13,6 +13,7 @@ import ErrosAba from '../ErrosAba';
 import MarketCards from '../MarketCards';
 import { adaptRelayStatus, adaptRelayTrades, placarBreakeven } from '../../lib/relay-painel';
 import type { RecortesRelatorio, RecorteBalde } from '../../lib/relay-painel';
+import { lerRemoverEntradasForcadas, corpoRemoverEntradasForcadas } from '../../lib/ajustes-demo96';
 import { agregaInvalidParse } from '../../lib/invalid-parse-painel';
 import type { InvalidParseContagem } from '../../lib/invalid-parse-painel';
 import { FOREX_PARES, rotuloPar } from '../../lib/forex-pares';
@@ -491,16 +492,27 @@ function BalanceCurve({ ops, saldoAtual }: { ops: Array<{ decided_at: number; pr
 }
 
 // ui/painel-novo: Operacao — remover entradas forcadas + par em exibicao.
+// Item 32: o toggle escreve demo96_sem_entradas_forcadas por POST
+// /config/preferencias (config_local, default False); o runner le a cada
+// ciclo e aplica na proxima borda. Sem servidor local (ex.: Vercel), o
+// POST falha e vale so o espelho local, com aviso.
 export function OperacaoSection() {
   const [remover, setRemover] = useState(false);
   const [conta, setConta] = useState<string>('DEMO');
   const [par, setPar] = useState('frxEURUSD');
+  const [msgRemover, setMsgRemover] = useState('');
   useEffect(() => {
     try {
       setRemover(window.localStorage.getItem('odt_remover_entradas_forcadas') === '1');
       const salvo = window.localStorage.getItem('odt_par_exibicao');
       if (salvo && FOREX_PARES.includes(salvo as any)) setPar(salvo);
     } catch { /* ignore */ }
+    // A verdade vem do motor (config-local.json); o espelho local so vale
+    // quando nao ha servidor local para ler.
+    fetch('/config/preferencias', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j) setRemover(lerRemoverEntradasForcadas(j)); })
+      .catch(() => { /* sem servidor local: vale o espelho local */ });
     (async () => {
       try {
         const [r1, r2] = await Promise.all([
@@ -514,10 +526,19 @@ export function OperacaoSection() {
       } catch { /* sem dado do relay */ }
     })();
   }, []);
-  function alternarRemover() {
+  async function alternarRemover() {
     const novo = !remover;
     setRemover(novo);
     try { window.localStorage.setItem('odt_remover_entradas_forcadas', novo ? '1' : '0'); } catch { /* ignore */ }
+    // Escreve a chave no motor; a resposta traz as preferencias gravadas
+    // (fonte da verdade). Sem servidor local, o estado fica so local.
+    setMsgRemover('');
+    try {
+      const r = await fetch('/config/preferencias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpoRemoverEntradasForcadas(novo)) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j && j.preferencias) setRemover(lerRemoverEntradasForcadas(j.preferencias));
+      else setMsgRemover('Sem conexão com o motor — preferência só local.');
+    } catch { setMsgRemover('Sem conexão com o motor — preferência só local.'); }
   }
   function trocarPar(v: string) {
     setPar(v);
@@ -533,7 +554,7 @@ export function OperacaoSection() {
           <button type="button" className={'v7-switch' + (remover ? ' on' : '')} role="switch" aria-checked={remover} aria-label="Remover entradas forçadas" onClick={alternarRemover} />
         </div>
       </div>
-      <p className="v7-stub">STUB (item 32): o botão grava a preferência local; o canal de escrita no motor ainda não existe — a ligação entra no item 32. Até lá, o motor segue a regra vigente (DEMO entra em toda borda).</p>
+      {msgRemover ? <p className="v7-stub">{msgRemover}</p> : null}
       <div className="v7-cfg-row">
         <div><h3>Par em exibição</h3><p>O par que o painel mostra (status.symbol). O seletor de 25 pares mora aqui, não na tela principal.</p></div>
         <div className="v7-cfg-ctl">
