@@ -13,6 +13,10 @@
 # continua sendo o gate, 1x por commit, e cobre tudo isso. Incremental OK
 # nao dispensa o completo.
 #   bash scripts/pre_pr.sh [base]     # base padrao: origin/main
+# #272: pipefail em TODO o script — falha de guarda no meio de um
+# pipeline (ex.: guarda | tail) derruba o gate; sem ele o rc lido era
+# o do tail (falso verde, incidente da #271). Travado por
+# tests/test_guarda_pre_pr_pipefail.py (nao remover esta linha).
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
@@ -140,6 +144,7 @@ GUARDAS_ESTATICAS=(
   tests/test_guarda_partida_news_db.py
   tests/test_guarda_pre_pr_nodeids_existem.py
   tests/test_guarda_pin_literal.py
+  tests/test_guarda_pre_pr_pipefail.py
   tests/test_guarda_ruff_sem_fix.py
   tests/test_guarda_stake_privado_sem_escrita.py
   tests/test_guarda_transport_legado_sem_import.py
