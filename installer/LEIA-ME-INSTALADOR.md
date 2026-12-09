@@ -79,17 +79,21 @@ Saida: `installer\saida\OmniDayTrade-Setup-<versao>.exe`.
 
 ## Guia de instalacao do dono (PC proprio, NAO o PC da empresa)
 
-1. Baixe o OmniDayTrade-Setup-1.0.0+<hash>.exe e confira o sha256 informado.
+1. Baixe o OmniDayTrade-Setup-1.1.0+<hash>.exe e confira o sha256 informado.
 2. O Windows pode mostrar "O Windows protegeu o computador" (SmartScreen,
    o exe nao tem assinatura Authenticode). Neste PC proprio: clique em
    "Mais informacoes" e depois em "Executar assim mesmo".
 3. Instalacao silenciosa (teste do ): passe as tarefas SEM aspas
    internas, ex.: `/TASKS=backupdiario,backuphorario`. Com aspas o
    instalador devolve rc=1.
-4. Desinstalar: pergunta se mantem os dados (work e data). Em modo silencioso,
-   so mantem com `/KEEPDATA=1`; sem isso apaga tudo.
-5. A versao exibida e 1.0.0+<hash do commit>. O aviso de atualizacao compara
-   so o X.Y.Z.
+4. Desinstalar: remove so o programa (app, python, evidence). Os dados
+   (work e data — banco, memorias, backups, logs) NUNCA sao apagados e a
+   mensagem final do desinstalador diz ONDE eles ficaram. `/KEEPDATA=1`
+   virou desnecessario (aceito, sem efeito).
+5. A versao exibida e 1.1.0+<hash do commit>. O aviso de atualizacao compara
+   so o X.Y.Z — sobre o 1.0.0 instalado, este 1.1.0 entra como UPDATE por
+   cima (mesmo AppId, mesmo diretorio, sem desinstalar; DB, memoria dos
+   agentes e config salva preservados — prova do item 34).
 
 ## Pendencias conhecidas (validar no primeiro build)
 
