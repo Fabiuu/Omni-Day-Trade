@@ -44,8 +44,8 @@ def test_desinstalacao_log_append_e_cria_work_se_preciso():
     i_cria = c.index("CreateDir(RaizGlobal + '\\work')")
     i_save = c.index("SaveStringToFile(RaizGlobal + '\\work\\desinstalacao.log'")
     assert i_cria < i_save          # cria work\ antes de gravar
-    linha_save = c[i_save:c.index(';', i_save)]
-    assert linha_save.rstrip().endswith(', True)')  # True = append
+    # o ';' de fechamento nao serve de ancora (a mensagem PT tem ';')
+    assert "RaizGlobal + '\\data' + #13#10, True);" in c  # True = append
 
 
 def test_processos_da_instalacao_sao_encerrados_antes_de_apagar():
