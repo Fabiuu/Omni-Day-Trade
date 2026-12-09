@@ -40,6 +40,11 @@ export type RelayStatusAdaptado = {
   // heartbeat; ausente = null (a UI rotula "sem dado do relay").
   estado_robo: string | null;
   halt_reason: string | null;
+  // Estado de rede do launcher (chave ADITIVA, publicada pelo relay
+  // quando o launcher grava 'rede'/'rede_desde' no state.json);
+  // ausente = null (a UI nao mostra o aviso, nunca inventa queda).
+  rede: string | null;
+  rede_desde: number | null;
   conta_demo_autenticada: boolean | null;
   contrato_aberto: Record<string, unknown> | null;
   contrato_aberto_informado: boolean;
@@ -263,6 +268,11 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     saldo_demo_ts: typeof statusRow.saldo_demo_ts === 'number' && Number.isFinite(statusRow.saldo_demo_ts) ? statusRow.saldo_demo_ts : null,
     estado_robo: estadoRobo,
     halt_reason: typeof statusRow.halt_reason === 'string' && /^[a-z_]{1,80}$/.test(statusRow.halt_reason) ? statusRow.halt_reason : null,
+    // Estado de rede do launcher: so a mensagem exata passa (qualquer
+    // outra string = null); rede_desde = epoch numerico > 0 (floor, o
+    // launcher grava float); ausente/invalido = null (sem aviso).
+    rede: statusRow.rede === 'sem rede, tentando de novo' ? statusRow.rede : null,
+    rede_desde: typeof statusRow.rede_desde === 'number' && Number.isFinite(statusRow.rede_desde) && statusRow.rede_desde > 0 ? Math.floor(statusRow.rede_desde) : null,
     conta_demo_autenticada: autenticada,
     contrato_aberto: contratoAberto,
     contrato_aberto_informado: statusRow.estado_robo !== undefined && Object.prototype.hasOwnProperty.call(statusRow, 'contrato_aberto'),
@@ -361,6 +371,19 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
       return out;
     })(),
   };
+}
+
+// Estado de rede do launcher no painel. rede: mensagem exata do
+// launcher ('sem rede, tentando de novo') ou null (sem dado);
+// redeDesde: epoch do inicio da queda ou null. semRede so com a
+// mensagem exata; haSegundos = segundos desde a queda (0 se o epoch
+// esta no futuro), null sem epoch. Funcao pura (testavel); a UI
+// formata o texto.
+export const REDE_MSG = 'sem rede, tentando de novo';
+export function redeEstado(rede: string | null | undefined, redeDesde: number | null | undefined, agoraS: number): { semRede: boolean; desde: number | null; haSegundos: number | null } {
+  const semRede = rede === REDE_MSG;
+  const desde = semRede && typeof redeDesde === 'number' && Number.isFinite(redeDesde) && redeDesde > 0 ? Math.floor(redeDesde) : null;
+  return { semRede, desde, haSegundos: desde !== null ? Math.max(0, Math.floor(agoraS) - desde) : null };
 }
 
 // item 9: estado derivado da celula LIMITE DIARIO do painel.
