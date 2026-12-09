@@ -7438,7 +7438,8 @@ def _classifica_ausencia_news(symbol, now_epoch=None):
     return 'news_stale'
 
 
-_RC_FALHA_LLM_NEWS = ('invalid_response', 'model_unavailable', 'timeout',
+_RC_FALHA_LLM_NEWS = ('invalid_response', 'invalid_parse',
+                      'model_unavailable', 'timeout',
                       'quota_exceeded', 'abstencao_modelo')
 
 

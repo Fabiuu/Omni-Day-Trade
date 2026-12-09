@@ -192,7 +192,8 @@ def _collected(reason=None):
     return {'records': {'analyst_news': rec}}
 
 
-@pytest.mark.parametrize('rc', ['invalid_response', 'model_unavailable',
+@pytest.mark.parametrize('rc', ['invalid_response', 'invalid_parse',
+                                'model_unavailable',
                                 'timeout', 'quota_exceeded',
                                 'abstencao_modelo'])
 def test_falha_llm_nunca_vira_news_stale(monkeypatch, rc):
@@ -352,3 +353,39 @@ def test_teto_total_sem_env_legado_tenta_todas(monkeypatch):
     with _pt.raises(ModelUnavailable):
         _run(f)
     assert log == [('groq', 'm1'), ('gemini', 'm2')]
+
+
+# --- invalid_parse visivel + abstencao explicita (ordem 09/12 08:05) ---
+
+def test_cadeia_toda_parse_invalido_reason_invalid_parse(monkeypatch):
+    monkeypatch.setenv('ODT_NEWS_CADEIA', '1')
+    f, log = _fc_texto({
+        'openai/gpt-oss-20b': '{"direction":',
+        'openai/gpt-oss-120b': '{"direction":"HOLD","confidence":0.5,'
+                               '"rationale":"x"}'})
+    import asyncio
+    view = asyncio.run(_agente_news(f).analyze_direction(
+        None, {'forex_news_packet': {'eligible': ['n1']}}))
+    # excecao de parse capturada no failover: reason_code invalid_parse
+    # NO VOTO (export JSONL -> painel), nunca falha silenciosa
+    assert view['status'] == 'unavailable'
+    assert view['reason_code'] == 'invalid_parse'
+    assert view['direction'] is None       # NUNCA voto padrao
+    assert view['confidence'] is None
+
+
+def test_cadeia_toda_falha_provedor_abstencao_explicita(monkeypatch):
+    monkeypatch.setenv('ODT_NEWS_CADEIA', '1')
+    log = []
+    f = _fc(log, falha=('openai/gpt-oss-20b', 'openai/gpt-oss-120b',
+                        'gemini-3.5-flash-lite',
+                        'nvidia/nemotron-3.5-lightning:free'))
+    import asyncio
+    view = asyncio.run(_agente_news(f).analyze_direction(
+        None, {'forex_news_packet': {'eligible': ['n1']}}))
+    # cadeia inteira falhou = abstencao EXPLICITA (unavailable + motivo),
+    # NUNCA voto padrao CALL/PUT
+    assert view['status'] == 'unavailable'
+    assert view['reason_code'] == 'model_unavailable'
+    assert view['direction'] is None
+    assert view['confidence'] is None
