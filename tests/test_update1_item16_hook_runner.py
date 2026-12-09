@@ -865,17 +865,22 @@ async def test_t8_copia_timer_e8_cancela_pipeline_lento(
     # O pipeline chegou a votar (chamadas alem do ping do boot).
     assert len(chamadas_llm) > 1
     linhas = _t8_le_ciclo_log(tmp_path)
-    # Regra nova (decisão registrada): fallback sem voto da borda nao compra.
+    # i249 (issue #249, excecao aprovada): fallback sem orcamento de
+    # coleta NAO recoleta e NAO despacha na borda 1.
     assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
                    for l in linhas), linhas
-    fb = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
-    assert fb, linhas
-    # A PROVA do timer: o driver marcou o gatilho timer_e8 (teto _T8_E-8
-    # com pipeline pendente -> cancel). O no_quorum da rodada cortada
-    # PODE aparecer (o engine converte o cancel em abstencao, v22u:
-    # erro/timeout de agente vira abstencao, nunca trava a decisao) -
-    # quem distingue o corte e o gatilho, nao a ausencia do no_quorum.
-    assert fb[0]['fallback_gatilho'] == 'timer_e8'
+    # Borda 1: pipeline lento cancelado no _T8_E-8 com restam <
+    # orcamento minimo de coleta -> fallback_sem_orcamento|timer_e8.
+    fso = [l for l in linhas
+           if l.get('gate_reason') == 'fallback_sem_orcamento']
+    assert fso, linhas
+    assert fso[0]['fallback_gatilho'] == 'timer_e8', linhas
+    # Borda 2: fallback sem voto da borda nao compra, gatilho
+    # fila_esgotada; a compra (orders_sent=1) vem do caminho normal
+    # (quorum forcado) da borda 2.
+    fsv = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
+    assert fsv, linhas
+    assert fsv[0]['fallback_gatilho'] == 'fila_esgotada', linhas
 
 
 @pytest.mark.asyncio
@@ -959,17 +964,22 @@ async def test_forcado_passa_pelo_hook_exposicao_moeda(
     # O pipeline chegou a votar (chamadas alem do ping do boot).
     assert len(chamadas_llm) > 1
     linhas = _t8_le_ciclo_log(tmp_path)
-    # Regra nova (decisão registrada): fallback sem voto da borda nao compra.
+    # i249 (issue #249, excecao aprovada): fallback sem orcamento de
+    # coleta NAO recoleta e NAO despacha na borda 1.
     assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
                    for l in linhas), linhas
-    fb = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
-    assert fb, linhas
-    # A PROVA do timer: o driver marcou o gatilho timer_e8 (teto _T8_E-8
-    # com pipeline pendente -> cancel). O no_quorum da rodada cortada
-    # PODE aparecer (o engine converte o cancel em abstencao, v22u:
-    # erro/timeout de agente vira abstencao, nunca trava a decisao) -
-    # quem distingue o corte e o gatilho, nao a ausencia do no_quorum.
-    assert fb[0]['fallback_gatilho'] == 'timer_e8'
+    # Borda 1: pipeline lento cancelado no _T8_E-8 com restam <
+    # orcamento minimo de coleta -> fallback_sem_orcamento|timer_e8.
+    fso = [l for l in linhas
+           if l.get('gate_reason') == 'fallback_sem_orcamento']
+    assert fso, linhas
+    assert fso[0]['fallback_gatilho'] == 'timer_e8', linhas
+    # Borda 2: fallback sem voto da borda nao compra, gatilho
+    # fila_esgotada; a compra (orders_sent=1) vem do caminho normal
+    # (quorum forcado) da borda 2.
+    fsv = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
+    assert fsv, linhas
+    assert fsv[0]['fallback_gatilho'] == 'fila_esgotada', linhas
     hooks = [e for e in eventos if e[0] == 'hook']
     reservas = [e for e in eventos if e[0] == 'reserva']
     simbolos_comprados = [l.get('symbol') for l in linhas
