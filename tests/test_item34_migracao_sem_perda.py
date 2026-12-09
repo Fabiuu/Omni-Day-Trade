@@ -1,8 +1,9 @@
 """Item 34: instalacao final e migracao sem perda (dry A->B + rollback).
 
 Prova em diretorio simulado (Linux, suite): instala a versao A com dados
-falsos (agents-memory, pair-memory, recusas, payouts, votos e o banco com
-o esquema REAL), atualiza para B pelo caminho real (zip de staging +
+falsos (agents-memory, pair-memory, recusas, payouts, votos, o banco com
+o esquema REAL e a config salva - modo DEMO/REAL e toggles do Ajustes),
+atualiza para B pelo caminho real (zip de staging +
 aplica_zip, com backup e rollback) e confere byte a byte que os dados
 ficaram; depois um update para C com smoke falho prova o rollback
 (codigo volta para B, dados intactos). Nada de REAL: so dados falsos,
@@ -12,6 +13,7 @@ A prova no Windows (dry-windows.yml) roda o MESMO driver
 (installer/update_dry.py) contra o diretorio instalado de verdade.
 """
 import importlib.util
+import json
 import sqlite3
 import sys
 from pathlib import Path
@@ -82,6 +84,11 @@ def test_semeia_dados_falsos_cria_as_6_categorias(tmp_path):
     assert 'work/refusals/DEMO/refusals.memory.json' in tocados
     assert 'work/refusals/DEMO/dias/2026-12-06.json' in tocados
     assert 'data/omni.db' in tocados
+    # Config salva (update por cima preserva modo DEMO/REAL e toggles):
+    assert 'work/config/real.json' in tocados
+    assert 'work/config-local.json' in tocados
+    real = json.loads((inst / 'work' / 'config' / 'real.json').read_text())
+    assert real['real_ativo'] is False
     conn = sqlite3.connect(str(inst / 'data' / 'omni.db'))
     try:
         assert conn.execute('SELECT count(*) FROM votes').fetchone()[0] == 4
