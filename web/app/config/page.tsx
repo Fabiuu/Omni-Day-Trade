@@ -17,7 +17,7 @@ import { NvidiaCard, GoogleCard, SenhaBackupRow, PrefsSection, LlmReservasSectio
 // pulado como na home - o acesso local ja e do dono.
 export default async function ConfigPage() {
   if (process.env.PAINEL_EXPORT !== '1') {
-    const session = await getOwnerSessionFromCookies(cookies());
+    const session = await getOwnerSessionFromCookies(await cookies());
     if (!session) redirect('/login');
   }
   return <section className="v7" aria-label="Omni Day Trade, configuração inicial">
