@@ -29,6 +29,9 @@ def test_desinstalacao_apaga_app_python_e_so_poupa_dados_se_escolhido():
     # erro) e a mensagem final diz ONDE ficaram os dados preservados.
     assert 'if not RemoveDir(RaizGlobal) then' in c
     assert 'Log(' in c
+    # dica (a) 03:37: caminho dos dados preservados gravado em
+    # work\desinstalacao.log em QUALQUER modo (silencioso incluso).
+    assert "SaveStringToFile(RaizGlobal + '\\work\\desinstalacao.log'" in c
     assert 'DeinitializeUninstall' in c
     assert "RaizGlobal + '\\work'" in c and "RaizGlobal + '\\data'" in c
     assert 'mbInformation' in c and 'not UninstallSilent' in c
