@@ -1249,6 +1249,18 @@ class _FailoverLlmClient:
 
     async def _tenta_rotas(self, system, user, model, rotas, *, agent=None):
         from engine.agents.model_adapter import ModelUnavailable
+        _news_teto_total = None
+        if agent == 'analyst_news' and _news_cadeia_on(os.environ):
+            # Issue #275 (decisão registrada 09/12): teto TOTAL da cadeia
+            # do analyst_news (ODT_NEWS_TIMEOUT_CADEIA_S, segundos) - o
+            # timeout de ~8s vale POR ELO e a cadeia nunca segura o ciclo.
+            try:
+                _tv = float(os.environ.get('ODT_NEWS_TIMEOUT_CADEIA_S', ''))
+            except ValueError:
+                _tv = None
+            if type(_tv) is float and 0.5 <= _tv <= 120.0:
+                _news_teto_total = _tv
+        _news_inicio = time.monotonic()
         last_type = None
         last_status = None
         for ki in self._ordem_ki(agent):
@@ -1258,6 +1270,15 @@ class _FailoverLlmClient:
                     continue
                 if self._rota_em_cooldown((ki, m)):
                     continue
+                if (_news_teto_total is not None
+                        and time.monotonic() - _news_inicio
+                        >= _news_teto_total):
+                    # Issue #275: teto total da cadeia do analyst_news
+                    # estourado - corta ANTES de gastar a proxima rota
+                    # (voto 'model_unavailable', nunca news_stale).
+                    raise ModelUnavailable(
+                        'teto total da cadeia do analyst_news',
+                        provider=self.provider, model=model)
                 _med = getattr(self, 'medidor', None)
                 _rp = getattr(self, 'route_providers', None)
                 _rid = None

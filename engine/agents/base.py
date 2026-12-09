@@ -207,11 +207,21 @@ class DirectionalAgent:
                     # v22x36zd (decisão registrada): o rotulo do agente
                     # segue no fallback, como no complete (v22x36h).
                     resp=await nxt(self.system_prompt,user_retry,self.model,agent=self.name)
-                    try:
-                        parsed=parser(resp)
-                    except (ValueError,TypeError,RecursionError):
-                        _avisa_invalid_response(self,self.name,(getattr(getattr(self,'client',None),'last_route_label',None) or self.model),resp)
-                        raise
+                    while True:
+                        try:
+                            parsed=parser(resp)
+                            break
+                        except (ValueError,TypeError,RecursionError):
+                            _avisa_invalid_response(self,self.name,(getattr(getattr(self,'client',None),'last_route_label',None) or self.model),resp)
+                            if not (self.name=='analyst_news'
+                                    and os.environ.get('ODT_NEWS_CADEIA','').strip().lower()
+                                    in ('1','true','yes','on')):
+                                raise
+                            # Issue #275 (decisão registrada 09/12): 200
+                            # invalido = falha - a cadeia do analyst_news
+                            # SEGUE (rota seguinte) ate voto util ou o
+                            # ModelUnavailable do cliente (rotas esgotadas).
+                            resp=await nxt(self.system_prompt,user_retry,self.model,agent=self.name)
             self.last_latency_s=round(time.monotonic()-_lat_t0,3)
             self.last_rationale_truncada_de=parsed.pop('_rationale_truncada_de',None)
             self.last_uso_provedor=self._uso_da_chamada()

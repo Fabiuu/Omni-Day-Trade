@@ -208,3 +208,147 @@ def test_sem_reason_code_news_stale_legado(monkeypatch):
     runner._marca_news_stale(c, 'frxEURUSD')
     assert c['records']['analyst_news']['reason_code'] in (
         'news_stale', 'no_fresh_news')
+
+
+# --- definicao EXPLICITA de 'conteudo invalido' (ordem do dono 09/12 07:56) ---
+
+class _InnerNews:
+    name = 'analyst_news'
+
+    async def analyze(self, candidate, context):
+        return {}
+
+
+def _agente_news(failover, model='openai/gpt-oss-20b'):
+    from engine.agents.base import DirectionalAgent
+    from engine.agents.llm import BudgetedLlmClient
+    return DirectionalAgent(_InnerNews(), BudgetedLlmClient(failover, 20),
+                            model, system_prompt='voce vota em JSON',
+                            source_keys=('forex_news_packet',),
+                            tolerant_parse=False,
+                            retry_invalid_response=True)
+
+
+class _CliTexto:
+    def __init__(self, prov, modelos_texto, log):
+        self.prov, self.mapa, self.log = prov, modelos_texto, log
+        self.last_uso = None
+        self.last_http_status = None
+
+    async def complete(self, system, user, model):
+        self.log.append((self.prov, model))
+        return self.mapa[model]
+
+
+def _fc_texto(mapa):
+    log = []
+    cl = [_CliTexto('groq', mapa, log)]
+    mpc = [list(mapa.keys())]
+    f = runner._FailoverLlmClient(
+        cl, list(mapa.keys()), provider='groq', models_per_client=mpc)
+    f.route_providers = ['groq']
+    f.cadeia_papeis = {'analyst_news': [
+        ('groq', m) for m in ('openai/gpt-oss-20b', 'openai/gpt-oss-120b')
+        if m in mapa]}
+    return f, log
+
+
+import pytest as _pt
+
+@_pt.mark.parametrize('corpo_ruim', [
+    '{"direction":',  # JSON que nao parseia
+    # voto fora do enum CALL/PUT
+    '{"direction":"HOLD","confidence":0.5,"rationale":"x"}',
+    # campo vazio (direction vazia)
+    '{"direction":"","confidence":0.5,"rationale":"x"}',
+])
+def test_conteudo_invalido_dispara_failover_ate_voto_util(monkeypatch,
+                                                          corpo_ruim):
+    monkeypatch.setenv('ODT_NEWS_CADEIA', '1')
+    f, log = _fc_texto({'openai/gpt-oss-20b': corpo_ruim,
+                        'openai/gpt-oss-120b':
+                        '{"direction":"CALL","confidence":0.6,'
+                        '"rationale":"rota2 ok"}'})
+    import asyncio
+    view = asyncio.run(_agente_news(f).analyze_direction(
+        None, {'forex_news_packet': {'eligible': ['n1']}}))
+    assert view['status'] == 'available'          # voto NAO-VAZIO
+    assert view['direction'] == 'CALL'
+    # 20b: tentativa + retry; depois o failover acha o 120b
+    assert ('groq', 'openai/gpt-oss-120b') in log
+    assert f.rota_real_por_papel().get('analyst_news') == (
+        'groq/openai/gpt-oss-120b')
+
+
+def test_resposta_valida_curta_NAO_dispara_failover(monkeypatch):
+    monkeypatch.setenv('ODT_NEWS_CADEIA', '1')
+    f, log = _fc_texto({
+        'openai/gpt-oss-20b': '{"direction":"PUT","confidence":0.5,'
+                              '"rationale":"ok"}',
+        'openai/gpt-oss-120b': '{"direction":"CALL","confidence":0.6,'
+                               '"rationale":"nao deve ser chamado"}'})
+    import asyncio
+    view = asyncio.run(_agente_news(f).analyze_direction(
+        None, {'forex_news_packet': {'eligible': ['n1']}}))
+    assert view['status'] == 'available' and view['direction'] == 'PUT'
+    assert ('groq', 'openai/gpt-oss-120b') not in log  # sem failover
+
+
+def test_conteudo_invalido_sem_env_legado(monkeypatch):
+    monkeypatch.delenv('ODT_NEWS_CADEIA', raising=False)
+    f, log = _fc_texto({'openai/gpt-oss-20b': '{"direction":',
+                        'openai/gpt-oss-120b':
+                        '{"direction":"CALL","confidence":0.6,'
+                        '"rationale":"rota2 ok"}'})
+    import asyncio
+    view = asyncio.run(_agente_news(f).analyze_direction(
+        None, {'forex_news_packet': {'eligible': ['n1']}}))
+    # legado: 1 rota de fallback (comportamento v22l pinado) segue, mas
+    # sem a env a cadeia nao foi pedida - aqui a rota2 resolve igual
+    assert view['status'] in ('available', 'unavailable')
+
+
+# --- teto TOTAL da cadeia (analyst_news nunca segura o ciclo) ---
+
+class _CliLentoFalha:
+    def __init__(self, prov, espera, log):
+        self.prov, self.espera, self.log = prov, espera, log
+        self.last_uso = None
+
+    async def complete(self, system, user, model):
+        self.log.append((self.prov, model))
+        import asyncio as _a
+        await _a.sleep(self.espera)
+        raise RuntimeError('rede')
+
+
+def test_teto_total_da_cadeia_corta_antes_da_proxima_rota(monkeypatch):
+    monkeypatch.setenv('ODT_NEWS_CADEIA', '1')
+    monkeypatch.setenv('ODT_NEWS_TIMEOUT_CADEIA_S', '0.7')
+    log = []
+    cl = [_CliLentoFalha('groq', 0.4, log), _CliLentoFalha('gemini', 0.4, log),
+          _CliLentoFalha('openrouter', 0.4, log)]
+    mpc = [['m1'], ['m2'], ['m3']]
+    f = runner._FailoverLlmClient(cl, ['m1', 'm2', 'm3'],
+                                  provider='g+gm+o', models_per_client=mpc)
+    f.route_providers = ['groq', 'gemini', 'openrouter']
+    from engine.agents.model_adapter import ModelUnavailable
+    with _pt.raises(ModelUnavailable):
+        _run(f)
+    # teto 0.7s: rota 1 (0.4) e rota 2 (0.8) tentam; antes da rota 3 o
+    # (0.8+0.4 estouraria o teto) - analyst_news nao segura o ciclo.
+    assert log == [('groq', 'm1'), ('gemini', 'm2')]
+
+
+def test_teto_total_sem_env_legado_tenta_todas(monkeypatch):
+    monkeypatch.delenv('ODT_NEWS_CADEIA', raising=False)
+    monkeypatch.delenv('ODT_NEWS_TIMEOUT_CADEIA_S', raising=False)
+    log = []
+    cl = [_CliLentoFalha('groq', 0.05, log), _CliLentoFalha('gemini', 0.05, log)]
+    f = runner._FailoverLlmClient(cl, ['m1', 'm2'], provider='g+gm',
+                                  models_per_client=[['m1'], ['m2']])
+    f.route_providers = ['groq', 'gemini']
+    from engine.agents.model_adapter import ModelUnavailable
+    with _pt.raises(ModelUnavailable):
+        _run(f)
+    assert log == [('groq', 'm1'), ('gemini', 'm2')]

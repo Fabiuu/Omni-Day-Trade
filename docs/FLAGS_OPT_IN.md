@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 136; no perfil: 33; com nota: 22.
+- flags lidas no codigo: 137; no perfil: 33; com nota: 22.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -89,8 +89,9 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 21 | (sem nota) | (sem nota) |
 | ODT_NETWORK_WATCHDOG_JSON | - | engine/api/painel_estatico.py, engine/api/painel_readonly.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_BOOT_DIAG | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
-| ODT_NEWS_CADEIA | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_NEWS_CADEIA | - | engine/agents/base.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_FF_CACHE_PATH | - | engine/jobs/news_runtime.py, scripts/news_runtime_service.py | 2 | (sem nota) | (sem nota) |
+| ODT_NEWS_TIMEOUT_CADEIA_S | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_TIMEOUT_ROTA_S | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PARCIAL_PRIMEIRA_MERCADO_ABERTO | - | engine/data/forex_public_feed.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PARSE_ABSTENCAO | `1` | engine/agents/base.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
