@@ -19,10 +19,9 @@ dispara complete_after_invalid ate voto util ou ModelUnavailable.
 Sem criar modulo novo: helper vive em engine/agents/llm.py."""
 import asyncio
 
-import pytest
 
 import scripts.aceite_1_live_demo as runner
-from engine.agents.debaters import ContraAgent, FavorAgent
+from engine.agents.debaters import FavorAgent
 from engine.agents.synthesis import SynthesisAgent
 from engine.agents.llm import BudgetedLlmClient
 

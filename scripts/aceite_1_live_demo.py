@@ -39,7 +39,6 @@ if __package__ in (None, ''):
 
 from engine.data.deriv_demo_readonly import DemoReadOnlySession, DemoReadOnlyError, PAIRS, CONTRATO_DURACAO_S
 from engine.storage.panel_json import append_panel_cycle_json_debounced
-from engine.storage.panel_json import _RC_ABSTAIN_PANEL
 from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.storage import streak_stake
 from engine.storage import exposicao_moeda as _exp_moeda
