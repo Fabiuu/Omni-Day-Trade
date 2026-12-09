@@ -333,3 +333,76 @@ def persist_demo_buy_receipt(conn,*,binding,context,receipt):
     if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)] or _row(conn,binding.key)!=_expected(binding,'bought_unrecorded',receipt.contract_id,stake_usd=binding.stake_usd):
         raise ValueError('receipt_durability_unconfirmed')
     return True
+
+
+_BOOT_ROW_SQL=('SELECT scope,decision_id,proposal_id,ask_price,created_ms,state,contract_id'
+               ' FROM order_intents WHERE idempotency_key=?')
+
+
+def reconcilia_boot_intent_pendente(conn,*,key,portfolio_raw,profit_raw,
+                                    portfolio_request_id,profit_request_id,observed_ms):
+    """Boot-reconcile (ordem do dono 14:24:37 + 14:58:07): uma linha
+    'intent' pendente (contract_id NULL — crash no meio do slot ou chave
+    legada ':decision:' importada pela migracao 1.0.0->1.1.0 da #291) NAO
+    pode bloquear o par para sempre. O boot reconcilia com a leitura
+    READ-ONLY da Deriv (portfolio + profit_table ja obtidas pelo chamador)
+    e so entao grava o desfecho, com motivo e evidencia na MESMA
+    transacao: contrato liquidado (1 candidato vendido na janela) ->
+    'settled' com o contract_id da prova; contrato que nunca existiu (0
+    candidatos nas duas leituras) -> 'resolved_no_buy' (abandonada).
+    Qualquer outra forma = manual_review, a linha segue pendente
+    (fail-closed). Idempotente: linha ja terminal = 'noop' com ZERO
+    escrita — rodar duas vezes seguidas no boot da o MESMO estado. NUNCA
+    buy, NUNCA retry, NUNCA ordem nova."""
+    import hashlib as _hashlib
+    import json as _json
+    from engine.data.deriv_demo_reconciliation import analisa_boot_pendente
+    _time(observed_ms,'observed_ms');_durable(conn)
+    if type(key) is not str or not key:raise ValueError('boot_key_required')
+    row=conn.execute(_BOOT_ROW_SQL,(key,)).fetchone()
+    if row is None:return dict(status='sem_linha')
+    if row[5]!='intent' or row[6] is not None:
+        return dict(status='noop',state=row[5])
+    out=analisa_boot_pendente(portfolio_raw,profit_raw,
+        portfolio_request_id=portfolio_request_id,profit_request_id=profit_request_id,
+        reserved_ms=row[4],observed_ms=observed_ms)
+    if out['status']=='manual_review':
+        return dict(status='manual_review',motivo=out['motivo'])
+    texto=_json.dumps(out['evidence'],sort_keys=True,separators=(',',':'))
+    if out['status']=='boot_settled':
+        profit=format(out['profit'].normalize(),'f')
+        st={'WIN':'won','LOSS':'lost','TIE':'tie'}[out['result']]
+        canon=_json.dumps(dict(contract_id=out['contract_id'],
+            transaction_id=out['transaction_id'],
+            buy_price=format(out['buy_price'].normalize(),'f'),
+            sell_price=format(out['sell_price'].normalize(),'f'),
+            profit=profit,purchase_time=out['purchase_time'],
+            sell_time=out['sell_time'],status=out['result'],
+            source='Deriv_profit_table_boot'),
+            sort_keys=True,separators=(',',':'),allow_nan=False)
+        digest=_hashlib.sha256(canon.encode()).hexdigest()
+    with _tx(conn):
+        atual=conn.execute(_BOOT_ROW_SQL,(key,)).fetchone()
+        if atual!=row:raise ValueError('boot_reconcile_transition_conflict')
+        conn.execute('CREATE TABLE IF NOT EXISTS boot_reconcile_evidence('
+                     'idempotency_key TEXT PRIMARY KEY,resolved_ms INTEGER NOT NULL,'
+                     'motivo TEXT NOT NULL,evidence TEXT NOT NULL)')
+        conn.execute('INSERT INTO boot_reconcile_evidence VALUES(?,?,?,?)',
+                     (key,observed_ms,out['motivo'],texto))
+        if out['status']=='boot_settled':
+            cur=conn.execute("UPDATE order_intents SET state='settled',contract_id=?,"
+                "settle_profit=?,settle_status=?,settle_epoch=?,settle_digest=?"
+                " WHERE idempotency_key=? AND state='intent' AND contract_id IS NULL",
+                (out['contract_id'],profit,st,out['sell_time'],digest,key))
+        else:
+            cur=conn.execute("UPDATE order_intents SET state='resolved_no_buy'"
+                " WHERE idempotency_key=? AND state='intent' AND contract_id IS NULL",(key,))
+        if cur.rowcount!=1:raise ValueError('boot_reconcile_transition_conflict')
+        lido=conn.execute(_BOOT_ROW_SQL,(key,)).fetchone()
+        esperado=(row[:5]+(('settled',out['contract_id']) if out['status']=='boot_settled'
+                           else ('resolved_no_buy',None)))
+        if lido!=esperado:raise ValueError('boot_reconcile_readback_failed')
+    if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:
+        raise ValueError('boot_reconcile_durability_unconfirmed')
+    return dict(status='settled' if out['status']=='boot_settled' else 'resolved_no_buy',
+                motivo=out['motivo'],retry_buy=False)

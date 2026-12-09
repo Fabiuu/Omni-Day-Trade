@@ -6112,6 +6112,74 @@ async def _cancela_tarefas(tarefas):
         await asyncio.gather(*tarefas, return_exceptions=True)
 
 
+async def _reconcilia_boot_intents_pendentes(*, conn, session, now_ms,
+                                             log_cycle=None, maximo=8):
+    """Boot-reconcile (ordem do dono 14:24:37 + 14:58:07): UMA passada no
+    startup sobre intents 'intent' pendentes (contract_id NULL — crash no
+    meio do slot ou chave legada ':decision:' da migracao #291), que sem
+    isso bloqueiam o par para sempre. Por linha: 1 leitura portfolio + 1
+    profit_table READ-ONLY na sessao principal; a Deriv decide —
+    liquidada -> settled com o contract_id da prova; nunca existiu ->
+    resolved_no_buy (abandonada); qualquer outra forma -> manual_review,
+    a linha segue pendente e o par continua bloqueado pela exposure
+    (fail-closed). Prazo < 15 min = manual_review sem tocar (a analise ja
+    recusa). Idempotente: rodada repetida no boot da o MESMO estado
+    (linha terminal = 'noop', zero escrita). Nunca levanta, NUNCA buy,
+    NUNCA ordem nova."""
+    from engine.application.forex_demo_dispatch_ledger import (
+        reconcilia_boot_intent_pendente)
+    try:
+        rows = conn.execute(
+            "SELECT idempotency_key,created_ms FROM order_intents"
+            " WHERE state='intent' AND contract_id IS NULL"
+            ' ORDER BY created_ms LIMIT ?', (int(maximo),)).fetchall()
+    except Exception:
+        return []
+    out = []
+    for key, created_ms in rows:
+        res = dict(status='manual_review', motivo='falha_na_reconciliacao')
+        try:
+            praw, prid = await session._portfolio_message()
+            traw, trid = await session._profit_table_message(
+                date_from=created_ms // 1000 - 60)
+        except Exception:
+            pass
+        else:
+            try:
+                res = reconcilia_boot_intent_pendente(
+                    conn, key=key, portfolio_raw=praw,
+                    portfolio_request_id=prid, profit_raw=traw,
+                    profit_request_id=trid, observed_ms=now_ms())
+            except Exception:
+                pass
+        out.append(dict(key=key, result=res.get('status'),
+                        motivo=res.get('motivo')))
+        if log_cycle is not None:
+            try:
+                log_cycle(approved=False,
+                          gate_reason='boot_reconcile_intent',
+                          result=res.get('status'))
+            except Exception:
+                pass
+    if out and log_cycle is not None:
+        # Resumo do boot (ordem do dono 15:07:50): contagens por desfecho
+        # no log do runner (o painel consome o cycle-log; web/ e da Muse).
+        resumo = {'settled': 0, 'abandonada': 0, 'manual_review': 0}
+        for e in out:
+            if e['result'] == 'settled':
+                resumo['settled'] += 1
+            elif e['result'] == 'resolved_no_buy':
+                resumo['abandonada'] += 1
+            elif e['result'] == 'manual_review':
+                resumo['manual_review'] += 1
+        try:
+            log_cycle(approved=False, gate_reason='boot_reconcile_resumo',
+                      result='resumo', boot_reconcile=resumo)
+        except Exception:
+            pass
+    return out
+
+
 async def _reconcilia_unknowns_startup(*, conn, session, ref, now_ms,
                                        symbols=None, log_cycle=None,
                                        env=None, maximo=5, sleep=None,
@@ -11921,6 +11989,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # + frames basename:linha de excecao em gate de
             # reserva/ordem (nunca str(exc) generica).
             'gate_erro', 'gate_erro_codigo', 'gate_erro_tb',
+            # Boot-reconcile 1.1.0 (ordem do dono 14:24:37 + 15:07:50):
+            # resumo da reconciliacao de intents pendentes no boot —
+            # contagens settled/abandonada/manual_review visiveis no
+            # log/painel (campo unico, dict compacto).
+            'boot_reconcile',
             # v22x18 (decisão registrada): traceback bruto completo
             # redigido em todo HALT/refused.
             'gate_erro_tb_full',
@@ -12706,6 +12779,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 conn=conn, session=session, ref=ref, now_ms=now_ms,
                 symbols=symbols, log_cycle=log_cycle, sleep=sleep,
                 tarefas=_tarefas_unknown)
+            # Boot-reconcile (ordem do dono 14:24:37): intents pendentes
+            # (contract_id NULL) reconciliadas pela Deriv read-only —
+            # sem isso a linha legada ATIVA bloqueava o par para sempre.
+            await _reconcilia_boot_intents_pendentes(
+                conn=conn, session=session, now_ms=now_ms,
+                log_cycle=log_cycle)
         # issue 70 fatia 2b launcher (condicao do dono 20:32): exclusoes
         # ativas visiveis no log de ciclo do boot (par + motivo + hora do
         # proprio registro). So leitura do argv; o universo ja veio
