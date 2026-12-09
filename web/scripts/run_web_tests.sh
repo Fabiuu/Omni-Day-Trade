@@ -19,6 +19,7 @@ $T --jsx preserve middleware.ts lib/panel-auth.ts app/api/auth/google/route.ts a
 export NODE_PATH="$PWD/node_modules"
 export AUTH_BUILD=/tmp/v22x36-auth-build
 $T lib/erros-painel.ts --outDir /tmp/erros-painel-build
+$T lib/invalid-parse-painel.ts --outDir /tmp/invalid-parse-painel-build
 $T lib/credencial-leitura.ts --outDir /tmp/cred-build
 $T lib/frescor-painel.ts --outDir /tmp/frescor-build
 $T lib/fonte-painel.ts --outDir /tmp/fonte-painel-build
