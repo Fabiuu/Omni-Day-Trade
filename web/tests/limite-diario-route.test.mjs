@@ -50,9 +50,13 @@ test.after(() => {
   Object.assign(process.env, envBackup);
 });
 
+// item 9 (#228): origem por limite — o painel envia tambem a chave
+// `<chave>_origem` ('humano') junto com a global `origem`; a rota
+// valida as duas fail-closed (sem a propria nao enfileira).
 const AGORA = Math.floor(Date.now() / 1000);
 const payloadValido = (chave, valor) => ({
-  [chave]: valor, origem: 'humano', confirmacao_ts: AGORA,
+  [chave]: valor, origem: 'humano', [chave + '_origem']: 'humano',
+  confirmacao_ts: AGORA,
 });
 
 for (const [kind, chave] of [['set_limite_diario', 'limite_perda_diaria_usd'],
@@ -64,6 +68,7 @@ for (const [kind, chave] of [['set_limite_diario', 'limite_perda_diaria_usd'],
     assert.equal(posts[0].body.kind, kind);
     assert.equal(posts[0].body.payload[chave], '10');
     assert.equal(posts[0].body.payload.origem, 'humano');
+    assert.equal(posts[0].body.payload[chave + '_origem'], 'humano');
     assert.equal(posts[0].body.payload.confirmacao_ts, AGORA);
     assert.match(posts[0].body.sig, /^[0-9a-f]{64}$/);
   });
@@ -92,6 +97,19 @@ for (const [kind, chave] of [['set_limite_diario', 'limite_perda_diaria_usd'],
     test(`rota recusa ${kind} com origem ${nome} sem enfileirar`, async () => {
       const p = payloadValido(chave, '10');
       if (origem === undefined) delete p.origem; else p.origem = origem;
+      const r = await POST(req({ kind, payload: p }));
+      assert.equal(r.status, 400);
+      assert.equal(posts.length, 0);
+    });
+  }
+
+  // #228: a origem propria do limite tambem e obrigatoria ('humano').
+  for (const [nome, origem] of [['ausente', undefined], ['agente', 'agente'],
+                                ['vazia', '']]) {
+    test(`rota recusa ${kind} com origem propria ${nome} sem enfileirar`, async () => {
+      const p = payloadValido(chave, '10');
+      const propria = chave + '_origem';
+      if (origem === undefined) delete p[propria]; else p[propria] = origem;
       const r = await POST(req({ kind, payload: p }));
       assert.equal(r.status, 400);
       assert.equal(posts.length, 0);
