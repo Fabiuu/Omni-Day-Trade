@@ -294,7 +294,7 @@ def test_replay_evidencia_real_continuo_0645(tmp_path):
         {"pid": 8372, "result": "primeiro_candle",
          "run_id": "ep-1795427100-a1-l16236"},
         {"approved": False, "candle_close_antes": 1795427040,
-         "candle_close_depois": 1795427040, "candle_confirm_lag_ms": 8033,
+         "candle_close_depois": 1795427040, "candle_anchor_offset_ms": 8033,
          "coleta_span_s": 8.638,
          "cycle_id": "frxEURUSD:1795427040:1795427100",
          "gate_reason": "collect_window", "pid": 8372,
