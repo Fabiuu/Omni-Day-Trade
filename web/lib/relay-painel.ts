@@ -7,6 +7,19 @@ import type { ReinicioStatus } from './modo-real';
 import { validarReinicio } from './modo-real';
 
 export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null; reason_code: string | null };
+// item 2 (recortes par/hora/direcao/agente, #253): balde e relatorio
+// de analysis/medicao.py::gerar_relatorio, publicados pelo relay
+// dentro de acerto_direcional; ausente = secao escondida.
+export type RecorteBalde = { n: number; wins: number; losses: number; profit_total: number; win_rate: number; ev: number };
+export type RecortesRelatorio = {
+  schema_version?: number;
+  resumo: { operacoes: number; wins: number; losses: number; profit_total: number; win_rate: number; ev: number; origens?: Record<string, number>; ignoradas?: number; sem_agente?: number };
+  por_par: Record<string, RecorteBalde>;
+  por_hora: Record<string, RecorteBalde>;
+  por_direcao: Record<string, RecorteBalde>;
+  por_agente: Record<string, RecorteBalde>;
+  notas: string[];
+};
 export type RelayStatusAdaptado = {
   schema_version: number; symbol: string; conta: string | null; status: string;
   age_s: number | null; execution_allowed: boolean; source: string;
@@ -27,6 +40,11 @@ export type RelayStatusAdaptado = {
   // heartbeat; ausente = null (a UI rotula "sem dado do relay").
   estado_robo: string | null;
   halt_reason: string | null;
+  // Estado de rede do launcher (chave ADITIVA, publicada pelo relay
+  // quando o launcher grava 'rede'/'rede_desde' no state.json);
+  // ausente = null (a UI nao mostra o aviso, nunca inventa queda).
+  rede: string | null;
+  rede_desde: number | null;
   conta_demo_autenticada: boolean | null;
   contrato_aberto: Record<string, unknown> | null;
   contrato_aberto_informado: boolean;
@@ -62,7 +80,9 @@ export type RelayStatusAdaptado = {
   // A5 (o dono, 1o update): medidor de acerto direcional dos sinais do
   // painel (somente leitura); ausente = null (a UI nao mostra a secao,
   // nunca inventa numero). 'aviso' ('nao prova vantagem') e obrigatorio.
-  acerto_direcional: { total: Record<string, unknown>; aviso: string } | null;
+  // item 2 (#253): 'recortes' opcional, sanitizado a parte; ausente ou
+  // deformado = secao de recortes escondida (total+aviso intactos).
+  acerto_direcional: { total: Record<string, unknown>; aviso: string; recortes?: RecortesRelatorio } | null;
   // item 16 (fase 2): exposicao por moeda das ordens abertas DEMO,
   // publicada pelo relay (chave ADITIVA 'exposicao_moeda'); ausente ou
   // invalida = null (a UI nao mostra a secao, nunca inventa numero).
@@ -92,6 +112,50 @@ const ROSTER: Array<[string, string, string]> = [
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+// item 2 (#253): sanitiza os recortes do relatorio
+// (analysis/medicao.py::gerar_relatorio). Resumo invalido ou corte
+// deformado = recortes descartados (total+aviso seguem intactos);
+// balde invalido = descartado so ele; notas que nao sao strings sao
+// descartadas. Nunca inventa numero.
+function validarRecortes(v: unknown): RecortesRelatorio | null {
+  if (!isRecord(v)) return null;
+  const num = (x: unknown): number | null => typeof x === 'number' && Number.isFinite(x) ? x : null;
+  const inteiro = (x: unknown): number | null => { const n = num(x); return n !== null && Number.isInteger(n) && n >= 0 ? n : null; };
+  const taxa = (x: unknown): number | null => { const n = num(x); return n !== null && n >= 0 && n <= 1 ? n : null; };
+  const r = v.resumo;
+  if (!isRecord(r)) return null;
+  const operacoes = inteiro(r.operacoes); const wins = inteiro(r.wins); const losses = inteiro(r.losses);
+  const profit = num(r.profit_total); const winRate = taxa(r.win_rate); const ev = num(r.ev);
+  if (operacoes === null || wins === null || losses === null || profit === null || winRate === null || ev === null) return null;
+  const resumo: RecortesRelatorio['resumo'] = { operacoes, wins, losses, profit_total: profit, win_rate: winRate, ev };
+  if (isRecord(r.origens)) {
+    const o: Record<string, number> = {};
+    for (const [k, x] of Object.entries(r.origens)) { const n = inteiro(x); if (n !== null) o[k] = n; }
+    resumo.origens = o;
+  }
+  const ign = inteiro(r.ignoradas); if (ign !== null) resumo.ignoradas = ign;
+  const sem = inteiro(r.sem_agente); if (sem !== null) resumo.sem_agente = sem;
+  const corte = (x: unknown): Record<string, RecorteBalde> | null => {
+    if (!isRecord(x)) return null;
+    const out: Record<string, RecorteBalde> = {};
+    for (const [k, b] of Object.entries(x)) {
+      if (!isRecord(b)) continue;
+      const n = inteiro(b.n); const w = inteiro(b.wins); const l = inteiro(b.losses);
+      const p = num(b.profit_total); const t = taxa(b.win_rate); const e = num(b.ev);
+      if (n === null || w === null || l === null || p === null || t === null || e === null) continue;
+      out[k] = { n, wins: w, losses: l, profit_total: p, win_rate: t, ev: e };
+    }
+    return out;
+  };
+  const porPar = corte(v.por_par); const porHora = corte(v.por_hora);
+  const porDirecao = corte(v.por_direcao); const porAgente = corte(v.por_agente);
+  if (porPar === null || porHora === null || porDirecao === null || porAgente === null) return null;
+  const notas = Array.isArray(v.notas) ? v.notas.filter((x): x is string => typeof x === 'string') : [];
+  const rel: RecortesRelatorio = { resumo, por_par: porPar, por_hora: porHora, por_direcao: porDirecao, por_agente: porAgente, notas };
+  const sv = num(v.schema_version); if (sv !== null) rel.schema_version = sv;
+  return rel;
 }
 
 function votosDoTrade(row: unknown): Record<string, unknown> | null {
@@ -204,6 +268,11 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     saldo_demo_ts: typeof statusRow.saldo_demo_ts === 'number' && Number.isFinite(statusRow.saldo_demo_ts) ? statusRow.saldo_demo_ts : null,
     estado_robo: estadoRobo,
     halt_reason: typeof statusRow.halt_reason === 'string' && /^[a-z_]{1,80}$/.test(statusRow.halt_reason) ? statusRow.halt_reason : null,
+    // Estado de rede do launcher: so a mensagem exata passa (qualquer
+    // outra string = null); rede_desde = epoch numerico > 0 (floor, o
+    // launcher grava float); ausente/invalido = null (sem aviso).
+    rede: statusRow.rede === 'sem rede, tentando de novo' ? statusRow.rede : null,
+    rede_desde: typeof statusRow.rede_desde === 'number' && Number.isFinite(statusRow.rede_desde) && statusRow.rede_desde > 0 ? Math.floor(statusRow.rede_desde) : null,
     conta_demo_autenticada: autenticada,
     contrato_aberto: contratoAberto,
     contrato_aberto_informado: statusRow.estado_robo !== undefined && Object.prototype.hasOwnProperty.call(statusRow, 'contrato_aberto'),
@@ -237,7 +306,9 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     desempenho: isRecord(statusRow.desempenho) ? statusRow.desempenho : null,
     // A5: passthrough sanitizado; total record + aviso string obrigatorios,
     // qualquer desvio = null (nunca exibe numero sem o aviso).
-    acerto_direcional: (() => { const a = statusRow.acerto_direcional; if (!isRecord(a) || !isRecord(a.total) || typeof a.aviso !== 'string' || a.aviso.length === 0) return null; return { total: a.total, aviso: a.aviso }; })(),
+    // item 2: 'recortes' e opcional e sanitizado a parte (validarRecortes);
+    // deformado = descartado so ele, total+aviso seguem intactos.
+    acerto_direcional: (() => { const a = statusRow.acerto_direcional; if (!isRecord(a) || !isRecord(a.total) || typeof a.aviso !== 'string' || a.aviso.length === 0) return null; const rec = validarRecortes(a.recortes); return rec ? { total: a.total, aviso: a.aviso, recortes: rec } : { total: a.total, aviso: a.aviso }; })(),
     // item 16 (fase 2): passthrough sanitizado do mapa de exposicao por
     // moeda; so moedas (3 letras) com inteiro finito, entrada invalida
     // descartada; ausente/invalido = null, mapa vazio = {} (sem exposicao).
@@ -300,6 +371,19 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
       return out;
     })(),
   };
+}
+
+// Estado de rede do launcher no painel. rede: mensagem exata do
+// launcher ('sem rede, tentando de novo') ou null (sem dado);
+// redeDesde: epoch do inicio da queda ou null. semRede so com a
+// mensagem exata; haSegundos = segundos desde a queda (0 se o epoch
+// esta no futuro), null sem epoch. Funcao pura (testavel); a UI
+// formata o texto.
+export const REDE_MSG = 'sem rede, tentando de novo';
+export function redeEstado(rede: string | null | undefined, redeDesde: number | null | undefined, agoraS: number): { semRede: boolean; desde: number | null; haSegundos: number | null } {
+  const semRede = rede === REDE_MSG;
+  const desde = semRede && typeof redeDesde === 'number' && Number.isFinite(redeDesde) && redeDesde > 0 ? Math.floor(redeDesde) : null;
+  return { semRede, desde, haSegundos: desde !== null ? Math.max(0, Math.floor(agoraS) - desde) : null };
 }
 
 // item 9: estado derivado da celula LIMITE DIARIO do painel.

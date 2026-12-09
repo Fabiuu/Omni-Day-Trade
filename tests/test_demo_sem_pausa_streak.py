@@ -54,7 +54,7 @@ def test_streak_conta_mas_pausa_nunca_e_armada(tmp_path):
         assert st['streak'] == DEFAULT_MAX_CONSECUTIVE
         assert st['paused'] is False
         # E a reserva passa (sem forex_paused): DEMO nunca pausa.
-        assert _reserve(c) == 'eur:decision:1'
+        assert _reserve(c) == 'eur:slot:87300'
     finally:
         c.close()
 
@@ -72,6 +72,6 @@ def test_pausa_pre_gravada_nao_bloqueia_a_demo(tmp_path):
         # read_streak ainda REPORTA a pausa legada (observabilidade)...
         assert read_streak(c, 's', DAY + 1999)['paused'] is True
         # ...mas a reserva NAO a aplica: passa sem forex_paused.
-        assert _reserve(c) == 'eur:decision:1'
+        assert _reserve(c) == 'eur:slot:87300'
     finally:
         c.close()

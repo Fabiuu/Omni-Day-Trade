@@ -7,7 +7,7 @@ import sqlite3
 from dataclasses import dataclass
 from decimal import Decimal
 
-from engine.execution.executor import require_intent_schema
+from engine.execution.executor import require_intent_schema, slot_intent_key
 from engine.models import Decision
 from engine.risk.forex_stake_cfg import ForexCfg, cfg_do_env
 from engine.risk.forex_perda_dia import net_dia_conta, inicio_dia_brt_s, ref_da_conta
@@ -462,9 +462,36 @@ class RiskManager:
                     else reasons[0] if reasons else None)
             if reason:result=ReservationDenied(reason)
             else:
-                scope=pair_scopes[symbol];result=f'{scope}:decision:{decision_id}'
-                conn.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state) VALUES(?,?,?,?,?,?,'intent')",
-                    (result,scope,decision_id,proposal_id,float(self.forex_cfg.stake_usd),created_ms))
+                # Candle fix 1.1.0 (ordem do dono 13:35:04 + 13:49:28):
+                # chave idempotente POR SLOT (par + epoch de abertura do
+                # slot). O slot vem do sinal/duracao da propria decision
+                # (esperado e validado acima); sem a linha da decision
+                # (testes de reserva direta sem schema de decisions) o
+                # fallback e created_ms na grade de 900s. Gravada com
+                # state 'intent' e contract_id NULL (pendente) ANTES do
+                # envio; o contract_id chega no update pos-compra. Dois
+                # disparos concorrentes no mesmo slot: o INSERT puro
+                # deixa passar SO 1; o perdedor recebe IntegrityError ->
+                # denial slot_ja_reservado com ZERO buy (desenho
+                # aprovado pelo dono 13:51:15). No restart, linha do
+                # slot com contract_id NULL = reconcilia Deriv
+                # (portfolio/profit_table) antes de liberar ou negar.
+                if expected_decision_row is not None:
+                    sig_epoch,dur_s=expected_decision_row[3],expected_decision_row[6]
+                else:
+                    _tem=conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='decisions'").fetchone()
+                    _erow=(conn.execute('SELECT s.epoch,d.duration_s FROM decisions d JOIN signals s ON s.id=d.signal_id WHERE d.id=?',(decision_id,)).fetchone()
+                           if _tem else None)
+                    if _erow is not None:sig_epoch,dur_s=_erow
+                    else:sig_epoch,dur_s=created_ms//1000,900
+                scope=pair_scopes[symbol]
+                chave=slot_intent_key(scope,sig_epoch,dur_s)
+                try:
+                    conn.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state) VALUES(?,?,?,?,?,?,'intent')",
+                        (chave,scope,decision_id,proposal_id,float(self.forex_cfg.stake_usd),created_ms))
+                    result=chave
+                except sqlite3.IntegrityError:
+                    result=ReservationDenied('slot_ja_reservado')
         if isinstance(result,ReservationDenied):raise ValueError(result.reason)
         return result
 

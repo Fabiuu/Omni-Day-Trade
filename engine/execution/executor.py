@@ -102,6 +102,28 @@ def _tx(ic):
         raise
 
 
+def slot_intent_key(scope, signal_epoch, duration_s):
+    """Candle fix 1.1.0 (ordem do dono 13:35:04 + 13:49:28): chave
+    idempotente POR SLOT = f'{scope}:slot:{slot_open}'. O scope JA
+    identifica o par (pair_scopes: symbol -> scope, ex.
+    'ref:forex:frxEURUSD'), entao par + slot = scope + slot_open, onde
+    slot_open e a fronteira de abertura do slot do contrato (o epoch do
+    sinal pertence ao slot que ABRE na proxima fronteira de duration_s;
+    sinal exatamente na fronteira pertence ao slot que abre nela).
+    Deterministica por (par, slot): um restart no meio do slot recria a
+    MESMA chave e o INSERT puro da reserva deixa passar so 1 — nem
+    perde nem duplica. signal_epoch/duration_s vem da propria decision
+    (signals.epoch, decisions.duration_s), nunca do relogio."""
+    if type(scope) is not str or not scope:
+        raise ValueError('invalid_slot_key_part')
+    if (type(signal_epoch) is not int or isinstance(signal_epoch, bool)
+            or type(duration_s) is not int or isinstance(duration_s, bool)
+            or signal_epoch <= 0 or duration_s <= 0):
+        raise ValueError('invalid_slot_key_part')
+    slot_open = -((-signal_epoch) // duration_s) * duration_s
+    return f'{scope}:slot:{slot_open}'
+
+
 INTENT_SCHEMA_VERSION = "F16v5"
 # DDL ESPERADO (texto exato, normalizado na comparação). schema.sql contém o
 # mesmo texto (com IF NOT EXISTS) e um teste confere que não divergiram.

@@ -15,8 +15,9 @@ import { pulaRotasLocais } from '../lib/fonte-painel';
 // docs/design/referencia-front-novo-FINAL-20261130.jpg. Mesmos
 // fetch/hooks/handlers/endpoints; so HTML/CSS/layout mudam. Tudo que
 // nao esta na imagem foi para a engrenagem (/config).
-import { adaptRelayStatus, adaptRelayTrades, adaptRelayCandles, placarBreakeven, limiteDiarioEstado } from '../lib/relay-painel';
+import { adaptRelayStatus, adaptRelayTrades, adaptRelayCandles, placarBreakeven, limiteDiarioEstado, redeEstado } from '../lib/relay-painel';
 import { isAbstainReason, rotuloAbstain } from '../lib/abstain-painel';
+import type { RecortesRelatorio } from '../lib/relay-painel';
 import VERSAO from '../lib/versao';
 import { FOREX_PARES, rotuloPar } from '../lib/forex-pares';
 import type { ReinicioStatus } from '../lib/modo-real';
@@ -26,6 +27,8 @@ type Agent = { id:string; name:string; role:string; status:string; direction:str
 type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string; conta:string|null; status:string; age_s:number|null; execution_allowed:boolean; source?:string; agents:Agent[];
   tokei:{status:string;block_new_entries:boolean;reason_code:string}; atlas:{status:string;adjustment:number|null;confidence:number|null;calibrated:boolean};
   contrato_aberto_informado?:boolean; estado_robo?:string|null; halt_reason?:string|null; conta_demo_autenticada?:boolean|null; contrato_aberto?:any; ultimo_buy?:any; saldo_demo?:number|null; saldo_demo_ts?:number|null;
+  // Estado de rede do launcher (relay, chave ADITIVA); ausente = null (sem aviso).
+  rede?:string|null; rede_desde?:number|null;
   decisoes?:Array<{ts:number;symbol:string;acao:string;motivo:string|null}>|null;
   stake_usd?:string; stake_usd_pendente?:string|null; real_somente_leitura?:boolean; stats_dia_real?:Record<string,number>|null; contrato_aberto_real?:Record<string,unknown>|null;
   // item 9: limites de perda manuais (ativo + pendente) e REAL ativo,
@@ -34,7 +37,7 @@ type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string
   // ui/modo-real-avisos: ultimo reinicio do motor (payload local ou relay);
   // ausente/null/malformado = aviso escondido (ver lib/modo-real).
   reinicio?:ReinicioStatus|null;
-  desempenho?:Record<string,any>|null;acerto_direcional?:{total?:Record<string,any>;aviso?:string}|null;backtest?:Record<string,any>|null;aprendizado?:{features?:Record<string,number>|null;priors_base?:Record<string,Record<string,number>>|null;vol_fatores?:Record<string,number>|null;anti_overfit?:{encolhidos?:Array<{feature:string;w_antes:number;w_depois:number;z:number}>}|null}|null };
+  desempenho?:Record<string,any>|null;acerto_direcional?:{total?:Record<string,any>;aviso?:string;recortes?:RecortesRelatorio|null}|null;backtest?:Record<string,any>|null;aprendizado?:{features?:Record<string,number>|null;priors_base?:Record<string,Record<string,number>>|null;vol_fatores?:Record<string,number>|null;anti_overfit?:{encolhidos?:Array<{feature:string;w_antes:number;w_depois:number;z:number}>}|null}|null };
 type Candle = [number,number,number,number,number];
 type StatsDia = { resultado_dia:number|null; trades_dia:number|null; limite_diario:null; parada_automatica:null; wins_dia?:number; losses_dia?:number; wins_total?:number; losses_total?:number };
 type CandlesView = { fonte:'local'|'relay'; symbol:string; candles:Candle[]; stats_dia:StatsDia|null; saldo_demo?:number|null; saldo_demo_ts?:number|null; status:string };
@@ -390,6 +393,13 @@ export default function ForexStatusPanel() {
   const ehRelay=data?.source==='relay';
   const estadoRobo=ehRelay?(data?.estado_robo??null):null;
   const haltInfo=haltView(observed?estadoRobo:null,data?.halt_reason);
+  // Estado de rede do launcher (relay, chave ADITIVA): banner de aviso
+  // quando o launcher esta sem rede e tentando de novo; so com heartbeat
+  // vivo (sem conexao com o PC ja tem rotulo proprio). Precedencia do
+  // banner: HALT > REAL somente leitura > rede > pausado.
+  const rede=redeEstado(data?.rede??null,data?.rede_desde??null,Math.floor(nowMs/1000));
+  const mostraRede=observed&&rede.semRede;
+  const redeTxt=rede.haSegundos===null?'Sem conexão com a Deriv. O motor tenta de novo sozinho.':rede.haSegundos<60?`Sem conexão com a Deriv há ${rede.haSegundos}s. O motor tenta de novo sozinho.`:`Sem conexão com a Deriv há ${Math.floor(rede.haSegundos/60)} min. O motor tenta de novo sozinho.`;
   const pauseFromCommand=!!lastPause&&lastPause.kind==='pause'&&(lastPause.ts>(data?.heartbeat_ts_epoch??0)||!['operando','pausado','halt'].includes(data?.estado_robo??''));
   const offerResume=!haltInfo&&((observed&&data?.estado_robo==='pausado')||pauseFromCommand);
   // decisão registrada: sem dado ou heartbeat velho = SEM CONEXAO, nunca estado velho.
@@ -585,6 +595,7 @@ export default function ForexStatusPanel() {
           <div className="v7-globo" aria-hidden="true" />
           {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b><span>Próximo passo: {haltInfo.next}</span></div>
           :data?.real_somente_leitura?<div className="v7-halt-minimal" role="status"><b>CONTA REAL · SOMENTE LEITURA</b><span>Liquidando contrato REAL aberto. Nenhuma compra nova na conta REAL sem clique. Volta sozinho para DEMO.</span></div>
+          :mostraRede?<div className="v7-rede-minimal" role="alert"><b>Sem rede, tentando de novo</b><span>{redeTxt}</span></div>
           :offerResume?<div className="v7-halt-minimal" role="alert"><b>MOTOR PAUSADO</b><span>Retome no botão RETOMAR. Nenhuma operação nova é aberta.</span></div>:null}
           {candlesDoSimbolo.length?<CandleChart candles={candlesDoSimbolo}/>:<div className="v7-empty"><span>◈</span><b>Gráfico em preparação</b><p>{candlesView?.status==='stale'?'Aguardando novos candles.':'Aguardando os primeiros candles do motor.'}</p><small>Aguardando os candles reais do motor. Assim que o primeiro registro chegar, o gráfico aparece aqui.</small></div>}
         </div>
