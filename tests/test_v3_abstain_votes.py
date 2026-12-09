@@ -209,3 +209,43 @@ def test_guarda_autoteste_planta_leitura_proibida_e_falha(tmp_path):
     assert 'engine/consumidor/leitor_where.py' in achados
     assert 'engine/consumidor/consulta.sql' in achados
     assert 'engine/consumidor/limpo.py' not in achados
+
+
+def test_persist_dois_ramos_migrado_grava_legado_insert_antigo_com_warning(
+        tmp_path, caplog):
+    import logging
+    import scripts.aceite_1_live_demo as runner
+
+    # ramo 1: banco MIGRADO grava abstain=1 + reason
+    conn, db = _conn_schema_vivo(tmp_path)
+    aplica_migracoes(conn, str(db), backup=False)
+    runner._persist_panel_cycle(conn, symbol='frxEURUSD', epoch=123,
+                                collected=_collected(), selection=_sel())
+    row = conn.execute(
+        "SELECT abstain, abstain_reason FROM votes"
+        " WHERE agent_name='analyst_news'").fetchone()
+    assert row == (1, 'no_fresh_news')
+    conn.close()
+
+    # ramo 2: banco LEGADO (schema montado na mao, sem migrar) usa o
+    # INSERT antigo e emite WARNING uma vez por conexao
+    db2 = tmp_path / 'legado.db'
+    conn2 = sqlite3.connect(str(db2), isolation_level=None)
+    conn2.executescript(SCHEMA_VIVO.read_text(encoding='utf-8'))
+    # votes sem conta/abstain: recria no formato pre-v1 minimo + conta
+    # (o INSERT antigo nomeia conta; schema vivo pre-migracao ja tem votes
+    # sem as colunas novas)
+    cols = {r[1] for r in conn2.execute('PRAGMA table_info(votes)')}
+    assert 'abstain' not in cols
+    with caplog.at_level(logging.WARNING, logger='odt.panel'):
+        runner._persist_panel_cycle(conn2, symbol='frxEURUSD', epoch=123,
+                                    collected=_collected(),
+                                    selection=_sel())
+    avisos = [r for r in caplog.records
+              if 'migração v3 não aplicada' in r.getMessage()]
+    assert len(avisos) == 1
+    row2 = conn2.execute(
+        "SELECT approve, confidence FROM votes"
+        " WHERE agent_name='analyst_news'").fetchone()
+    assert row2 == (0, 0.0)  # colunas antigas, comportamento pre-v3
+    conn2.close()

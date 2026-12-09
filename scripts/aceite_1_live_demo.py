@@ -9648,13 +9648,24 @@ def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
     return sid, did
 
 
+_WARN_SEM_ABSTAIN = set()
+
+
 def _votes_tem_abstain(conn):
-    """True se votes tem as colunas da v3 (abstain). SEM cache: id() de
-    conexao fechada e reutilizado e vira falso verde entre testes; o
-    PRAGMA table_info e barato (uma vez por voto, <=5 por ciclo). Banco
-    pre-v3 (schema montado na mao, sem migrar) segue no INSERT antigo."""
+    """True se votes tem as colunas da v3 (abstain). SEM cache de
+    resultado: id() de conexao fechada e reutilizado e vira falso verde
+    entre testes; o PRAGMA table_info e barato (uma vez por voto, <=5
+    por ciclo). Banco pre-v3 (schema montado na mao, sem migrar) segue
+    no INSERT antigo — NUNCA silencioso: WARNING uma vez por conexao
+    (em producao so acontece se a migracao v3 falhar; queremos ver)."""
     cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
-    return 'abstain' in cols and 'abstain_reason' in cols
+    tem = 'abstain' in cols and 'abstain_reason' in cols
+    if not tem and id(conn) not in _WARN_SEM_ABSTAIN:
+        _WARN_SEM_ABSTAIN.add(id(conn))
+        import logging
+        logging.getLogger('odt.panel').warning(
+            'votes sem coluna abstain — migração v3 não aplicada')
+    return tem
 
 
 def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection):
