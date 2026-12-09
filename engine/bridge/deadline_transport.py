@@ -115,9 +115,15 @@ class DeadlineTransport:
     retains process reference until reaped. No claims about remote cancellation.
     Internal injectable worker is trusted test code, never external input.
     """
-    def __init__(self,config,*,_worker_target=_worker):
+    def __init__(self,config,*,_worker_target=_worker,_clock=time.monotonic,_sleep=time.sleep):
         if type(config) is not DeadlineTransportConfig: raise DeadlineConfigError('invalid_config')
         self._config=config;self._target=_worker_target;self._ctx=mp.get_context('spawn')
+        # _clock/_sleep (opt-in, ordem 00:53): relogio injetavel SO para o
+        # wait do deadline de request (_execute) — testes dirigem o tempo em
+        # virtual, sem sleep de parede. prepare() segue em relogio real: o
+        # budget de readiness espera um filho de verdade. Default = relogio
+        # de parede atual (comportamento identico).
+        self._clock=_clock;self._sleep=_sleep
         self._lock=threading.Lock();self._proc=None;self._ready=False;self._closed=False
         self._request=self._response=self._flags=None
     @property
@@ -172,12 +178,12 @@ class DeadlineTransport:
             if not self._ready: raise DeadlineWorkerError('not_prepared')
             deadline=started+self._config.total_bound_s
             data=_encode({'method':method,'payload':payload},self._config.max_request_bytes)
-            if time.monotonic()>=deadline:
+            if self._clock()>=deadline:
                 self._abort();raise DeadlineError('deadline_exceeded')
             self._request[:HEADER]=len(data).to_bytes(HEADER,'big')
             self._request[HEADER:HEADER+len(data)]=data
             self._ready=False;launched=True;self._flags[1]=1
-            while time.monotonic()<deadline:
+            while self._clock()<deadline:
                 status=self._flags[2]
                 if status:
                     if status!=1: raise DeadlineWorkerError('worker_failed')
@@ -189,22 +195,22 @@ class DeadlineTransport:
                         if type(value) is not dict: raise ValueError()
                         _encode(value,self._config.max_response_bytes)
                     except Exception: raise DeadlineWorkerError('invalid_response') from None
-                    if time.monotonic()>=deadline: raise DeadlineError('deadline_exceeded')
+                    if self._clock()>=deadline: raise DeadlineError('deadline_exceeded')
                     return value
                 if not self._proc.is_alive(): raise DeadlineWorkerError('worker_failed')
-                time.sleep(min(.002,max(0,deadline-time.monotonic())))
+                self._sleep(min(.002,max(0,deadline-self._clock())))
             raise DeadlineError('deadline_exceeded')
         finally:
             if launched: self._abort()
             self._lock.release()
     def fetch(self):
-        started=time.monotonic();return self._execute('fetch',None,started)
+        started=self._clock();return self._execute('fetch',None,started)
     def post_acks(self,results):
-        started=time.monotonic()
+        started=self._clock()
         if type(results) is not list: raise DeadlineConfigError('invalid_payload')
         return self._execute('post_acks',results,started)
     def post_batch(self,batch):
-        started=time.monotonic()
+        started=self._clock()
         if type(batch) is not dict: raise DeadlineConfigError('invalid_payload')
         return self._execute('post_batch',batch,started)
     def close(self):

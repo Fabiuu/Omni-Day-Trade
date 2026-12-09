@@ -51,7 +51,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/backtest/team_comparison.py | 400 | ferramenta | entrada propria | 0 | 2 | 2 |
 | engine/bridge/agent_view.py | 114 | faltando ligacao | so outros sem-import importam: engine/bridge/panel_display_age.py, engine/bridge/panel_snapshot.py | 2 | 4 | 1 |
 | engine/bridge/authenticated_ingress.py | 123 | faltando ligacao | so testes importam | 0 | 1 | 1 |
-| engine/bridge/deadline_transport.py | 218 | faltando ligacao | so testes importam | 0 | 1 | 2 |
+| engine/bridge/deadline_transport.py | 224 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/bridge/https_transport.py | 452 | incompleto | so outros sem-import importam: engine/bridge/authenticated_ingress.py, engine/bridge/deadline_transport.py | 2 | 3 | 1 |
 | engine/bridge/nonce_store.py | 145 | faltando ligacao | so outros sem-import importam: engine/bridge/authenticated_ingress.py | 1 | 2 | 2 |
 | engine/bridge/pairing.py | 669 | ferramenta | entrada propria | 0 | 1 | 1 |

@@ -77,12 +77,19 @@ def test_success(method,payload):
 
 @pytest.mark.parametrize('worker',[hung,late,partial])
 def test_response_wait_expiry_not_idle_timeout(worker):
-    t=dt.DeadlineTransport(cfg(),_worker_target=worker)
+    # Relogio injetado (ordem 00:53): o wait do deadline roda em tempo
+    # VIRTUAL (clock fake + sleep que avanca o clock) — o assert de janela
+    # de parede .08<=elapsed<.8 flakava ~1/20 sob carga (alarme falso de
+    # tempo). prepare() segue em relogio real (budget de readiness).
+    relogio={'t':1000.0}
+    t=dt.DeadlineTransport(cfg(),_worker_target=worker,
+                           _clock=lambda:relogio['t'],
+                           _sleep=lambda s:relogio.__setitem__('t',relogio['t']+max(0.0,s)))
     try:
-        t.prepare();start=time.monotonic()
+        t.prepare();t0=relogio['t']
         with pytest.raises(dt.DeadlineError): t.fetch()
-        elapsed=time.monotonic()-start
-        assert .08<=elapsed<.8  # Linux test tolerance, not a hard platform promise.
+        # deadline EXATO em tempo virtual: started + total_bound_s (.1)
+        assert relogio['t']-t0==pytest.approx(.1)
         with pytest.raises(dt.DeadlineWorkerError): t.fetch()
     finally: finish(t)
 
