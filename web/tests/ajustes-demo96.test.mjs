@@ -72,3 +72,48 @@ test('ao montar, o toggle le o estado do motor e cai para o espelho local', () =
   assert.match(secao, /Sem conexão com o motor — preferência só local\./,
     'falha no POST tem de avisar que ficou so local');
 });
+
+// Toggle 'Volatilidade extrema na sombra' (item 21, OFF por padrão).
+// Segunda chave DEMO 96 (config_local, default False), mesmo canal POST
+// /config/preferencias do item 32; o runner le a cada ciclo.
+test('lerVolExtremaSombra: so true booleano liga; resto = OFF (fail-closed)', () => {
+  assert.equal(lib.lerVolExtremaSombra({ demo96_vol_extrema_sombra: true }), true);
+  assert.equal(lib.lerVolExtremaSombra({ demo96_vol_extrema_sombra: false }), false);
+  assert.equal(lib.lerVolExtremaSombra({}), false);
+  assert.equal(lib.lerVolExtremaSombra(null), false);
+  assert.equal(lib.lerVolExtremaSombra(undefined), false);
+  for (const ruim of ['sim', 'true', '1', 1, 0]) {
+    assert.equal(lib.lerVolExtremaSombra({ demo96_vol_extrema_sombra: ruim }), false);
+  }
+});
+
+test('corpoVolExtremaSombra: escreve a chave com o valor certo, so ela', () => {
+  assert.deepEqual(lib.corpoVolExtremaSombra(true), { demo96_vol_extrema_sombra: true });
+  assert.deepEqual(lib.corpoVolExtremaSombra(false), { demo96_vol_extrema_sombra: false });
+  assert.equal(lib.CHAVE_VOL_EXTREMA_SOMBRA, 'demo96_vol_extrema_sombra');
+});
+
+test('toggle vol extrema renderiza na engrenagem, nasce OFF, nada na tela principal', () => {
+  const secao = secaoOperacao();
+  assert.match(secao, /aria-label="Volatilidade extrema na sombra"/, 'falta o switch com o rotulo');
+  assert.match(secao, /const \[volExtrema, setVolExtrema\] = useState\(false\)/, 'o toggle tem de nascer OFF');
+  assert.match(secao, /Desligado por padrão/, 'falta o texto de OFF por padrao');
+  const painel = ler('../app/ForexStatusPanel.tsx');
+  assert.doesNotMatch(painel, /Volatilidade extrema na sombra/, 'o toggle nao pode estar na tela principal');
+});
+
+test('ao ligar, o toggle vol extrema POSTa a chave no motor (/config/preferencias)', () => {
+  const secao = secaoOperacao();
+  assert.match(secao, /corpoVolExtremaSombra\(novo\)/,
+    'o POST tem de levar o corpo com demo96_vol_extrema_sombra');
+  assert.match(secao, /lerVolExtremaSombra\(j\.preferencias\)/,
+    'a resposta do POST tem de sincronizar o estado pela chave gravada');
+});
+
+test('ao montar, o toggle vol extrema le o estado do motor e cai para o espelho local', () => {
+  const secao = secaoOperacao();
+  assert.match(secao, /lerVolExtremaSombra\(j\)/,
+    'a leitura do GET tem de passar pela chave do motor');
+  assert.match(secao, /odt_vol_extrema_sombra/,
+    'o espelho local continua como fallback sem servidor local');
+});
