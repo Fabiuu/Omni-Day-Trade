@@ -52,15 +52,42 @@ entra no perfil fixo depois de dry próprio verde + decisão registrada):
 1. SHA aprovado com **full green + junit B=0** (artefato suite-completa) e
    nodeids sem perda contra a main.
 2. Evidência de dry do commit em mãos (`-EvidencePath`).
-3. Versão decidida pelo dono: bump de `#define MyAppVersion` em
-   `installer/omni_day_trade.iss` (FONTE ÚNICA da versão; o build propaga para
-   `payload\VERSION`). Não bump sem decisão dele.
+3. Versão **DECIDIDA pelo dono (09/12): 1.1.0** — bump aplicado em
+   `#define MyAppVersion` no `.iss` (FONTE ÚNICA; o build propaga para
+   `payload\VERSION`). É update por cima do 1.0.0 instalado: MESMO AppId,
+   sem desinstalar; o indicador de atualização compara só o X.Y.Z.
 4. Rodar `installer\build_payload.ps1` no Windows do host com `-Commit`,
    `-LlmService`, `-LlmUsername`, `-EvidencePath`.
 5. Compilar o `.iss` (Inno 6) → `installer\saida\OmniDayTrade-Setup-<versao>.exe`.
 6. **Na build instalada** (antes do aceite): abrir a tela de Ajustes, ligar os
    2 toggles, fechar/reabrir o app e confirmar que `config-local.json` manteve
    `true`/`true` — é a prova instalada da linha 1 da tabela acima.
+
+### 4.1 Checklist seco VERIFICADO (ordem 03:13 de 09/12, não depende do Next)
+
+- **Pasta escolhível**: o assistente mostra a página de diretório (não há
+  `DisableDirPage` no `.iss`); `DefaultDirName={userdocs}\OmniDayTrade` é só
+  o padrão. `PrivilegesRequired=lowest` → qualquer pasta do usuário, sem
+  admin. No update por cima, o Inno reusa a pasta da instalação anterior
+  (mesmo AppId).
+- **Registro em Apps instalados**: sem `CreateUninstallRegKey=no` e sem
+  `Uninstallable=no` → o Inno registra a desinstalação em HKCU e o app
+  aparece em "Apps instalados" (por usuário), com nome, versão
+  (`AppVersion={#MyAppVersion}+{#MyAppBuild}`) e ícone
+  (`UninstallDisplayIcon`).
+- **Sem caminho de máquina hardcoded**: grep no repo — nenhuma ocorrência
+  do nome do PC de referência fora do teste de privacidade
+  `tests/test_privacidade_loginid_demo.py`, que é justamente a guarda que
+  PROÍBE o vazamento do nome (assert de ausência). Installer, engine,
+  scripts e web: zero ocorrências.
+- **Migração de config/memória no upgrade**: prova do item 34
+  (`installer/update_dry.py`, seção 5.1) — A→B pelo caminho real preserva
+  byte a byte `work/` + `data/` (banco, memórias, `config/real.json`,
+  `config-local.json`). No `.iss`, o payload leva `work\` e `data\`
+  VAZIOS (`build_payload.ps1` cria os diretórios vazios) e `[Files]` usa
+  `ignoreversion` — o update só sobrescreve arquivos do payload, nunca
+  toca os dados existentes. `work/`/`data/` só são apagados na
+  DESINSTALAÇÃO, com pergunta (ou `/KEEPDATA=1` no silencioso).
 
 ## 5. Requisitos do dono (ordem 02:40 de 09/12)
 
