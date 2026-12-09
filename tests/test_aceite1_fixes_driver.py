@@ -3038,9 +3038,12 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
               + (['--max-minutes', _max_min] if _max_min is not None else [])
               + _argv_extra)
     assert (kwargs['monotonic'] is _mono_fake
-            and _readonly_mod.time.monotonic is _mono_fake), (
-        'recibo e runner precisam ler o MESMO relogio: alguem separou '
-        'o shim do readonly do pino da runner (issue #284)')
+            and _readonly_mod.time.monotonic is _mono_fake
+            and _readonly_mod.__dict__.get('monotonic', _mono_fake) is _mono_fake), (
+        'recibo e runner precisam ler o MESMO relogio (a MESMA funcao '
+        'patchada): alguem separou o shim do readonly do pino da runner '
+        'ou importou monotonic direto (from time import monotonic) no '
+        'readonly (issue #284)')
     tasks = [asyncio.ensure_future(selective()), asyncio.ensure_future(broker())]
     if stop_file_after_buy:
         # v22x36zj: STOP do dono DEPOIS da 1a compra (settlement em
