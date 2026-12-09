@@ -20,3 +20,4 @@ ODT_FLAG_EXPOSICAO_MOEDA | Bloqueio total por exposicao de moeda com direcao (it
 ODT_FOREX_STAKE_USD | Valor por entrada no forex: decimal ate 2 casas, minimo da Deriv, sem teto, congelado na sessao; invalido = recusa da sessao | Tirar do ambiente (volta 1 USD)
 ODT_FOREX_LIMITE_PERDA_SESSAO_USD | Limite manual de perda da sessao; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio
 ODT_FOREX_LIMITE_PERDA_DIARIA_USD | Limite manual de perda diaria; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio
+ODT_FALLBACK_ANTECIPADO_E20 | Issue #268 (decisao registrada 09/12): cancelamento antecipado E-20 da pipeline para a reserva do FALLBACK_FORCADO com candidato pronto (perfil DEMO com tolerancia; teto E-12/E-8 segue como rede; rotulo timer_e20 no log) | Remover a flag; o runner volta ao cancelamento legado (teto E-12/E-8), sem nada a desfazer

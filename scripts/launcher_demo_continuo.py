@@ -815,6 +815,11 @@ def _spawn_default(cfg, borda_s, *, run=subprocess.run, reconcile=False):
     # decisão registrada (item 2): teto do fallback em E-12 so no soak (perfil
     # de producao); sem a env o runner segue com o E-8 legado.
     env['ODT_TETO_FALLBACK_E12'] = '1'
+    # Issue #268 (decisão registrada 09/12): cancelamento antecipado E-20 do
+    # pipeline para a reserva do FALLBACK_FORCADO (frente a), com candidato
+    # pronto. Precedencia sobre o teto E-12/E-8, que segue como rede; sem a
+    # env o runner segue so com o cancelamento legado.
+    env['ODT_FALLBACK_ANTECIPADO_E20'] = '1'
     env['ODT_SONDA_PAYOUT_ROD'] = '1'
     # decisão registrada (P0+P1'): sonda CALL+PUT, payout = minimo, log completo.
     env['ODT_PAYOUT_DIRECAO'] = '1'

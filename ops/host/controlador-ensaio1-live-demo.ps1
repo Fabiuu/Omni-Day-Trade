@@ -257,6 +257,12 @@ if($RunnerExtraFlags.Count -gt 0){
  $extrasEnsaio=$extrasEnsaio+$RunnerExtraFlags
  $extrasDry=$extrasDry+$RunnerExtraFlags
 }
+# Issue #268 (decisao registrada 09/12): o ensaio valida o fix no MESMO perfil
+# da producao - o launcher injeta ODT_FALLBACK_ANTECIPADO_E20=1 (cancelamento
+# antecipado E-20 do fallback forcado, frente a) e ODT_QUORUM_5DE8=1 (regra de
+# quorum da producao); o controlador propaga pelo proprio env ao runner filho.
+$env:ODT_FALLBACK_ANTECIPADO_E20='1'
+$env:ODT_QUORUM_5DE8='1'
 $cfg=@{Pythonw=($RuntimeRoot+'\venv\Scripts\pythonw.exe');PythonExe=($RuntimeRoot+'\venv\Scripts\python.exe');RepoDir=$RepoDir;StreamWrapper=(Join-Path $PSScriptRoot 'runner-wrapper-nonadmin.py');OutDir=$OutDir;MaxMinutes=$maxMinCfg;CleanPauseSeconds=5;BackoffSeconds=@(5,15,60);MaxAttempts=24;MaxRelaunchesGlobal=0;MaxRelaunchesPerWindow=0;RelaunchWindowSeconds=600;CodeHash=$CodeHash;Service=$env:ODT_CFG_SERVICE;Username=$env:ODT_CFG_USERNAME;PinPlain=$env:ODT_CFG_PIN;LlmService=$env:ODT_CFG_LLM_SERVICE;LlmUsername=$env:ODT_CFG_LLM_USERNAME;StopGraceSeconds=120;OnAttemptRunning={param($ctx)Running-Hook $ctx};OnAttemptEnd={param($ctx)End-Hook $ctx};OnBeforeRelaunch={param($ctx)Gate-AntesDeRelancar $ctx};RunnerExtraArgs=$extrasDry;ChildConfirmSeconds=2}
 # t2b (decisao registrada): forex exige SyntheticMode=$false + Symbols no
 # supervisor; R_100 segue o default sintetico (byte-identico).
