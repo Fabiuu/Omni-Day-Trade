@@ -168,6 +168,24 @@ jobs:
             Remove-Item -LiteralPath (Join-Path $d 'app\painel-api.log') -Force -ErrorAction SilentlyContinue
           }
 
+      - name: measure panel boot (RAM/CPU) + boot-metricas.json
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d='C:\Omni Teste Com Espaço AcentoÇÃO'
+          $out=Join-Path $d 'work\evidence\boot-metricas.json'
+          try {
+            powershell -NoProfile -ExecutionPolicy Bypass -File installer\mede_boot_painel.ps1 -InstallDir $d -OutFile $out
+            if($LASTEXITCODE -ne 0){ throw "mede_boot_painel falhou rc=$LASTEXITCODE" }
+            Copy-Item $out -Destination (Join-Path $env:GITHUB_WORKSPACE 'boot-metricas.json') -Force
+            Write-Output 'BOOT_METRICAS_OK: boot-metricas.json copiado para o workspace'
+          } finally {
+            # O boot do painel grava app\painel-api.log (mesmo caso da sonda);
+            # o manifesto do update (item34) confere o conjunto EXATO de app\,
+            # entao o log sai depois da medicao.
+            Remove-Item -LiteralPath (Join-Path $d 'app\painel-api.log') -Force -ErrorAction SilentlyContinue
+          }
+
       - name: 'item34: update A->B + rollback (migracao sem perda)'
         shell: pwsh
         run: |
@@ -208,7 +226,9 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: windows-dry-logs-${{ github.run_id }}
-          path: dry-install.log
+          path: |
+            dry-install.log
+            boot-metricas.json
           retention-days: 3
 
   dry-3b:
