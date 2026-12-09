@@ -369,7 +369,8 @@ def test_v1_para_v2_cria_episodio_flags_sem_perder_nada_e_com_backup(tmp_path, m
     assert 'abstain' in vcols and 'abstain_reason' in vcols
 
 
-def test_v3_idempotente_rodar_de_novo_nao_muda_nada(tmp_path):
+def test_v2_idempotente_rodar_de_novo_nao_muda_nada(tmp_path):
+    # nome pre-v3 mantido de proposito (ordem 09/12): nodeid nao pode se perder
     db = tmp_path / 'omni.db'
     _banco_na_v1(db)
     connect(str(db)).close()
@@ -451,7 +452,9 @@ def test_sem_db_path_comportamento_antigo_so_log(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == []
 
 
-def test_caminho_0_para_3_direto_na_copia_do_schema_real_sem_perda_e_idempotente(tmp_path, monkeypatch):
+def test_caminho_0_para_2_direto_na_copia_do_schema_real_sem_perda_e_idempotente(tmp_path, monkeypatch):
+    # nome pre-v3 mantido de proposito (ordem 09/12): nodeid nao pode se perder;
+    # o caminho agora e 0 -> 3 (v2 = passo intermediario, coberto acima)
     """A PC vai de user_version 0 direto para 3 no instalador final (ordem 08:04:25)."""
     from engine.storage.flags_episodio import FlagsEpisodio
     for k in list(__import__('os').environ):
