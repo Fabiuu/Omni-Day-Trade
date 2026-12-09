@@ -2931,6 +2931,23 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     # relogio fake - sem isto o kill do STOP gravava o dia REAL no
     # forex_control e um boot posterior no MESMO DB caia em day_rewind.
     monkeypatch.setattr(runner, '_utc_ms', lambda: int(clock['t'] * 1000))
+    # issue #284 (decisão registrada): monotonic FAKE no harness. Sem o
+    # pino a runner roda com time.monotonic REAL (default) e os guardas
+    # de idade medem SEGUNDOS REAIS no meio do relogio fake: sob carga
+    # do CI o dispatch da borda morria (flake do
+    # test_restart_com_dois_abertos_drain_reconcilia — 1 compra em vez
+    # de 2, buy_at=[1000800.0]). O pino segue o MESMO relogio fake do
+    # cenario e cobre tambem o modulo da sessao read-only (carimbo do
+    # recibo de cotacao e guardas de idade, que leem time.monotonic
+    # direto no modulo): todas as bases de tempo do cenario ficam na
+    # mesma referencia e o resultado nao depende mais do wall-clock.
+    import types as _types
+    import engine.data.deriv_demo_readonly as _readonly_mod
+    _shim_time = _types.SimpleNamespace(
+        **{k: getattr(_readonly_mod.time, k)
+           for k in dir(_readonly_mod.time) if not k.startswith('_')})
+    _shim_time.monotonic = lambda: clock['t']
+    monkeypatch.setattr(_readonly_mod, 'time', _shim_time)
 
     _principal = {'task': None, 'dormindo': False}
 
@@ -2975,6 +2992,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         calendar_factory=lambda: None,
         sleep=fake_sleep, sleep_e8=fake_sleep_e8, feed_pump=fake_pump,
         utc=lambda: clock['t'], now_ms=lambda: int(clock['t'] * 1000),
+        monotonic=lambda: clock['t'],  # issue #284: ver nota acima
         feeds_factory=lambda: feeds,
         argv=['--aceite1-live-demo', '--service', 'svc', '--username', 'usr',
               '--pin', 'DOT_TEST', '--llm-service', 'lsvc', '--llm-username', 'lusr',
