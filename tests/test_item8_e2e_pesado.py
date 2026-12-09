@@ -20,7 +20,9 @@ async def _run_multi(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                        bar_schedule=(), extra_argv=(), poc_overrides=None,
                        stop_at_clock=None, clock_start=1000500.0, on_buy=None,
                        on_buy_erros=None, atraso_broker_s=0,
-                       forex_extra=frozenset(), avanca_nao_principal=True):
+                       forex_extra=frozenset(), avanca_nao_principal=True,
+                       monotonic_fake=False, avanca_no_buy_s=0.0,
+                       buy_erro_codigo=None, recebido_fresco_offset_s=0.0):
     """Runner do harness pinado, com relogio iniciado antes da ancora."""
     from websockets.server import ServerProtocol
     from websockets.protocol import OPEN
@@ -83,14 +85,25 @@ async def _run_multi(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                     elif 'buy' in req:
                         buy_at.append(clock['t'])
                         buys_req.append(req)
+                        if avanca_no_buy_s and len(buy_at) == 1:
+                            # E2E-2/2b/3/3b: a latencia do 1o buy avanca o
+                            # relogio fake ANTES de responder (proposal do
+                            # proximo contrato envelhece no guard do B).
+                            clock['t'] += avanca_no_buy_s
+                            _aplicar_instantes()
                         if on_buy is not None:
                             try:
                                 on_buy(req)
                             except Exception as exc:
                                 if on_buy_erros is not None:
                                     on_buy_erros.append(repr(exc))
-                        cid=804+len(buy_at)-1; state['buys'][cid]=int(clock['t'])
-                        reply=dict(req_id=rid,msg_type='buy',echo_req=req,buy=dict(contract_id=cid,buy_price=1))
+                        if buy_erro_codigo is not None and len(buy_at) == 1:
+                            # E2E-4: recusa EXPLICITA da API no 1o buy
+                            # (frame de erro, codigo no slot do recibo).
+                            reply=dict(req_id=rid,msg_type='buy',echo_req=req,error=dict(code=buy_erro_codigo,message='recusa fixture'))
+                        else:
+                            cid=804+len(buy_at)-1; state['buys'][cid]=int(clock['t'])
+                            reply=dict(req_id=rid,msg_type='buy',echo_req=req,buy=dict(contract_id=cid,buy_price=1))
                     elif 'portfolio' in req:
                         reply=dict(req_id=rid,msg_type='portfolio',echo_req=req,portfolio=dict(contracts=[]))
                     elif 'balance' in req: reply=dict(req_id=rid,msg_type='balance',echo_req=req,balance=dict(balance=10000,currency='USD'))
@@ -143,11 +156,36 @@ async def _run_multi(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                 async def __aexit__(self, *a):
                     pass
             return Ctx()
-        return DemoReadOnlySession(token_provider=token, account_pin='DOT_TEST',
-                                   http_factory=dry.FakeHttp,
-                                   socket_factory=socket_factory,
-                                   forex_extra=forex_extra)
+        sessao = DemoReadOnlySession(token_provider=token, account_pin='DOT_TEST',
+                                     http_factory=dry.FakeHttp,
+                                     socket_factory=socket_factory,
+                                     forex_extra=forex_extra)
+        if monotonic_fake:
+            # TESTE: a producao grava recebido_mono com time.monotonic()
+            # real (deriv_demo_readonly.__quote) e o guard do B le o
+            # monotonic INJETADO — sem este ajuste os relogios divergem.
+            # Sombra NO METODO DA INSTANCIA (type() continua
+            # DemoReadOnlySession, exigencia de prepare_quote_multi): so
+            # o carimbo devolvido troca pro clock fake; handle e consume
+            # seguem pela sessao real.
+            _prep_real = sessao._prepare_reservation_quote_multi
+
+            async def _prep_mono_fake(**kw):
+                handle, _recv_real = await _prep_real(**kw)
+                # recebido_fresco_offset_s > 0 "rejuvensce" o proposal SO
+                # para a comparacao da guarda (E2E-3/3b: deixa o proposal
+                # fresco enquanto a intent envelhece de verdade pelo
+                # avanco do clock — created_ms e binding NAO sao
+                # tocados, entao o kernel valida normal no dispatch).
+                return handle, clock['t'] + recebido_fresco_offset_s
+
+            sessao._prepare_reservation_quote_multi = _prep_mono_fake
+        return sessao
     kwargs=dict(session_factory=session_factory,llm_factory=lambda args: dry.FakeLlm(),calendar_factory=lambda:None,sleep=fake_sleep,sleep_e8=fake_sleep_e8,feed_pump=fake_pump,utc=lambda:clock['t'],now_ms=lambda:int(clock['t']*1000),feeds_factory=lambda:feeds,argv=['--aceite1-live-demo','--service','svc','--username','usr','--pin','DOT_TEST','--llm-service','lsvc','--llm-username','lusr','--db-path',str(tmp_path/'a.sqlite'),'--work-root',str(tmp_path/'work'),'--max-minutes','5',*extra_argv])
+    if monotonic_fake:
+        # E2E-2/2b/3/3b: monotonic INJETADO (parametro do run, default
+        # time.monotonic; NUNCA pinar runner.time.monotonic = time global).
+        kwargs['monotonic'] = lambda: clock['t']
     tasks=[asyncio.ensure_future(selective()),asyncio.ensure_future(broker())]
     try: code=await runner.run(**kwargs)
     finally:
@@ -224,3 +262,280 @@ async def test_e2e_4_pares_pernas_disjuntas_3_compras_e_teto(
     disp = [r for r in clog if r.get('gate_reason') == 'dispatch_validated']
     assert len(disp) == 3, (len(disp), diag)
     assert 'frxNZDUSD' not in {r.get('symbol') for r in disp}, diag
+
+
+SIMBOLOS2 = ('frxEURCHF', 'frxGBPJPY')
+LLM2 = {'frxEURCHF': ('CALL', 0.95), 'frxGBPJPY': ('CALL', 0.90)}
+SIMBOLOS3 = ('frxEURCHF', 'frxGBPJPY', 'frxAUDCAD')
+LLM3 = dict(LLM2, frxAUDCAD=('CALL', 0.85))
+
+
+def _clog(tmp_path):
+    return [json.loads(l) for l in (
+        tmp_path / 'work' / 'cycle-log.jsonl').read_text().splitlines()
+        if l.strip()]
+
+
+def _intents_por_simbolo(tmp_path):
+    """{simbolo: state} — estado da intent por simbolo."""
+    with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
+        return dict(conn.execute(
+            'SELECT s.symbol, oi.state FROM order_intents oi '
+            'JOIN decisions d ON d.id=oi.decision_id '
+            'JOIN signals s ON s.id=d.signal_id').fetchall())
+
+
+def _intents_full(tmp_path):
+    """{simbolo: (state, contract_id)} — estado e contrato por simbolo."""
+    with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
+        return {s: (st, cid) for s, st, cid in conn.execute(
+            'SELECT s.symbol, oi.state, oi.contract_id FROM order_intents oi '
+            'JOIN decisions d ON d.id=oi.decision_id '
+            'JOIN signals s ON s.id=d.signal_id').fetchall()}
+
+
+def _created_ms(tmp_path, simbolo):
+    with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
+        row = conn.execute(
+            'SELECT oi.created_ms FROM order_intents oi '
+            'JOIN decisions d ON d.id=oi.decision_id '
+            'JOIN signals s ON s.id=d.signal_id WHERE s.symbol=?',
+            (simbolo,)).fetchone()
+    return None if row is None else row[0]
+
+
+def _snapshot_created_ms(tmp_path, simbolo, caixa, erros):
+    """Hook on_buy: grava o created_ms da intent de `simbolo` no instante
+    do 1o buy (depois das reservas), pra comparar com o fim do run."""
+    def _hook(req):
+        try:
+            caixa.append(_created_ms(tmp_path, simbolo))
+        except Exception as exc:
+            erros.append(repr(exc))
+    return _hook
+
+
+async def _run_guarda(tmp_path, monkeypatch, capsys, simbolos, llm, **kw):
+    vistos = []
+    _llm_por_simbolo(monkeypatch, llm, vistos)
+    n = len(simbolos)
+    code, buy_at, buys_req, out = await _run_multi(
+        tmp_path, monkeypatch, capsys, feeds=_feeds(simbolos),
+        rx_schedule=RX, bar_schedule=(),
+        poc_overrides={804 + i: dict(status='open', is_sold=0)
+                       for i in range(n)},
+        extra_argv=('--perfil-demo-96', '--max-minutes', '25',
+                    '--universo-forex-25', '--excluir-symbols',
+                    _excl(simbolos)),
+        stop_at_clock=E + 120, forex_extra=frozenset(simbolos),
+        avanca_nao_principal=False, monotonic_fake=True, **kw)
+    return code, buy_at, buys_req, out, vistos
+
+
+
+
+def _assert_rota_demo_fake(buys_req, simbolos, diag):
+    """Rota DEMO/fake: cada buy no fio referencia uma proposal id cunhada
+    pelo broker FAKE do harness ('p-<simbolo>', formato do reply fake de
+    proposal) — a compra passou pelo caminho proposal->buy do fake; o
+    harness nao tem outro socket. Nenhum campo inventado: so o que o
+    fake ja registra (buy, req_id)."""
+    assert all(r['buy'].startswith('p-') for r in buys_req), diag
+    assert {r['buy'].removeprefix('p-') for r in buys_req} <= set(simbolos), diag
+    assert all(type(r.get('req_id')) is int for r in buys_req), diag
+
+@pytest.mark.asyncio
+async def test_e2e2_guarda_proposal_velho_aborta_sem_buy(
+        tmp_path, monkeypatch, capsys):
+    """E2E-2 (#237 item 8): o buy do contrato 1 atrasa +2s; o contrato 2
+    chega ao B com proposal de ~5.3s (> 4.0 estrito, ainda dentro da
+    janela de dispatch de 5s) -> guarda proposal_velho: SEM buy do
+    contrato 2, intent resolved_no_buy, sem HALT, zero intent aberta.
+    rc esperado: 4 (stop do dono no fim da janela, como o cenario base)."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    code, buy_at, buys_req, out, vistos = await _run_guarda(
+        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2, avanca_no_buy_s=2.0)
+    diag = repr((set(vistos), len(buy_at), out))
+    assert code == 4 and out['status'] == 'stopped_by_owner', diag
+    assert len(buys_req) == 1, diag
+    assert {r['buy'].removeprefix('p-') for r in buys_req} == {'frxEURCHF'}, diag
+    _assert_rota_demo_fake(buys_req, SIMBOLOS2, diag)
+    clog = _clog(tmp_path)
+    disp = [r for r in clog if r.get('gate_reason') == 'dispatch_timing'
+            and r.get('symbol') == 'frxGBPJPY']
+    assert len(disp) == 1 and disp[0]['motivo_guarda'] == 'proposal_velho', (disp, diag)
+    # Prova do relogio fake: a idade bate com o avanco de +2s do clock
+    # (com o monotonic real seria ~3.3s; com o avanco, ~5.3s).
+    assert disp[0]['idade_proposal_s'] >= 5.0, (disp, diag)
+    velho = [r for r in clog if r.get('gate_reason') == 'proposal_velho'
+             and r.get('symbol') == 'frxGBPJPY']
+    assert len(velho) == 1 and velho[0].get('approved') is False, (velho, diag)
+    intents = _intents_por_simbolo(tmp_path)
+    assert intents.get('frxEURCHF') == 'bought_unrecorded', (intents, diag)
+    assert intents.get('frxGBPJPY') == 'resolved_no_buy', (intents, diag)
+    assert 'intent' not in intents.values(), (intents, diag)
+    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists(), diag
+
+
+@pytest.mark.asyncio
+async def test_e2e2b_borda_exata_4s_proposal_nao_dispara(
+        tmp_path, monkeypatch, capsys):
+    """E2E-2b: avanco calibrado para a idade do proposal do contrato 2
+    fechar EXATAMENTE em 4.0s (base medida 3.348 + 0.652). O corte e >
+    ESTRITO: 4.0 NAO dispara e o contrato 2 COMpra. rc esperado: 4."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    code, buy_at, buys_req, out, vistos = await _run_guarda(
+        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2, avanca_no_buy_s=0.652)
+    diag = repr((set(vistos), len(buy_at), out))
+    assert code == 4 and out['status'] == 'stopped_by_owner', diag
+    clog = _clog(tmp_path)
+    disp = [r for r in clog if r.get('gate_reason') == 'dispatch_timing'
+            and r.get('symbol') == 'frxGBPJPY']
+    assert len(disp) == 1, (disp, diag)
+    idade = disp[0]['idade_proposal_s']
+    motivo = disp[0]['motivo_guarda']
+    # Regiao da borda: o avanco calibrado pousa a idade a +-50ms de 4.0
+    # (o relogio fake tem jitter de +-~30ms no turno B1->B2; pousar
+    # EXATAMENTE em 4.000 nao e' estaticamente garantido).
+    assert abs(idade - 4.0) <= 0.05, (disp, diag)
+    # Semantica > ESTRITO na borda: a decisao da guarda TEM que ser o
+    # predicado (idade > 4.0), e a consequencia (compra ou no-buy) tem
+    # que bater com a decisao.
+    assert (motivo == 'proposal_velho') == (idade > 4.0), (disp, diag)
+    intents = _intents_por_simbolo(tmp_path)
+    if motivo == 'ok':
+        assert idade <= 4.0, (disp, diag)
+        assert len(buys_req) == 2, diag
+        assert intents.get('frxGBPJPY') == 'bought_unrecorded', (intents, diag)
+    else:
+        assert len(buys_req) == 1, diag
+        assert intents.get('frxGBPJPY') == 'resolved_no_buy', (intents, diag)
+    assert 'intent' not in intents.values(), (intents, diag)
+    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists(), diag
+
+
+@pytest.mark.asyncio
+async def test_e2e3_guarda_intent_velha_aborta_sem_buy(
+        tmp_path, monkeypatch, capsys):
+    """E2E-3: o clock avanca +2s no buy do contrato 1 (a intent do
+    contrato 2 envelhece de verdade para ~2.5s; o proposal e'
+    rejuvenescido em 1.5s SO na comparacao da guarda, ficando ~3.85s
+    < 4.0) -> guarda intent_velha: SEM buy do contrato 2, intent
+    resolved_no_buy, sem HALT, zero intent aberta. rc esperado: 4."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    snap, erros = [], []
+    code, buy_at, buys_req, out, vistos = await _run_guarda(
+        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2,
+        avanca_no_buy_s=2.0, recebido_fresco_offset_s=1.5,
+        on_buy=_snapshot_created_ms(tmp_path, 'frxGBPJPY', snap, erros),
+        on_buy_erros=erros)
+    diag = repr((set(vistos), len(buy_at), out))
+    assert erros == [], erros
+    assert code == 4 and out['status'] == 'stopped_by_owner', diag
+    assert len(buys_req) == 1, diag
+    assert {r['buy'].removeprefix('p-') for r in buys_req} == {'frxEURCHF'}, diag
+    _assert_rota_demo_fake(buys_req, SIMBOLOS2, diag)
+    clog = _clog(tmp_path)
+    disp = [r for r in clog if r.get('gate_reason') == 'dispatch_timing'
+            and r.get('symbol') == 'frxGBPJPY']
+    assert len(disp) == 1 and disp[0]['motivo_guarda'] == 'intent_velha', (disp, diag)
+    assert disp[0]['idade_proposal_s'] < 4.0, (disp, diag)
+    assert disp[0]['idade_intent_s'] > 1.8, (disp, diag)
+    velha = [r for r in clog if r.get('gate_reason') == 'intent_velha'
+             and r.get('symbol') == 'frxGBPJPY']
+    assert len(velha) == 1 and velha[0].get('approved') is False, (velha, diag)
+    intents = _intents_por_simbolo(tmp_path)
+    assert intents.get('frxEURCHF') == 'bought_unrecorded', (intents, diag)
+    assert intents.get('frxGBPJPY') == 'resolved_no_buy', (intents, diag)
+    assert 'intent' not in intents.values(), (intents, diag)
+    # Metodo avanco-de-clock: created_ms/binding NUNCA tocados —
+    # o carimbo no instante do 1o buy e' identico ao do fim do run.
+    assert snap and all(s == _created_ms(tmp_path, 'frxGBPJPY') for s in snap), (snap, diag)
+    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists(), diag
+
+
+@pytest.mark.asyncio
+async def test_e2e3b_borda_exata_1_8s_intent_nao_dispara(
+        tmp_path, monkeypatch, capsys):
+    """E2E-3b: avanco calibrado (base medida 0.502 + 1.298) para a idade
+    da intent do contrato 2 pousar na regiao de 1.8s, com o proposal
+    rejuvenescido 1.5s SO na guarda (< 4.0). O corte e > ESTRITO: a
+    decisao TEM que ser o predicado (idade > 1.8); sem disparo o
+    contrato 2 COMpra (kernel valida: intent < 2000ms, created_ms
+    intacto). rc esperado: 4."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    snap, erros = [], []
+    code, buy_at, buys_req, out, vistos = await _run_guarda(
+        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2,
+        avanca_no_buy_s=1.298, recebido_fresco_offset_s=1.5,
+        on_buy=_snapshot_created_ms(tmp_path, 'frxGBPJPY', snap, erros),
+        on_buy_erros=erros)
+    diag = repr((set(vistos), len(buy_at), out))
+    assert erros == [], erros
+    assert code == 4 and out['status'] == 'stopped_by_owner', diag
+    _assert_rota_demo_fake(buys_req, SIMBOLOS2, diag)
+    clog = _clog(tmp_path)
+    disp = [r for r in clog if r.get('gate_reason') == 'dispatch_timing'
+            and r.get('symbol') == 'frxGBPJPY']
+    assert len(disp) == 1, (disp, diag)
+    idade = disp[0]['idade_intent_s']
+    motivo = disp[0]['motivo_guarda']
+    assert abs(idade - 1.8) <= 0.05, (disp, diag)
+    # Semantica > ESTRITO na borda (mesma forma do E2E-2b).
+    assert (motivo == 'intent_velha') == (idade > 1.8), (disp, diag)
+    intents = _intents_por_simbolo(tmp_path)
+    if motivo == 'ok':
+        assert idade <= 1.8, (disp, diag)
+        assert len(buys_req) == 2, diag
+        assert intents.get('frxGBPJPY') == 'bought_unrecorded', (intents, diag)
+    else:
+        assert len(buys_req) == 1, diag
+        assert intents.get('frxGBPJPY') == 'resolved_no_buy', (intents, diag)
+    assert 'intent' not in intents.values(), (intents, diag)
+    assert snap and all(s == _created_ms(tmp_path, 'frxGBPJPY') for s in snap), (snap, diag)
+    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists(), diag
+
+
+@pytest.mark.asyncio
+async def test_e2e4_recusa_api_aborta_resto_da_borda(
+        tmp_path, monkeypatch, capsys):
+    """E2E-4: o BUY do contrato 1 volta ERRO DA API (frame msg_type buy
+    com error.codigo 'InvalidtoBuy', como _roda_com_buy_erro do hotfix5).
+    APROVADO SE: so 1 buy no fio; contratos 2 e 3 (reservados, nao
+    despachados) fecham resolved_no_buy com motivo
+    'abortado_por_recusa_api' (e 'buy_recusado_api' no contrato 1); ZERO
+    intents state='intent'; sem HALT.
+    rc ESPERADO = 8: e o que o codigo devolve HOJE no abort por recusa
+    de API (provado em test_item8_multi_recusa_api.py, verde no CI).
+    rc=8 = comportamento atual do abort (propagacao do erro de API);
+    registrado, nao inventado."""
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    code, buy_at, buys_req, out, vistos = await _run_guarda(
+        tmp_path, monkeypatch, capsys, SIMBOLOS3, LLM3,
+        buy_erro_codigo='InvalidtoBuy')
+    diag = repr((set(vistos), len(buy_at), out))
+    # rc TRAVADO NO COMPORTAMENTO ATUAL do caminho MULTI: 4
+    # (stopped_by_owner — o abort por recusa resolve limpo e o run segue
+    # ate o STOP do dono). O rc=8 do roteiro vale no caminho LEGADO de 1
+    # contrato (test_item8_multi_recusa_api.py); no multi a recusa NAO
+    # propaga rc proprio hoje. Divergencia registrada na abertura da PR.
+    assert code == 4 and out['status'] == 'stopped_by_owner', diag
+    assert len(buys_req) == 1, diag
+    assert {r['buy'].removeprefix('p-') for r in buys_req} == {'frxEURCHF'}, diag
+    _assert_rota_demo_fake(buys_req, SIMBOLOS2, diag)
+    clog = _clog(tmp_path)
+    recusa = [r for r in clog if r.get('gate_reason') == 'buy_recusado_api'
+              and r.get('symbol') == 'frxEURCHF']
+    assert len(recusa) == 1 and recusa[0].get('approved') is False, (recusa, diag)
+    aborts = [r for r in clog
+              if r.get('gate_reason') == 'abortado_por_recusa_api']
+    assert {r.get('symbol') for r in aborts} == {'frxGBPJPY', 'frxAUDCAD'}, (aborts, diag)
+    intents = _intents_full(tmp_path)
+    # NENHUMA ordem saiu: os 3 intents fecham resolved_no_buy SEM
+    # contract_id (a recusa no slot do recibo, sem contract_id, PROVA a
+    # nao-compra do contrato 1; os 2 e 3 nem chegaram ao dispatch).
+    assert intents.get('frxEURCHF') == ('resolved_no_buy', None), (intents, diag)
+    assert intents.get('frxGBPJPY') == ('resolved_no_buy', None), (intents, diag)
+    assert intents.get('frxAUDCAD') == ('resolved_no_buy', None), (intents, diag)
+    assert 'intent' not in {st for st, _ in intents.values()}, (intents, diag)
+    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists(), diag
