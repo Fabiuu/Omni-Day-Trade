@@ -288,7 +288,19 @@ class Orchestrator:
         # presenca no quorum, sem voto), NUNCA trava a decisao. Kwarg
         # ADITIVO: default None = legado byte-identico (sem wait_for).
         if agent_timeout_s is not None:
-            if type(agent_timeout_s) not in (int, float) or isinstance(agent_timeout_s, bool) \
+            # i249 (issue #249 parte 2, ordem 10:45:13): timeout POR
+            # PROVEDOR/AGENTE = dict {nome_agente: segundos}. Aditivo:
+            # o scalar (int/float) continua aceito com a MESMA regra
+            # fail-closed; dict com chave nao-str ou valor invalido
+            # (tipo, finite, >0) tambem = invalid_agent_timeout_s.
+            if type(agent_timeout_s) is dict:
+                for _k, _v in agent_timeout_s.items():
+                    if type(_k) is not str:
+                        raise ValueError('invalid_agent_timeout_s')
+                    if type(_v) not in (int, float) or isinstance(_v, bool) \
+                            or not math.isfinite(_v) or _v <= 0:
+                        raise ValueError('invalid_agent_timeout_s')
+            elif type(agent_timeout_s) not in (int, float) or isinstance(agent_timeout_s, bool) \
                     or not math.isfinite(agent_timeout_s) or agent_timeout_s <= 0:
                 raise ValueError('invalid_agent_timeout_s')
         # v22f (decisão registrada): concorrencia dos independentes
@@ -420,11 +432,22 @@ class Orchestrator:
                 audit = memory_summary_audit(ctx)
                 if audit is not None:
                     memory_summaries[name] = audit
-                if agent_timeout_s is not None:
+                # i249 (issue #249 parte 2, ordem 10:45:13): timeout POR
+                # PROVEDOR/AGENTE. Scalar = prazo unico (legado v22u
+                # byte-identico). Dict = prazo do agente pelo nome;
+                # agente AUSENTE do mapa = SEM wait_for (legado
+                # byte-identico).
+                _prazo=None
+                if type(agent_timeout_s) is dict:
+                    if name in agent_timeout_s:
+                        _prazo=agent_timeout_s[name]
+                elif agent_timeout_s is not None:
+                    _prazo=agent_timeout_s
+                if _prazo is not None:
                     try:
                         view=await asyncio.wait_for(
                             agent.analyze_direction(candidate,ctx),
-                            agent_timeout_s)
+                            _prazo)
                     except asyncio.TimeoutError:
                         # v22u (assistente item 1): estouro vira abstencao
                         # registrada; o motivo entra no envelope/log e o

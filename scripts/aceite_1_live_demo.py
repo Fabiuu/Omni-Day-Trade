@@ -636,6 +636,33 @@ def timeouts_por_agente(env=None):
             raise ValueError('ODT_TIMEOUT_AGENTE: segundos fora de 0.1..120')
         out[nome] = v
     return out
+
+
+# i249 (issue #249 parte 2, ordem 10:45:13): timeout POR PROVEDOR na
+# coleta de votos. Um provedor lento nao pode nem estourar a borda nem
+# ser cortado cedo demais pelo teto unico de 25s; um rapido nao pode
+# ficar esperando ate o teto.
+# O conjunto abaixo e o MESMO que a coleta itera no orquestrador
+# (_FOREX_SPECIALISTS + synthesis + favor + contra): agente ausente do
+# mapa ficaria SEM wait_for, entao o mapa cobre TODOS com o default e a
+# env so sobrescreve (a env, por design do parser, aceita apenas os
+# agentes LLM de _LLM_AGENT_IDS).
+def _mapa_timeout_coleta(env=None, default_s=25.0):
+    """Mapa efetivo de timeout da coleta: {agente: segundos}.
+
+    Env ausente/vazia = o scalar legado (25.0) - devolvido como scalar
+    para o runner passar EXATAMENTE o mesmo valor de hoje (byte-identico).
+    Env valida = dict com o default (25.0) para TODOS os agentes
+    elegiveis da coleta + o override da env. Env INVALIDA = o ValueError
+    do parser SOBE (strict, nunca engolido aqui)."""
+    override = timeouts_por_agente(env)
+    if not override:
+        return default_s
+    from engine.agents.synthesis import _FOREX_SPECIALISTS
+    mapa = {a: default_s for a in (*_FOREX_SPECIALISTS, 'synthesis',
+                                   'favor', 'contra')}
+    mapa.update(override)
+    return mapa
 # v22x37zz28c (decisão registrada): thinking OFF no template, so no debate e so
 # em rota nvidia (outras rotas nao conhecem o parametro).
 KWARGS_TEMPLATE_PAPEL = {'multiround_debate': {'enable_thinking': False,
@@ -2609,6 +2636,11 @@ def _aplica_peso_regime_ciclo(policy_weights, versao, conn, work_root, *,
 TOLERA_1_CANDLE_PRAZO_LLM_S = 12
 TETO_FALLBACK_S = 12
 TETO_FALLBACK_LEGADO_S = 8
+# Issue #249 (ordem do dono): medida da coleta na mesma vela -
+# cobertura_janela segura ate restam ~= 12s; p90 da coleta medida = 36,8s.
+# Abaixo de 12s a recoleta nao cabe, mas o voto JA coletado ainda pode ser
+# reusado se passar pelos gates existentes.
+ORCAMENTO_MIN_COLETA_S = 12.0
 
 
 def _teto_fallback_s(habilitado=None, env=None):
@@ -2624,6 +2656,26 @@ def _teto_fallback_s(habilitado=None, env=None):
     if habilitado and env.get('ODT_TETO_FALLBACK_E12') == '1':
         return TETO_FALLBACK_S
     return TETO_FALLBACK_LEGADO_S
+
+
+def _fallback_sem_orcamento(restam_borda_s, candidato_fallback,
+                            orcamento_min_coleta_s=ORCAMENTO_MIN_COLETA_S):
+    """Issue #249 (DEMO): decide o fallback pelo orcamento da coleta.
+
+    Com orcamento insuficiente, reusa o voto da borda se o candidato
+    valido existir; sem candidato, desiste com motivo auditavel. A
+    borda ultrapassada prevalece e nunca despacha. Sem intent/HALT.
+    """
+    try:
+        resta = float(restam_borda_s)
+    except (TypeError, ValueError):
+        resta = None
+    if resta is not None and resta < 0:
+        return 'fallback_fora_da_borda'
+    if resta is not None and resta < float(orcamento_min_coleta_s):
+        if candidato_fallback is None:
+            return 'fallback_sem_orcamento'
+    return None
 
 
 
@@ -15252,7 +15304,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # 25s/agente: pior caso 3 fases = 75s, e o
                             # prazo global E-5s (abaixo) segue guardando
                             # a borda; 1 agente pendurado e absorvido.
-                            agent_timeout_s=25.0,
+                            # i249 (issue #249 parte 2, ordem 10:45:13):
+                            # timeout POR PROVEDOR - env ODT_TIMEOUT_AGENTE
+                            # define o prazo por agente LLM; sem a env o
+                            # helper devolve o scalar 25.0 legado
+                            # (byte-identico).
+                            agent_timeout_s=_mapa_timeout_coleta(),
                             # v22x36h (decisão registrada item 2 / 16:12):
                             # orcamento por fase contra o marco E-5s (no
                             # MESMO clock da coleta) - a fase que nao
@@ -16816,7 +16873,31 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             and getattr(args, 'universo_forex_25', False)
                             and _perfil_demo96_ativo(args, _conta_fb)):
                         _fallback_tentado = True
-                        if utc_borda() > entry_s - 2:
+                        _cand_fb = None
+                        _dir_fb = None
+                        _fb_collected = None
+                        _fb_sel = None
+                        _fb_origem = None
+                        _esc = _escolhe_candidato_fallback(
+                            _ordem_borda, _aprovados_borda)
+                        if _esc is not None:
+                            (_cand_fb, _dir_fb, _fb_collected,
+                             _fb_sel, _fb_origem) = _esc
+                        _restam_borda_s = round(entry_s - utc_borda(), 3)
+                        _bloqueio_fb = _fallback_sem_orcamento(
+                            _restam_borda_s, _esc)
+                        if _bloqueio_fb == 'fallback_fora_da_borda':
+                            # Issue #249 (guard B): antes da borda nao ha
+                            # despacho do fallback. Documenta e desiste.
+                            log_cycle(
+                                symbol=_cand_fb,
+                                direction=_dir_fb,
+                                approved=False,
+                                gate_reason='fallback_fora_da_borda',
+                                fallback_gatilho=(
+                                    _fallback_gatilho_log(
+                                        _pipe_cancelado)))
+                        elif utc_borda() > entry_s - 2:
                             # v22x37c (ordem Driver via main 25/11):
                             # sem janela o ramo girava em loop
                             # apertado (~2,5k linhas/s no cycle-log
@@ -16832,6 +16913,20 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     gate_reason=(
                                         'fallback_sem_janela'))
                             await sleep(2)
+                        elif _bloqueio_fb == 'fallback_sem_orcamento':
+                            # Issue #249 (guard A): sem orcamento de coleta
+                            # e sem voto da mesma vela, desiste sem intent.
+                            # Ordem da cadeia (decisao registrada): o
+                            # guard B (fora da borda) vence tudo, depois
+                            # o ramo sem_janela original (restam em (0,2)),
+                            # e so entao o guard A (restam em [2,12)).
+                            log_cycle(
+                                symbol=None,
+                                approved=False,
+                                gate_reason='fallback_sem_orcamento',
+                                fallback_gatilho=(
+                                    _fallback_gatilho_log(
+                                        _pipe_cancelado)))
                         else:
                             # decisão registrada (item B): fallback por
                             # fila esgotada NAO ancora cedo. A ancora do
@@ -16853,18 +16948,19 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _dir_fb = None
                             _fb_collected = None
                             _fb_sel = None
-                            _esc = _escolhe_candidato_fallback(
+                            _fb_origem = None
+                            _esc_pos = _escolhe_candidato_fallback(
                                 _ordem_borda, _aprovados_borda)
-                            if _esc is not None:
+                            if _esc_pos is not None:
                                 (_cand_fb, _dir_fb, _fb_collected,
-                                 _fb_sel, _fb_origem) = _esc
+                                 _fb_sel, _fb_origem) = _esc_pos
                             else:
                                 # decisão registrada (soak 23:15): sem par com
                                 # voto da borda NAO compra. O desempate
                                 # EURUSD/ultimo candle (quorum 0, votes
                                 # vazio) foi removido. Fallback com voto
                                 # da borda segue (voto_borda).
-                                pass
+                                _cand_fb = None
                             if _cand_fb is None:
                                 log_cycle(approved=False,
                                           gate_reason='fallback_sem_voto',

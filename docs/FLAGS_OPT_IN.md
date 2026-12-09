@@ -133,7 +133,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_STOOQ_FNG | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 6 | (sem nota) | (sem nota) |
 | ODT_TETO_FALLBACK_E12 | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_TETO_TOKENS_AGENTE | - | scripts/aceite_1_live_demo.py | 4 | Teto de tokens por agente (fora do perfil) | Remover a flag |
-| ODT_TIMEOUT_AGENTE | - | scripts/aceite_1_live_demo.py, scripts/relatorio_pos_dry.py | 4 | Timeout por agente (depende dos dados da sonda; fora do perfil) | Remover a flag |
+| ODT_TIMEOUT_AGENTE | - | scripts/aceite_1_live_demo.py, scripts/relatorio_pos_dry.py | 5 | Timeout por agente (depende dos dados da sonda; fora do perfil) | Remover a flag |
 | ODT_TRADING_TIMES_CHECK | - | engine/data/saude_fontes.py, scripts/news_runtime_service.py | 4 | (sem nota) | (sem nota) |
 | ODT_USO_POR_AGENTE | `1` | engine/agents/base.py, scripts/aceite_1_live_demo.py +1 | 1 | (sem nota) | (sem nota) |
 | ODT_VOTOS_LOG_REAL | `1` | engine/storage/forex_agent_settlement_json.py, scripts/aceite_1_live_demo.py +1 | 5 | (sem nota) | (sem nota) |

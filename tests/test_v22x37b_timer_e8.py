@@ -214,8 +214,10 @@ async def test_timer_e8_cancela_pipeline_lento_e_fallback_despacha(
     # de orcamento pula as fases e o cenario nao existe). O PRIMEIRO
     # voto lento avanca o clock para E-7,5 (alem do E-8): na fatia de
     # 1s REAL seguinte o driver ve _teto_pipe == 0 e CANCELA a task
-    # no meio do voto; o fallback despacha o EURUSD (pre-coletado,
-    # calendario do fixture) com gatilho timer_e8.
+    # no meio do voto. i249 (issue #249, excecao aprovada): com restam
+    # < orcamento minimo de coleta o fallback NAO recoleta nesta borda
+    # (fallback_sem_orcamento|timer_e8, sem despacho); a borda seguinte
+    # despacha o EURUSD pelo caminho normal (quorum forcado).
     ws_holder = {}
     clock = {'t': E - 60}
     stop_flag = {'stop': False}
@@ -267,17 +269,26 @@ async def test_timer_e8_cancela_pipeline_lento_e_fallback_despacha(
     # O pipeline chegou a votar (chamadas alem do ping do boot).
     assert len(chamadas_llm) > 1
     linhas = _le_ciclo_log(tmp_path)
-    # Regra nova (decisão registrada): fallback sem voto da borda nao compra.
+    # i249 (issue #249, excecao aprovada): fallback sem orcamento de
+    # coleta NAO recoleta e NAO despacha nesta borda.
     assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
                    for l in linhas), linhas
-    fb = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
+    fb = [l for l in linhas
+          if l.get('gate_reason') == 'fallback_sem_orcamento']
     assert fb, linhas
     # A PROVA do timer: o driver marcou o gatilho timer_e8 (teto E-8
-    # com pipeline pendente -> cancel). O no_quorum da rodada cortada
-    # PODE aparecer (o engine converte o cancel em abstencao, v22u:
-    # erro/timeout de agente vira abstencao, nunca trava a decisao) -
-    # quem distingue o corte e o gatilho, nao a ausencia do no_quorum.
+    # com pipeline pendente -> cancel) na borda 1. O no_quorum da
+    # rodada cortada PODE aparecer (o engine converte o cancel em
+    # abstencao, v22u: erro/timeout de agente vira abstencao, nunca
+    # trava a decisao) - quem distingue o corte e o gatilho, nao a
+    # ausencia do no_quorum.
     assert fb[0]['fallback_gatilho'] == 'timer_e8'
+    # Borda 2: fallback sem voto da borda nao compra, gatilho
+    # fila_esgotada; a compra (orders_sent=1) vem do caminho normal
+    # (quorum forcado) da borda 2.
+    fsv = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
+    assert fsv, linhas
+    assert fsv[0]['fallback_gatilho'] == 'fila_esgotada', linhas
 
 
 @pytest.mark.asyncio
