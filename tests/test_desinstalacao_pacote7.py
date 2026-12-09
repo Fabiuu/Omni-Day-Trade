@@ -22,10 +22,16 @@ def test_desinstalacao_apaga_app_python_e_so_poupa_dados_se_escolhido():
     for pasta in ('app', 'python', 'evidence'):
         linha = [x for x in c.splitlines() if "'\\%s'" % pasta in x][0]
         assert linha.strip().startswith('DelTree(Raiz')
-    assert "DelTree(Raiz + '\\work'" not in c
-    assert "DelTree(Raiz + '\\data'" not in c
+    assert "DelTree(RaizGlobal + '\\work'" not in c
+    assert "DelTree(RaizGlobal + '\\data'" not in c
     assert 'ManterDados' not in c
-    assert 'RemoveDir(Raiz)' in c
+    # dica (a) do dono (09/12): RemoveDir falha so em log (nunca dialog de
+    # erro) e a mensagem final diz ONDE ficaram os dados preservados.
+    assert 'if not RemoveDir(RaizGlobal) then' in c
+    assert 'Log(' in c
+    assert 'DeinitializeUninstall' in c
+    assert "RaizGlobal + '\\work'" in c and "RaizGlobal + '\\data'" in c
+    assert 'mbInformation' in c and 'not UninstallSilent' in c
 
 
 def test_processos_da_instalacao_sao_encerrados_antes_de_apagar():

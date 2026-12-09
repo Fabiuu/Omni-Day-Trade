@@ -87,8 +87,9 @@ Saida: `installer\saida\OmniDayTrade-Setup-<versao>.exe`.
    internas, ex.: `/TASKS=backupdiario,backuphorario`. Com aspas o
    instalador devolve rc=1.
 4. Desinstalar: remove so o programa (app, python, evidence). Os dados
-   (work e data — banco, memorias, backups, logs) NUNCA sao apagados.
-   `/KEEPDATA=1` virou desnecessario (aceito, sem efeito).
+   (work e data — banco, memorias, backups, logs) NUNCA sao apagados e a
+   mensagem final do desinstalador diz ONDE eles ficaram. `/KEEPDATA=1`
+   virou desnecessario (aceito, sem efeito).
 5. A versao exibida e 1.1.0+<hash do commit>. O aviso de atualizacao compara
    so o X.Y.Z — sobre o 1.0.0 instalado, este 1.1.0 entra como UPDATE por
    cima (mesmo AppId, mesmo diretorio, sem desinstalar; DB, memoria dos

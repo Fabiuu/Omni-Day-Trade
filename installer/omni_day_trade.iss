@@ -104,16 +104,33 @@ Name: "{group}\Reinstalar setup (updater mudou)"; Filename: "{app}\python\python
 ; codigo (DelTree), sem secao de apagar: o teste antigo
 ; test_sem_secoes_que_apagam continua valendo byte a byte.
 [Code]
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  Raiz: String;
+  RaizGlobal: String;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    Raiz := ExpandConstant('{app}');
-    DelTree(Raiz + '\app', True, True, True);
-    DelTree(Raiz + '\python', True, True, True);
-    DelTree(Raiz + '\evidence', True, True, True);
-    RemoveDir(Raiz);
+    RaizGlobal := ExpandConstant('{app}');
+    DelTree(RaizGlobal + '\app', True, True, True);
+    DelTree(RaizGlobal + '\python', True, True, True);
+    DelTree(RaizGlobal + '\evidence', True, True, True);
+    { Dica (a) do dono (09/12): a raiz fica de proposito (work\ e data\
+      nunca sao apagados) — RemoveDir falha em silencio, so vai para o
+      log da desinstalacao, NUNCA dialog de erro para o usuario. }
+    if not RemoveDir(RaizGlobal) then
+      Log('desinstalacao: dados do usuario preservados em ' +
+          RaizGlobal + '\work e ' + RaizGlobal + '\data');
   end;
+end;
+
+procedure DeinitializeUninstall();
+begin
+  { Mensagem final: diz ONDE ficaram os dados preservados (dica (a) 09/12). }
+  if (not UninstallSilent) and (RaizGlobal <> '') and
+     (DirExists(RaizGlobal + '\work') or DirExists(RaizGlobal + '\data')) then
+    MsgBox('Omni Day Trade desinstalado.' + #13#10 +
+      'Seus dados (banco, memorias, backups e logs) foram PRESERVADOS em:' +
+      #13#10 + RaizGlobal + '\work' + #13#10 + RaizGlobal + '\data',
+      mbInformation, MB_OK);
 end;

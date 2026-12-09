@@ -89,9 +89,11 @@ entra no perfil fixo depois de dry próprio verde + decisão registrada):
   toca os dados existentes. Caso 1.0.0 → 1.1.0 em pasta NÃO padrão
   coberto por teste (`test_update_100_para_110_pasta_nao_padrao`):
   `real.json` e `config-local.json` saem byte a byte iguais. Na
-  DESINSTALAÇÃO (dica (b) do dono, 09/12), `work/`/`data/` NUNCA são
-  apagados — o desinstalador remove só app/python/evidence
-  (`/KEEPDATA=1` virou no-op de compatibilidade).
+  DESINSTALAÇÃO (dicas do dono, 09/12), `work/`/`data/` NUNCA são
+  apagados — o desinstalador remove só app/python/evidence, o RemoveDir
+  da raiz falha só em log (sem diálogo de erro) e a mensagem final diz
+  onde os dados ficaram (`/KEEPDATA=1` virou no-op de compatibilidade;
+  registro em `installer/CHANGELOG.md` 1.1.0).
 
 ## 5. Requisitos do dono (ordem 02:40 de 09/12)
 
