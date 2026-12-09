@@ -39,6 +39,7 @@ if __package__ in (None, ''):
 
 from engine.data.deriv_demo_readonly import DemoReadOnlySession, DemoReadOnlyError, PAIRS, CONTRATO_DURACAO_S
 from engine.storage.panel_json import append_panel_cycle_json_debounced
+from engine.storage.panel_json import _RC_ABSTAIN_PANEL
 from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.storage import streak_stake
 from engine.storage import exposicao_moeda as _exp_moeda
@@ -9647,6 +9648,43 @@ def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
     return sid, did
 
 
+_WARN_SEM_ABSTAIN = {}
+_WARN_SEM_ABSTAIN_MAX = 8
+
+
+def _votes_tem_abstain(conn):
+    """True se votes tem as colunas da v3 (abstain). SEM cache de
+    resultado: id() de conexao fechada e reutilizado e vira falso verde
+    entre testes; o PRAGMA table_info e barato (uma vez por voto, <=5
+    por ciclo). Banco pre-v3 (schema montado na mao, sem migrar) segue
+    no INSERT antigo — NUNCA silencioso: WARNING uma vez por conexao
+    (em producao so acontece se a migracao v3 falhar; queremos ver).
+    _WARN_SEM_ABSTAIN guarda REF FORTE: enquanto referenciada o id() nao
+    e reutilizado, entao conexao NOVA (reconexao) tem id diferente e o
+    aviso sai 1x de novo — nunca fica mudo. sqlite3.Connection NAO
+    aceita weakref (TypeError provado) e close() nao e interceptavel em
+    tipo imutavel, entao o registro e LIMITADO a _WARN_SEM_ABSTAIN_MAX
+    entradas (FIFO): num app 24h o retido e no maximo 8 objetos de
+    conexao fechada (handle C liberado no close), sem crescimento.
+    Descarte do FIFO NUNCA silencioso (ordem 09:42 09/12): cada entrada
+    descartada loga WARNING, senao o aviso se perde em silencio."""
+    cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
+    tem = 'abstain' in cols and 'abstain_reason' in cols
+    if not tem and id(conn) not in _WARN_SEM_ABSTAIN:
+        import logging
+        _log = logging.getLogger('odt.panel')
+        while len(_WARN_SEM_ABSTAIN) >= _WARN_SEM_ABSTAIN_MAX:
+            _WARN_SEM_ABSTAIN.pop(next(iter(_WARN_SEM_ABSTAIN)))
+            _log.warning(
+                'registro de aviso abstain cheio (%d) — entrada antiga '
+                'descartada; aviso pode repetir nessa conexão',
+                _WARN_SEM_ABSTAIN_MAX)
+        _WARN_SEM_ABSTAIN[id(conn)] = conn
+        _log.warning(
+            'votes sem coluna abstain — migração v3 não aplicada')
+    return tem
+
+
 def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection):
     """v22m2f7c (decisão registrada, opcao escolhida; Driver 23:58; SEM
     dado ficticio): persiste o painel REAL avaliado do ciclo — 1 signal, os votos reais
@@ -9677,13 +9715,28 @@ def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection):
             if acao is None:
                 acao = rec.get('direction')
             conf = rec.get('confidence')
-            conn.execute(
-                'INSERT INTO votes(signal_id,agent_name,approve,confidence,'
-                "rationale,conta) VALUES(?,?,?,?,?,'DEMO')",
-                (sid, str(papel), 1 if acao in ('CALL', 'PUT') else 0,
-                 float(conf) if type(conf) in (int, float)
-                 and not isinstance(conf, bool) else 0.0,
-                 razao))
+            if _votes_tem_abstain(conn):
+                _rc = rec.get('reason_code')
+                _abstain = (1 if type(_rc) is str
+                            and _rc in _RC_ABSTAIN_PANEL else None)
+                conn.execute(
+                    'INSERT INTO votes(signal_id,agent_name,approve,'
+                    "confidence,rationale,conta,abstain,abstain_reason) "
+                    "VALUES(?,?,?,?,?,'DEMO',?,?)",
+                    (sid, str(papel), 1 if acao in ('CALL', 'PUT') else 0,
+                     float(conf) if type(conf) in (int, float)
+                     and not isinstance(conf, bool) else 0.0,
+                     razao, _abstain,
+                     str(_rc) if _abstain else None))
+            else:
+                # banco pre-v3 (sem migracao): INSERT antigo, identico
+                conn.execute(
+                    'INSERT INTO votes(signal_id,agent_name,approve,'
+                    "confidence,rationale,conta) VALUES(?,?,?,?,?,'DEMO')",
+                    (sid, str(papel), 1 if acao in ('CALL', 'PUT') else 0,
+                     float(conf) if type(conf) in (int, float)
+                     and not isinstance(conf, bool) else 0.0,
+                     razao))
         aprovado = (1 if getattr(selection, 'result', None) in ('CALL', 'PUT')
                     else 0)
         conn.execute(
