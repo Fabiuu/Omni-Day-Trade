@@ -130,7 +130,7 @@ begin
   if (not UninstallSilent) and (RaizGlobal <> '') and
      (DirExists(RaizGlobal + '\work') or DirExists(RaizGlobal + '\data')) then
     MsgBox('Omni Day Trade desinstalado.' + #13#10 +
-      'Seus dados (banco, memorias, backups e logs) foram PRESERVADOS em:' +
-      #13#10 + RaizGlobal + '\work' + #13#10 + RaizGlobal + '\data',
+      'Seus dados (banco, memorias, backups e logs) foram PRESERVADOS em: ' +
+      RaizGlobal + '\work  e  ' + RaizGlobal + '\data',
       mbInformation, MB_OK);
 end;
