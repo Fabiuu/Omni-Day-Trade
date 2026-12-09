@@ -93,6 +93,12 @@ export type RelayStatusAdaptado = {
   // coluna jsonb em odt_status); ausente ou invalida = null (a UI nao
   // mostra a secao, nunca inventa numero).
   latencia: LatenciaRelatorio | null;
+  // item 12: veredito da estabilidade da calibracao confianca x
+  // acerto (split-half + medidor), publicada pelo relay (chave
+  // ADITIVA 'calibracao_estabilidade', coluna jsonb em odt_status);
+  // ausente ou invalida = null (a UI nao mostra a secao, nunca
+  // inventa numero).
+  calibracao_estabilidade: CalibracaoEstabilidade | null;
   // item 6: estado do backtest sob demanda; ausente = null.
   backtest: Record<string, unknown> | null;
   aprendizado: {
@@ -209,6 +215,37 @@ export function validarLatencia(v: unknown): LatenciaRelatorio | null {
   if (alerta === undefined) return null;
   const conta = typeof v.conta === 'string' && v.conta.length > 0 ? v.conta : null;
   return { janela_ops: janela, por_etapa: { borda_intencao_s: borda, intencao_preenchimento_s: preench, slippage_preco: slip }, total: tot, alerta_p95_total_s: limiar, alerta, conta };
+}
+
+// item 12: sanitiza o veredito da estabilidade da calibracao
+// confianca x acerto (engine/data/calibracao_estabilidade.py::
+// valida_calibracao, publicada pelo relay na chave ADITIVA
+// 'calibracao_estabilidade', coluna jsonb em odt_status).
+// {estavel, desvio_split_half, desvio_medidor, n}. Ausente ou
+// deformado = null (a UI esconde a secao, nunca inventa numero).
+// Desvio null = sem dado (split-half nao se aplica com n < 200;
+// medidor sem faixa qualificada). Desvios sao |diferenca| de
+// valores em [0, 1]; n: inteiro >= 0.
+export type CalibracaoEstabilidade = {
+  estavel: boolean;
+  desvio_split_half: number | null;
+  desvio_medidor: number | null;
+  n: number;
+};
+export function validarCalibracaoEstabilidade(v: unknown): CalibracaoEstabilidade | null {
+  if (!isRecord(v)) return null;
+  if (typeof v.estavel !== 'boolean') return null;
+  const desvio = (x: unknown): number | null | undefined => {
+    if (x === null) return null;
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < 0 || x > 1) return undefined;
+    return x;
+  };
+  const split = desvio(v.desvio_split_half);
+  const medidor = desvio(v.desvio_medidor);
+  if (split === undefined || medidor === undefined) return null;
+  const n = typeof v.n === 'number' && Number.isFinite(v.n) && Number.isInteger(v.n) && v.n >= 0 ? v.n : null;
+  if (n === null) return null;
+  return { estavel: v.estavel, desvio_split_half: split, desvio_medidor: medidor, n };
 }
 
 function votosDoTrade(row: unknown): Record<string, unknown> | null {
@@ -369,6 +406,9 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     // item 13 (rev4, fase A): passthrough sanitizado da latencia do
     // caminho de compra; ausente/deformado = null (nunca inventa).
     latencia: validarLatencia(statusRow.latencia),
+    // item 12: passthrough sanitizado do veredito da estabilidade
+    // da calibracao; ausente/deformado = null (nunca inventa).
+    calibracao_estabilidade: validarCalibracaoEstabilidade(statusRow.calibracao_estabilidade),
     backtest: isRecord(statusRow.backtest) ? statusRow.backtest : null,
     aprendizado: (() => {
       const ap = statusRow.aprendizado;
