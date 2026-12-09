@@ -740,6 +740,45 @@ def _avisa_rota_ignorada(provider, model, llm_model):
         'montados); --llm-model real=%s', chave[0], chave[1], llm_model)
 
 
+_CADEIA_NEWS_PADRAO = (
+    # Issue #275 (decisão registrada 09/12): cadeia propria
+    # do analyst_news — gpt-oss-20b -> gpt-oss-120b -> gemini-3.5-flash-lite
+    # -> openrouter lightning. FREE TIER apenas; nvidia FORA da cadeia do
+    # analyst_news (ReadTimeout cronico provado no DRY). Modelo removido no
+    # provider NAO foi a causa do voto vazio (hipotese descartada 09/12).
+    ('groq', 'openai/gpt-oss-20b'),
+    ('groq', 'openai/gpt-oss-120b'),
+    ('gemini', 'gemini-3.5-flash-lite'),
+    ('openrouter', 'nvidia/nemotron-3.5-lightning:free'),
+)
+
+
+def _news_cadeia_on(environ):
+    """ODT_NEWS_CADEIA ligada? Ausente/'0'/false/no/off = False (legado
+    byte-identico: sem cadeia propria, sem failover de 200 invalido)."""
+    return (environ.get('ODT_NEWS_CADEIA') or '').strip().lower() in (
+        _CADEIA_LIGADA)
+
+
+def _cadeia_news_da_env(environ, provedores, models_per_client,
+                        llm_model=None):
+    """Issue #275 (decisão registrada 09/12): ODT_NEWS_CADEIA=1 devolve a
+    cadeia propria do analyst_news (_CADEIA_NEWS_PADRAO) filtrada as
+    rotas com cliente montado; rota ausente e avisada, nunca silenciosa.
+    Cadeia vazia = None. Desligada = None (legado byte-identico).
+    Sobrepoe a entrada analyst_news de ODT_POLICY_CADEIA, se houver."""
+    if not _news_cadeia_on(environ):
+        return None
+    existentes = {(str(p), m) for p, ms in zip(provedores,
+                                                models_per_client)
+                  for m in ms}
+    for r in _CADEIA_NEWS_PADRAO:
+        if r not in existentes:
+            _avisa_rota_ignorada(r[0], r[1], llm_model)
+    cad = [r for r in _CADEIA_NEWS_PADRAO if r in existentes]
+    return cad or None
+
+
 def _cadeia_papeis_da_env(environ, provedores, models_per_client,
                           llm_model=None):
     """Pacote 5 (decisão registrada): ODT_POLICY_CADEIA=<caminho de JSON do
@@ -1004,12 +1043,18 @@ class _FailoverLlmClient:
     @staticmethod
     def _timeout_rota_s(agent):
         """v22x37zz28o (decisão registrada): teto por rota da sintese (opt-in
-        ODT_SINTESE_TIMEOUT_ROTA_S, segundos). Ausente ou invalido =
+        ODT_SINTESE_TIMEOUT_ROTA_S, segundos). Issue #275 (decisão
+        registrada 09/12): teto por rota do analyst_news (opt-in
+        ODT_NEWS_TIMEOUT_ROTA_S; ~8s recomendado). Ausente ou invalido =
         None (legado, sem teto extra)."""
-        if agent != 'synthesis':
+        if agent == 'synthesis':
+            env = 'ODT_SINTESE_TIMEOUT_ROTA_S'
+        elif agent == 'analyst_news':
+            env = 'ODT_NEWS_TIMEOUT_ROTA_S'
+        else:
             return None
         try:
-            v = float(os.environ.get('ODT_SINTESE_TIMEOUT_ROTA_S', ''))
+            v = float(os.environ.get(env, ''))
         except ValueError:
             return None
         return v if 0.5 <= v <= 60.0 else None
@@ -1365,6 +1410,20 @@ class _FailoverLlmClient:
                                 (ki, m, getattr(client, 'last_http_status',
                                                 None),
                                  getattr(client, 'last_uso', None)))
+                        if (isinstance(exc, ValueError)
+                                and agent == 'analyst_news'
+                                and _news_cadeia_on(os.environ)):
+                            # Issue #275 (decisão registrada 09/12): 200 com
+                            # conteudo invalido CONTA COMO FALHA e dispara o
+                            # failover — a rota seguinte tenta (o registro
+                            # 'invalid' acima ja ficou, com status http).
+                            # Esgotadas as rotas, o ModelUnavailable do fim
+                            # vira voto 'model_unavailable' — falha do LLM
+                            # separada de news_stale no log.
+                            last_type = 'Invalid200'
+                            last_status = getattr(client, 'last_http_status',
+                                                  None)
+                            break
                         if isinstance(exc, (ValueError, QuotaExceeded,
                                             BudgetExceeded)):
                             raise
@@ -7358,6 +7417,10 @@ def _classifica_ausencia_news(symbol, now_epoch=None):
     return 'news_stale'
 
 
+_RC_FALHA_LLM_NEWS = ('invalid_response', 'model_unavailable', 'timeout',
+                      'quota_exceeded', 'abstencao_modelo')
+
+
 def _marca_news_stale(collected, symbol, now_epoch=None):
     """v22q2 (decisão registrada; gate Driver 21:59): Fumi forex com injecao
     ligada e pacote fora das janelas vota unavailable com motivo exato.
@@ -7374,6 +7437,12 @@ def _marca_news_stale(collected, symbol, now_epoch=None):
         return
     rec = (collected.get('records') or {}).get('analyst_news')
     if type(rec) is dict and rec.get('status') != 'available':
+        if rec.get('reason_code') in _RC_FALHA_LLM_NEWS:
+            # Issue #275 (decisão registrada 09/12): falha do LLM
+            # (invalid_response/model_unavailable/timeout/quota/abstencao
+            # do modelo) NUNCA e reescrita como news_stale — abstencao de
+            # feed e falha de modelo ficam separadas no log.
+            return
         rec['reason_code'] = _classifica_ausencia_news(symbol, now_epoch)
 
 
@@ -17831,6 +17900,15 @@ def _real_llm_factory(args):
     _fc.cadeia_papeis = _cadeia_papeis_da_env(
         os.environ, provedores_usados, models_per_client,
         llm_model=getattr(args, 'llm_model', None))
+    _cad_news = _cadeia_news_da_env(
+        os.environ, provedores_usados, models_per_client,
+        llm_model=getattr(args, 'llm_model', None))
+    if _cad_news is not None:
+        # Issue #275 (decisão registrada 09/12): ODT_NEWS_CADEIA=1 sobrepoe
+        # SO a entrada analyst_news (cadeia propria free tier, nvidia fora).
+        _cp = dict(_fc.cadeia_papeis or {})
+        _cp['analyst_news'] = _cad_news
+        _fc.cadeia_papeis = _cp
     if getattr(args, 'universo_forex_25', False):
         from engine.agents.medidor_cota import MedidorCota
         from engine.data.saude_fontes import raiz_saude, PASTA_SAUDE
