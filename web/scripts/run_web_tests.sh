@@ -25,5 +25,6 @@ $T lib/frescor-painel.ts --outDir /tmp/frescor-build
 $T lib/fonte-painel.ts --outDir /tmp/fonte-painel-build
 $T lib/halt-painel.ts --outDir /tmp/halt-painel-build
 $T lib/abstain-painel.ts --outDir /tmp/abstain-painel-build
+$T lib/ajustes-demo96.ts --outDir /tmp/ajustes-demo96-build
 $T lib/modo-real.ts --outDir /tmp/modo-real-build
 node --test tests/*.test.mjs
