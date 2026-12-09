@@ -42,7 +42,8 @@ entra no perfil fixo depois de dry próprio verde + decisão registrada):
   **10× a stake da sessão** (item 9; vazio = limite desligado).
 - **Stake da sessão**: `ODT_FOREX_STAKE_USD` definido manualmente pelo dono
   (stake A+ fixa por sessão; sem teto automático; default 1 USD).
-- **`ODT_GOLDEN_REPLAY` NUNCA no vivo** (ordem registrada 03/12; guarda em
+- **A flag de golden replay NUNCA no vivo** (ordem registrada 03/12; literal
+  e nota em `docs/FLAGS_OPT_IN.md`; guarda em
   `tests/test_guarda_golden_replay_so_em_fixtures.py`).
 - Demais flags: manter o perfil do launcher como está (tabela D da #254).
 
@@ -73,5 +74,5 @@ python -m pytest -q tests/test_update1_revisao_semanal.py \
   tests/test_v22x37f_replay_identico.py
 ```
 
-Verde = prova do item 19 registrada. `ODT_GOLDEN_REPLAY` permanece fora do
-perfil e fora do vivo.
+Verde = prova do item 19 registrada. A flag de golden replay permanece
+fora do perfil e fora do vivo.
