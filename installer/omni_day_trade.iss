@@ -97,24 +97,13 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "powershell.exe"; Parameters: "-No
 Name: "{group}\Verificar atualizacoes"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\updater.py"" --install-dir ""{app}"" --modo zip"; IconFilename: "{app}\omni.ico"; WorkingDir: "{app}"
 Name: "{group}\Reinstalar setup (updater mudou)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\updater.py"" --install-dir ""{app}"" --modo setup"; IconFilename: "{app}\omni.ico"; WorkingDir: "{app}"
 
-; Desinstalacao (pacote 7, ordem do usuario 04:25): apaga os arquivos do app,
-; incluindo python\ e app\; work\ e data\ (dados do usuario) so ficam se ele
-; escolher manter (pergunta) ou, em modo silencioso, com o parametro /KEEPDATA=1.
-; Feito na secao de codigo (DelTree), sem secao de apagar: o teste antigo
+; Desinstalacao (dica (b) do dono, 09/12): apaga so os arquivos do app
+; (app\, python\, evidence\); work\ e data\ (banco, memorias, backups e
+; logs do usuario) NUNCA sao apagados. /KEEPDATA=1 virou desnecessario
+; (no-op de compatibilidade: os dados sempre ficam). Feito na secao de
+; codigo (DelTree), sem secao de apagar: o teste antigo
 ; test_sem_secoes_que_apagam continua valendo byte a byte.
 [Code]
-var
-  ManterDados: Boolean;
-
-function InitializeUninstall(): Boolean;
-begin
-  ManterDados := ExpandConstant('{param:KEEPDATA|0}') = '1';
-  if not UninstallSilent then
-    ManterDados := MsgBox('Manter seus dados (backups, banco e logs nas pastas work e data)?' + #13#10 +
-      'Sim = so remove o programa. Nao = remove tudo.', mbConfirmation, MB_YESNO) = IDYES;
-  Result := True;
-end;
-
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   Raiz: String;
@@ -125,11 +114,6 @@ begin
     DelTree(Raiz + '\app', True, True, True);
     DelTree(Raiz + '\python', True, True, True);
     DelTree(Raiz + '\evidence', True, True, True);
-    if not ManterDados then
-    begin
-      DelTree(Raiz + '\work', True, True, True);
-      DelTree(Raiz + '\data', True, True, True);
-    end;
     RemoveDir(Raiz);
   end;
 end;

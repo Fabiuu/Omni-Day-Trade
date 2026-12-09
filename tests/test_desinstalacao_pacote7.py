@@ -16,14 +16,15 @@ def _secao(nome):
 def test_desinstalacao_apaga_app_python_e_so_poupa_dados_se_escolhido():
     assert '[UninstallDelete]' not in ISS      # teste antigo segue valendo
     c = _secao('Code')
-    assert "{param:KEEPDATA|0}" in c and 'not UninstallSilent' in c
-    assert 'MB_YESNO' in c and 'usPostUninstall' in c
+    # dica (b) do dono (09/12): o desinstalador NUNCA apaga work\ e data\
+    # do usuario — /KEEPDATA=1 virou no-op de compatibilidade.
+    assert 'usPostUninstall' in c
     for pasta in ('app', 'python', 'evidence'):
         linha = [x for x in c.splitlines() if "'\\%s'" % pasta in x][0]
         assert linha.strip().startswith('DelTree(Raiz')
-    i = c.index('if not ManterDados then')
-    bloco = c[i:c.index('end;', i)]
-    assert "'\\work'" in bloco and "'\\data'" in bloco
+    assert "DelTree(Raiz + '\\work'" not in c
+    assert "DelTree(Raiz + '\\data'" not in c
+    assert 'ManterDados' not in c
     assert 'RemoveDir(Raiz)' in c
 
 
