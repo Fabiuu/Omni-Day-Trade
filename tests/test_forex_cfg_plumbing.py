@@ -70,7 +70,7 @@ def test_stake_235_aceita_proposta_235_na_reserva(conn):
         conn, pair_scopes=PAIRS, session_start_ms=DAY + 1000,
         day_start_ms=DAY, symbol='frxGBPUSD', decision_id=1,
         proposal_id='p', created_ms=DAY + 2000, control_session_id='s',
-    ) == 'gbp:decision:1'
+    ) == 'gbp:slot:87300'
 
 
 def test_stake_235_sem_cfg_rejeita_stake_fixa(conn):

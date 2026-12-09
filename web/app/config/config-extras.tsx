@@ -13,6 +13,8 @@ import ErrosAba from '../ErrosAba';
 import MarketCards from '../MarketCards';
 import { adaptRelayStatus, adaptRelayTrades, placarBreakeven } from '../../lib/relay-painel';
 import type { RecortesRelatorio, RecorteBalde } from '../../lib/relay-painel';
+import { agregaInvalidParse } from '../../lib/invalid-parse-painel';
+import type { InvalidParseContagem } from '../../lib/invalid-parse-painel';
 import { FOREX_PARES, rotuloPar } from '../../lib/forex-pares';
 
 type EstadoSegredo = 'carregando' | 'vazio' | 'gravado';
@@ -683,7 +685,7 @@ export function LimitesSection() {
     const chave = kind === 'set_limite_diario' ? 'limite_perda_diaria_usd' : 'limite_perda_sessao_usd';
     const rotulo = kind === 'set_limite_diario' ? 'diário' : 'da sessão';
     try {
-      const r = await fetch('/api/forex/relay/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload: { [chave]: valor, origem: 'humano', confirmacao_ts: Math.floor(Date.now() / 1000) } }) });
+      const r = await fetch('/api/forex/relay/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload: { [chave]: valor, origem: 'humano', [chave + '_origem']: 'humano', confirmacao_ts: Math.floor(Date.now() / 1000) } }) });
       const j = await r.json().catch(() => ({}));
       if (r.ok) {
         setMsg(valor === '' ? `Limite ${rotulo} desligado. O motor aplica em até 20 s.` : `Limite ${rotulo} de US$ ${valor} enviado ao motor. O motor valida e aplica em até 20 s.`);
@@ -1082,6 +1084,52 @@ export function DiagnosticoSection() {
       <SaudeAviso />
       <div className="v7-diag-grid"><MarketCards /></div>
       <ErrosAba />
+    </div>
+  </>;
+}
+
+// assistente (sugestao registrada 09/12, PR #276): parse invalido por
+// provedor/modelo na cadeia de noticias (analyst_news). Mesma fonte da
+// aba Erros (/api/forex/relay/erros <- odt_erros, drenado do
+// invalid-responses.jsonl pelo relay). Cada linha conta 1 resposta
+// invalida de 1 provedor/modelo — o total NAO e o n de votos
+// invalid_parse (a cadeia tenta a rota seguinte antes de desistir).
+// Some quando nao ha nenhuma linha da cadeia; sem dado, mostra
+// indisponivel em vez de inventar zero.
+export function InvalidParseSection() {
+  const [grupos, setGrupos] = useState<InvalidParseContagem[] | null>(null);
+  useEffect(() => {
+    let morto = false;
+    async function carrega() {
+      try {
+        const r = await fetch('/api/forex/relay/erros?limit=200', { cache: 'no-store' });
+        if (!r.ok) throw new Error('unavailable');
+        const rows = await r.json();
+        if (!morto) setGrupos(agregaInvalidParse(rows));
+      } catch {
+        if (!morto) setGrupos(null);
+      }
+    }
+    carrega();
+    const t = setInterval(() => { if (!document.hidden) carrega(); }, 30000);
+    return () => { morto = true; clearInterval(t); };
+  }, []);
+  if (grupos !== null && grupos.length === 0) return null;
+  const total = (grupos || []).reduce((s, g) => s + g.contagem, 0);
+  return <>
+    <div className="v7-cfg-sub"><h3>Parse inválido por provedor/modelo</h3><p>Respostas inválidas da cadeia de notícias (analyst_news) por provedor/modelo — qual chave erra mais, para reordenar a cadeia por confiabilidade medida.</p></div>
+    <div className="v7-cfg-secao">
+      {grupos === null
+        ? <p>fonte de erros indisponível neste painel</p>
+        : <div className="v7-erros-painel">
+            <table><thead><tr><th>Provedor/modelo</th><th>Qtd</th><th>Último</th></tr></thead>
+              <tbody>{grupos.map((g) => (
+                <tr key={g.modelo}>
+                  <td>{g.modelo}</td><td>{g.contagem}</td>
+                  <td>{g.ultimo_ts === null ? '-' : new Date(g.ultimo_ts * 1000).toLocaleString('pt-BR')}</td>
+                </tr>))}</tbody></table>
+            <p>{total} resposta(s) inválida(s) no período. Cadeia: groq gpt-oss-20b → gpt-oss-120b → gemini-3.5-flash-lite → openrouter lightning.</p>
+          </div>}
     </div>
   </>;
 }
