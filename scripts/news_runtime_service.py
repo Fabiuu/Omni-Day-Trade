@@ -29,6 +29,7 @@ import time
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from engine.jobs.news_runtime import NewsRuntime  # noqa: E402
+from engine.jobs import rss_recovery  # noqa: E402
 
 CADENCE_S = 45 * 60
 
@@ -408,6 +409,19 @@ async def _serve(args, log, now=time.time, monotonic=time.monotonic,
                     runtime.report()
                 finally:
                     runtime.close()
+            # Issue #269 (decisão registrada 09/12): entre rodadas, destrava
+            # latches http_404/403/429/ParseError com cooldown (6h) e teto
+            # persistido por fonte. Antes desta issue NENHUMA recuperacao
+            # rodava neste servico (produz latch eterno no 1o erro). Escopo
+            # so nas classes http/ParseError: as classes de rede seguem sem
+            # destrave aqui (sem mudanca de comportamento). Falha na
+            # recuperacao NUNCA derruba o servico: loga a classe e segue.
+            try:
+                rss_recovery.unlatch_http_cooldown(
+                    args.db, status_path, now=int(now()))
+            except Exception as _exc_unlatch:
+                log.warning('unlatch_http_cooldown falhou: %s',
+                            type(_exc_unlatch).__name__)
             # Saude no work_root do motor (o painel /saude le work_root/saude-fontes);
             # sem o layout news-runtime cai no legado (pasta do status).
             _raiz = Path(getattr(args, 'root', None) or '.')

@@ -16,15 +16,36 @@ def _secao(nome):
 def test_desinstalacao_apaga_app_python_e_so_poupa_dados_se_escolhido():
     assert '[UninstallDelete]' not in ISS      # teste antigo segue valendo
     c = _secao('Code')
-    assert "{param:KEEPDATA|0}" in c and 'not UninstallSilent' in c
-    assert 'MB_YESNO' in c and 'usPostUninstall' in c
+    # dica (b) do dono (09/12): o desinstalador NUNCA apaga work\ e data\
+    # do usuario — /KEEPDATA=1 virou no-op de compatibilidade.
+    assert 'usPostUninstall' in c
     for pasta in ('app', 'python', 'evidence'):
         linha = [x for x in c.splitlines() if "'\\%s'" % pasta in x][0]
         assert linha.strip().startswith('DelTree(Raiz')
-    i = c.index('if not ManterDados then')
-    bloco = c[i:c.index('end;', i)]
-    assert "'\\work'" in bloco and "'\\data'" in bloco
-    assert 'RemoveDir(Raiz)' in c
+    assert "DelTree(RaizGlobal + '\\work'" not in c
+    assert "DelTree(RaizGlobal + '\\data'" not in c
+    assert 'ManterDados' not in c
+    # dica (a) do dono (09/12): RemoveDir falha so em log (nunca dialog de
+    # erro) e a mensagem final diz ONDE ficaram os dados preservados.
+    assert 'if not RemoveDir(RaizGlobal) then' in c
+    assert 'Log(' in c
+    # dica (a) 03:37: caminho dos dados preservados gravado em
+    # work\desinstalacao.log em QUALQUER modo (silencioso incluso).
+    assert "SaveStringToFile(RaizGlobal + '\\work\\desinstalacao.log'" in c
+    assert 'DeinitializeUninstall' in c
+    assert "RaizGlobal + '\\work'" in c and "RaizGlobal + '\\data'" in c
+    assert 'mbInformation' in c and 'not UninstallSilent' in c
+
+
+def test_desinstalacao_log_append_e_cria_work_se_preciso():
+    # ordem 03:46 do dono: o desinstalacao.log e APPEND (nao sobrescreve)
+    # e work\ e criado se nao existir — um teste cobrindo os dois.
+    c = _secao('Code')
+    i_cria = c.index("CreateDir(RaizGlobal + '\\work')")
+    i_save = c.index("SaveStringToFile(RaizGlobal + '\\work\\desinstalacao.log'")
+    assert i_cria < i_save          # cria work\ antes de gravar
+    # o ';' de fechamento nao serve de ancora (a mensagem PT tem ';')
+    assert "RaizGlobal + '\\data' + #13#10, True);" in c  # True = append
 
 
 def test_processos_da_instalacao_sao_encerrados_antes_de_apagar():

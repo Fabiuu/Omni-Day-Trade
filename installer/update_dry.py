@@ -61,6 +61,55 @@ class UpdateDryError(Exception):
     """Falha esperada da prova. Mensagem ASCII, sem dados sensiveis."""
 
 
+# Diretivas ISPP validas (pre-processador do Inno): so na coluna 0 e
+# somente estas palavras. Qualquer outra linha cuja primeira letra
+# nao-espaco e '#' quebra o ISCC com "Unknown preprocessor directive"
+# (achado 09/12: uma string Pascal continuada com #13#10 no inicio da
+# linha derrubou o step de compilacao do windows dry).
+_DIRETIVAS_ISPP = (
+    'define', 'undef', 'ifdef', 'ifndef', 'if', 'elif', 'else', 'endif',
+    'ifexist', 'ifnexist', 'include', 'expr', 'emit', 'append', 'pragma',
+    'error', 'warning',
+)
+
+
+def verifica_iss(iss_path, iscc=None):
+    """Guarda pre-push do .iss (dica do dono 03:37 09/12): pega o erro de
+    'Unknown preprocessor directive' ANTES do CI.
+
+    Com iscc disponivel (Windows do host): compila de verdade
+    (`iscc /Q`) — prova plena. Sem iscc (Linux da suite/CI): varredura
+    estatica equivalente para esta classe de erro — nenhuma linha pode
+    comecar (apos espacos) com '#' a menos que seja uma diretiva ISPP
+    valida na coluna 0. Levanta UpdateDryError na 1a violacao."""
+    import re
+    import shutil
+    import subprocess
+
+    iss = Path(iss_path)
+    if not iss.is_file():
+        raise UpdateDryError('iss_ausente:%s' % iss)
+    if iscc is None:
+        iscc = shutil.which('iscc') or shutil.which('ISCC.exe') or ''
+    if iscc:
+        r = subprocess.run([iscc, '/Q', str(iss)], capture_output=True,
+                           text=True, timeout=300)
+        if r.returncode != 0:
+            raise UpdateDryError(
+                'iscc_falhou:%s' % (r.stdout or r.stderr).strip().splitlines()[0])
+        return 'iscc'
+    for num, linha in enumerate(
+            iss.read_text(encoding='utf-8').splitlines(), 1):
+        m = re.match(r'^(\s*)#(\w*)', linha)
+        if not m:
+            continue
+        if m.group(1) == '' and m.group(2).lower() in _DIRETIVAS_ISPP:
+            continue
+        raise UpdateDryError(
+            'iss_linha_%d_comeca_com_tralha' % num)
+    return 'scan'
+
+
 def hash_arquivos(raiz):
     """{rel: sha256} de todos os arquivos sob raiz (posix). Dir ausente={}."""
     return _ui_padrao.hash_arvore(raiz)

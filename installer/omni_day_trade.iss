@@ -12,7 +12,9 @@
 ; esta linha e gera payload\VERSION com o mesmo numero.
 
 #define MyAppName "Omni Day Trade"
-#define MyAppVersion "1.0.0"
+; 1.1.0 (decisao do dono, 09/12): update por cima do 1.0.0 instalado,
+; MESMO AppId — sem desinstalar; o indicador de atualizacao compara X.Y.Z.
+#define MyAppVersion "1.1.0"
 ; hash curto do commit (ISCC /DMyAppBuild=<8 hex>); so exibicao e nome do
 ; arquivo. O updater e o payload\VERSION comparam SO o X.Y.Z acima.
 #ifndef MyAppBuild
@@ -95,39 +97,50 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "powershell.exe"; Parameters: "-No
 Name: "{group}\Verificar atualizacoes"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\updater.py"" --install-dir ""{app}"" --modo zip"; IconFilename: "{app}\omni.ico"; WorkingDir: "{app}"
 Name: "{group}\Reinstalar setup (updater mudou)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\updater.py"" --install-dir ""{app}"" --modo setup"; IconFilename: "{app}\omni.ico"; WorkingDir: "{app}"
 
-; Desinstalacao (pacote 7, ordem do usuario 04:25): apaga os arquivos do app,
-; incluindo python\ e app\; work\ e data\ (dados do usuario) so ficam se ele
-; escolher manter (pergunta) ou, em modo silencioso, com o parametro /KEEPDATA=1.
-; Feito na secao de codigo (DelTree), sem secao de apagar: o teste antigo
+; Desinstalacao (dica (b) do dono, 09/12): apaga so os arquivos do app
+; (app\, python\, evidence\); work\ e data\ (banco, memorias, backups e
+; logs do usuario) NUNCA sao apagados. /KEEPDATA=1 virou desnecessario
+; (no-op de compatibilidade: os dados sempre ficam). Feito na secao de
+; codigo (DelTree), sem secao de apagar: o teste antigo
 ; test_sem_secoes_que_apagam continua valendo byte a byte.
 [Code]
 var
-  ManterDados: Boolean;
-
-function InitializeUninstall(): Boolean;
-begin
-  ManterDados := ExpandConstant('{param:KEEPDATA|0}') = '1';
-  if not UninstallSilent then
-    ManterDados := MsgBox('Manter seus dados (backups, banco e logs nas pastas work e data)?' + #13#10 +
-      'Sim = so remove o programa. Nao = remove tudo.', mbConfirmation, MB_YESNO) = IDYES;
-  Result := True;
-end;
+  RaizGlobal: String;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-var
-  Raiz: String;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    Raiz := ExpandConstant('{app}');
-    DelTree(Raiz + '\app', True, True, True);
-    DelTree(Raiz + '\python', True, True, True);
-    DelTree(Raiz + '\evidence', True, True, True);
-    if not ManterDados then
-    begin
-      DelTree(Raiz + '\work', True, True, True);
-      DelTree(Raiz + '\data', True, True, True);
-    end;
-    RemoveDir(Raiz);
+    RaizGlobal := ExpandConstant('{app}');
+    DelTree(RaizGlobal + '\app', True, True, True);
+    DelTree(RaizGlobal + '\python', True, True, True);
+    DelTree(RaizGlobal + '\evidence', True, True, True);
+    { Dica (a) do dono (09/12): a raiz fica de proposito (work\ e data\
+      nunca sao apagados) — RemoveDir falha em silencio, so vai para o
+      log da desinstalacao, NUNCA dialog de erro para o usuario. }
+    if not RemoveDir(RaizGlobal) then
+      Log('desinstalacao: dados do usuario preservados em ' +
+          RaizGlobal + '\work e ' + RaizGlobal + '\data');
+    { Dica (a) 03:37/03:46 do dono: em qualquer modo (inclusive
+      silencioso), grava o caminho dos dados preservados em
+      work\desinstalacao.log — APPEND (nunca sobrescreve o historico) e
+      cria work\ se nao existir. O suporte acha depois. }
+    if not DirExists(RaizGlobal + '\work') then
+      CreateDir(RaizGlobal + '\work');
+    SaveStringToFile(RaizGlobal + '\work\desinstalacao.log',
+      'desinstalacao ' + GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':') +
+      ' — programa removido; dados do usuario preservados em ' +
+      RaizGlobal + '\work e ' + RaizGlobal + '\data' + #13#10, True);
   end;
+end;
+
+procedure DeinitializeUninstall();
+begin
+  { Mensagem final: diz ONDE ficaram os dados preservados (dica (a) 09/12). }
+  if (not UninstallSilent) and (RaizGlobal <> '') and
+     (DirExists(RaizGlobal + '\work') or DirExists(RaizGlobal + '\data')) then
+    MsgBox('Omni Day Trade desinstalado.' + #13#10 +
+      'Seus dados (banco, memorias, backups e logs) foram PRESERVADOS em: ' +
+      RaizGlobal + '\work  e  ' + RaizGlobal + '\data',
+      mbInformation, MB_OK);
 end;

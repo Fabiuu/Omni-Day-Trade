@@ -13,12 +13,43 @@ RAM não-bloqueante) — esta é a re-roda **oficial na versão final**.
 ordem 02:40), NUNCA o PC da recepção (congelado com o motor rodando;
 reinstalação nele só no passo final, com tudo pronto e testado).
 
-**Limites invioláveis (todos os testes):** somente conta DEMO (prova:
-`is_virtual=1`, USD, conta pareada); stake = a fixa da sessão
+**Limites invioláveis (todos os testes):** TUDO roda em conta DEMO, sem
+exceção — os 5 aceites, do pré-passo ao último (prova: `is_virtual=1`,
+USD, conta pareada); stake = a fixa da sessão
 (`ODT_FOREX_STAKE_USD`, definida pelo dono); app sobe em DEMO por padrão e
 **reaproveita o token Deriv já configurado** no Gerenciador de Credenciais
 (nunca pede token novo); REAL NUNCA ligado por agente — só pelo clique do
 dono; STOP é dele (painel/sentinela), nunca dos agentes.
+
+## Pré-passo 0 — conferir o tipo de conta (antes do 1º aceite)
+
+- **Comando:** abrir o painel local e ler o selo da conta no topo; sem
+  trade ainda, conferir também o modo salvo:
+  ```powershell
+  Get-Content "$env:USERPROFILE\Documents\OmniDayTrade\work\config-local.json"
+  ```
+- **Resultado esperado:** selo do painel mostrando **DEMO** e config em
+  modo DEMO (conta virtual, `is_virtual=1`). Qualquer evidência de conta
+  REAL → **PARAR tudo e não rodar nenhum aceite**; só o dono decide o
+  próximo passo.
+- **Prova escrita:** registrar o **loginid da conta** no log do aceite
+  (painel ou primeiro receipt de `work\evidence\`). Regras duras
+  (correção do dono 04:41 09/12):
+  (1) a checagem é **exata no começo da string** — o loginid tem de
+  COMEÇAR com `VRTC` (conta virtual Deriv); "conter VRTC" no meio não
+  vale;
+  (2) loginid **vazio, ausente ou ilegível é FALHA → PARAR tudo**,
+  nunca PASS — sem prova legível não há aceite;
+  (3) loginid começando com qualquer outro prefixo = conta REAL →
+  PARAR tudo, só o dono decide o próximo passo.
+  Repetir o registro no log de **cada** um dos 5 testes, pra cada
+  aceite carregar sua própria prova de DEMO. **Formato do registro
+  (dica do dono 04:50 09/12):** loginid **mascarado** — só o prefixo
+  VRTC + os 4 últimos dígitos (ex.: `VRTC…1234`), nunca o loginid
+  completo — seguido do **resultado da regra que bateu** (PASS, ou
+  PARAR + qual das 3 regras). Auditoria clara sem expor a conta.
+- **PASS:** tipo de conta confirmado como DEMO por três vias (painel +
+  config + loginid VRTC registrado) antes de seguir para o Teste 1.
 
 **Pré-condição comum:** instalador final montado pelo
 `docs/PREP_INSTALADOR_FINAL.md` (checklist pré-build verde, prova do item 19

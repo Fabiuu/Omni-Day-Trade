@@ -207,17 +207,39 @@ class DirectionalAgent:
                     # v22x36zd (decisão registrada): o rotulo do agente
                     # segue no fallback, como no complete (v22x36h).
                     resp=await nxt(self.system_prompt,user_retry,self.model,agent=self.name)
-                    try:
-                        parsed=parser(resp)
-                    except (ValueError,TypeError,RecursionError):
-                        _avisa_invalid_response(self,self.name,(getattr(getattr(self,'client',None),'last_route_label',None) or self.model),resp)
-                        raise
+                    while True:
+                        try:
+                            parsed=parser(resp)
+                            break
+                        except (ValueError,TypeError,RecursionError):
+                            _avisa_invalid_response(self,self.name,(getattr(getattr(self,'client',None),'last_route_label',None) or self.model),resp)
+                            if not (self.name=='analyst_news'
+                                    and os.environ.get('ODT_NEWS_CADEIA','').strip().lower()
+                                    in ('1','true','yes','on')):
+                                raise
+                            # Issue #275 (decisão registrada 09/12): 200
+                            # invalido = falha - a cadeia do analyst_news
+                            # SEGUE (rota seguinte) ate voto util ou o
+                            # ModelUnavailable do cliente (rotas esgotadas).
+                            try:
+                                resp=await nxt(self.system_prompt,user_retry,self.model,agent=self.name)
+                            except ModelCallError:
+                                # Issue #275 (decisão registrada 09/12,
+                                # 08:05): cadeia esgotada DEPOIS de parse
+                                # invalido no failover = reason_code
+                                # 'invalid_parse' (visivel no log/painel,
+                                # NUNCA falha silenciosa nem voto padrao).
+                                _ep=ValueError('cadeia do analyst_news esgotada apos parse invalido')
+                                _ep.news_invalid_parse=True
+                                raise _ep from None
             self.last_latency_s=round(time.monotonic()-_lat_t0,3)
             self.last_rationale_truncada_de=parsed.pop('_rationale_truncada_de',None)
             self.last_uso_provedor=self._uso_da_chamada()
             return dict(status='available',**parsed,reason_code=parsed['direction'].lower())
         except (ValueError,TypeError,RecursionError) as _exc:
-            absent['reason_code']='invalid_response'
+            absent['reason_code']=('invalid_parse'
+                                   if getattr(_exc,'news_invalid_parse',False)
+                                   else 'invalid_response')
             # v22x37o: diagnostico aditivo, so a CLASSE do erro (nunca str).
             self.last_invalid_class=type(_exc).__name__
             from engine.agents.llm import motivo_invalido, origem_invalido

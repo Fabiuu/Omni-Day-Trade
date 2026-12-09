@@ -7,7 +7,8 @@ BUILD = (RAIZ / 'installer' / 'build_payload.ps1').read_text(encoding='utf-8')
 
 
 def test_versao_x_y_z_e_hash_so_na_exibicao():
-    assert '#define MyAppVersion "1.0.0"' in ISS
+    # versao DECIDIDA pelo dono (09/12): 1.1.0, update por cima do 1.0.0
+    assert '#define MyAppVersion "1.1.0"' in ISS
     assert '#ifndef MyAppBuild' in ISS and '#define MyAppBuild "local"' in ISS
     assert 'AppVersion={#MyAppVersion}+{#MyAppBuild}' in ISS
     assert ('OutputBaseFilename=OmniDayTrade-Setup-{#MyAppVersion}+'

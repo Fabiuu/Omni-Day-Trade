@@ -136,6 +136,36 @@ def test_prova_a_b_byte_a_byte_e_rollback(tmp_path):
         conn.close()
 
 
+def test_update_100_para_110_pasta_nao_padrao(tmp_path):
+    """Dica (a) do dono (09/12): update 1.0.0 -> 1.1.0 em pasta NAO padrao
+    (com espacos e acentos, como uma pasta escolhida pelo usuario);
+    real.json e config-local.json saem byte a byte iguais."""
+    inst = tmp_path / 'Pasta Nao Padrao ÇÃO' / 'OmniCustom'
+    payload = tmp_path / 'payload'
+    _versao(inst, C1, {'engine/a.py': 'a1', 'scripts/r.py': 'r1'}, '1.0.0')
+    _versao(payload, C1, {'engine/a.py': 'a1', 'scripts/r.py': 'r1'}, '1.0.0')
+    # roda_prova semeia (real.json + config-local.json inclusos), grava o
+    # hash de TUDO sob work/+data/ antes e depois do A->B e falha fechado
+    # em qualquer divergencia byte a byte.
+    rel = dry.roda_prova(inst, payload, SCHEMA_DIR, versao_b='1.1.0', ui=ui,
+                         smoke=lambda d: True, listar=lambda d: [],
+                         log=lambda m: None, agora=1795000000)
+    assert rel['status'] == 'ok'
+    assert rel['versao_a'] == '1.0.0' and rel['versao_b'] == '1.1.0'
+    assert (inst / 'VERSION').read_text(encoding='utf-8') == '1.1.0'
+    # Os dois arquivos nomeados na dica saem com o conteudo semeado exato:
+    esperado_real = json.dumps(
+        {'real_ativo': False, 'real_stake': None,
+         'real_limite_diario': None, 'real_account_pin': None,
+         'sem_limite_diario': False, 'ativado_em': None},
+        sort_keys=True).encode()
+    esperado_local = json.dumps(
+        {'demo96_sem_entradas_forcadas': True,
+         'demo96_vol_extrema_sombra': True}, sort_keys=True).encode()
+    assert (inst / 'work' / 'config' / 'real.json').read_bytes() == esperado_real
+    assert (inst / 'work' / 'config-local.json').read_bytes() == esperado_local
+
+
 def test_parar_seco_recusa_contrato_aberto(tmp_path):
     inst, _payload = _instalacao_a(tmp_path)
     dry.semeia_dados_falsos(inst, SCHEMA_DIR)

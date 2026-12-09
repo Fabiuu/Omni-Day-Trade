@@ -92,7 +92,9 @@ from engine.storage.forex_operation_json import load_operation, save_operation
 from engine.orchestrator import Orchestrator
 from engine.agents.team import build_team
 from engine.agents.directional_contract import AGENT_IDS
-from engine.agents.llm import HttpLlmClient, BudgetedLlmClient
+from engine.agents.llm import (HttpLlmClient, BudgetedLlmClient,
+                                multiround_cadeia_on as
+                                _multiround_cadeia_on)
 from engine.data.ff_calendar import FFCalendarRuntime, high_impact_window
 from engine.data.local_source_context import LocalSourceContext
 from engine.data.source_registry import currency_news_sources
@@ -740,6 +742,45 @@ def _avisa_rota_ignorada(provider, model, llm_model):
         'montados); --llm-model real=%s', chave[0], chave[1], llm_model)
 
 
+_CADEIA_NEWS_PADRAO = (
+    # Issue #275 (decisão registrada 09/12): cadeia propria
+    # do analyst_news — gpt-oss-20b -> gpt-oss-120b -> gemini-3.5-flash-lite
+    # -> openrouter lightning. FREE TIER apenas; nvidia FORA da cadeia do
+    # analyst_news (ReadTimeout cronico provado no DRY). Modelo removido no
+    # provider NAO foi a causa do voto vazio (hipotese descartada 09/12).
+    ('groq', 'openai/gpt-oss-20b'),
+    ('groq', 'openai/gpt-oss-120b'),
+    ('gemini', 'gemini-3.5-flash-lite'),
+    ('openrouter', 'nvidia/nemotron-3.5-lightning:free'),
+)
+
+
+def _news_cadeia_on(environ):
+    """ODT_NEWS_CADEIA ligada? Ausente/'0'/false/no/off = False (legado
+    byte-identico: sem cadeia propria, sem failover de 200 invalido)."""
+    return (environ.get('ODT_NEWS_CADEIA') or '').strip().lower() in (
+        _CADEIA_LIGADA)
+
+
+def _cadeia_news_da_env(environ, provedores, models_per_client,
+                        llm_model=None):
+    """Issue #275 (decisão registrada 09/12): ODT_NEWS_CADEIA=1 devolve a
+    cadeia propria do analyst_news (_CADEIA_NEWS_PADRAO) filtrada as
+    rotas com cliente montado; rota ausente e avisada, nunca silenciosa.
+    Cadeia vazia = None. Desligada = None (legado byte-identico).
+    Sobrepoe a entrada analyst_news de ODT_POLICY_CADEIA, se houver."""
+    if not _news_cadeia_on(environ):
+        return None
+    existentes = {(str(p), m) for p, ms in zip(provedores,
+                                                models_per_client)
+                  for m in ms}
+    for r in _CADEIA_NEWS_PADRAO:
+        if r not in existentes:
+            _avisa_rota_ignorada(r[0], r[1], llm_model)
+    cad = [r for r in _CADEIA_NEWS_PADRAO if r in existentes]
+    return cad or None
+
+
 def _cadeia_papeis_da_env(environ, provedores, models_per_client,
                           llm_model=None):
     """Pacote 5 (decisão registrada): ODT_POLICY_CADEIA=<caminho de JSON do
@@ -1004,12 +1045,22 @@ class _FailoverLlmClient:
     @staticmethod
     def _timeout_rota_s(agent):
         """v22x37zz28o (decisão registrada): teto por rota da sintese (opt-in
-        ODT_SINTESE_TIMEOUT_ROTA_S, segundos). Ausente ou invalido =
+        ODT_SINTESE_TIMEOUT_ROTA_S, segundos). Issue #275 (decisão
+        registrada 09/12): teto por rota do analyst_news (opt-in
+        ODT_NEWS_TIMEOUT_ROTA_S; ~8s recomendado). Ausente ou invalido =
         None (legado, sem teto extra)."""
-        if agent != 'synthesis':
+        if agent == 'synthesis':
+            env = 'ODT_SINTESE_TIMEOUT_ROTA_S'
+        elif agent == 'analyst_news':
+            env = 'ODT_NEWS_TIMEOUT_ROTA_S'
+        elif agent == 'multiround_debate':
+            # Issue #270 (decisão registrada 09/12): timeout curto ~8s por
+            # elo do debate multi-rodada antes de cair pro proximo free.
+            env = 'ODT_MULTIRROUND_TIMEOUT_ROTA_S'
+        else:
             return None
         try:
-            v = float(os.environ.get('ODT_SINTESE_TIMEOUT_ROTA_S', ''))
+            v = float(os.environ.get(env, ''))
         except ValueError:
             return None
         return v if 0.5 <= v <= 60.0 else None
@@ -1052,6 +1103,13 @@ class _FailoverLlmClient:
         gate ou voto muda; rota em cooldown e pulada no laco."""
         cadeia = self._cadeia_do_papel(agent)
         rp = getattr(self, 'route_providers', None)
+        if (agent == 'multiround_debate' and cadeia is None
+                and _multiround_cadeia_on(os.environ)):
+            # Issue #270 (decisão registrada 09/12): com a env do papel e
+            # SEM ODT_POLICY_CADEIA, o anel NUNCA joga o debate no fim do
+            # rodizio (openrouter primeiro = a causa (a) do DRY): ordem de
+            # montagem = a cadeia AI_PROVIDERS_CHAIN do launcher.
+            return list(range(len(self._clients)))
         if cadeia is not None and type(rp) is list and len(rp) == len(
                 self._clients):
             # Cadeia do ModelPolicy: provedores na ordem da 1a aparicao na
@@ -1204,6 +1262,18 @@ class _FailoverLlmClient:
 
     async def _tenta_rotas(self, system, user, model, rotas, *, agent=None):
         from engine.agents.model_adapter import ModelUnavailable
+        _news_teto_total = None
+        if agent == 'analyst_news' and _news_cadeia_on(os.environ):
+            # Issue #275 (decisão registrada 09/12): teto TOTAL da cadeia
+            # do analyst_news (ODT_NEWS_TIMEOUT_CADEIA_S, segundos) - o
+            # timeout de ~8s vale POR ELO e a cadeia nunca segura o ciclo.
+            try:
+                _tv = float(os.environ.get('ODT_NEWS_TIMEOUT_CADEIA_S', ''))
+            except ValueError:
+                _tv = None
+            if type(_tv) is float and 0.5 <= _tv <= 120.0:
+                _news_teto_total = _tv
+        _news_inicio = time.monotonic()
         last_type = None
         last_status = None
         for ki in self._ordem_ki(agent):
@@ -1213,6 +1283,15 @@ class _FailoverLlmClient:
                     continue
                 if self._rota_em_cooldown((ki, m)):
                     continue
+                if (_news_teto_total is not None
+                        and time.monotonic() - _news_inicio
+                        >= _news_teto_total):
+                    # Issue #275: teto total da cadeia do analyst_news
+                    # estourado - corta ANTES de gastar a proxima rota
+                    # (voto 'model_unavailable', nunca news_stale).
+                    raise ModelUnavailable(
+                        'teto total da cadeia do analyst_news',
+                        provider=self.provider, model=model)
                 _med = getattr(self, 'medidor', None)
                 _rp = getattr(self, 'route_providers', None)
                 _rid = None
@@ -1365,6 +1444,20 @@ class _FailoverLlmClient:
                                 (ki, m, getattr(client, 'last_http_status',
                                                 None),
                                  getattr(client, 'last_uso', None)))
+                        if (isinstance(exc, ValueError)
+                                and agent == 'analyst_news'
+                                and _news_cadeia_on(os.environ)):
+                            # Issue #275 (decisão registrada 09/12): 200 com
+                            # conteudo invalido CONTA COMO FALHA e dispara o
+                            # failover — a rota seguinte tenta (o registro
+                            # 'invalid' acima ja ficou, com status http).
+                            # Esgotadas as rotas, o ModelUnavailable do fim
+                            # vira voto 'model_unavailable' — falha do LLM
+                            # separada de news_stale no log.
+                            last_type = 'Invalid200'
+                            last_status = getattr(client, 'last_http_status',
+                                                  None)
+                            break
                         if isinstance(exc, (ValueError, QuotaExceeded,
                                             BudgetExceeded)):
                             raise
@@ -2636,6 +2729,17 @@ def _aplica_peso_regime_ciclo(policy_weights, versao, conn, work_root, *,
 TOLERA_1_CANDLE_PRAZO_LLM_S = 12
 TETO_FALLBACK_S = 12
 TETO_FALLBACK_LEGADO_S = 8
+# Issue #268 (decisão registrada 09/12): teto do cancelamento ANTECIPADO do
+# pipeline quando ja existe candidato com voto da borda (frente a: reservar
+# o candidato do forcado cedo, sem depender do timer_e8). Evidencia 09/12
+# (producao, commit 356cad03): 6h30 sem entrada - 26 ciclos seguidos com o
+# candidato do FALLBACK_FORCADO vetado em collection_deadline_missed: o
+# timer E-12 disparava o fallback e o passo de coleta reusada so chegava
+# ~E-4.3 (preambulo medido 6.5-7.7s), dentro do guard E-5. Medicao do A/B
+# (ciclos 01:29 vs 02:29): partindo de E-20 a coleta reusada cai ~E-12
+# (folga ~7s sobre o guard E-5) e a reserva conclui ~E-6 (folga ~6s sobre
+# a borda). Guard E-5 e teto E-12/E-8 seguem intactos como rede.
+TETO_FALLBACK_ANTECIPADO_S = 20
 # Issue #249 (ordem do dono): medida da coleta na mesma vela -
 # cobertura_janela segura ate restam ~= 12s; p90 da coleta medida = 36,8s.
 # Abaixo de 12s a recoleta nao cabe, mas o voto JA coletado ainda pode ser
@@ -7347,6 +7451,11 @@ def _classifica_ausencia_news(symbol, now_epoch=None):
     return 'news_stale'
 
 
+_RC_FALHA_LLM_NEWS = ('invalid_response', 'invalid_parse',
+                      'model_unavailable', 'timeout',
+                      'quota_exceeded', 'abstencao_modelo')
+
+
 def _marca_news_stale(collected, symbol, now_epoch=None):
     """v22q2 (decisão registrada; gate Driver 21:59): Fumi forex com injecao
     ligada e pacote fora das janelas vota unavailable com motivo exato.
@@ -7363,6 +7472,12 @@ def _marca_news_stale(collected, symbol, now_epoch=None):
         return
     rec = (collected.get('records') or {}).get('analyst_news')
     if type(rec) is dict and rec.get('status') != 'available':
+        if rec.get('reason_code') in _RC_FALHA_LLM_NEWS:
+            # Issue #275 (decisão registrada 09/12): falha do LLM
+            # (invalid_response/model_unavailable/timeout/quota/abstencao
+            # do modelo) NUNCA e reescrita como news_stale — abstencao de
+            # feed e falha de modelo ficam separadas no log.
+            return
         rec['reason_code'] = _classifica_ausencia_news(symbol, now_epoch)
 
 
@@ -11122,12 +11237,57 @@ def _syms_persistencia(extra_syms, forex_syms):
     return _u or None
 
 
-def _fallback_gatilho_log(pipe_cancelado):
+def _fallback_gatilho_log(pipe_cancelado, antecipado=False):
     """Rotulo do fallback (decisão registrada): o gatilho (fila
     esgotada / timer E-8s) vai em TODA linha FALLBACK, pre e aprovada;
     a marca de quorum forcado e campo separado (quorum_forcado), nao
-    embutida no gate_reason."""
+    embutida no gate_reason. Issue #268: com o cancelamento antecipado
+    E-20 o rotulo e 'timer_e20' (gatilho real, auditavel no log)."""
+    if antecipado and pipe_cancelado:
+        return 'timer_e20'
     return 'timer_e8' if pipe_cancelado else 'fila_esgotada'
+
+
+def _fallback_antecipado_veredito(agora_borda, borda, *, comprando,
+                                  despacho_pronto, traded, tem_candidato,
+                                  habilitado=None, env=None,
+                                  teto_s=TETO_FALLBACK_ANTECIPADO_S):
+    """Issue #268 (decisão registrada 09/12): decisao pura do cancelamento
+    ANTECIPADO da pipeline para o FALLBACK_FORCADO. 'cancela' quando:
+    perfil DEMO com tolerancia ativa + env ODT_FALLBACK_ANTECIPADO_E20=1
+    + ja existe candidato com voto da borda (_aprovados_borda nao
+    vazio) + relogio da borda em/alem de E-20 + SEM compra em voo,
+    SEM despacho pronto e SEM trade na borda. Compra em voo e despacho
+    pronto NUNCA cancelam (mesma regra do timer E-8). Sem candidato ou
+    antes do E-20: o teto normal (E-12/E-8) segue como rede, byte-a-byte
+    o comportamento legado. 'desligado' sem a env ou sem a tolerancia."""
+    if habilitado is None:
+        habilitado = TOLERA_1_CANDLE_DEMO
+    if env is None:
+        env = os.environ
+    if not habilitado or env.get('ODT_FALLBACK_ANTECIPADO_E20') != '1':
+        return 'desligado'
+    if comprando or despacho_pronto or traded:
+        return 'nao'
+    if not tem_candidato:
+        return 'nao'
+    return ('cancela'
+            if float(agora_borda) >= float(borda) - float(teto_s)
+            else 'espera')
+
+
+def _registra_candidato_forcado(aprovados_borda, symbol, *, direction,
+                                collected, selection, quorum_forcado,
+                                desempate, anchor_mono, anchor_utc):
+    """v22x37a + issue #268 (frente b): registra o candidato do
+    FALLBACK_FORCADO com os votos/selecao reais da borda, mesma
+    estrutura do caminho normal (que mantem o dict inline, pinado
+    pelo teste v22x37i). Usado pelo ramo do painel no_quorum
+    (ultimo voto valido do candle)."""
+    aprovados_borda[symbol] = dict(
+        direction=direction, collected=collected, selection=selection,
+        quorum_forcado=quorum_forcado, desempate=desempate,
+        anchor_mono=anchor_mono, anchor_utc=anchor_utc)
 
 
 def _escolhe_candidato_fallback(ordem_borda, aprovados_borda):
@@ -13352,7 +13512,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   gate_reason='FALLBACK_FORCADO',
                                   fallback_origem=_fb_origem,
                                   fallback_gatilho=_fallback_gatilho_log(
-                                      _pipe_cancelado),
+                                      _pipe_cancelado,
+                                      antecipado=_fb_antecipado[
+                                          'disparou']),
                                   **({'quorum_forcado': 'sim',
                                       'desempate': (_aprovados_borda
                                                     .get(symbol) or {})
@@ -15747,6 +15909,45 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     symbol=symbol, epoch=anchor_candle,
                                     collected=collected,
                                     selection=selection, version=VERSION)
+                            # Issue #268 (decisão registrada 09/12, frente b):
+                            # no_quorum no caminho do painel TAMBEM alimenta
+                            # o candidato do FALLBACK_FORCADO com o lado
+                            # forcado computado dos votos validos do candle
+                            # (entrada SEMPRE, DEMO only, marca quorum=nao),
+                            # quando o perfil demo96 tem entradas forcadas
+                            # ligadas. Sem isto o ensaio nunca tinha
+                            # candidato e o forcado morria em
+                            # fallback_sem_orcamento/sem_voto (evidencia:
+                            # trial_20261209-080400, 2 bordas seguidas).
+                            # Zero votos validos: sem candidato (regra
+                            # geral: sem voto nao compra). Painel e a
+                            # persistencia acima seguem intocados.
+                            _conta_nq_fb = (
+                                'DEMO'
+                                if (auth.get('environment') == 'demo'
+                                    and auth.get('verified') is True
+                                    and auth.get('account_type') == 'demo')
+                                else None)
+                            if (not _fallback_este
+                                    and _perfil_demo96_ativo(
+                                        args, _conta_nq_fb)
+                                    and not _toggles96[
+                                        'demo96_sem_entradas_forcadas']
+                                    and _votos_disponiveis_demo96(
+                                        collected.get('records')) > 0):
+                                (_lado_fb,
+                                 _desempate_fb) = _lado_forcado_demo96(
+                                    collected.get('records'), agents)
+                                if _lado_fb is not None:
+                                    _registra_candidato_forcado(
+                                        _aprovados_borda, symbol,
+                                        direction=_lado_fb,
+                                        collected=collected,
+                                        selection=selection,
+                                        quorum_forcado=_lado_fb,
+                                        desempate=_desempate_fb,
+                                        anchor_mono=anchor_mono,
+                                        anchor_utc=anchor_utc)
                             _entries_puladas.add(entry_s)
                             continue
                         if getattr(args, 'v20_smoke', False):
@@ -16665,6 +16866,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # externo pelo flag _e8. Relogio injetado (sleep 1s
                 # nao avanca clock fake). Compra em voo NUNCA cancela.
                 _e8 = {'cancelou': False, 'despacho_sem_compra': False}
+                # Issue #268: marca se o cancelamento ANTECIPADO E-20
+                # (frente a) disparou nesta borda - alimenta o rotulo
+                # 'timer_e20' das linhas FALLBACK (gatilho real auditavel).
+                _fb_antecipado = {'disparou': False}
                 _despacho['pronto'] = False
                 _main_task = asyncio.current_task()
 
@@ -16679,6 +16884,26 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # `sleep_e8` (injetavel) troca a espera; o padrao e real.
                     while True:
                         _resta = _borda - _teto_fallback_s() - utc_borda()
+                        # Issue #268 (decisão registrada 09/12, frente a):
+                        # com candidato do forcado pronto (voto da borda),
+                        # cancela a pipeline em E-20 para a reserva do
+                        # FALLBACK_FORCADO caber antes do guard E-5
+                        # (evidencia 09/12: 26 ciclos vetados - preambulo
+                        # medido 6.5-7.7s a partir do E-12). Sem candidato
+                        # ou antes do E-20: rede E-12/E-8 byte-identica.
+                        # Compra em voo, despacho pronto e trade NUNCA
+                        # cancelam (mesma regra do timer E-8).
+                        if _fallback_antecipado_veredito(
+                                utc_borda(), _borda,
+                                comprando=_comprando,
+                                despacho_pronto=_despacho['pronto'],
+                                traded=traded,
+                                tem_candidato=bool(_aprovados_borda)
+                                ) == 'cancela':
+                            _fb_antecipado['disparou'] = True
+                            _e8['cancelou'] = True
+                            _main_task.cancel()
+                            return
                         _v = _e8_veredito(
                             _resta, comprando=_comprando,
                             universo25=bool(getattr(
@@ -16899,7 +17124,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 gate_reason='fallback_fora_da_borda',
                                 fallback_gatilho=(
                                     _fallback_gatilho_log(
-                                        _pipe_cancelado)))
+                                        _pipe_cancelado,
+                                        antecipado=_fb_antecipado[
+                                            'disparou'])))
                         elif utc_borda() > entry_s - 2:
                             # v22x37c (ordem Driver via main 25/11):
                             # sem janela o ramo girava em loop
@@ -16929,7 +17156,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 gate_reason='fallback_sem_orcamento',
                                 fallback_gatilho=(
                                     _fallback_gatilho_log(
-                                        _pipe_cancelado)))
+                                        _pipe_cancelado,
+                                        antecipado=_fb_antecipado[
+                                            'disparou'])))
                         else:
                             # decisão registrada (item B): fallback por
                             # fila esgotada NAO ancora cedo. A ancora do
@@ -16969,7 +17198,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                           gate_reason='fallback_sem_voto',
                                           fallback_gatilho=(
                                               _fallback_gatilho_log(
-                                                  _pipe_cancelado)))
+                                                  _pipe_cancelado,
+                                                  antecipado=_fb_antecipado[
+                                                      'disparou'])))
                             else:
                                 log_cycle(symbol=_cand_fb,
                                           direction=_dir_fb,
@@ -16978,7 +17209,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                           fallback_origem=_fb_origem,
                                           fallback_gatilho=(
                                               _fallback_gatilho_log(
-                                                  _pipe_cancelado)))
+                                                  _pipe_cancelado,
+                                                  antecipado=_fb_antecipado[
+                                                      'disparou'])))
                                 if _cand_fb not in _aprovados_borda:
                                     # Candidato SEM voto da borda
                                     # (ultimo candle fechado): a marca
@@ -17702,6 +17935,15 @@ def _real_llm_factory(args):
     _fc.cadeia_papeis = _cadeia_papeis_da_env(
         os.environ, provedores_usados, models_per_client,
         llm_model=getattr(args, 'llm_model', None))
+    _cad_news = _cadeia_news_da_env(
+        os.environ, provedores_usados, models_per_client,
+        llm_model=getattr(args, 'llm_model', None))
+    if _cad_news is not None:
+        # Issue #275 (decisão registrada 09/12): ODT_NEWS_CADEIA=1 sobrepoe
+        # SO a entrada analyst_news (cadeia propria free tier, nvidia fora).
+        _cp = dict(_fc.cadeia_papeis or {})
+        _cp['analyst_news'] = _cad_news
+        _fc.cadeia_papeis = _cp
     if getattr(args, 'universo_forex_25', False):
         from engine.agents.medidor_cota import MedidorCota
         from engine.data.saude_fontes import raiz_saude, PASTA_SAUDE

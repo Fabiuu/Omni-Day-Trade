@@ -1,7 +1,8 @@
 """Agente de síntese que fecha o debate em modo sombra."""
 from __future__ import annotations
 
-from engine.agents.llm import LlmClient, parse_vote_json
+from engine.agents.llm import (LlmClient, parse_vote_json,
+                               multiround_cadeia_on)
 from engine.agents.model_adapter import ModelCallError
 from engine.agents.prompts import SYSTEM_SYNTHESIS, build_synthesis_user_prompt
 from engine.models import Candidate, Vote
@@ -35,8 +36,35 @@ class SynthesisAgent:
     async def analyze(self, candidate: Candidate, context: dict) -> Vote:
         del candidate
         try:
+            _sys = compose_role_system(SYSTEM_SYNTHESIS, self.name, context)
+            _usr = _build_synthesis_prompt(context)
+            if multiround_cadeia_on():
+                # Issue #270 (decisão registrada 09/12): mesmo failover do
+                # debate - rotulo do papel + parse invalido cai pra rota
+                # seguinte ate voto util ou ModelUnavailable.
+                resp = await self.client.complete(
+                    _sys, _usr, self.model, agent='multiround_debate')
+                while True:
+                    try:
+                        result = parse_vote_json(resp)
+                        approve = result["approve"]
+                        confidence = result["confidence"]
+                        rationale = result["rationale"]
+                        if (not isinstance(approve, bool) or isinstance(confidence, bool)
+                                or not isinstance(confidence, (int, float)) or not isinstance(rationale, str)
+                                or not 0.0 <= float(confidence) <= 1.0):
+                            raise ValueError("campos de voto inválidos")
+                        break
+                    except (ValueError, KeyError, TypeError):
+                        _nxt = getattr(self.client,
+                                       'complete_after_invalid', None)
+                        if not callable(_nxt):
+                            raise
+                        resp = await _nxt(_sys, _usr, self.model,
+                                          agent='multiround_debate')
+                return Vote(self.name, approve, float(confidence), rationale)
             result = parse_vote_json(await self.client.complete(
-                compose_role_system(SYSTEM_SYNTHESIS, self.name, context), _build_synthesis_prompt(context), self.model
+                _sys, _usr, self.model
             ))
             approve = result["approve"]
             confidence = result["confidence"]

@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 133; no perfil: 33; com nota: 21.
+- flags lidas no codigo: 139; no perfil: 33; com nota: 22.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -43,6 +43,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_EPISODIO_MAX_MINUTOS | - | scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_ERROS_LOG | `1` | engine/agents/llm.py, engine/ops/erros_log.py +1 | 6 | (sem nota) | (sem nota) |
 | ODT_ESFORCO_AGENTE | - | scripts/aceite_1_live_demo.py | 3 | Esforco de raciocinio por agente (fora do perfil) | Remover a flag |
+| ODT_FALLBACK_ANTECIPADO_E20 | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | Issue #268 (decisao registrada 09/12): cancelamento antecipado E-20 da pipeline para a reserva do FALLBACK_FORCADO com candidato pronto (perfil DEMO com tolerancia; teto E-12/E-8 segue como rede; rotulo timer_e20 no log) | Remover a flag; o runner volta ao cancelamento legado (teto E-12/E-8), sem nada a desfazer |
 | ODT_FASES_LOG | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_FEED_WARMUP | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 4 | (sem nota) | (sem nota) |
 | ODT_FILA_BORDA_RESUMIDA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
@@ -57,7 +58,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_FLAG_STREAK_STAKE | - | engine/storage/flags_episodio.py, engine/storage/streak_stake.py +1 | 2 | Redutor de stake por streak de perdas (item 15, ordem registrada 03/12): apos 3 perdas consecutivas em ops DEMO liquidadas, metade do stake ate a ULTIMA das duas janelas (1h E 5 edges desde a ativacao); NUNCA aumenta (sem martingale); piso US$0,35 com stake_piso_minimo no journal de->para; vitoria quebra o streak. DEMO only: no REAL quem valida e o guard. EXCECAO ao framework de flags (aprovada 05:52:36, registrada 03/12): nasce DESLIGADA (FLAGS_DEFAULT_DESLIGADA); valor invalido RECUSA o episodio (regra do framework mantida). Erro de leitura das ops = stake base inalterado (fail-closed) | Remover a flag |
 | ODT_FOREX_LIMITE_PERDA_DIARIA_USD | - | engine/risk/forex_stake_cfg.py, scripts/dry_3b.py | 9 | Limite manual de perda diaria; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio |
 | ODT_FOREX_LIMITE_PERDA_SESSAO_USD | - | engine/risk/forex_stake_cfg.py, scripts/dry_3b.py | 6 | Limite manual de perda da sessao; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio |
-| ODT_FOREX_NEWS_DB | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 14 | (sem nota) | (sem nota) |
+| ODT_FOREX_NEWS_DB | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 15 | (sem nota) | (sem nota) |
 | ODT_FOREX_NEWS_STATUS | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 7 | (sem nota) | (sem nota) |
 | ODT_FOREX_SO_8_DIRECAO | `1` | engine/agents/directional_selection.py, scripts/launcher_demo_continuo.py | 1 | Seletor forex so com os 8 agentes de direcao (ligado no perfil) | Tirar do perfil |
 | ODT_FOREX_STAKE_USD | - | engine/risk/forex_stake_cfg.py | 13 | Valor por entrada no forex: decimal ate 2 casas, minimo da Deriv, sem teto, congelado na sessao; invalido = recusa da sessao | Tirar do ambiente (volta 1 USD) |
@@ -85,20 +86,25 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_MEDIDOR_SKIP_SEM_HTTP | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_MEMORIA_CONSOLIDADA | `1` | engine/data/agent_learning.py, scripts/aceite_1_live_demo.py +1 | 3 | Resumo diario por agente e por par em agents-memory/consolidado, injetado em results.consolidado_diario da memoria dos agentes | LIGADA no perfil DEMO no 1o update (ordem 30/11 13:51); consolidado/ derivado, nunca apaga registros |
 | ODT_MOTIVO_VOTO | `1` | engine/storage/forex_agent_settlement_json.py, scripts/aceite_1_live_demo.py +1 | 3 | Motivo detalhado por voto indisponivel (ligado no perfil) | Tirar do perfil |
+| ODT_MULTIRROUND_CADEIA | - | engine/agents/llm.py | 1 | (sem nota) | (sem nota) |
+| ODT_MULTIRROUND_TIMEOUT_ROTA_S | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 21 | (sem nota) | (sem nota) |
 | ODT_NETWORK_WATCHDOG_JSON | - | engine/api/painel_estatico.py, engine/api/painel_readonly.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_BOOT_DIAG | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_NEWS_CADEIA | - | engine/agents/base.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_FF_CACHE_PATH | - | engine/jobs/news_runtime.py, scripts/news_runtime_service.py | 2 | (sem nota) | (sem nota) |
+| ODT_NEWS_TIMEOUT_CADEIA_S | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_NEWS_TIMEOUT_ROTA_S | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PARCIAL_PRIMEIRA_MERCADO_ABERTO | - | engine/data/forex_public_feed.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PARSE_ABSTENCAO | `1` | engine/agents/base.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_PAR_HORA_SOMBRA | - | engine/ops/flags_update1.py | 1 | (sem nota) | (sem nota) |
 | ODT_PAR_TROCA_EXCLUI_OCUPADOS | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PAYOUT_DIRECAO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
-| ODT_POLICY_CADEIA | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
+| ODT_POLICY_CADEIA | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py +1 | 4 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_ | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_WORKERS | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PRE_TREINO | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py +1 | 2 | (sem nota) | (sem nota) |
-| ODT_QUORUM_5DE8 | - | engine/agents/directional_selection.py, scripts/aceite_1_live_demo.py +2 | 4 | (sem nota) | (sem nota) |
+| ODT_QUORUM_5DE8 | - | engine/agents/directional_selection.py, scripts/aceite_1_live_demo.py +2 | 5 | (sem nota) | (sem nota) |
 | ODT_RAM_AVISO_PCT | - | scripts/aceite_5_monitor.py | 2 | (sem nota) | (sem nota) |
 | ODT_RECONCILIA_NO_BOOT | `1` | scripts/launcher_demo_continuo.py | 2 | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia |
 | ODT_RECONCILIA_UNKNOWN | - | engine/application/forex_demo_dispatch_ledger.py, engine/data/deriv_demo_reconciliation.py +1 | 6 | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence) |
@@ -119,7 +125,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_SELETOR_SOMBRA | - | engine/agents/seletor_sombra.py, scripts/aceite_1_live_demo.py | 3 | (sem nota) | (sem nota) |
 | ODT_SELETOR_SOMBRA_SIMBOLOS | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SINTESE_RAPIDA_PRIMEIRO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
-| ODT_SINTESE_TIMEOUT_ROTA_S | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
+| ODT_SINTESE_TIMEOUT_ROTA_S | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_SONDA_CID | - | scripts/sonda_poc_cross_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SONDA_GUARDA_SESSAO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SONDA_PAUSA_CONTRATO | - | scripts/aceite_1_live_demo.py | 3 | Pausa da sonda entre contratos (fora do perfil) | Remover a flag |
@@ -131,7 +137,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_SONDA_USERNAME | - | scripts/sonda_poc_cross_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_STAKE_CADEIA | - | engine/ops/flags_update1.py | 1 | (sem nota) | (sem nota) |
 | ODT_STOOQ_FNG | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 6 | (sem nota) | (sem nota) |
-| ODT_TETO_FALLBACK_E12 | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
+| ODT_TETO_FALLBACK_E12 | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_TETO_TOKENS_AGENTE | - | scripts/aceite_1_live_demo.py | 4 | Teto de tokens por agente (fora do perfil) | Remover a flag |
 | ODT_TIMEOUT_AGENTE | - | scripts/aceite_1_live_demo.py, scripts/relatorio_pos_dry.py | 5 | Timeout por agente (depende dos dados da sonda; fora do perfil) | Remover a flag |
 | ODT_TRADING_TIMES_CHECK | - | engine/data/saude_fontes.py, scripts/news_runtime_service.py | 4 | (sem nota) | (sem nota) |
