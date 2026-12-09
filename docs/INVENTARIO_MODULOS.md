@@ -28,8 +28,8 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 1 |
 | engine/api/main.py | 563 | ativo via script | importado por scripts/preview_shadow.py | 3 | 15 | 14 |
 | engine/api/painel_estatico.py | 353 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 11 | 2 |
-| engine/api/painel_readonly.py | 155 | incompleto | so outros sem-import importam: engine/api/painel_readonly_main.py | 1 | 7 | 9 |
-| engine/api/painel_readonly_main.py | 102 | ferramenta | entrada propria | 0 | 2 | 6 |
+| engine/api/painel_readonly.py | 155 | incompleto | so outros sem-import importam: engine/api/painel_readonly_main.py | 1 | 7 | 10 |
+| engine/api/painel_readonly_main.py | 102 | ferramenta | entrada propria | 0 | 2 | 7 |
 | engine/api/primeiro_uso.py | 126 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | 1 | 0 | 1 |
 | engine/api/private_server.py | 47 | ferramenta | entrada propria | 0 | 1 | 1 |
 | engine/application/aplicador_contrato.py | 88 | faltando ligacao | so testes importam | 0 | 3 | 1 |
