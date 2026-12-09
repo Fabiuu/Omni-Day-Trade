@@ -29,8 +29,36 @@ dry = _carrega('update_dry_iss', RAIZ / 'installer' / 'update_dry.py')
 ISS = RAIZ / 'installer' / 'omni_day_trade.iss'
 
 
-def test_iss_sem_linha_comecando_com_tralha_invalida():
-    assert dry.verifica_iss(ISS) in ('iscc', 'scan')
+def test_iss_do_repo_sem_tralha_scan_estatico():
+    # Scan estatico forcado (iscc=''): deterministico em qualquer SO. O
+    # auto-detect de iscc nao serve aqui — no runner Windows do CI o iscc
+    # existe, mas installer\\payload\\* so existe apos build_payload.ps1,
+    # entao o compile real morre antes de checar diretivas (falha de
+    # ambiente, nao do .iss). O ramo de compile e coberto abaixo.
+    assert dry.verifica_iss(ISS, iscc='') == 'scan'
+
+
+def test_iscc_real_ok_retorna_iscc(monkeypatch):
+    class R:
+        returncode = 0
+        stdout = ''
+        stderr = ''
+    monkeypatch.setattr('subprocess.run', lambda *a, **k: R())
+    assert dry.verifica_iss(ISS, iscc='iscc-falso') == 'iscc'
+
+
+def test_iscc_real_falha_levanta_com_primeira_linha(monkeypatch):
+    class R:
+        returncode = 1
+        stdout = 'Error on line 9: boom\nsegunda linha\n'
+        stderr = ''
+    monkeypatch.setattr('subprocess.run', lambda *a, **k: R())
+    try:
+        dry.verifica_iss(ISS, iscc='iscc-falso')
+    except dry.UpdateDryError as e:
+        assert str(e) == 'iscc_falhou:Error on line 9: boom'
+    else:
+        raise AssertionError('verifica_iss aceitou iscc com rc=1')
 
 
 def test_scan_flagra_tralha_indentada(tmp_path):
