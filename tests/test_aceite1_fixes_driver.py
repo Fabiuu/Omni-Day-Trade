@@ -2931,23 +2931,37 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     # relogio fake - sem isto o kill do STOP gravava o dia REAL no
     # forex_control e um boot posterior no MESMO DB caia em day_rewind.
     monkeypatch.setattr(runner, '_utc_ms', lambda: int(clock['t'] * 1000))
-    # issue #284 (decisão registrada): monotonic FAKE no harness. Sem o
-    # pino a runner roda com time.monotonic REAL (default) e os guardas
-    # de idade medem SEGUNDOS REAIS no meio do relogio fake: sob carga
-    # do CI o dispatch da borda morria (flake do
+    # issue #284 (decisão registrada): monotonic de base REAL e avanço
+    # FAKE no harness. Sem o pino a runner roda com time.monotonic REAL
+    # (default) e os guardas de idade medem SEGUNDOS REAIS no meio do
+    # relogio fake: sob carga do CI o dispatch da borda morria (flake do
     # test_restart_com_dois_abertos_drain_reconcilia — 1 compra em vez
-    # de 2, buy_at=[1000800.0]). O pino segue o MESMO relogio fake do
-    # cenario e cobre tambem o modulo da sessao read-only (carimbo do
-    # recibo de cotacao e guardas de idade, que leem time.monotonic
-    # direto no modulo): todas as bases de tempo do cenario ficam na
-    # mesma referencia e o resultado nao depende mais do wall-clock.
+    # de 2, buy_at=[1000800.0]). A base REAL mantem coerentes os
+    # carimbos feitos com time.monotonic() direto (feeds, recibos de
+    # cotacao, caches); o avanço FAKE (mesmos deltas do relogio do
+    # cenario) impede que lentidao real estoure os guardas de idade.
+    # (Desenho com base fake reprovado: caches/feeds nasciam "expirados"
+    # — regressao B=5 nos cenarios de restart/swap, PR #287.)
+    _mono0 = time.monotonic()
+    _mono_t0 = clock['t']
+
+    def _mono_fake():
+        return _mono0 + (clock['t'] - _mono_t0)
+
+    # (b3): shim ESCOPADO no namespace do deriv_demo_readonly — um
+    # relogio so para recibos e guardas SEM tocar o time global (o
+    # pino global quebra o event loop: deadlines de wait_for estouram
+    # quando o relogio fake salta). So o kwarg da runner deixava os
+    # recibos (deriv_demo_readonly carimba time.monotonic() direto)
+    # no relogio REAL e a guarda de idade no FAKE: a idade medida
+    # vira horizonte_fake - tempo_real e depende da velocidade da
+    # maquina (falha deterministica por ORDEM: repro verde sozinho,
+    # vermelho depois do e2e pesado — proposal_velho 7-12s/878s).
     import types as _types
+
     import engine.data.deriv_demo_readonly as _readonly_mod
-    _shim_time = _types.SimpleNamespace(
-        **{k: getattr(_readonly_mod.time, k)
-           for k in dir(_readonly_mod.time) if not k.startswith('_')})
-    _shim_time.monotonic = lambda: clock['t']
-    monkeypatch.setattr(_readonly_mod, 'time', _shim_time)
+    monkeypatch.setattr(_readonly_mod, 'time', _types.SimpleNamespace(
+        monotonic=_mono_fake, time=time.time))
 
     _principal = {'task': None, 'dormindo': False}
 
@@ -2986,19 +3000,47 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     async def fake_pump(feeds_arg, sf):
         return None
 
+    # issue #284: com o monotonic de avanço fake, o deadline de
+    # --max-minutes tambem passa a contar em TEMPO FAKE. O teto legado
+    # era budget de WALL-CLOCK: cenarios de restart/drain atravessam
+    # muito mais tempo fake que ele (ex.: boot 2 atravessa ~960s fake
+    # com teto de 5 min). O teto sobe para o horizonte do cenario
+    # (maior instante agendado) + margem — o encerramento por deadline
+    # segue existindo, so nao corta o cenario no meio.
+    _horizonte = clock_start
+    for _instant in rx_schedule:
+        _horizonte = max(_horizonte, _instant)
+    for _instant, _bar in bar_schedule:
+        _horizonte = max(_horizonte, _instant)
+    if stop_at_clock is not None:
+        _horizonte = max(_horizonte, stop_at_clock)
+    _teto_min = max(1, int((_horizonte - clock_start) // 60) + 2)
+    _argv_extra = list(extra_argv)
+    if '--max-minutes' in _argv_extra:
+        # Teto EXPLICITO do teste (intencional, ex.: cenario que prova o
+        # encerramento por deadline): respeitado como esta.
+        _max_min = None
+    else:
+        _max_min = str(max(5, _teto_min))
     kwargs = dict(
         session_factory=dry._session_factory_with(ws_holder),
         llm_factory=lambda args: dry.FakeLlm(),
         calendar_factory=lambda: None,
         sleep=fake_sleep, sleep_e8=fake_sleep_e8, feed_pump=fake_pump,
         utc=lambda: clock['t'], now_ms=lambda: int(clock['t'] * 1000),
-        monotonic=lambda: clock['t'],  # issue #284: ver nota acima
+        # issue #284: base real + avanço fake (ver nota acima).
+        monotonic=_mono_fake,
         feeds_factory=lambda: feeds,
         argv=['--aceite1-live-demo', '--service', 'svc', '--username', 'usr',
               '--pin', 'DOT_TEST', '--llm-service', 'lsvc', '--llm-username', 'lusr',
               '--db-path', str(tmp_path / 'a.sqlite'),
-              '--work-root', str(tmp_path / 'work'), '--max-minutes', '5',
-              *extra_argv])
+              '--work-root', str(tmp_path / 'work')]
+              + (['--max-minutes', _max_min] if _max_min is not None else [])
+              + _argv_extra)
+    assert (kwargs['monotonic'] is _mono_fake
+            and _readonly_mod.time.monotonic is _mono_fake), (
+        'recibo e runner precisam ler o MESMO relogio: alguem separou '
+        'o shim do readonly do pino da runner (issue #284)')
     tasks = [asyncio.ensure_future(selective()), asyncio.ensure_future(broker())]
     if stop_file_after_buy:
         # v22x36zj: STOP do dono DEPOIS da 1a compra (settlement em
