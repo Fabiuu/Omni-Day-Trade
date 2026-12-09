@@ -210,7 +210,7 @@ def test_sem_reason_code_news_stale_legado(monkeypatch):
         'news_stale', 'no_fresh_news')
 
 
-# --- definicao EXPLICITA de 'conteudo invalido' (ordem do dono 09/12 07:56) ---
+# --- definicao EXPLICITA de 'conteudo invalido' (decisao registrada 09/12) ---
 
 class _InnerNews:
     name = 'analyst_news'
