@@ -82,6 +82,48 @@ entra no perfil fixo depois de dry próprio verde + decisão registrada):
 - **Item 4/nightly backtest**: frente da Muse — fora do escopo desta
   preparação.
 
+### 5.1 Update por cima de instalação existente (ordem 02:51 de 09/12)
+
+Cenário: instala a versão A, roda, instala a B **por cima** (mesmo AppId
+no `.iss` ⇒ mesmo diretório) e prova que sobrevivem:
+
+- o banco (`data/omni.db`);
+- a memória dos agentes (`work/agents-memory/`, `work/pair-memory/`,
+  `work/refusals/`);
+- o **modo DEMO/REAL salvo** (`work/config/real.json` — formato de
+  `engine/ops/real_config.py`, fail-closed: REAL desligado por padrão);
+- os toggles do Ajustes (`work/config-local.json`).
+
+Prova automática EXISTENTE e ampliada nesta preparação:
+`installer/update_dry.py` (item 34) roda exatamente esse cenário no job
+dry do CI — instalação A semeada com dados falsos no layout real
+(incluindo agora `work/config/real.json` e `work/config-local.json`),
+update A→B pelo caminho real (zip de staging + `aplica_zip`, com backup
+e rollback) e comparação **byte a byte** de tudo sob `work/` + `data/`;
+um update B→C com smoke falho prova o rollback. A mesma prova roda na
+suite Linux em `tests/test_item34_migracao_sem_perda.py`.
+
+**Sem pedir token**: o caminho de update não tem etapa de credencial —
+o token Deriv fica no Gerenciador de Credenciais (labels `ODT_CFG_*`),
+fora do diretório instalado, então update por cima nunca pede token
+novo.
+
+### 5.2 RAM/CPU do boot até o painel abrir (ordem 02:51 de 09/12)
+
+Script pronto nesta preparação: `installer/mede_boot_painel.ps1` —
+sobe o painel read-only da instalação (mesma construção do job dry:
+Python embed + `engine.api.painel_readonly_main`), amostra RAM e CPU do
+processo a cada 2s até o painel responder 200 (timeout 10 min), grava
+`work\evidence\boot-metricas.json` (amostras + resumo: segundos até o
+painel, RAM pico, CPU médio/pico) e imprime linhas `BOOT_METRICA` no
+stdout. Read-only sobre o app: só observa o processo que ele mesmo
+iniciou e o encerra ao final.
+
+**Wiring no CI é frente da Muse**: anexar a chamada do script ao passo
+de boot do `dry-windows.yml` e o JSON ao log/artefato do job —
+`.github/workflows/*` não entra nesta preparação. O resumo do JSON é a
+referência de desempenho citada no aceite 5 do roteiro.
+
 ## 6. Prova do item 19 ANTES das 7h (DECIDIDO 08/12)
 
 Golden replay com fixtures (relógio injetado), rodado **separado** (nunca no

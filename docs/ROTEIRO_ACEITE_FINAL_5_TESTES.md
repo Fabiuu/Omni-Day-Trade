@@ -123,6 +123,11 @@ Roda com a configuração DECIDIDA 08/12 (seção 3 do PREP). É a evolução do
 - **Onde ver o log:** `work\cycle-log.jsonl`, painel (status, medidor de
   acerto por recortes #253 ao final: par/hora/direção/agente), Gerenciador
   de Tarefas (RAM/CPU do processo).
+- **Referência de desempenho do boot (ordem 02:51):** RAM/CPU do boot até
+  o painel abrir ficam registrados em `work\evidence\boot-metricas.json`
+  (amostras a cada 2s + resumo: segundos até o painel responder, RAM pico,
+  CPU médio/pico), gerado por `installer\mede_boot_painel.ps1` no job dry
+  do CI — usar como referência do comportamento esperado no boot do soak.
 - **PASS:** ~7h contínuas sem HALT de sistema + métricas dentro dos
   critérios + medidor consultável ao final.
 

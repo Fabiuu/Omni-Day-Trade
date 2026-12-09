@@ -5,11 +5,14 @@ script contra o diretorio instalado. Uso no Linux: os testes pytest
 importam as funcoes e rodam a mesma prova num diretorio simulado.
 
 Prova: instala a versao A com dados falsos (agents-memory, pair-memory,
-recusas, payouts, votos e o banco, todos com o layout real), atualiza
-para B pelo caminho real (zip de staging + aplica_zip, com backup e
-rollback) e confere byte a byte que os dados ficaram; depois um update
-para C com smoke falho prova o rollback (codigo volta para B, dados
-intactos).
+recusas, payouts, votos, o banco e a config salva - modo DEMO/REAL em
+work/config/real.json e toggles do Ajustes em work/config-local.json,
+todos com o layout real), atualiza para B pelo caminho real (zip de
+staging + aplica_zip, com backup e rollback) e confere byte a byte que
+os dados ficaram; depois um update para C com smoke falho prova o
+rollback (codigo volta para B, dados intactos). O caminho de update nao
+tem etapa de credencial: o token fica no Credential Manager, fora do
+diretorio instalado, entao o update por cima nunca pede token novo.
 
 Nada de REAL: so dados falsos, DEMO, sem rede, sem ordem. O bot tem que
 estar parado antes do update (parar_seco prova: nenhum processo do app
@@ -204,6 +207,24 @@ def semeia_dados_falsos(install_dir, schema_dir):
         {'schema_version': 1, 'dia': '2026-12-06',
          'reasons': {'falso-motivo': 3}}, sort_keys=True), encoding='utf-8')
     tocados.append('work/refusals/DEMO/dias/2026-12-06.json')
+
+    # 5. Config salva (update por cima preserva o modo e os toggles).
+    # real.json no formato de engine/ops/real_config._config_vazia: modo
+    # DEMO salvo (real_ativo False, fail-closed). config-local.json com os
+    # toggles do Ajustes ligados (config decidida em 08/12).
+    cfg = work / 'config'
+    cfg.mkdir(parents=True, exist_ok=True)
+    (cfg / 'real.json').write_text(json.dumps(
+        {'real_ativo': False, 'real_stake': None,
+         'real_limite_diario': None, 'real_account_pin': None,
+         'sem_limite_diario': False, 'ativado_em': None},
+        sort_keys=True), encoding='utf-8')
+    tocados.append('work/config/real.json')
+    (work / 'config-local.json').write_text(json.dumps(
+        {'demo96_sem_entradas_forcadas': True,
+         'demo96_vol_extrema_sombra': True}, sort_keys=True),
+        encoding='utf-8')
+    tocados.append('work/config-local.json')
     return tocados
 
 
