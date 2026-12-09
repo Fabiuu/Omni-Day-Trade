@@ -88,6 +88,11 @@ export type RelayStatusAdaptado = {
   // invalida = null (a UI nao mostra a secao, nunca inventa numero).
   // Mapa vazio {} = sem exposicao aberta (a UI mostra 'sem exposicao').
   exposicao_moeda: Record<string, number> | null;
+  // item 13 (rev4, fase A): latencia do caminho de compra (p50/p95 por
+  // etapa + total), publicada pelo relay (chave ADITIVA 'latencia',
+  // coluna jsonb em odt_status); ausente ou invalida = null (a UI nao
+  // mostra a secao, nunca inventa numero).
+  latencia: LatenciaRelatorio | null;
   // item 6: estado do backtest sob demanda; ausente = null.
   backtest: Record<string, unknown> | null;
   aprendizado: {
@@ -156,6 +161,54 @@ function validarRecortes(v: unknown): RecortesRelatorio | null {
   const rel: RecortesRelatorio = { resumo, por_par: porPar, por_hora: porHora, por_direcao: porDirecao, por_agente: porAgente, notas };
   const sv = num(v.schema_version); if (sv !== null) rel.schema_version = sv;
   return rel;
+}
+
+// item 13 (rev4, fase A): sanitiza a latencia do caminho de compra
+// (engine/data/latencia_medicao.py::resumo, publicada pelo relay na
+// chave ADITIVA 'latencia', coluna jsonb em odt_status). p50/p95 por
+// etapa (borda->intencao, intencao->preenchimento, slippage) + total
+// sinal->preenchimento, nas ultimas janela_ops ops DEMO. Ausente ou
+// deformado = null (a UI esconde a secao, nunca inventa numero).
+// Etapa nula = sem medida valida na janela (a UI mostra 'sem dado').
+// Numeros finitos (negativo permitido — slippage e borda podem ser
+// negativos); n/janela_ops: inteiros >= 0.
+export type LatenciaEtapa = { n: number; media: number; p50: number; p95: number; min: number; max: number };
+export type LatenciaRelatorio = {
+  janela_ops: number;
+  por_etapa: { borda_intencao_s: LatenciaEtapa | null; intencao_preenchimento_s: LatenciaEtapa | null; slippage_preco: LatenciaEtapa | null };
+  total: LatenciaEtapa | null;
+  alerta_p95_total_s: number;
+  alerta: boolean | null;
+  conta: string | null;
+};
+export function validarLatencia(v: unknown): LatenciaRelatorio | null {
+  if (!isRecord(v)) return null;
+  const num = (x: unknown): number | null => typeof x === 'number' && Number.isFinite(x) ? x : null;
+  const inteiro = (x: unknown): number | null => { const n = num(x); return n !== null && Number.isInteger(n) && n >= 0 ? n : null; };
+  // undefined = presente mas deformado (rejeita tudo); null = ausente (sem dado).
+  const etapa = (x: unknown): LatenciaEtapa | null | undefined => {
+    if (x === null || x === undefined) return null;
+    if (!isRecord(x)) return undefined;
+    const n = inteiro(x.n); const media = num(x.media); const p50 = num(x.p50);
+    const p95 = num(x.p95); const min = num(x.min); const max = num(x.max);
+    if (n === null || media === null || p50 === null || p95 === null || min === null || max === null) return undefined;
+    return { n, media, p50, p95, min, max };
+  };
+  const janela = inteiro(v.janela_ops);
+  if (janela === null) return null;
+  if (!isRecord(v.por_etapa)) return null;
+  const borda = etapa(v.por_etapa.borda_intencao_s);
+  const preench = etapa(v.por_etapa.intencao_preenchimento_s);
+  const slip = etapa(v.por_etapa.slippage_preco);
+  if (borda === undefined || preench === undefined || slip === undefined) return null;
+  const tot = etapa(v.total);
+  if (tot === undefined) return null;
+  const limiar = num(v.alerta_p95_total_s);
+  if (limiar === null || limiar <= 0) return null;
+  const alerta = v.alerta === null || v.alerta === undefined ? null : typeof v.alerta === 'boolean' ? v.alerta : undefined;
+  if (alerta === undefined) return null;
+  const conta = typeof v.conta === 'string' && v.conta.length > 0 ? v.conta : null;
+  return { janela_ops: janela, por_etapa: { borda_intencao_s: borda, intencao_preenchimento_s: preench, slippage_preco: slip }, total: tot, alerta_p95_total_s: limiar, alerta, conta };
 }
 
 function votosDoTrade(row: unknown): Record<string, unknown> | null {
@@ -313,6 +366,9 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     // moeda; so moedas (3 letras) com inteiro finito, entrada invalida
     // descartada; ausente/invalido = null, mapa vazio = {} (sem exposicao).
     exposicao_moeda: (() => { const e = statusRow.exposicao_moeda; if (!isRecord(e)) return null; const out: Record<string, number> = {}; for (const [k, v] of Object.entries(e)) { if (!/^[A-Z]{3}$/.test(k)) continue; if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v)) continue; out[k] = v; } return out; })(),
+    // item 13 (rev4, fase A): passthrough sanitizado da latencia do
+    // caminho de compra; ausente/deformado = null (nunca inventa).
+    latencia: validarLatencia(statusRow.latencia),
     backtest: isRecord(statusRow.backtest) ? statusRow.backtest : null,
     aprendizado: (() => {
       const ap = statusRow.aprendizado;
