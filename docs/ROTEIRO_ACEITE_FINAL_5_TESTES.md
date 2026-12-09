@@ -33,11 +33,17 @@ dono; STOP é dele (painel/sentinela), nunca dos agentes.
   REAL → **PARAR tudo e não rodar nenhum aceite**; só o dono decide o
   próximo passo.
 - **Prova escrita:** registrar o **loginid da conta** no log do aceite
-  (painel ou primeiro receipt de `work\evidence\`). Conta virtual Deriv
-  tem loginid com prefixo **VRTC** — um loginid sem esse prefixo é conta
-  REAL → mesma regra: PARAR tudo. Repetir o registro do loginid no log
-  de **cada** um dos 5 testes, pra cada aceite carregar sua própria
-  prova de DEMO.
+  (painel ou primeiro receipt de `work\evidence\`). Regras duras
+  (correção do dono 04:41 09/12):
+  (1) a checagem é **exata no começo da string** — o loginid tem de
+  COMEÇAR com `VRTC` (conta virtual Deriv); "conter VRTC" no meio não
+  vale;
+  (2) loginid **vazio, ausente ou ilegível é FALHA → PARAR tudo**,
+  nunca PASS — sem prova legível não há aceite;
+  (3) loginid começando com qualquer outro prefixo = conta REAL →
+  PARAR tudo, só o dono decide o próximo passo.
+  Repetir o registro do loginid no log de **cada** um dos 5 testes,
+  pra cada aceite carregar sua própria prova de DEMO.
 - **PASS:** tipo de conta confirmado como DEMO por três vias (painel +
   config + loginid VRTC registrado) antes de seguir para o Teste 1.
 
