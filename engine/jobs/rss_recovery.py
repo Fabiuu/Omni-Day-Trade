@@ -35,6 +35,20 @@ TRANSIENT_LATCHES = frozenset({
     "latched_RemoteProtocolError",
 })
 MAX_UNLATCH_PER_SOURCE = 3
+# Issue #269 (decisão registrada 09/12): latches http_404/403/429 e
+# ParseError deixam de ser terminais e ganham retentativa com COOLDOWN
+# longo e o MESMO teto persistido por fonte. No 200 o NewsRuntime
+# destrava e volta; persistindo o erro, o latch fica de vez apos o teto
+# (sem retry infinito). Latch-by-design (v22q) mantido: a mudanca e o
+# retry limitado, nao a remocao do latch. http_5xx e demais classes
+# seguem terminais (fora do escopo autorizado).
+HTTP_RETRY_LATCHES = frozenset({
+    "latched_http_404",
+    "latched_http_403",
+    "latched_http_429",
+    "latched_ParseError",
+})
+DEFAULT_HTTP_LATCH_COOLDOWN_S = 6 * 3600
 # Abaixo do teto duro de 10000 linhas do NewsRuntime (guard row_limit).
 DEFAULT_MAX_ROWS = 9000
 DEFAULT_MAX_AGE_S = 30 * 86400
@@ -204,6 +218,39 @@ def unlatch_transient(db_path, status_path, *, now: int,
     return actions
 
 
+def unlatch_http_cooldown(db_path, status_path, *, now: int,
+                          cooldown_s: int = DEFAULT_HTTP_LATCH_COOLDOWN_S,
+                          max_unlatch: int = MAX_UNLATCH_PER_SOURCE) -> dict:
+    """Issue #269 (decisão registrada 09/12): destrava latches
+    http_404/403/429 e ParseError com cooldown entre retentativas e o
+    MESMO teto persistido por fonte do unlatch_transient (contador
+    compartilhado: orcamento unico de destraves por fonte). Acoes:
+    retry_pending | retry_pending_repaid | kept_latched_cap |
+    kept_latched_cooldown. Mesmo contrato de crash (espelho SQLite +
+    unlatch_count na mesma escrita atomica; reemissao sem cobrar). No
+    200 o NewsRuntime destrava e volta; persistindo o erro, o latch fica
+    de vez apos o teto."""
+    if type(now) is not int or now < 0:
+        raise ValueError("relógio UTC inteiro obrigatório")
+    if type(max_unlatch) is not int or not 1 <= max_unlatch <= 100:
+        raise ValueError("max_unlatch inteiro 1..100")
+    if type(cooldown_s) is not int or not 0 <= cooldown_s <= 7 * 86400:
+        raise ValueError("cooldown_s inteiro 0..604800")
+    status = Path(status_path)
+    try:
+        with lock_for(status):      # ler-modificar-gravar atômico frente ao report()
+            actions = _unlatch_locked(db_path, status, now=now,
+                                      max_unlatch=max_unlatch,
+                                      classes=HTTP_RETRY_LATCHES,
+                                      cooldown_s=cooldown_s)
+    except Exception as exc:
+        _log_ciclo_destrave(status, now, "erro", {}, tipo_erro=type(exc).__name__)
+        raise
+    ok = any(a in ("retry_pending", "retry_pending_repaid") for a in actions.values())
+    _log_ciclo_destrave(status, now, "ok" if ok else "nada", actions)
+    return actions
+
+
 LOG_CICLO_NOME = "unlatch-ciclos.jsonl"
 LOG_CICLO_MAX_BYTES = 256 * 1024
 
@@ -229,7 +276,18 @@ def _log_ciclo_destrave(status: Path, now: int, resultado: str, actions: dict,
         pass
 
 
-def _unlatch_locked(db_path, status: Path, *, now: int, max_unlatch: int) -> dict:
+def _cooldown_vencido(entry: dict, *, now: int, cooldown_s: int) -> bool:
+    """True quando a ultima tentativa da fonte e mais velha que o cooldown.
+    Sem last_attempt valido: elegivel (o teto por fonte limita o custo).
+    """
+    raw = entry.get("last_attempt")
+    if type(raw) is not int or raw < 0:
+        return True
+    return now - raw >= cooldown_s
+
+
+def _unlatch_locked(db_path, status: Path, *, now: int, max_unlatch: int,
+                    classes=TRANSIENT_LATCHES, cooldown_s: int = 0) -> dict:
     if not status.exists():
         return {}
     try:
@@ -248,10 +306,16 @@ def _unlatch_locked(db_path, status: Path, *, now: int, max_unlatch: int) -> dic
             if not isinstance(entry, dict):
                 continue
             state = entry.get("status", "")
-            if state not in TRANSIENT_LATCHES:
+            if state not in classes:
                 continue
             json_count = _json_count(entry)
             mirror_count = counts.get(name, 0)
+            if mirror_count <= json_count and cooldown_s and not _cooldown_vencido(
+                    entry, now=now, cooldown_s=cooldown_s):
+                # Dentro do cooldown: so vale para tentativa NOVA (a janela
+                # de crash ja paga reemite sem cooldown, como sem cobrar).
+                actions[name] = "kept_latched_cooldown"
+                continue
             if mirror_count > json_count:
                 # Janela de crash já paga: reemite o destrave sem cobrar.
                 entry["status"] = "recovered_retry_pending"
@@ -388,5 +452,8 @@ def _recover_owned(report, db_path, status_path, *, now, stale_after_s,
                                             max_rows=max_rows)
     if allow_unlatch and state != "invalid_status":
         report["unlatched"] = unlatch_transient(db_path, status_path, now=now)
+        # Issue #269: classes http_404/403/429 e ParseError com cooldown.
+        report["unlatched_http"] = unlatch_http_cooldown(
+            db_path, status_path, now=now)
     report["ready"] = True
     return report
