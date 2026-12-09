@@ -79,8 +79,11 @@ export async function POST(req: NextRequest) {
   // item 9: set_limite_diario / set_limite_sessao exigem o valor como
   // STRING no formato pinado ("" = limpar/desligar), origem 'humano'
   // (clique do dono no painel) e confirmacao_ts (epoch do clique).
-  // O relay revalida formato, REAL e exclusividade; a rota so valida
-  // o shape (fail-closed: sem origem/confirmacao nao enfileira).
+  // #228: a origem PROPRIA do limite (`<chave>_origem`) tambem e
+  // obrigatoria ('humano'); a global `origem` e mantida (o relay atual
+  // ainda le ela; a leitura por limite e fiação da Instinct). O relay
+  // revalida formato, REAL e exclusividade; a rota so valida o shape
+  // (fail-closed: sem origem/confirmacao nao enfileira).
   if (kind === 'set_limite_diario' || kind === 'set_limite_sessao') {
     const chave = kind === 'set_limite_diario' ? 'limite_perda_diaria_usd' : 'limite_perda_sessao_usd';
     const p = payload as Record<string, unknown>;
@@ -90,6 +93,9 @@ export async function POST(req: NextRequest) {
     }
     if (p.origem !== 'humano') {
       return NextResponse.json({detail:'Origem invalida: limite so por clique humano no painel'},{status:400});
+    }
+    if (p[chave + '_origem'] !== 'humano') {
+      return NextResponse.json({detail:'Origem propria do limite invalida: limite so por clique humano no painel'},{status:400});
     }
     const cts = p.confirmacao_ts;
     if (typeof cts !== 'number' || !Number.isInteger(cts) || cts <= 0) {
