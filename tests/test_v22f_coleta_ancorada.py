@@ -78,8 +78,8 @@ async def test_espera_o_candle_fechado_de_e60_antes_de_coletar(
                for l in janelas), janelas
     assert all(l.get('candle_close_antes') != 1000680 for l in janelas)
     # v22f (decisão registrada; Driver 11:00): lag E-60 em ms no log.
-    assert all(type(l.get('candle_confirm_lag_ms')) is int
-               and l['candle_confirm_lag_ms'] >= 0 for l in janelas)
+    assert all(type(l.get('candle_anchor_offset_ms')) is int
+               and l['candle_anchor_offset_ms'] >= 0 for l in janelas)
 
 
 @pytest.mark.asyncio
@@ -302,7 +302,7 @@ async def test_prazo_global_e5s_pula_ciclo_com_motivo_explicito(
     guard_par = [l for l in prazos if l.get('cycle_id') is None]
     assert prazos_ciclo, log
     assert all(l.get('candle_close_antes') is not None
-               and l.get('candle_confirm_lag_ms') is not None
+               and l.get('candle_anchor_offset_ms') is not None
                for l in prazos_ciclo)
     # as linhas do guard EXISTEM no cenario e carregam o motivo explicito
     assert guard_par, log
@@ -466,7 +466,7 @@ async def test_smoke_prazo_e5s_finaliza_com_relatorio_completo(
     assert rep['agents']  # votos da coleta que estourou o prazo
     assert 'coleta_total_s' in rep and 'coleta_span_s' in rep
     assert rep['candle_close_antes'] == 1000740
-    assert type(rep['candle_confirm_lag_ms']) is int
+    assert type(rep['candle_anchor_offset_ms']) is int
     pulos = [l for l in _le_cycle_log(tmp_path)
              if l.get('gate_reason') == 'collection_deadline_missed']
     assert len(pulos) == 1, pulos

@@ -11517,7 +11517,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # v22f (Driver 10:47): prova de fase do ciclo — ancora e
             # epochs de candle antes/depois da coleta + alvo do skip.
             'cycle_id', 'candle_close_antes', 'candle_close_depois',
-            'candle_close_alvo', 'candle_confirm_lag_ms',
+            'candle_close_alvo', 'candle_anchor_offset_ms',
             'tolerancia_1_candle', 'candle_idade_s', 'candle_ancora_utc',
             'candle_rx_utc',
             # t1d (decisão registrada, item 1): atraso_s do despacho passa a
@@ -15193,10 +15193,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     else:
                         anchor_mono = monotonic()
                         anchor_utc = utc()
-                    # v22f (decisão registrada; Driver 11:00): lag em ms entre
-                    # E-60 e o FEED provar o fechamento — calibragem do
-                    # refresh real do feed.
-                    candle_confirm_lag_ms = int((utc() - fecha_alvo) * 1000)
+                    # v22f (decisão registrada; Driver 11:00), corrigido na
+                    # #250: offset de AGENDA do ciclo — ms entre o alvo do
+                    # close (fecha_alvo) e o instante em que o ciclo ancora.
+                    # NÃO é latência do feed: o loop de espera do close nunca
+                    # espera de fato (espera_close_loop_s ~0), então o valor
+                    # mede quando o ciclo ancora (~E-70 / ~E-5 no retry).
+                    candle_anchor_offset_ms = int((utc() - fecha_alvo) * 1000)
                     # v22c (decisão registrada, opcao B): o ciclo
                     # carrega um cycle_id com ancora + borda planejada; o
                     # dispatch so aceita ESTE ciclo na borda (+5s).
@@ -15376,7 +15379,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   candle_close_depois=_candle_close_epoch(
                                       feeds[symbol].snapshot(utc(),
                                                              monotonic())),
-                                  candle_confirm_lag_ms=candle_confirm_lag_ms,
+                                  candle_anchor_offset_ms=candle_anchor_offset_ms,
                                   timing_etapas_s=_timing_etapas(
                                       ciclo_t0, anchor_mono, coleta_t0,
                                       coleta_fim, None, None, _fases),
@@ -15400,7 +15403,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 cycle_id=cycle_id,
                                 candle_close_antes=anchor_candle,
                                 candle_close_depois=_depois,
-                                candle_confirm_lag_ms=candle_confirm_lag_ms)
+                                candle_anchor_offset_ms=candle_anchor_offset_ms)
                             _entries_puladas.add(entry_s)
                             if getattr(args, 'v20_smoke', False):
                                 # v22g (Driver 11:24): no smoke o skip
@@ -15416,16 +15419,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     timing=smoke_timing)
                                 _rep['candle_close_antes'] = anchor_candle
                                 _rep['candle_close_depois'] = _depois
-                                _rep['candle_confirm_lag_ms'] = (
-                                    candle_confirm_lag_ms)
+                                _rep['candle_anchor_offset_ms'] = (
+                                    candle_anchor_offset_ms)
                                 _rep['journaled'] = _smoke_journal(
                                     conn, symbol,
                                     'collection_deadline_missed',
                                     dict(cycle_id=cycle_id,
                                          candle_close_antes=anchor_candle,
                                          candle_close_depois=_depois,
-                                         candle_confirm_lag_ms=(
-                                             candle_confirm_lag_ms)))
+                                         candle_anchor_offset_ms=(
+                                             candle_anchor_offset_ms)))
                                 _rep['feed_eventos'] = feed_eventos
                                 _rep['timing_etapas_s'] = _timing_etapas(
                                     ciclo_t0, anchor_mono, coleta_t0, coleta_fim,
@@ -15657,7 +15660,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   cycle_id=cycle_id,
                                   candle_close_antes=anchor_candle,
                                   candle_close_depois=_depois,
-                                  candle_confirm_lag_ms=candle_confirm_lag_ms,
+                                  candle_anchor_offset_ms=candle_anchor_offset_ms,
                                   timing_etapas_s=_timing_etapas(
                                       ciclo_t0, anchor_mono, coleta_t0,
                                       coleta_fim, decisao_t0, monotonic(),
