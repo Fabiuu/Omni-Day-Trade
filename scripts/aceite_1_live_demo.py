@@ -9665,15 +9665,22 @@ def _votes_tem_abstain(conn):
     aceita weakref (TypeError provado) e close() nao e interceptavel em
     tipo imutavel, entao o registro e LIMITADO a _WARN_SEM_ABSTAIN_MAX
     entradas (FIFO): num app 24h o retido e no maximo 8 objetos de
-    conexao fechada (handle C liberado no close), sem crescimento."""
+    conexao fechada (handle C liberado no close), sem crescimento.
+    Descarte do FIFO NUNCA silencioso (ordem 09:42 09/12): cada entrada
+    descartada loga WARNING, senao o aviso se perde em silencio."""
     cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
     tem = 'abstain' in cols and 'abstain_reason' in cols
     if not tem and id(conn) not in _WARN_SEM_ABSTAIN:
+        import logging
+        _log = logging.getLogger('odt.panel')
         while len(_WARN_SEM_ABSTAIN) >= _WARN_SEM_ABSTAIN_MAX:
             _WARN_SEM_ABSTAIN.pop(next(iter(_WARN_SEM_ABSTAIN)))
+            _log.warning(
+                'registro de aviso abstain cheio (%d) — entrada antiga '
+                'descartada; aviso pode repetir nessa conexão',
+                _WARN_SEM_ABSTAIN_MAX)
         _WARN_SEM_ABSTAIN[id(conn)] = conn
-        import logging
-        logging.getLogger('odt.panel').warning(
+        _log.warning(
             'votes sem coluna abstain — migração v3 não aplicada')
     return tem
 

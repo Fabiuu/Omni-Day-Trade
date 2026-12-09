@@ -296,7 +296,8 @@ def test_warning_reconexao_avisa_de_novo_1x(tmp_path, caplog):
 def test_registro_warning_limitado_sem_vazamento_24h(tmp_path, caplog):
     """Ordem 09:31 09/12: sqlite3.Connection NAO aceita weakref (provado)
     e close() nao e interceptavel — o registro de avisos e LIMITADO (FIFO)
-    pra nao reter conexoes pra sempre num app que roda 24h."""
+    pra nao reter conexoes pra sempre num app que roda 24h.
+    Ordem 09:42 09/12: o descarte do FIFO loga WARNING (nunca silencioso)."""
     import logging
     import weakref
     import scripts.aceite_1_live_demo as runner
@@ -305,6 +306,9 @@ def test_registro_warning_limitado_sem_vazamento_24h(tmp_path, caplog):
     with __import__('pytest').raises(TypeError):
         weakref.ref(sqlite3.connect(':memory:'))
 
+    # registro GLOBAL: testes anteriores podem ter deixado entradas —
+    # comeca do zero pra contagem de descartes ser deterministica
+    runner._WARN_SEM_ABSTAIN.clear()
     with caplog.at_level(logging.WARNING, logger='odt.panel'):
         conns = []
         total = runner._WARN_SEM_ABSTAIN_MAX + 4
@@ -320,6 +324,10 @@ def test_registro_warning_limitado_sem_vazamento_24h(tmp_path, caplog):
         avisos = [r for r in caplog.records
                   if 'migração v3 não aplicada' in r.getMessage()]
         assert len(avisos) == total
+        # descarte do FIFO logado 1x por entrada descartada (ordem 09:42)
+        descartes = [r for r in caplog.records
+                     if 'descartada' in r.getMessage()]
+        assert len(descartes) == total - runner._WARN_SEM_ABSTAIN_MAX
         for c in conns:
             c.close()
     runner._WARN_SEM_ABSTAIN.clear()
