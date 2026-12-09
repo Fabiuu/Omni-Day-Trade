@@ -13,12 +13,27 @@ RAM não-bloqueante) — esta é a re-roda **oficial na versão final**.
 ordem 02:40), NUNCA o PC da recepção (congelado com o motor rodando;
 reinstalação nele só no passo final, com tudo pronto e testado).
 
-**Limites invioláveis (todos os testes):** somente conta DEMO (prova:
-`is_virtual=1`, USD, conta pareada); stake = a fixa da sessão
+**Limites invioláveis (todos os testes):** TUDO roda em conta DEMO, sem
+exceção — os 5 aceites, do pré-passo ao último (prova: `is_virtual=1`,
+USD, conta pareada); stake = a fixa da sessão
 (`ODT_FOREX_STAKE_USD`, definida pelo dono); app sobe em DEMO por padrão e
 **reaproveita o token Deriv já configurado** no Gerenciador de Credenciais
 (nunca pede token novo); REAL NUNCA ligado por agente — só pelo clique do
 dono; STOP é dele (painel/sentinela), nunca dos agentes.
+
+## Pré-passo 0 — conferir o tipo de conta (antes do 1º aceite)
+
+- **Comando:** abrir o painel local e ler o selo da conta no topo; sem
+  trade ainda, conferir também o modo salvo:
+  ```powershell
+  Get-Content "$env:USERPROFILE\Documents\OmniDayTrade\work\config-local.json"
+  ```
+- **Resultado esperado:** selo do painel mostrando **DEMO** e config em
+  modo DEMO (conta virtual, `is_virtual=1`). Qualquer evidência de conta
+  REAL → **PARAR tudo e não rodar nenhum aceite**; só o dono decide o
+  próximo passo.
+- **PASS:** tipo de conta confirmado como DEMO por duas vias (painel +
+  config) antes de seguir para o Teste 1.
 
 **Pré-condição comum:** instalador final montado pelo
 `docs/PREP_INSTALADOR_FINAL.md` (checklist pré-build verde, prova do item 19
