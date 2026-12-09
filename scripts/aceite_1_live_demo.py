@@ -39,6 +39,7 @@ if __package__ in (None, ''):
 
 from engine.data.deriv_demo_readonly import DemoReadOnlySession, DemoReadOnlyError, PAIRS, CONTRATO_DURACAO_S
 from engine.storage.panel_json import append_panel_cycle_json_debounced
+from engine.storage.panel_json import _RC_ABSTAIN_PANEL
 from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.storage import streak_stake
 from engine.storage import exposicao_moeda as _exp_moeda
@@ -92,7 +93,9 @@ from engine.storage.forex_operation_json import load_operation, save_operation
 from engine.orchestrator import Orchestrator
 from engine.agents.team import build_team
 from engine.agents.directional_contract import AGENT_IDS
-from engine.agents.llm import HttpLlmClient, BudgetedLlmClient
+from engine.agents.llm import (HttpLlmClient, BudgetedLlmClient,
+                                multiround_cadeia_on as
+                                _multiround_cadeia_on)
 from engine.data.ff_calendar import FFCalendarRuntime, high_impact_window
 from engine.data.local_source_context import LocalSourceContext
 from engine.data.source_registry import currency_news_sources
@@ -1051,6 +1054,10 @@ class _FailoverLlmClient:
             env = 'ODT_SINTESE_TIMEOUT_ROTA_S'
         elif agent == 'analyst_news':
             env = 'ODT_NEWS_TIMEOUT_ROTA_S'
+        elif agent == 'multiround_debate':
+            # Issue #270 (decisão registrada 09/12): timeout curto ~8s por
+            # elo do debate multi-rodada antes de cair pro proximo free.
+            env = 'ODT_MULTIRROUND_TIMEOUT_ROTA_S'
         else:
             return None
         try:
@@ -1097,6 +1104,13 @@ class _FailoverLlmClient:
         gate ou voto muda; rota em cooldown e pulada no laco."""
         cadeia = self._cadeia_do_papel(agent)
         rp = getattr(self, 'route_providers', None)
+        if (agent == 'multiround_debate' and cadeia is None
+                and _multiround_cadeia_on(os.environ)):
+            # Issue #270 (decisão registrada 09/12): com a env do papel e
+            # SEM ODT_POLICY_CADEIA, o anel NUNCA joga o debate no fim do
+            # rodizio (openrouter primeiro = a causa (a) do DRY): ordem de
+            # montagem = a cadeia AI_PROVIDERS_CHAIN do launcher.
+            return list(range(len(self._clients)))
         if cadeia is not None and type(rp) is list and len(rp) == len(
                 self._clients):
             # Cadeia do ModelPolicy: provedores na ordem da 1a aparicao na

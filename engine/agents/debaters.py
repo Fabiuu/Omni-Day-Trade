@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 from engine.agents.base import AgentPlugin
-from engine.agents.llm import LlmClient, parse_vote_json
+from engine.agents.llm import (LlmClient, parse_vote_json,
+                               multiround_cadeia_on)
 from engine.agents.model_adapter import ModelCallError
 from engine.agents.prompts import SYSTEM_CONTRA, SYSTEM_FAVOR, build_user_prompt
 from engine.models import Candidate, Vote
@@ -43,7 +44,35 @@ class _Debater:
     async def analyze(self, candidate: Candidate, context: dict) -> Vote:
         del candidate  # Contexto já contém o resumo do candidato previsto pelo contrato.
         try:
-            result = parse_vote_json(await self.client.complete(compose_role_system(self.system, self.name, context), _build_debate_user_prompt(context), self.model))
+            _sys = compose_role_system(self.system, self.name, context)
+            _usr = _build_debate_user_prompt(context)
+            if multiround_cadeia_on():
+                # Issue #270 (decisão registrada 09/12): rotulo do papel
+                # (cadeia/timeout do multiround) + parse invalido dispara
+                # o failover de rota (o bug do DRY: 200 invalido matava a
+                # chamada no openrouter sem tentar a proxima).
+                resp = await self.client.complete(
+                    _sys, _usr, self.model, agent='multiround_debate')
+                while True:
+                    try:
+                        result = parse_vote_json(resp)
+                        approve = result["approve"]
+                        confidence = result["confidence"]
+                        rationale = result["rationale"]
+                        if not isinstance(approve, bool) or isinstance(confidence, bool) or not isinstance(confidence, (int, float)) or not isinstance(rationale, str):
+                            raise ValueError("campos de voto inválidos")
+                        if not 0.0 <= float(confidence) <= 1.0:
+                            raise ValueError("confiança fora do intervalo")
+                        break
+                    except (ValueError, KeyError, TypeError):
+                        _nxt = getattr(self.client,
+                                       'complete_after_invalid', None)
+                        if not callable(_nxt):
+                            raise
+                        resp = await _nxt(_sys, _usr, self.model,
+                                          agent='multiround_debate')
+                return Vote(self.name, approve, float(confidence), rationale)
+            result = parse_vote_json(await self.client.complete(_sys, _usr, self.model))
             approve = result["approve"]
             confidence = result["confidence"]
             rationale = result["rationale"]

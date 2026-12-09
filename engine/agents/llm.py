@@ -740,3 +740,15 @@ def abstencao_do_modelo(response):
         if type(r) is str and r.strip():
             return True
     return False
+
+
+def multiround_cadeia_on(environ=None) -> bool:
+    """Issue #270 (decisão registrada 09/12): ODT_MULTIRROUND_CADEIA=1 liga
+    o failover do multiround_debate: rotulo agent='multiround_debate' nas
+    chamadas internas do debate (cadeia do papel via ODT_POLICY_CADEIA,
+    timeout por elo ODT_MULTIRROUND_TIMEOUT_ROTA_S) e parse invalido
+    dispara complete_after_invalid ate voto util ou ModelUnavailable.
+    Ausente/desligada = False (legado byte-identico)."""
+    env = os.environ if environ is None else environ
+    return (env.get('ODT_MULTIRROUND_CADEIA') or '').strip().lower() in (
+        '1', 'true', 'yes', 'on')
