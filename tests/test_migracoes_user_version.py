@@ -60,6 +60,16 @@ def _uv(path):
         c.close()
 
 
+def _mesmas_linhas_prefixo(depois_linhas, antes_linhas):
+    """Igualdade linha a linha nas colunas ANTIGAS: migracoes so ADITIVAS
+    (ex.: conta no v1, abstain/abstain_reason no v3) acrescentam colunas
+    ao FINAL; o prefixo precisa ser identico."""
+    if not antes_linhas:
+        return depois_linhas == antes_linhas
+    n = len(antes_linhas[0])
+    return [l[:n] for l in depois_linhas] == list(antes_linhas)
+
+
 def test_migracao_na_copia_do_schema_vivo_nao_perde_nada(tmp_path):
     db = tmp_path / 'omni.db'
     _banco_vivo_com_dados(db)
@@ -70,14 +80,14 @@ def test_migracao_na_copia_do_schema_vivo_nao_perde_nada(tmp_path):
     connect(str(db)).close()
 
     depois_obj, depois_tab = _snapshot(db)
-    assert _uv(db) == versao_atual() == 2
+    assert _uv(db) == versao_atual() == 3
     # nenhum objeto (tabela/indice/trigger) some; so o permitido aparece
     assert antes_obj <= depois_obj
     assert {n for t, n in depois_obj - antes_obj if t == 'table'} <= NOVAS_TABELAS_OK
     for nome, (cols, linhas) in antes_tab.items():
         dcols, dlinhas = depois_tab[nome]
         assert dcols[:len(cols)] == cols or set(cols) <= set(dcols), nome  # nenhuma coluna some
-        assert dlinhas == linhas, nome  # conteudo identico, linha a linha
+        assert _mesmas_linhas_prefixo(dlinhas, linhas), nome  # conteudo identico, linha a linha
 
 
 def test_banco_legado_sem_coluna_conta_sobe_sem_perder_linhas(tmp_path):
@@ -103,8 +113,9 @@ def test_banco_legado_sem_coluna_conta_sobe_sem_perder_linhas(tmp_path):
     depois = _snapshot(db)[1]
     for t in ('signals', 'decisions', 'votes'):
         assert 'conta' in depois[t][0]
-        assert [l[:-1] for l in depois[t][1]] == antes[t][1]  # linhas antigas intactas
-        assert all(l[-1] == 'DEMO' for l in depois[t][1])  # backfill DEMO
+        iconta = depois[t][0].index('conta')
+        assert [l[:iconta] for l in depois[t][1]] == antes[t][1]  # linhas antigas intactas
+        assert all(l[iconta] == 'DEMO' for l in depois[t][1])  # backfill DEMO
 
 
 def test_idempotente_duas_aberturas_mesmo_resultado(tmp_path):
@@ -115,7 +126,7 @@ def test_idempotente_duas_aberturas_mesmo_resultado(tmp_path):
     baks1 = sorted(p.name for p in tmp_path.rglob('*.bak'))
     connect(str(db)).close()
     connect(str(db)).close()
-    assert _snapshot(db) == snap1 and _uv(db) == uv1 == 2
+    assert _snapshot(db) == snap1 and _uv(db) == uv1 == 3
     # na versao atual nao ha novo backup
     assert sorted(p.name for p in tmp_path.rglob('*.bak')) == baks1
 
@@ -179,7 +190,7 @@ def test_transacao_falha_no_meio_faz_rollback_total(tmp_path, monkeypatch):
 def test_default_de_producao_connect_sem_argumentos_extras():
     import inspect
     assert list(inspect.signature(connect).parameters) == ['db_path']
-    assert versao_atual() == 2
+    assert versao_atual() == 3
 
 
 def test_backup_com_wal_ativo_contem_o_que_so_esta_no_wal(tmp_path):
@@ -224,7 +235,7 @@ def test_lock_contention_espera_e_migra(tmp_path):
     v = aplica_migracoes(conn, str(db), backup=True, busy_timeout_ms=200, tentativas=6, backoff_s=0.2)
     th.join()
     conn.close(); bloqueador.close()
-    assert v == 2 and _uv(db) == 2
+    assert v == 3 and _uv(db) == 3
 
 
 def test_lock_que_nao_solta_da_erro_claro_e_nao_migra(tmp_path):
@@ -265,7 +276,7 @@ def test_perdeu_a_corrida_rele_depois_do_lock_e_vira_noop(tmp_path, monkeypatch)
             return real.execute(sql, *a)
     v = aplica_migracoes(Proxy(), str(db), backup=True)
     conn.close()
-    assert v == 2 and chamadas == [] and _snapshot(db) == snap  # no-op, sem backup
+    assert v == 3 and chamadas == [] and _snapshot(db) == snap  # no-op, sem backup
 
 
 def test_retencao_mantem_os_5_ultimos(tmp_path):
@@ -321,7 +332,11 @@ def _banco_na_v1(db):
     c.commit(); c.close()
 
 
-def test_v1_para_v2_cria_episodio_flags_sem_perder_nada_e_com_backup(tmp_path):
+def test_v1_para_v2_cria_episodio_flags_sem_perder_nada_e_com_backup(tmp_path, monkeypatch):
+    # checagem do estado v2 como passo INTERMEDIARIO (ordem 09/12): com
+    # MIGRACOES limitada a v1/v2 o connect sobe so ate 2; depois, com a
+    # lista completa, o mesmo banco segue v2 -> v3 sem perder nada.
+    monkeypatch.setattr(migracoes, 'MIGRACOES', migracoes.MIGRACOES[:2])
     db = tmp_path / 'omni.db'
     _banco_na_v1(db)
     assert _uv(db) == 1
@@ -339,15 +354,29 @@ def test_v1_para_v2_cria_episodio_flags_sem_perder_nada_e_com_backup(tmp_path):
     cols = [r[1] for r in c.execute('PRAGMA table_info(episodio_flags)')]
     c.close()
     assert cols == ['episodio_id', 'flag', 'ativa', 'ts_ms']
+    # segue v2 -> v3 com a lista completa: so ADITIVO, conteudo intacto
+    monkeypatch.undo()
+    connect(str(db)).close()
+    fim_obj, fim_tab = _snapshot(db)
+    assert _uv(db) == 3
+    assert depois_obj <= fim_obj
+    assert {n for tp, n in fim_obj - depois_obj if tp == 'table'} == set()
+    for nome, par in depois_tab.items():
+        assert _mesmas_linhas_prefixo(fim_tab[nome][1], par[1]), nome
+    c = sqlite3.connect(str(db))
+    vcols = {r[1] for r in c.execute('PRAGMA table_info(votes)')}
+    c.close()
+    assert 'abstain' in vcols and 'abstain_reason' in vcols
 
 
 def test_v2_idempotente_rodar_de_novo_nao_muda_nada(tmp_path):
+    # nome pre-v3 mantido de proposito (ordem 09/12): nodeid nao pode se perder
     db = tmp_path / 'omni.db'
     _banco_na_v1(db)
     connect(str(db)).close()
     snap, bak = _snapshot(db), sorted(p.name for p in tmp_path.rglob('*.bak'))
     connect(str(db)).close(); connect(str(db)).close()
-    assert _snapshot(db) == snap and _uv(db) == 2
+    assert _snapshot(db) == snap and _uv(db) == 3
     assert sorted(p.name for p in tmp_path.rglob('*.bak')) == bak
 
 
@@ -424,7 +453,9 @@ def test_sem_db_path_comportamento_antigo_so_log(tmp_path, monkeypatch):
 
 
 def test_caminho_0_para_2_direto_na_copia_do_schema_real_sem_perda_e_idempotente(tmp_path, monkeypatch):
-    """A PC vai de user_version 0 direto para 2 no instalador final (ordem 08:04:25)."""
+    # nome pre-v3 mantido de proposito (ordem 09/12): nodeid nao pode se perder;
+    # o caminho agora e 0 -> 3 (v2 = passo intermediario, coberto acima)
+    """A PC vai de user_version 0 direto para 3 no instalador final (ordem 08:04:25)."""
     from engine.storage.flags_episodio import FlagsEpisodio
     for k in list(__import__('os').environ):
         if k.startswith('ODT_FLAG_'):
@@ -434,17 +465,17 @@ def test_caminho_0_para_2_direto_na_copia_do_schema_real_sem_perda_e_idempotente
     assert _uv(db) == 0
     antes_obj, antes_tab = _snapshot(db)
     assert sum(len(v[1]) for v in antes_tab.values()) > 20  # com dados, nao vacuo
-    connect(str(db)).close()  # um unico connect(): 0 -> 2
-    assert _uv(db) == 2
+    connect(str(db)).close()  # um unico connect(): 0 -> 3
+    assert _uv(db) == 3
     depois_obj, depois_tab = _snapshot(db)
     assert antes_obj <= depois_obj
     assert {n for t, n in depois_obj - antes_obj if t == 'table'} == {'medidor_acertos', 'episodio_flags'}
     for nome, par in antes_tab.items():
-        assert depois_tab[nome] == par, nome  # nada se perde, linha a linha
+        assert _mesmas_linhas_prefixo(depois_tab[nome][1], par[1]), nome  # nada se perde, linha a linha
     baks = sorted(p.name for p in (tmp_path / 'backups').glob('*.bak'))
     assert len(baks) == 1 and baks[0].startswith('omni.db.v0-')  # um backup, da versao 0
     snap = _snapshot(db)
     connect(str(db)).close(); connect(str(db)).close()  # idempotente
-    assert _snapshot(db) == snap and _uv(db) == 2
+    assert _snapshot(db) == snap and _uv(db) == 3
     assert sorted(p.name for p in (tmp_path / 'backups').glob('*.bak')) == baks
     FlagsEpisodio(str(tmp_path), db_path=str(db)).valida_flags_episodio('ep-0-para-2')  # tabela utilizavel
