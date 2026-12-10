@@ -2758,7 +2758,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                        profit_all=False, stop_file_after_buy=False,
                        seed_buys=None, stop_at_clock=None,
                        perder_recibo=False, simbolo_portfolio=None,
-                       atraso_broker_s=0):
+                       atraso_broker_s=0, buy_transaction_ids=None):
     from websockets.server import ServerProtocol
     from websockets.protocol import OPEN
     ws_holder = {}
@@ -2878,6 +2878,8 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                                          echo_req=req,
                                          buy=dict(contract_id=state['cid'],
                                                   buy_price=1))
+                            if buy_transaction_ids is not None:
+                                reply['buy']['transaction_id'] = buy_transaction_ids[state['cid']]
                     elif 'portfolio' in req:
                         # Read-only do settle/adocao: contratos ABERTOS do
                         # mapa de compras do broker fake. O tipo vem da

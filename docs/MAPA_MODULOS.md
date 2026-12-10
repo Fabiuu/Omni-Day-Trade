@@ -94,6 +94,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/application/forex_demo_stake_spin.py`: Contador persistido de recusas consecutivas de stake do DEMO; a 3a grava HALT_SISTEMA no formato do launcher; zera so em ciclo bom; fora do REAL.
 - `engine/application/forex_demo_stop_bridge.py`: Ponte dedicada UI v7 -> DemoOwnerStop; OFF por padrao; sem servidor HTTP/IPC proprio; autenticacao UI->dono NAO resolvida (loopback apenas);
 - `engine/application/forex_demo_stop_server.py`: Dedicated DEMO stop server; OFF by default; loopback only; UI->owner authentication NOT solved (loopback only); never alters legacy routes; 
+- `engine/application/forex_demo_side_projection.py`: Captura recibos novos de Forex DEMO sob opt-in e projeta a prova do lado apos liquidacao POC verificada; nao altera compra nem liquidacao.
 - `engine/application/forex_demo_terminal.py`: Explicit atomic DEMO terminal application, no network or auto-retry.
 - `engine/application/forex_observed_cycle.py` [sem-import]: Persistent NO_BUY cycle observations. No host hook or execution eligibility. {bloco2 classe E, proposta 28/11: ciclo NO_BUY observado; ensaio}
 - `engine/application/forex_settle_trio.py`: Canonical settlement evidence shared by recovery paths.
@@ -159,6 +160,8 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/deriv_client.py`: Cliente assíncrono mínimo para o WebSocket da Deriv.
 - `engine/data/deriv_demo_common.py`: Pure validators reused from host demo_common sanitized 20/11 source.
 - `engine/data/deriv_demo_readonly.py`: DEMO-only read-only adaptation of host Session, not a new auth protocol.
+- `engine/data/deriv_demo_purchased_side.py`: Valida a prova do lado comprado a partir de recibo e POC da mesma conta DEMO, contrato e transacao; sem inferencia.
+- `engine/data/deriv_demo_purchased_side_store.py`: Persiste prova aditiva de lado com replay idempotente; aviso sem dados do recibo.
 - `engine/data/deriv_demo_reconciliation.py`: Strict parsers for host new-API response shapes. No transport or writes.
 - `engine/data/deriv_demo_write_boundary.py`: Version-bound STOP/write experiment. NOT wired to Session, host or buy.
 - `engine/data/deriv_janela_oferta.py`: Janela diaria de oferta Deriv (hotfix 5, Driver 16:31 provado): forex <5h bloqueado 21:00:00-23:59:59 UTC todo dia. Regra derivada deterministica, pura, sem IO; epoch invalido = ValueError (fail-closed).
