@@ -9771,6 +9771,36 @@ def _resolve_corte_sem_compra(conn, *, binding, ctx, now_ms, extra_syms,
 
 _MARGEM_CORTE_1O_GUARD_S = 5.0
 
+_MARGEM_ENVIO_EPISODIO_S = 3.0
+
+
+def _episodio_sem_margem_envio(deadline_mono, agora_mono, *,
+                               margem_s=_MARGEM_ENVIO_EPISODIO_S):
+    """Ordem 09:42 09/12 (corrida do HALT terminal_sem_prova): faltando
+    menos de margem_s para o FIM do episodio, o runner NAO cria intent.
+    O desenho exige a reserva DENTRO dos 1,5s finais antes da borda de
+    entrada (frescor da intent no dispatch <2s) e o dispatch sai NA
+    borda E, janela [E,E+5s] — com E encostado no fim do episodio o
+    runner sai antes de despachar e a intent vira orfa sem compra
+    (caso real 09/12: intent criada 1,1s antes da borda alvo do
+    episodio 58; o buy NUNCA existiu; o audit derrubou o sistema).
+    Sem intent nao ha orfa: a decisao e abortada na propria linha e o
+    ciclo segue. Na margem exata a intent ainda e criada."""
+    return (deadline_mono - agora_mono) < margem_s
+
+
+def _descarta_sem_margem_envio(conn, *, binding, ctx, now_ms, extra_syms,
+                               forex_syms):
+    """Opcao A (ordem 09/12, corrida terminal_sem_prova): no re-check
+    pre-buy sem margem de envio, a intent e resolvida SEM ordem pelo
+    MESMO caminho do corte — nunca fica orfa e nunca vira compra no
+    rabo do episodio. Falha de resolucao = False (o chamador escala
+    manual_review, nunca segue). O relogio e avaliado NA CHAMADA
+    (now_ms()), nunca capturado — mesmo contrato do hotfix 4."""
+    return _resolve_corte_sem_compra(conn, binding=binding, ctx=ctx,
+                                     now_ms=now_ms(), extra_syms=extra_syms,
+                                     forex_syms=forex_syms)
+
 
 def _corte_primeiro_guard_s(corte_s):
     """Corte do 1o guard = corte - margem (o guard final da boundary
@@ -11938,6 +11968,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # ser GRAVADO (antes a allowlist o descartava; o checker do
             # ensaio reprovava a linha real por falta do campo).
             'atraso_s',
+            # opcao A (ordem 09/12): custo do re-check da margem de
+            # envio pre-buy (ms), aditivo na linha dispatch_validated
+            # e nos seus aborts.
+            'recheck_buy_ms',
             # v22t (Driver 23:02): timing por etapa + span da coleta
             # TAMBEM no DRY puro (diagnostico por borda).
             'timing_etapas_s', 'coleta_span_s',
@@ -13703,6 +13737,22 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _comprando = False
                             _entries_puladas.add(entry_s)
                             return 'retry_borda'
+                    # Ordem 09:42 09/12: margem de envio contra o FIM
+                    # do episodio — faltando < _MARGEM_ENVIO_EPISODIO_S
+                    # NAO cria intent (o dispatch sai NA borda; com a
+                    # borda encostada no fim do episodio o runner sai
+                    # sem despachar e a intent vira orfa sem buy →
+                    # audit terminal_sem_prova). Decisao abortada com
+                    # motivo na propria linha; ciclo segue.
+                    if _episodio_sem_margem_envio(deadline, monotonic()):
+                        refusals.record(reason='episodio_sem_margem_envio')
+                        log_cycle(symbol=symbol, direction=direction,
+                                  approved=True,
+                                  gate_reason='episodio_sem_margem_envio')
+                        _marca_decisao_abortada(conn, did,
+                                                'episodio_sem_margem_envio')
+                        _entries_puladas.add(entry_s)
+                        return 'retry_borda'
                     _res_t0 = monotonic()
                     # v22x37d (decisão registrada): a partir da reserva a task
                     # fica protegida do teto E-8 (mesma regra da compra
@@ -14125,9 +14175,50 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             outcome = 'stopped_by_owner'
                             return 'stop_borda'
                         return 'retry_borda'
+                    # Opcao A (ordem 09/12, corrida terminal_sem_prova):
+                    # RE-CHECK da margem de envio DEPOIS do corte e
+                    # ANTES do buy — entre a reserva e o dispatch o
+                    # episodio pode ter encostado no fim (<
+                    # _MARGEM_ENVIO_EPISODIO_S). Comprar aqui deixaria
+                    # a prova fora do episodio; NAO comprar e NAO
+                    # resolver deixaria a intent orfa. Saida unica:
+                    # descartar a intent SEM ordem pelo caminho do
+                    # corte e abortar a decisao com motivo na linha;
+                    # o ciclo segue.
+                    _recheck_t0 = monotonic()
+                    _sem_margem_buy = _episodio_sem_margem_envio(
+                        deadline, _recheck_t0)
+                    _recheck_buy_ms = round(
+                        (monotonic() - _recheck_t0) * 1000)
+                    if _sem_margem_buy:
+                        refusals.record(
+                            reason='episodio_sem_margem_envio_recheck')
+                        if not _descarta_sem_margem_envio(
+                                conn, binding=binding, ctx=ctx,
+                                now_ms=now_ms, extra_syms=extra_syms,
+                                forex_syms=_forex_reserva):
+                            log_cycle(symbol=symbol, direction=direction,
+                                      approved=False,
+                                      gate_reason='episodio_sem_margem_envio_recheck_sem_resolucao',
+                                      cycle_id=cycle_id,
+                                      recheck_buy_ms=_recheck_buy_ms,
+                                      **_broker_stamps(view))
+                            outcome = 'manual_review_unknown'
+                            return 'stop_borda'
+                        log_cycle(symbol=symbol, direction=direction,
+                                  approved=False,
+                                  gate_reason='episodio_sem_margem_envio_recheck',
+                                  cycle_id=cycle_id,
+                                  recheck_buy_ms=_recheck_buy_ms,
+                                  **_broker_stamps(view))
+                        _marca_decisao_abortada(
+                            conn, did, 'episodio_sem_margem_envio_recheck')
+                        _entries_puladas.add(entry_s)
+                        return 'retry_borda'
                     log_cycle(symbol=symbol, direction=direction, approved=True,
                               gate_reason='dispatch_validated',
                               cycle_id=cycle_id, atraso_s=atraso_s,
+                              recheck_buy_ms=_recheck_buy_ms,
                               **_broker_stamps(view))
                     if getattr(args, 'dry_dispatch', False):
                         # t1c (decisão registrada): ensaio dry — PARA aqui,
