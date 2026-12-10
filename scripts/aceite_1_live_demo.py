@@ -9789,6 +9789,19 @@ def _episodio_sem_margem_envio(deadline_mono, agora_mono, *,
     return (deadline_mono - agora_mono) < margem_s
 
 
+def _descarta_sem_margem_envio(conn, *, binding, ctx, now_ms, extra_syms,
+                               forex_syms):
+    """Opcao A (ordem 09/12, corrida terminal_sem_prova): no re-check
+    pre-buy sem margem de envio, a intent e resolvida SEM ordem pelo
+    MESMO caminho do corte — nunca fica orfa e nunca vira compra no
+    rabo do episodio. Falha de resolucao = False (o chamador escala
+    manual_review, nunca segue). O relogio e avaliado NA CHAMADA
+    (now_ms()), nunca capturado — mesmo contrato do hotfix 4."""
+    return _resolve_corte_sem_compra(conn, binding=binding, ctx=ctx,
+                                     now_ms=now_ms(), extra_syms=extra_syms,
+                                     forex_syms=forex_syms)
+
+
 def _corte_primeiro_guard_s(corte_s):
     """Corte do 1o guard = corte - margem (o guard final da boundary
     segue no corte exato). None = sem corte."""
@@ -11955,6 +11968,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # ser GRAVADO (antes a allowlist o descartava; o checker do
             # ensaio reprovava a linha real por falta do campo).
             'atraso_s',
+            # opcao A (ordem 09/12): custo do re-check da margem de
+            # envio pre-buy (ms), aditivo na linha dispatch_validated
+            # e nos seus aborts.
+            'recheck_buy_ms',
             # v22t (Driver 23:02): timing por etapa + span da coleta
             # TAMBEM no DRY puro (diagnostico por borda).
             'timing_etapas_s', 'coleta_span_s',
@@ -14158,9 +14175,50 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             outcome = 'stopped_by_owner'
                             return 'stop_borda'
                         return 'retry_borda'
+                    # Opcao A (ordem 09/12, corrida terminal_sem_prova):
+                    # RE-CHECK da margem de envio DEPOIS do corte e
+                    # ANTES do buy — entre a reserva e o dispatch o
+                    # episodio pode ter encostado no fim (<
+                    # _MARGEM_ENVIO_EPISODIO_S). Comprar aqui deixaria
+                    # a prova fora do episodio; NAO comprar e NAO
+                    # resolver deixaria a intent orfa. Saida unica:
+                    # descartar a intent SEM ordem pelo caminho do
+                    # corte e abortar a decisao com motivo na linha;
+                    # o ciclo segue.
+                    _recheck_t0 = monotonic()
+                    _sem_margem_buy = _episodio_sem_margem_envio(
+                        deadline, _recheck_t0)
+                    _recheck_buy_ms = round(
+                        (monotonic() - _recheck_t0) * 1000)
+                    if _sem_margem_buy:
+                        refusals.record(
+                            reason='episodio_sem_margem_envio_recheck')
+                        if not _descarta_sem_margem_envio(
+                                conn, binding=binding, ctx=ctx,
+                                now_ms=now_ms, extra_syms=extra_syms,
+                                forex_syms=_forex_reserva):
+                            log_cycle(symbol=symbol, direction=direction,
+                                      approved=False,
+                                      gate_reason='episodio_sem_margem_envio_recheck_sem_resolucao',
+                                      cycle_id=cycle_id,
+                                      recheck_buy_ms=_recheck_buy_ms,
+                                      **_broker_stamps(view))
+                            outcome = 'manual_review_unknown'
+                            return 'stop_borda'
+                        log_cycle(symbol=symbol, direction=direction,
+                                  approved=False,
+                                  gate_reason='episodio_sem_margem_envio_recheck',
+                                  cycle_id=cycle_id,
+                                  recheck_buy_ms=_recheck_buy_ms,
+                                  **_broker_stamps(view))
+                        _marca_decisao_abortada(
+                            conn, did, 'episodio_sem_margem_envio_recheck')
+                        _entries_puladas.add(entry_s)
+                        return 'retry_borda'
                     log_cycle(symbol=symbol, direction=direction, approved=True,
                               gate_reason='dispatch_validated',
                               cycle_id=cycle_id, atraso_s=atraso_s,
+                              recheck_buy_ms=_recheck_buy_ms,
                               **_broker_stamps(view))
                     if getattr(args, 'dry_dispatch', False):
                         # t1c (decisão registrada): ensaio dry — PARA aqui,

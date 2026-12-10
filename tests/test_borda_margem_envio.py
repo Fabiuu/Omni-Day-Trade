@@ -162,3 +162,138 @@ def test_gate_da_margem_ligado_antes_da_reserva():
             achou = True
     assert achou, ('gate da margem de envio NAO ligado antes da reserva '
                    'no ciclo de compra (abort + log proprio + retry)')
+
+
+# Opcao A (ordem 09/12, corrida terminal_sem_prova): RE-CHECK da margem
+# de envio DEPOIS do corte e ANTES do buy. Entre a reserva e o dispatch
+# o episodio pode encostar no fim: comprar deixaria a prova fora do
+# episodio; nao comprar e nao resolver deixaria a intent orfa (o HALT
+# original). Saida unica: descartar a intent SEM ordem pelo caminho do
+# corte (_descarta_sem_margem_envio -> _resolve_corte_sem_compra),
+# abortar a decisao com motivo proprio e seguir o ciclo.
+
+
+def test_descarta_sem_margem_envio_usa_o_caminho_do_corte(monkeypatch):
+    # O descarte resolve a intent SEM ordem pelo MESMO helper do corte,
+    # com o relogio avaliado NA CHAMADA (now_ms() do chamador, nunca
+    # capturado) — mesmo contrato do hotfix 4.
+    from scripts import aceite_1_live_demo as R
+    captura = {}
+
+    def espia(conn, *, binding, ctx, now_ms, extra_syms, forex_syms,
+               resolve=None):
+        captura.update(binding=binding, ctx=ctx, now_ms=now_ms,
+                       extra_syms=extra_syms, forex_syms=forex_syms)
+        return True
+
+    monkeypatch.setattr(R, '_resolve_corte_sem_compra', espia)
+    assert R._descarta_sem_margem_envio(
+        'CONN', binding='B', ctx='C', now_ms=lambda: 123,
+        extra_syms='X', forex_syms='F') is True
+    assert captura == {'binding': 'B', 'ctx': 'C', 'now_ms': 123,
+                       'extra_syms': 'X', 'forex_syms': 'F'}
+
+
+def test_descarta_propaga_falha_de_resolucao(monkeypatch):
+    # Falha de resolucao = False: o chamador escala manual_review,
+    # nunca segue (mesmo contrato do corte).
+    from scripts import aceite_1_live_demo as R
+    monkeypatch.setattr(R, '_resolve_corte_sem_compra',
+                        lambda *a, **k: False)
+    assert R._descarta_sem_margem_envio(
+        None, binding=None, ctx=None, now_ms=lambda: 0,
+        extra_syms=None, forex_syms=None) is False
+
+
+def test_recheck_ligado_depois_do_corte_e_antes_do_buy():
+    # Guarda de ligacao: o mutante 'remove o re-check pre-buy' TEM que
+    # morrer aqui. O re-check fica DEPOIS do gate unico de pausa/stop
+    # (o corte do dispatch) e ANTES do dispatch_validated; o ramo de
+    # abort tem recusado + log proprio + abortada + retry_borda, e o
+    # descarte avalia o relogio NA CHAMADA (now_ms()).
+    arvore = ast.parse(inspect.getsource(aceite))
+    fonte = inspect.getsource(aceite)
+    i_gate = fonte.index('_motivo = _motivo_pausa_gate(work_root)')
+    i_recheck = fonte.index('_sem_margem_buy = _episodio_sem_margem_envio(')
+    i_val = fonte.index("gate_reason='dispatch_validated'")
+    i_buy = fonte.index('await kernel.dispatch_once()')
+    assert i_gate < i_recheck < i_val < i_buy
+    achou = False
+    for no in ast.walk(arvore):
+        if not isinstance(no, ast.If):
+            continue
+        teste = no.test
+        if not (isinstance(teste, ast.Name)
+                and teste.id == '_sem_margem_buy'):
+            continue
+        recusado = logado = abortada = descarte = retorno = False
+        for sub in ast.walk(no):
+            if isinstance(sub, ast.Call):
+                nome = getattr(sub.func, 'id', None)
+                if nome is None:
+                    nome = getattr(sub.func, 'attr', None)
+                if nome == 'record':
+                    for arg in sub.keywords:
+                        if (isinstance(arg, ast.keyword)
+                                and arg.arg == 'reason'
+                                and isinstance(arg.value, ast.Constant)
+                                and arg.value.value
+                                == 'episodio_sem_margem_envio_recheck'):
+                            recusado = True
+                if nome == 'log_cycle':
+                    for arg in sub.keywords:
+                        if (isinstance(arg, ast.keyword)
+                                and arg.arg == 'gate_reason'
+                                and isinstance(arg.value, ast.Constant)
+                                and arg.value.value
+                                == 'episodio_sem_margem_envio_recheck'):
+                            logado = True
+                if nome == '_marca_decisao_abortada':
+                    for arg in sub.args:
+                        if (isinstance(arg, ast.Constant)
+                                and arg.value
+                                == 'episodio_sem_margem_envio_recheck'):
+                            abortada = True
+                if nome == '_descarta_sem_margem_envio':
+                    for arg in sub.keywords:
+                        if (isinstance(arg, ast.keyword)
+                                and arg.arg == 'now_ms'
+                                and isinstance(arg.value, ast.Name)
+                                and arg.value.id == 'now_ms'):
+                            descarte = True
+            if isinstance(sub, ast.Return) and isinstance(
+                    sub.value, ast.Constant):
+                if sub.value.value == 'retry_borda':
+                    retorno = True
+        if recusado and logado and abortada and descarte and retorno:
+            achou = True
+    assert achou, ('re-check pre-buy da margem de envio NAO ligado '
+                   '(recusada + log proprio + abortada + descarte '
+                   'sem ordem com now_ms() + retry)')
+
+
+def test_recheck_sem_resolucao_escala_manual_review():
+    # Falha de resolucao no re-check: manual_review_unknown + stop_borda
+    # (nunca segue sem resolver, nunca compra sem margem).
+    fonte = inspect.getsource(aceite)
+    i_recheck = fonte.index('_sem_margem_buy = _episodio_sem_margem_envio(')
+    i_val = fonte.index("gate_reason='dispatch_validated'")
+    trecho = fonte[i_recheck:i_val]
+    assert 'episodio_sem_margem_envio_recheck_sem_resolucao' in trecho
+    assert trecho.count("'manual_review_unknown'") >= 1
+    assert trecho.count("return 'stop_borda'") >= 1
+
+
+def test_dispatch_validated_grava_recheck_buy_ms():
+    # Telemetria aditiva: a linha dispatch_validated grava o custo do
+    # re-check (recheck_buy_ms) — campo na allowlist do log_cycle.
+    fonte = inspect.getsource(aceite)
+    i_val = fonte.index("gate_reason='dispatch_validated'")
+    trecho = fonte[i_val - 200:i_val + 400]
+    assert 'recheck_buy_ms=_recheck_buy_ms' in trecho
+    arvore = ast.parse(fonte)
+    achou = False
+    for no in ast.walk(arvore):
+        if isinstance(no, ast.Constant) and no.value == 'recheck_buy_ms':
+            achou = True
+    assert achou, 'recheck_buy_ms fora da allowlist do log_cycle'
