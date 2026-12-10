@@ -1,0 +1,174 @@
+{
+  "item": 13,
+  "metrica": "erro de chegada ao alvo de A1 no relógio real",
+  "valor": {
+    "amostras": [
+      {
+        "amostra": 1,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00000899963197,
+        "spin_ms": 0.9088219994737301,
+        "erro_chegada_ms": 9.000359568744898e-06
+      },
+      {
+        "amostra": 2,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.000010000076145,
+        "spin_ms": 0.9121900002355687,
+        "erro_chegada_ms": 1.0000803740695119e-05
+      },
+      {
+        "amostra": 3,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.000010000076145,
+        "spin_ms": 0.8258390007540584,
+        "erro_chegada_ms": 1.0000803740695119e-05
+      },
+      {
+        "amostra": 4,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00004399880709,
+        "spin_ms": 0.9063059987965971,
+        "erro_chegada_ms": 4.399953468237072e-05
+      },
+      {
+        "amostra": 5,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.000015000478015,
+        "spin_ms": 0.8966300010797568,
+        "erro_chegada_ms": 1.5001205611042678e-05
+      },
+      {
+        "amostra": 6,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00001400003384,
+        "spin_ms": 0.9124139996856684,
+        "erro_chegada_ms": 1.4000761439092457e-05
+      },
+      {
+        "amostra": 7,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.000048000583774,
+        "spin_ms": 0.8531470011803322,
+        "erro_chegada_ms": 4.8001311370171607e-05
+      },
+      {
+        "amostra": 8,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.000024000837584,
+        "spin_ms": 0.8742879999772413,
+        "erro_chegada_ms": 2.4001565179787576e-05
+      },
+      {
+        "amostra": 9,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.0000470001396,
+        "spin_ms": 0.9041980010806583,
+        "erro_chegada_ms": 4.7000867198221385e-05
+      },
+      {
+        "amostra": 10,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.000037999780034,
+        "spin_ms": 0.9180119996017311,
+        "erro_chegada_ms": 3.800050762947649e-05
+      },
+      {
+        "amostra": 11,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00002799897629,
+        "spin_ms": 0.8692960000189487,
+        "erro_chegada_ms": 2.799970388878137e-05
+      },
+      {
+        "amostra": 12,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.000034001641325,
+        "spin_ms": 0.8885810002539074,
+        "erro_chegada_ms": 3.4002368920482695e-05
+      },
+      {
+        "amostra": 13,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.0000119991455,
+        "spin_ms": 0.9154399995168205,
+        "erro_chegada_ms": 1.1999873095192015e-05
+      },
+      {
+        "amostra": 14,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00004100111255,
+        "spin_ms": 0.9214010005962336,
+        "erro_chegada_ms": 4.100184014532715e-05
+      },
+      {
+        "amostra": 15,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00000600011845,
+        "spin_ms": 0.9180990000459133,
+        "erro_chegada_ms": 6.0008460422977805e-06
+      },
+      {
+        "amostra": 16,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00000200016075,
+        "spin_ms": 0.9024949995364295,
+        "erro_chegada_ms": 2.000888343900442e-06
+      },
+      {
+        "amostra": 17,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00002599990694,
+        "spin_ms": 0.9188210005959263,
+        "erro_chegada_ms": 2.6000634534284472e-05
+      },
+      {
+        "amostra": 18,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00000700056262,
+        "spin_ms": 0.9192630004690727,
+        "erro_chegada_ms": 7.0012902142480016e-06
+      },
+      {
+        "amostra": 19,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.00002300039341,
+        "spin_ms": 0.9137580000242451,
+        "erro_chegada_ms": 2.3001121007837355e-05
+      },
+      {
+        "amostra": 20,
+        "alvo_relativo_a_borda_ms": -350,
+        "espera_planejada_ms": 49.999999999272404,
+        "espera_real_ms": 50.000020000879886,
+        "spin_ms": 0.9054110014403705,
+        "erro_chegada_ms": 2.0001607481390238e-05
+      }
+    ],
+    "p50_ms": 2.0001607481390238e-05,
+    "p95_ms": 4.7000867198221385e-05,
+    "max_ms": 4.8001311370171607e-05
+  },
+  "criterio": "20 chegadas, cada erro <300 ms",
+  "passou": true,
+  "escopo": "20 chegadas simulando a espera de uma reserva, sem motor, rede, decisão ou envio. Só aceita este recorte offline."
+}
