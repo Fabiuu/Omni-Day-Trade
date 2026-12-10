@@ -384,3 +384,20 @@ def test_regressao_09_12_recheck_descarta_sem_orfa_e_sem_halt(tmp_path):
     assert out == []
     assert _prova_terminal_db(db_path, rc=8, desde_s=0) is True
     assert _audit_episodio_limpo(db_path, exige_db=True) is True
+
+
+def test_gemeo_margem_mais_1ms_compra_normal():
+    # Gemeo da regressao (ordem do dono): com o episodio a
+    # margem+1ms no instante do dispatch, o re-check NAO recusa — a
+    # compra segue NORMAL (a margem nao recusa entradas validas nem
+    # derruba a cadencia de 15 min). A prova comportamental do buy
+    # feliz e o golden byte-a-byte (dispatch_validated -> ordem).
+    deadline = BORDA_EPOCH + 900
+    # 2,999s para o fim: SEM margem (recusa) — limiar estrito
+    assert _episodio_sem_margem_envio(deadline, deadline - 2.999) is True
+    # exatamente 3,0s: margem EXATA — compra segue
+    assert _episodio_sem_margem_envio(deadline, deadline - 3.0) is False
+    # 3,001s (margem+1ms): compra segue normal
+    assert _episodio_sem_margem_envio(deadline, deadline - 3.001) is False
+    # longe do fim: compra segue normal
+    assert _episodio_sem_margem_envio(deadline, deadline - 450) is False
