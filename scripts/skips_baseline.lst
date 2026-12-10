@@ -1,0 +1,9 @@
+# nodeid<TAB>motivo. Skip fora desta lista ou sem motivo = falha.
+tests/test_248_feed_25_pares.py::test_demo_host_pairs_e_o_universo_25	demo host PAIRS sobe junto com a fatia DDL da shadow_queue (acoplamento PROVADO: _validate_pair rejeita par fora dos 3; ordem 16:01 separou as fatias)
+tests/test_startup_read.py::test_S35_ordem_com_forma_ou_estado_desconhecido_recusa_sem_intents[kw1]	o schema ja recusa
+tests/test_wrappers_cmd_flags.py::test_executa_wrapper_rc_args_e_flag_no_filho[0-motor_anti_overfit.cmd-flag='1|']	executa cmd.exe: so no gate Windows
+tests/test_wrappers_cmd_flags.py::test_executa_wrapper_rc_args_e_flag_no_filho[0-noticias_trading_times.cmd-flag='|1']	executa cmd.exe: so no gate Windows
+tests/test_wrappers_cmd_flags.py::test_executa_wrapper_rc_args_e_flag_no_filho[7-motor_anti_overfit.cmd-flag='1|']	executa cmd.exe: so no gate Windows
+tests/test_wrappers_cmd_flags.py::test_executa_wrapper_rc_args_e_flag_no_filho[7-noticias_trading_times.cmd-flag='|1']	executa cmd.exe: so no gate Windows
+tests/test_manifesto_junction.py::test_raiz_junction_real_e_recusada_no_windows	junction real so existe no Windows
+tests/test_backup_retention.py::test_junction_real_no_windows_recusada	junction é Windows
