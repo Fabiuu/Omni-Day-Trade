@@ -297,3 +297,44 @@ def test_dispatch_validated_grava_recheck_buy_ms():
         if isinstance(no, ast.Constant) and no.value == 'recheck_buy_ms':
             achou = True
     assert achou, 'recheck_buy_ms fora da allowlist do log_cycle'
+
+
+def test_recheck_buy_ms_sempre_int_nao_negativo():
+    # Pin (dica do dono): recheck_buy_ms e round() SEM ndigits (int no
+    # py3) de um delta de monotonic (>= 0) — nunca float, nunca
+    # negativo; o proximo repin nao pega ninguem de surpresa.
+    arvore = ast.parse(inspect.getsource(aceite))
+    achou = False
+    for no in ast.walk(arvore):
+        if not (isinstance(no, ast.Assign) and len(no.targets) == 1
+                and isinstance(no.targets[0], ast.Name)
+                and no.targets[0].id == '_recheck_buy_ms'):
+            continue
+        chamada = no.value
+        assert isinstance(chamada, ast.Call)
+        assert getattr(chamada.func, 'id', None) == 'round'
+        assert len(chamada.args) == 1, 'round com ndigits devolve float'
+        achou = True
+    assert achou, '_recheck_buy_ms nao achado'
+    assert type(round(2.7 * 1000)) is int
+
+
+def test_checker_dry_tolerante_a_recheck_buy_ms_ausente(tmp_path):
+    # Pin (dica do dono): a linha dispatch_validated SEM a chave
+    # recheck_buy_ms (runs anteriores ao campo) segue validando no
+    # checker do dry — campo aditivo, nunca obrigatorio.
+    from scripts.check_ensaio1_live_demo import _verifica_ciclo
+    ciclo = 'frxAUDJPY:1796063340:1796063400'
+    clog = [
+        {'approved': True, 'signal': {'id': 1, 'epoch': 1796063398},
+         'symbol': 'frxAUDJPY', 'cycle_id': ciclo},
+        {'approved': True, 'gate_reason': 'dispatch_validated',
+         'cycle_id': ciclo, 'symbol': 'frxAUDJPY', 'direction': 'PUT',
+         'atraso_s': 0.0},
+    ]
+    dec = {'signal_id': 1, 'direction': 'PUT'}
+    sinal = {'epoch': 1796063398}
+    motivos = []
+    assert _verifica_ciclo(str(tmp_path), clog, dec, sinal,
+                           'frxAUDJPY', motivos) == ciclo
+    assert motivos == []
