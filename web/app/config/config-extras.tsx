@@ -12,6 +12,10 @@ import RecusasAviso from '../RecusasAviso';
 import ErrosAba from '../ErrosAba';
 import MarketCards from '../MarketCards';
 import { adaptRelayStatus, adaptRelayTrades, placarBreakeven } from '../../lib/relay-painel';
+import type { RecortesRelatorio, RecorteBalde } from '../../lib/relay-painel';
+import { lerRemoverEntradasForcadas, corpoRemoverEntradasForcadas, lerVolExtremaSombra, corpoVolExtremaSombra } from '../../lib/ajustes-demo96';
+import { agregaInvalidParse } from '../../lib/invalid-parse-painel';
+import type { InvalidParseContagem } from '../../lib/invalid-parse-painel';
 import { FOREX_PARES, rotuloPar } from '../../lib/forex-pares';
 
 type EstadoSegredo = 'carregando' | 'vazio' | 'gravado';
@@ -487,17 +491,34 @@ function BalanceCurve({ ops, saldoAtual }: { ops: Array<{ decided_at: number; pr
   </svg>;
 }
 
-// ui/painel-novo: Operacao — remover entradas forcadas + par em exibicao.
+// ui/painel-novo: Operacao — remover entradas forcadas + volatilidade
+// extrema na sombra + par em exibicao.
+// Item 32: o toggle escreve demo96_sem_entradas_forcadas por POST
+// /config/preferencias (config_local, default False); o runner le a cada
+// ciclo e aplica na proxima borda. Sem servidor local (ex.: Vercel), o
+// POST falha e vale so o espelho local, com aviso.
+// Item 21: mesmo canal e mesmo padrao para demo96_vol_extrema_sombra
+// (default False); sinais em volatilidade extrema vao para a sombra.
 export function OperacaoSection() {
   const [remover, setRemover] = useState(false);
+  const [volExtrema, setVolExtrema] = useState(false);
   const [conta, setConta] = useState<string>('DEMO');
   const [par, setPar] = useState('frxEURUSD');
+  const [msgRemover, setMsgRemover] = useState('');
+  const [msgVolExtrema, setMsgVolExtrema] = useState('');
   useEffect(() => {
     try {
       setRemover(window.localStorage.getItem('odt_remover_entradas_forcadas') === '1');
+      setVolExtrema(window.localStorage.getItem('odt_vol_extrema_sombra') === '1');
       const salvo = window.localStorage.getItem('odt_par_exibicao');
       if (salvo && FOREX_PARES.includes(salvo as any)) setPar(salvo);
     } catch { /* ignore */ }
+    // A verdade vem do motor (config-local.json); o espelho local so vale
+    // quando nao ha servidor local para ler.
+    fetch('/config/preferencias', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j) { setRemover(lerRemoverEntradasForcadas(j)); setVolExtrema(lerVolExtremaSombra(j)); } })
+      .catch(() => { /* sem servidor local: vale o espelho local */ });
     (async () => {
       try {
         const [r1, r2] = await Promise.all([
@@ -511,10 +532,33 @@ export function OperacaoSection() {
       } catch { /* sem dado do relay */ }
     })();
   }, []);
-  function alternarRemover() {
+  async function alternarRemover() {
     const novo = !remover;
     setRemover(novo);
     try { window.localStorage.setItem('odt_remover_entradas_forcadas', novo ? '1' : '0'); } catch { /* ignore */ }
+    // Escreve a chave no motor; a resposta traz as preferencias gravadas
+    // (fonte da verdade). Sem servidor local, o estado fica so local.
+    setMsgRemover('');
+    try {
+      const r = await fetch('/config/preferencias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpoRemoverEntradasForcadas(novo)) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j && j.preferencias) setRemover(lerRemoverEntradasForcadas(j.preferencias));
+      else setMsgRemover('Sem conexão com o motor — preferência só local.');
+    } catch { setMsgRemover('Sem conexão com o motor — preferência só local.'); }
+  }
+  async function alternarVolExtrema() {
+    const novo = !volExtrema;
+    setVolExtrema(novo);
+    try { window.localStorage.setItem('odt_vol_extrema_sombra', novo ? '1' : '0'); } catch { /* ignore */ }
+    // Escreve a chave no motor; a resposta traz as preferencias gravadas
+    // (fonte da verdade). Sem servidor local, o estado fica so local.
+    setMsgVolExtrema('');
+    try {
+      const r = await fetch('/config/preferencias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpoVolExtremaSombra(novo)) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j && j.preferencias) setVolExtrema(lerVolExtremaSombra(j.preferencias));
+      else setMsgVolExtrema('Sem conexão com o motor — preferência só local.');
+    } catch { setMsgVolExtrema('Sem conexão com o motor — preferência só local.'); }
   }
   function trocarPar(v: string) {
     setPar(v);
@@ -530,7 +574,15 @@ export function OperacaoSection() {
           <button type="button" className={'v7-switch' + (remover ? ' on' : '')} role="switch" aria-checked={remover} aria-label="Remover entradas forçadas" onClick={alternarRemover} />
         </div>
       </div>
-      <p className="v7-stub">STUB (item 32): o botão grava a preferência local; o canal de escrita no motor ainda não existe — a ligação entra no item 32. Até lá, o motor segue a regra vigente (DEMO entra em toda borda).</p>
+      {msgRemover ? <p className="v7-stub">{msgRemover}</p> : null}
+      <div className="v7-cfg-row">
+        <div><h3>Volatilidade extrema na sombra</h3><p>Item 21: sinais em volatilidade extrema vão para a sombra, sem comprar. Vale a partir da próxima borda. Desligado por padrão.</p></div>
+        <div className="v7-cfg-ctl">
+          <span className="v7-conn-status">{volExtrema ? '● Ligado' : '○ Desligado'}</span>
+          <button type="button" className={'v7-switch' + (volExtrema ? ' on' : '')} role="switch" aria-checked={volExtrema} aria-label="Volatilidade extrema na sombra" onClick={alternarVolExtrema} />
+        </div>
+      </div>
+      {msgVolExtrema ? <p className="v7-stub">{msgVolExtrema}</p> : null}
       <div className="v7-cfg-row">
         <div><h3>Par em exibição</h3><p>O par que o painel mostra (status.symbol). O seletor de 25 pares mora aqui, não na tela principal.</p></div>
         <div className="v7-cfg-ctl">
@@ -682,7 +734,7 @@ export function LimitesSection() {
     const chave = kind === 'set_limite_diario' ? 'limite_perda_diaria_usd' : 'limite_perda_sessao_usd';
     const rotulo = kind === 'set_limite_diario' ? 'diário' : 'da sessão';
     try {
-      const r = await fetch('/api/forex/relay/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload: { [chave]: valor, origem: 'humano', confirmacao_ts: Math.floor(Date.now() / 1000) } }) });
+      const r = await fetch('/api/forex/relay/command', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind, payload: { [chave]: valor, origem: 'humano', [chave + '_origem']: 'humano', confirmacao_ts: Math.floor(Date.now() / 1000) } }) });
       const j = await r.json().catch(() => ({}));
       if (r.ok) {
         setMsg(valor === '' ? `Limite ${rotulo} desligado. O motor aplica em até 20 s.` : `Limite ${rotulo} de US$ ${valor} enviado ao motor. O motor valida e aplica em até 20 s.`);
@@ -908,10 +960,70 @@ export function PaineisAnterioresSection() {
         return aberta ? <div className="v7-openop"><b>OPERAÇÃO ABERTA · hipotética local</b><span>{aberta.symbol.replace('frx', '')} · {aberta.direction || 'Sem direção'}</span><strong>{aberta.expiry_ms > nowMs ? `expira em ${Math.floor((aberta.expiry_ms - nowMs) / 60000)}:${String(Math.floor(((aberta.expiry_ms - nowMs) % 60000) / 1000)).padStart(2, '0')}` : 'aguardando liquidação local'}</strong></div> : <div className="v7-openop muted"><b>OPERAÇÃO ABERTA</b><span>Nenhuma pendente neste par.</span></div>;
       })()}{ehRelay && (() => { const ds = Array.isArray(data?.decisoes) ? data.decisoes : []; return <div className="v7-diario"><b>◷ DIÁRIO AO VIVO</b>{ds.length === 0 ? <small>aguardando publicação do motor (decisões e recusas)</small> : ds.slice(0, 4).map((d: any, i: number) => <span className="v7-diario-row" key={i}>{typeof d.ts === 'number' ? new Date(d.ts * 1000).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--'} · {String(d.symbol || '--').replace('frx', '')} · {d.acao || 'sem ação'}{d.motivo ? ` · ${d.motivo}` : ''}</span>)}</div>; })()}{history ? <><small>{historyFonte === 'relay' ? 'conta=DEMO · resultado real da corretora via relay' : 'conta=DEMO · hipotético · local'}<br />{historyFonte === 'relay' ? 'Votos e resultado do motor Windows.' : 'Não é resultado de contrato da corretora.'}</small><div className="v7-history-list">{history.pending.filter((r: any) => r.symbol === symbol).slice(0, 2).map((r: any, i: number) => <div className="v7-history-row" key={'pending' + i}><b>PENDENTE</b><span>{r.symbol.replace('frx', '')} · {r.direction || 'Sem direção'}</span></div>)}{history.operations.filter((r: any) => r.symbol === symbol).slice(0, 3).map((r: any) => <div className="v7-history-row" key={r.operation_id}><b>{historyFonte === 'relay' ? ({ win: 'WIN DEMO', loss: 'LOSS DEMO', neutral: 'NEUTRO', unavailable: 'INDISPONÍVEL' } as Record<string, string>)[r.result] || 'PENDENTE' : ({ win: 'WIN HIPOTÉTICO', loss: 'LOSS HIPOTÉTICO', neutral: 'NEUTRO', unavailable: 'INDISPONÍVEL' } as Record<string, string>)[r.result] || 'PENDENTE'}</b><span>{r.symbol.replace('frx', '')} · {r.direction}{typeof r.stake === 'number' ? ` · $${r.stake.toFixed(2)}` : ''}{typeof r.payout === 'number' ? ` · payout ${r.payout.toFixed(2)}` : ''} · {typeof r.profit === 'number' ? r.profit.toFixed(2) + ' USD' : 'Lucro indisponível'}</span></div>)}{!history.pending.some((r: any) => r.symbol === symbol) && !history.operations.some((r: any) => r.symbol === symbol) && <p>Sem registros deste par.</p>}</div><small>{history.pending_count} pendentes · {history.settlement_event_count} eventos{history.truncated ? ' · amostra limitada' : ''}<br />{historyFonte === 'relay' ? 'Fila Supabase do motor · heartbeat 15s' : 'Restaurado do SQLite · não ao vivo'}</small>{historyFonte === 'local' && <small className="v7-pnl">{(() => { const hoje = new Date(); hoje.setHours(0, 0, 0, 0); const ms = hoje.getTime(); const ops = history.operations.filter((r: any) => typeof r.profit === 'number' && typeof r.decided_at === 'number' && r.decided_at * 1000 >= ms); const soma = ops.reduce((a: number, r: any) => a + r.profit, 0); return `Resultado hipotético do dia: ${soma >= 0 ? '+' : ''}${soma.toFixed(2)} USD · parada automática não exposta nesta API`; })()}</small>}{historyFonte === 'relay' && <small className="v7-pnl">Lucro real da corretora quando publicado pelo motor; ausente = indisponível, nunca estimado.</small>}</> : <><div className="v7-history-empty"><span>◷</span><b>Histórico indisponível</b><p>Fonte local não configurada ou sem conexão. Nenhum resultado é inventado.</p></div><small>Configure a pasta dedicada do host.<br />Não usa votos para inferir WIN/LOSS.</small></>}</aside>
       <BalanceCurve ops={curveOps} saldoAtual={saldo} />
-      <div className="v7-lat-dir">{ehRelay && data?.desempenho ? (() => { const d: any = data.desempenho; const pct = (x: unknown) => typeof x === 'number' ? `${(100 * x).toFixed(1)}%` : '-'; const be = d.curva?.breakeven; const pts: number[] = Array.isArray(d.curva?.pontos) ? d.curva.pontos : []; const pr = d.placar_real || {}; return <article className="v7-desempenho v7-glass"><h2>▲ DESEMPENHO</h2><p><small>Por conta (DEMO e REAL separados; legado fora do critério): </small>{Object.entries(d.por_conta || {}).map(([c, v]: [string, any]) => <span className="v7-motivo" key={c}>{c} · N={v?.n ?? 0} · acerto {pct(v?.acerto)} </span>)}</p><p><small>Curva de aprendizado (janela de {d.curva?.janela} ops; break-even {pct(be)}): </small>{pts.length > 0 ? <svg width="240" height="48" role="img" aria-label="curva de aprendizado"><polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={pts.map((v, i) => `${(i * 240 / Math.max(pts.length - 1, 1)).toFixed(1)},${(48 - 48 * Math.min(Math.max(v, 0), 1)).toFixed(1)}`).join(' ')} />{typeof be === 'number' ? <line x1="0" x2="240" y1={48 - 48 * be} y2={48 - 48 * be} stroke="currentColor" strokeDasharray="3 3" /> : null}</svg> : <span className="v7-motivo">ainda sem {d.curva?.janela} operações liquidadas</span>}</p><p><small>Calibração (confiança prevista x acerto real): </small>{(d.calibracao || []).map((b: any, i: number) => <span className="v7-motivo" key={i}>{b.faixa?.[0]?.toFixed?.(1)}-{b.faixa?.[1]?.toFixed?.(1)} · N={b.n} · prevista {pct(b.conf_media)} · real {pct(b.acerto)} </span>)}</p><p><small>Critério do REAL: </small><span className="v7-motivo">{pr.ops ?? 0}/{pr.meta ?? 200} operações da versão final</span><span className="v7-motivo">lucro {pr.lucro_positivo ? 'sim' : 'não'}</span><span className="v7-motivo">{pr.pares_acima ?? 0}/{pr.pares_total ?? 25} pares acima do break-even</span></p>{d.alerta_queda?.alerta ? <p role="alert"><strong>ATENÇÃO: acerto da janela abaixo do break-even por 3 dias seguidos.</strong> <small>Só aviso, nada é bloqueado.</small></p> : null}</article>; })() : null}{ehRelay && data?.acerto_direcional ? (() => { const a: any = data.acerto_direcional; const t: any = a.total || {}; const pct = (x: unknown) => typeof x === 'number' ? `${(100 * x).toFixed(1)}%` : '-'; const ic = Array.isArray(t.wilson95) ? t.wilson95 : null; return <article className="v7-acerto v7-glass"><h2>◎ ACERTO DIRECIONAL (sinais do painel)</h2><p><small>Sinais avaliados: </small>{t.sinais ?? 0}<small> · com vela: </small>{t.n ?? 0}<small> · acertos: </small>{t.acertos ?? 0}<small> · taxa: </small>{pct(t.taxa)}{ic && typeof ic[0] == 'number' && typeof ic[1] == 'number' ? <small> · IC95 {pct(ic[0])}-{pct(ic[1])}</small> : null}{typeof t.sem_candle === 'number' && t.sem_candle > 0 ? <small> · sem vela: {t.sem_candle}</small> : null}</p><small>{a.aviso}</small></article>; })() : null}{ehRelay && data?.aprendizado ? <article className="v7-aprendizado v7-glass"><h2>✦ O QUE APRENDEU</h2>{data.aprendizado.features ? <p><small>Pesos por indicador (Kairo): </small>{Object.entries(data.aprendizado.features).map(([k, v]: [string, unknown]) => <span className="v7-motivo" key={k}>{k} {Number(v).toFixed(2)} </span>)}</p> : null}{data.aprendizado.priors_base ? <p><small>Base histórica M15 · hora atual: </small>{Object.entries(data.aprendizado.priors_base).map(([par, m]: [string, unknown]) => <span className="v7-motivo" key={par}>{String(par).replace('frx', '')} · {Object.entries(m as Record<string, number>).map(([k, v]) => `${k} ${(100 * Number(v)).toFixed(0)}%`).join(', ')} </span>)}</p> : null}{data.aprendizado.vol_fatores ? <p><small>Calibração de volatilidade (reduz o score do par no ranking): </small>{Object.entries(data.aprendizado.vol_fatores).map(([par, v]: [string, unknown]) => <span className="v7-motivo" key={par}>{String(par).replace('frx', '')} ×{Number(v).toFixed(2)} </span>)}</p> : null}{data.aprendizado.anti_overfit ? <p><small>Anti-overfit (encolhe o peso para 1.0 quando o recente diverge do histórico): </small>{(data.aprendizado.anti_overfit.encolhidos || []).length === 0 ? <span className="v7-motivo">não agiu em nenhum peso</span> : (data.aprendizado.anti_overfit.encolhidos || []).map((e: any) => <span className="v7-motivo" key={e.feature}>{String(e.feature)} {Number(e.w_antes).toFixed(2)}→{Number(e.w_depois).toFixed(2)} (z {Number(e.z).toFixed(1)}) </span>)}</p> : null}<small>Taxa histórica não é garantia. Pesos começam neutros e só mudam com operações reais.</small></article> : null}</div>
+      <div className="v7-lat-dir">{ehRelay && data?.desempenho ? (() => { const d: any = data.desempenho; const pct = (x: unknown) => typeof x === 'number' ? `${(100 * x).toFixed(1)}%` : '-'; const be = d.curva?.breakeven; const pts: number[] = Array.isArray(d.curva?.pontos) ? d.curva.pontos : []; const pr = d.placar_real || {}; return <article className="v7-desempenho v7-glass"><h2>▲ DESEMPENHO</h2><p><small>Por conta (DEMO e REAL separados; legado fora do critério): </small>{Object.entries(d.por_conta || {}).map(([c, v]: [string, any]) => <span className="v7-motivo" key={c}>{c} · N={v?.n ?? 0} · acerto {pct(v?.acerto)} </span>)}</p><p><small>Curva de aprendizado (janela de {d.curva?.janela} ops; break-even {pct(be)}): </small>{pts.length > 0 ? <svg width="240" height="48" role="img" aria-label="curva de aprendizado"><polyline fill="none" stroke="currentColor" strokeWidth="1.5" points={pts.map((v, i) => `${(i * 240 / Math.max(pts.length - 1, 1)).toFixed(1)},${(48 - 48 * Math.min(Math.max(v, 0), 1)).toFixed(1)}`).join(' ')} />{typeof be === 'number' ? <line x1="0" x2="240" y1={48 - 48 * be} y2={48 - 48 * be} stroke="currentColor" strokeDasharray="3 3" /> : null}</svg> : <span className="v7-motivo">ainda sem {d.curva?.janela} operações liquidadas</span>}</p><p><small>Calibração (confiança prevista x acerto real): </small>{(d.calibracao || []).map((b: any, i: number) => <span className="v7-motivo" key={i}>{b.faixa?.[0]?.toFixed?.(1)}-{b.faixa?.[1]?.toFixed?.(1)} · N={b.n} · prevista {pct(b.conf_media)} · real {pct(b.acerto)} </span>)}</p><p><small>Critério do REAL: </small><span className="v7-motivo">{pr.ops ?? 0}/{pr.meta ?? 200} operações da versão final</span><span className="v7-motivo">lucro {pr.lucro_positivo ? 'sim' : 'não'}</span><span className="v7-motivo">{pr.pares_acima ?? 0}/{pr.pares_total ?? 25} pares acima do break-even</span></p>{d.alerta_queda?.alerta ? <p role="alert"><strong>ATENÇÃO: acerto da janela abaixo do break-even por 3 dias seguidos.</strong> <small>Só aviso, nada é bloqueado.</small></p> : null}</article>; })() : null}{ehRelay && data?.acerto_direcional ? (() => { const a: any = data.acerto_direcional; const t: any = a.total || {}; const pct = (x: unknown) => typeof x === 'number' ? `${(100 * x).toFixed(1)}%` : '-'; const ic = Array.isArray(t.wilson95) ? t.wilson95 : null; return <article className="v7-acerto v7-glass"><h2>◎ ACERTO DIRECIONAL (sinais do painel)</h2><p><small>Sinais avaliados: </small>{t.sinais ?? 0}<small> · com vela: </small>{t.n ?? 0}<small> · acertos: </small>{t.acertos ?? 0}<small> · taxa: </small>{pct(t.taxa)}{ic && typeof ic[0] == 'number' && typeof ic[1] == 'number' ? <small> · IC95 {pct(ic[0])}-{pct(ic[1])}</small> : null}{typeof t.sem_candle === 'number' && t.sem_candle > 0 ? <small> · sem vela: {t.sem_candle}</small> : null}</p><small>{a.aviso}</small></article>; })() : null}{ehRelay && data?.aprendizado ? <article className="v7-aprendizado v7-glass"><h2>✦ O QUE APRENDEU</h2>{data.aprendizado.features ? <p><small>Pesos por indicador (Kairo): </small>{Object.entries(data.aprendizado.features).map(([k, v]: [string, unknown]) => <span className="v7-motivo" key={k}>{k} {Number(v).toFixed(2)} </span>)}</p> : null}{data.aprendizado.priors_base ? <p><small>Base histórica M15 · hora atual: </small>{Object.entries(data.aprendizado.priors_base).map(([par, m]: [string, unknown]) => <span className="v7-motivo" key={par}>{String(par).replace('frx', '')} · {Object.entries(m as Record<string, number>).map(([k, v]) => `${k} ${(100 * Number(v)).toFixed(0)}%`).join(', ')} </span>)}</p> : null}{data.aprendizado.vol_fatores ? <p><small>Calibração de volatilidade (reduz o score do par no ranking): </small>{Object.entries(data.aprendizado.vol_fatores).map(([par, v]: [string, unknown]) => <span className="v7-motivo" key={par}>{String(par).replace('frx', '')} ×{Number(v).toFixed(2)} </span>)}</p> : null}{data.aprendizado.anti_overfit ? <p><small>Anti-overfit (encolhe o peso para 1.0 quando o recente diverge do histórico): </small>{(data.aprendizado.anti_overfit.encolhidos || []).length === 0 ? <span className="v7-motivo">não agiu em nenhum peso</span> : (data.aprendizado.anti_overfit.encolhidos || []).map((e: any) => <span className="v7-motivo" key={e.feature}>{String(e.feature)} {Number(e.w_antes).toFixed(2)}→{Number(e.w_depois).toFixed(2)} (z {Number(e.z).toFixed(1)}) </span>)}</p> : null}<small>Taxa histórica não é garantia. Pesos começam neutros e só mudam com operações reais.</small></article> : null}{ehRelay && data?.latencia ? (() => { const l: any = data.latencia; const seg = (x: unknown) => typeof x === 'number' ? `${x.toFixed(2).replace('.', ',')} s` : '-'; const preco = (x: unknown) => typeof x === 'number' ? x.toFixed(5).replace('.', ',') : '-'; const linha = (rotulo: string, e: any, fmt: (x: unknown) => string) => e ? <p><small>{rotulo} · N={e.n} · p50 {fmt(e.p50)} · p95 {fmt(e.p95)} · média {fmt(e.media)}</small></p> : <p><small>{rotulo} · sem dado</small></p>; const t: any = l.total; return <article className="v7-latencia v7-glass"><h2>◷ LATÊNCIA DO CAMINHO DE COMPRA</h2><p><small>Janela de {l.janela_ops} operação(ões) DEMO · sinal → preenchimento.{l.janela_ops === 0 ? ' Ainda sem operações liquidadas.' : ''}</small></p>{linha('Borda → intenção', l.por_etapa?.borda_intencao_s, seg)}{linha('Intenção → preenchimento', l.por_etapa?.intencao_preenchimento_s, seg)}{linha('Slippage de preço', l.por_etapa?.slippage_preco, preco)}{t ? <p><strong>Total:</strong> <small>N={t.n} · p50 {seg(t.p50)} · p95 {seg(t.p95)} · média {seg(t.media)}</small></p> : <p><small>Total · sem dado</small></p>}{l.alerta === true ? <p role="alert"><strong>ATENÇÃO: p95 total acima de {seg(l.alerta_p95_total_s)}.</strong> <small>Só aviso, nada é bloqueado.</small></p> : l.alerta === false ? <p><small>p95 total dentro do limite ({seg(l.alerta_p95_total_s)}).</small></p> : <p><small>Alerta de p95 total sem dado.</small></p>}<small>Borda → intenção tem precisão de ~1 s (p50 abaixo de 1 s é impreciso, não é fracasso). Nunca entra no aprendizado.</small></article>; })() : null}{ehRelay && data?.calibracao_estabilidade ? (() => { const c: any = data.calibracao_estabilidade; const pct = (x: unknown) => typeof x === 'number' ? `${(100 * x).toFixed(1).replace('.', ',')}%` : '-'; return <article className="v7-calibracao v7-glass"><h2>✓ CALIBRAÇÃO · ESTABILIDADE</h2><p><small>Veredito (item 12): </small><strong>{c.estavel ? 'ESTÁVEL' : 'INSTÁVEL'}</strong><small> · N={c.n} operações DEMO liquidadas</small></p><p><small>Desvio split-half: </small>{c.desvio_split_half === null ? <small>não aplicável (amostra menor que 200)</small> : <small>{pct(c.desvio_split_half)}</small>}<small> · Desvio medidor: </small>{c.desvio_medidor === null ? <small>sem faixa qualificada</small> : <small>{pct(c.desvio_medidor)}</small>}<small> · tolerância 10,0%</small></p><small>Telemetria (regra 20 — sombra): não muda decisão, stake ou gate. Estável = desvio do medidor e do split-half dentro de 10,0%.</small></article>; })() : null}{ehRelay && data?.saude_fontes ? (() => { const s: any = data.saude_fontes; const entradas = Object.entries(s); const conta = (e: string) => entradas.filter(([, v]: [string, any]) => v?.estado === e).length; const idade = (x: unknown) => typeof x === 'number' ? `${Math.round(x)} s` : '-'; const hora = (x: unknown) => typeof x === 'number' ? new Date(x * 1000).toLocaleTimeString('pt-BR') : '-'; return <article className="v7-saude-fontes v7-glass"><h2>✚ SAÚDE DAS FONTES</h2><p><small>OK {conta('OK')} · ATENÇÃO {conta('ATENCAO')} · FALHA {conta('FALHA')} · sem registro {conta('SEM_REGISTRO')}</small></p>{entradas.map(([f, v]: [string, any]) => <p key={f}><small>{f} · {v?.estado ?? '-'} · idade {idade(v?.idade_s)} · último OK {hora(v?.ultimo_ok)}{v?.erro ? ` · ${v.erro}` : ''}</small></p>)}<small>Só leitura, nunca bloqueia entrada. Ausência de registro nunca vira viva nem caída.</small></article>; })() : null}</div>
       <div className="v7-lat-esq">{ehRelay ? (() => { const b: any = data?.backtest; const pct = (x: unknown) => typeof x === 'number' ? `${(100 * x).toFixed(1)}%` : '-'; const rodando = b?.estado === 'rodando'; const r: any = b?.estado === 'ok' ? b.resultado : null; const linhas = (o: any) => Object.entries(o || {}).map(([k, v]: [string, any]) => <tr key={k}><td>{String(k).replace('frx', '')}</td><td>{v?.n ?? 0}</td><td>{pct(v?.acerto)}</td><td>{pct(v?.breakeven)}</td><td>{typeof v?.pnl === 'number' ? v.pnl.toFixed(2) : '-'}</td><td>{v?.acima === null || v?.acima === undefined ? '-' : v.acima ? 'acima' : 'abaixo'}</td></tr>); const tab = (titulo: string, o: any) => <table className="v7-bt-tabela"><caption>{titulo}</caption><thead><tr><th>chave</th><th>N</th><th>acerto</th><th>break-even</th><th>P&amp;L (US$)</th><th></th></tr></thead><tbody>{linhas(o)}</tbody></table>; return <article className="v7-backtest v7-glass"><h2>⟲ BACKTEST (M15, somente leitura)</h2><p><label><input type="checkbox" checked={btGrafico} onChange={(e) => setBtGrafico(e.target.checked)} disabled={btBusy || rodando} /> Incluir estudo de gráfico (mais lento)</label> <button type="button" onClick={rodarBacktest} disabled={btBusy || rodando}>Rodar backtest</button> {btMsg ? <small>{btMsg}</small> : null}</p>{rodando ? <p role="status"><small>{b.fase === 'coleta' ? 'Baixando velas M15 (leitura pública)…' : `Simulando ${b.feito ?? 0}/${b.total ?? 25}${b.par ? ` · ${String(b.par).replace('frx', '')}` : ''}`}</small><progress max={b.total ?? 25} value={b.feito ?? 0} /></p> : null}{b?.estado === 'erro' ? <p role="alert"><small>O backtest falhou ({String(b.erro || 'erro')}). Tente de novo.</small></p> : null}{r ? <div><p><strong>Total:</strong> N={r.total?.n} · acerto {pct(r.total?.acerto)} · break-even {pct(r.total?.breakeven)} · P&amp;L US$ {typeof r.total?.pnl === 'number' ? r.total.pnl.toFixed(2) : '-'}</p>{tab('Por par', r.par)}{tab('Por hora (BRT)', r.hora)}{tab('Por direção', r.direcao)}{Array.isArray(r.payout_padrao) && r.payout_padrao.length > 0 ? <p role="alert"><small>AVISO: payout {String(r.payout_padrao_valor)} usado só como último recurso em {r.payout_padrao.map((s: string) => s.replace('frx', '')).join(', ')} (sem payout do seletor nem registrado).</small></p> : null}{Array.isArray(r.coleta_falhou) && r.coleta_falhou.length > 0 ? <p><small>Sem velas: {r.coleta_falhou.map((s: string) => s.replace('frx', '')).join(', ')}.</small></p> : null}<small>{r.aviso} Gráfico: {r.grafico ? 'ligado' : 'desligado'}. Nunca entra no aprendizado.</small></div> : null}</article>; })() : null}</div>
       <article className="v7-noticias v7-glass"><h2>◉ NOTÍCIAS · FUMI + CALENDÁRIO</h2><strong className={fumiObs ? 'positive' : 'warning'}>{fumiObs ? `Fumi: ${fumi.direction || 'sem direção'} · ${percentCfg(fumi.confidence)}` : 'aguardando dados'}</strong><p>Calendário (Tokei): {tokeiObs ? (data?.tokei.block_new_entries ? 'BLOQUEADO' : 'LIVRE NA OBSERVAÇÃO') : 'aguardando leitura'}{tokeiObs ? ` · ${reasonsCfg[data?.tokei.reason_code || ''] || 'Sem leitura de calendário/mercado'}` : ''}{tokeiVolta ? ` · ${tokeiVolta}` : ''}</p><small>Notícias de alto impacto travam entradas 15 min antes e 30 min depois.<br />Os títulos entram na decisão do agente.</small></article>
       <p>Breakeven do par: {placarPar.winrate !== null && placarPar.breakeven !== null ? `acerto ${(100 * placarPar.winrate).toFixed(1)}% · alvo ${(100 * placarPar.breakeven).toFixed(1)}%` : 'sem dado'} · Breakeven total: {placarTotal.winrate !== null && placarTotal.breakeven !== null ? `acerto ${(100 * placarTotal.winrate).toFixed(1)}% · alvo ${(100 * placarTotal.breakeven).toFixed(1)}%` : 'sem dado'}</p>
+    </div>
+  </>;
+}
+
+// item 2 (recortes par/hora/direcao/agente, #253): leitura do relatorio
+// que o relay ja publica dentro de acerto_direcional (cache de 60 s);
+// sem recortes, a secao some (nunca inventa numero). Hora em UTC;
+// win = profit > 0; soma por agente != total (um sinal pode ter varios
+// aprovadores e o paper nao tem atribuicao por agente). Mesmo
+// fetch/adapter do painel principal; sem endpoint novo.
+export function RecortesSection() {
+  const [recortes, setRecortes] = useState<RecortesRelatorio | null>(null);
+  const [aviso, setAviso] = useState('');
+  useEffect(() => {
+    let disposed = false;
+    async function refresh() {
+      try {
+        const r = await fetch('/api/forex/relay/status', { cache: 'no-store' });
+        if (!r.ok) return;
+        const sj = await r.json();
+        const v = adaptRelayStatus(sj, [], 'frxEURUSD', Date.now() / 1000);
+        if (!disposed && v) {
+          setRecortes(v.acerto_direcional?.recortes ?? null);
+          setAviso(typeof v.acerto_direcional?.aviso === 'string' ? v.acerto_direcional.aviso : '');
+        }
+      } catch { /* sem dado do relay */ }
+    }
+    refresh();
+    const id = setInterval(() => { if (!document.hidden) refresh(); }, 10000);
+    return () => { disposed = true; clearInterval(id); };
+  }, []);
+  if (!recortes) return null;
+  const resumo = recortes.resumo;
+  const usd = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(2)}`;
+  const tabela = (titulo: string, coluna: string, linhas: Array<[string, RecorteBalde]>, rotulo: (k: string) => string) => (
+    <div>
+      <p><small>{titulo}</small></p>
+      {linhas.length === 0
+        ? <p><small>sem dados</small></p>
+        : <table>
+            <thead><tr><th>{coluna}</th><th>n</th><th>wins</th><th>losses</th><th>acerto</th><th>EV (US$)</th></tr></thead>
+            <tbody>{linhas.map(([k, b]) => <tr key={k}><td>{rotulo(k)}</td><td>{b.n}</td><td>{b.wins}</td><td>{b.losses}</td><td>{percentCfg(b.win_rate)}</td><td>{usd(b.ev)}</td></tr>)}</tbody>
+          </table>}
+    </div>
+  );
+  const rotuloChavePar = (k: string) => (FOREX_PARES.includes(k as any) ? rotuloPar(k) : k);
+  return <>
+    <div className="v7-cfg-sub"><h3>Recortes de acerto (item 2)</h3><p>Acerto por par, hora (UTC), direção e agente — operações liquidadas.</p></div>
+    <div className="v7-cfg-secao">
+      <article className="v7-recortes v7-glass">
+        <h2>◈ RECORTES DE ACERTO</h2>
+        <p><small>Operações liquidadas: </small>{resumo.operacoes}<small> · wins: </small>{resumo.wins}<small> · losses: </small>{resumo.losses}<small> · acerto: </small>{percentCfg(resumo.win_rate)}<small> · EV: US$ </small>{usd(resumo.ev)}<small> · P&amp;L: US$ </small>{usd(resumo.profit_total)}</p>
+        {resumo.origens ? <p><small>{Object.entries(resumo.origens).map(([k, v]) => `${k}=${v}`).join(' · ')}{typeof resumo.ignoradas === 'number' ? ` · ignoradas=${resumo.ignoradas}` : ''}{typeof resumo.sem_agente === 'number' ? ` · sem agente=${resumo.sem_agente}` : ''}</small></p> : null}
+        {tabela('Por par', 'Par', Object.entries(recortes.por_par), rotuloChavePar)}
+        {tabela('Por hora (UTC)', 'Hora', Object.entries(recortes.por_hora), (k) => `${k}h`)}
+        {tabela('Por direção', 'Direção', Object.entries(recortes.por_direcao), (k) => k)}
+        {tabela('Por agente', 'Agente', Object.entries(recortes.por_agente), (k) => k)}
+        {recortes.notas.map((n, i) => <p key={i}><small>{n}</small></p>)}
+        {aviso ? <p><small>{aviso}</small></p> : null}
+      </article>
     </div>
   </>;
 }
@@ -1021,6 +1133,52 @@ export function DiagnosticoSection() {
       <SaudeAviso />
       <div className="v7-diag-grid"><MarketCards /></div>
       <ErrosAba />
+    </div>
+  </>;
+}
+
+// assistente (sugestao registrada 09/12, PR #276): parse invalido por
+// provedor/modelo na cadeia de noticias (analyst_news). Mesma fonte da
+// aba Erros (/api/forex/relay/erros <- odt_erros, drenado do
+// invalid-responses.jsonl pelo relay). Cada linha conta 1 resposta
+// invalida de 1 provedor/modelo — o total NAO e o n de votos
+// invalid_parse (a cadeia tenta a rota seguinte antes de desistir).
+// Some quando nao ha nenhuma linha da cadeia; sem dado, mostra
+// indisponivel em vez de inventar zero.
+export function InvalidParseSection() {
+  const [grupos, setGrupos] = useState<InvalidParseContagem[] | null>(null);
+  useEffect(() => {
+    let morto = false;
+    async function carrega() {
+      try {
+        const r = await fetch('/api/forex/relay/erros?limit=200', { cache: 'no-store' });
+        if (!r.ok) throw new Error('unavailable');
+        const rows = await r.json();
+        if (!morto) setGrupos(agregaInvalidParse(rows));
+      } catch {
+        if (!morto) setGrupos(null);
+      }
+    }
+    carrega();
+    const t = setInterval(() => { if (!document.hidden) carrega(); }, 30000);
+    return () => { morto = true; clearInterval(t); };
+  }, []);
+  if (grupos !== null && grupos.length === 0) return null;
+  const total = (grupos || []).reduce((s, g) => s + g.contagem, 0);
+  return <>
+    <div className="v7-cfg-sub"><h3>Parse inválido por provedor/modelo</h3><p>Respostas inválidas da cadeia de notícias (analyst_news) por provedor/modelo — qual chave erra mais, para reordenar a cadeia por confiabilidade medida.</p></div>
+    <div className="v7-cfg-secao">
+      {grupos === null
+        ? <p>fonte de erros indisponível neste painel</p>
+        : <div className="v7-erros-painel">
+            <table><thead><tr><th>Provedor/modelo</th><th>Qtd</th><th>Último</th></tr></thead>
+              <tbody>{grupos.map((g) => (
+                <tr key={g.modelo}>
+                  <td>{g.modelo}</td><td>{g.contagem}</td>
+                  <td>{g.ultimo_ts === null ? '-' : new Date(g.ultimo_ts * 1000).toLocaleString('pt-BR')}</td>
+                </tr>))}</tbody></table>
+            <p>{total} resposta(s) inválida(s) no período. Cadeia: groq gpt-oss-20b → gpt-oss-120b → gemini-3.5-flash-lite → openrouter lightning.</p>
+          </div>}
     </div>
   </>;
 }

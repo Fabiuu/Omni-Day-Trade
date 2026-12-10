@@ -291,3 +291,70 @@ def prova_sem_compra(portfolio_raw,profit_raw,*,portfolio_request_id,profit_requ
         profit_table_sha256=hashlib.sha256(profit_raw if type(profit_raw) is bytes else profit_raw.encode()).hexdigest())
     if n_ab or n_pt:return manual('contrato_candidato_na_janela',evidence=ev)
     return dict(status='no_buy_proven',no_buy_proven=True,retry_buy=False,motivo='sem_contrato_nas_duas_leituras',evidence=ev)
+
+
+def analisa_boot_pendente(portfolio_raw,profit_raw,*,portfolio_request_id,profit_request_id,
+                          reserved_ms,observed_ms):
+    """Boot-reconcile (ordem do dono 14:24:37): analisa as leituras READ-ONLY
+    (portfolio + profit_table) para uma linha 'intent' pendente
+    (contract_id NULL — crash no meio do slot ou chave legada ':decision:'
+    da migracao 1.0.0->1.1.0). Mesma disciplina da prova_sem_compra:
+    envelopes correlacionados, shapes estritos, janela
+    [reserved-10s, reserved+30s], prazo minimo de 15 min, NUNCA adivinhar
+    entre varios candidatos. 0 candidatos nas duas leituras ->
+    'boot_sem_contrato'; EXATAMENTE 1 candidato, na profit_table, com os
+    campos estritos de venda -> 'boot_settled' com o contract_id da prova;
+    qualquer outra forma -> 'manual_review' (fail-closed)."""
+    import hashlib
+    for value,name in ((portfolio_request_id,'portfolio_request_id'),(profit_request_id,'profit_request_id'),
+            (reserved_ms,'reserved_ms'),(observed_ms,'observed_ms')):_integer(value,name)
+    def manual(motivo,**extra):
+        return dict(status='manual_review',no_buy_proven=False,retry_buy=False,motivo=motivo,**extra)
+    if observed_ms-reserved_ms<900000:return manual('leitura_antes_do_prazo')
+    lo,hi=reserved_ms-10000,reserved_ms+30000
+    try:
+        carteira=_envelope(portfolio_raw,dict(portfolio=1,req_id=portfolio_request_id),'portfolio')
+        tabela=_envelope(profit_raw,dict(profit_table=1,date_from=reserved_ms//1000-60,limit=500,
+            offset=0,sort='DESC',req_id=profit_request_id),'profit_table')
+    except (ValueError,TypeError):
+        return manual('resposta_invalida_ou_indisponivel')
+    abertos=carteira.get('contracts')
+    linhas=tabela.get('transactions');total=tabela.get('count')
+    if type(abertos) is not list or any(type(r) is not dict for r in abertos):return manual('portfolio_shape')
+    if (type(linhas) is not list or any(type(r) is not dict for r in linhas)
+            or type(total) is not int or total<len(linhas) or total>500 or len(linhas)>500):
+        return manual('profit_table_shape_ou_paginacao')
+    def na_janela(r,campos):
+        for campo in campos:
+            t=r.get(campo)
+            if type(t) is int and not isinstance(t,bool):return lo<=t*1000<=hi
+        return True  # sem horario legivel: nao da para excluir
+    cand_ab=[r for r in abertos if na_janela(r,('purchase_time','date_start'))]
+    cand_pt=[r for r in linhas if na_janela(r,('purchase_time',))]
+    ev=dict(reserved_ms=reserved_ms,observed_ms=observed_ms,janela_ms=[lo,hi],
+        portfolio_contratos=len(abertos),profit_table_linhas=len(linhas),profit_table_count=total,
+        candidatos_portfolio=len(cand_ab),candidatos_profit_table=len(cand_pt),
+        portfolio_sha256=hashlib.sha256(portfolio_raw if type(portfolio_raw) is bytes else portfolio_raw.encode()).hexdigest(),
+        profit_table_sha256=hashlib.sha256(profit_raw if type(profit_raw) is bytes else profit_raw.encode()).hexdigest())
+    if len(cand_ab)+len(cand_pt)>1:return manual('candidato_ambiguo_na_janela',evidence=ev)
+    if cand_ab:return manual('contrato_aberto_na_janela',evidence=ev)
+    if not cand_pt:return dict(status='boot_sem_contrato',motivo='boot_sem_contrato_nas_duas_leituras',
+        retry_buy=False,evidence=ev)
+    r=cand_pt[0]
+    try:
+        cid=_integer(r.get('contract_id'),'contract_id')
+        tx=_integer(r.get('transaction_id'),'transaction_id')
+        buy=_amount(r.get('buy_price'));sell=_amount(r.get('sell_price'))
+        purchase=_integer(r.get('purchase_time'),'purchase_time')
+        sold=_integer(r.get('sell_time'),'sell_time')
+    except (ValueError,TypeError):
+        return manual('candidato_sem_campos_estritos',evidence=ev)
+    if sell<0 or not (purchase+890<=sold and sold*1000<=observed_ms+10000):
+        return manual('candidato_timing_invalido',evidence=ev)
+    with localcontext() as ctx:
+        ctx.prec=400;profit=sell-buy
+    ev['contract_id']=cid
+    return dict(status='boot_settled',motivo='boot_contrato_liquidado',retry_buy=False,
+        contract_id=cid,transaction_id=tx,profit=profit,buy_price=buy,sell_price=sell,
+        purchase_time=purchase,sell_time=sold,
+        result='WIN' if profit>0 else 'LOSS' if profit<0 else 'TIE',evidence=ev)

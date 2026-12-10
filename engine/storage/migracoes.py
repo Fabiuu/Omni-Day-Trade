@@ -51,10 +51,24 @@ def _v2_episodio_flags(conn: sqlite3.Connection) -> None:
     conn.execute(EPISODIO_FLAGS_DDL)
 
 
+def _v3_abstain_votes(conn: sqlite3.Connection) -> None:
+    """Issue #270 (decisão registrada 09/12): ABSTAIN no SQLite — colunas
+    opcionais abstain (INTEGER) e abstain_reason (TEXT) em votes, default
+    NULL (compat: bancos antigos e INSERTs antigos seguem valendo; NULL
+    NUNCA significa voto contra — approve=0 continua sendo o "contra").
+    Idempotente: PRAGMA table_info antes de cada ADD COLUMN."""
+    cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
+    if 'abstain' not in cols:
+        conn.execute('ALTER TABLE votes ADD COLUMN abstain INTEGER')
+    if 'abstain_reason' not in cols:
+        conn.execute('ALTER TABLE votes ADD COLUMN abstain_reason TEXT')
+
+
 # (versao_alvo, passo). Ordem estrita, versoes consecutivas a partir de 1.
 MIGRACOES: List[Tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _v1_baseline),
     (2, _v2_episodio_flags),
+    (3, _v3_abstain_votes),
 ]
 
 

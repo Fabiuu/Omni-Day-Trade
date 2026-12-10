@@ -19,9 +19,12 @@ de fim de semana do forex (regra estrita em `_buraco_fim_de_semana`);
 qualquer outro buraco e erro.
 
 Fail-closed: qualquer falha de rede ou resposta invalida e erro claro;
-NUNCA se inventa candle. Arquivo local invalido tambem e erro, nunca
-ignorado em silencio. O ultimo candle da pagina mais recente e
-descartado (incompleto, como o motor faz com `rows[:-1]`).
+NUNCA se inventa candle. Erro transitorio de conexao (handshake
+rejeitado com HTTP 429, rede, timeout) e retentado por pagina com
+backoff (o nightly morre em ~1 min se a primeira conexao for
+rejeitada); erro de dados nunca e retentado. Arquivo local invalido
+tambem e erro, nunca ignorado em silencio. O ultimo candle da pagina
+mais recente e descartado (incompleto, como o motor faz com `rows[:-1]`).
 
 FORA por desenho: agentes LLM, Atlas e TimeMachine. Nunca escreve em
 agents-memory, nunca alimenta aprendizado, nunca toca no motor.
@@ -39,6 +42,7 @@ import time
 from pathlib import Path
 
 from websockets.asyncio.client import connect
+from websockets.exceptions import InvalidStatus
 
 from engine.backtest.job import PARES_25
 
@@ -195,6 +199,38 @@ async def _pagina(ws, symbol, end, count):
     return out
 
 
+# Retry de conexao por pagina: o handshake do WebSocket publico e
+# rejeitado com HTTP 429 quando o IP de saida do Actions esta saturado.
+TENTATIVAS_PAGINA = 3  # 1 tentativa + 2 retries
+ESPERA_RETRY_S = (20.0, 40.0)  # espera antes do retry 1 e do retry 2
+
+
+def _erro_transitorio(exc):
+    """True se a falha e de conexao e vale retry (handshake rejeitado,
+    rede, timeout). ValueError (dados/validacao) nunca e transitorio."""
+    return isinstance(exc, (InvalidStatus, OSError, asyncio.TimeoutError))
+
+
+async def _pagina_com_retry(conectar, symbol, fim, count):
+    """Uma pagina do ticks_history com retry de erro transitorio.
+
+    Cada tentativa abre uma conexao nova (o handshake pode ser rejeitado
+    com 429). Esgotadas as tentativas, a excecao sobe (fail-closed)."""
+    ultimo = None
+    for tentativa in range(TENTATIVAS_PAGINA):
+        try:
+            async with conectar(WS_URL, open_timeout=25, close_timeout=5,
+                                max_size=4194304) as ws:
+                return await _pagina(ws, symbol, fim, count)
+        except Exception as exc:
+            if not _erro_transitorio(exc):
+                raise
+            ultimo = exc
+            if tentativa < TENTATIVAS_PAGINA - 1:
+                await asyncio.sleep(ESPERA_RETRY_S[tentativa])
+    raise ultimo
+
+
 async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
                     count=COUNT_MAX, conectar=None, agora=None):
     """Baixa 6 meses de M15 de um par, pagina pra tras, e grava local.
@@ -219,9 +255,7 @@ async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
     limite = None
     max_paginas = (dias * 86400) // (GRANULARIDADE_S * 100) + 2
     for _ in range(max_paginas):
-        async with conectar(WS_URL, open_timeout=25, close_timeout=5,
-                            max_size=4194304) as ws:
-            pagina = await _pagina(ws, symbol, fim, count)
+        pagina = await _pagina_com_retry(conectar, symbol, fim, count)
         if primeira and fim == 'latest':
             pagina = pagina[:-1]  # ultimo candle incompleto, como o motor
         primeira = False

@@ -7,6 +7,19 @@ import type { ReinicioStatus } from './modo-real';
 import { validarReinicio } from './modo-real';
 
 export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null; reason_code: string | null };
+// item 2 (recortes par/hora/direcao/agente, #253): balde e relatorio
+// de analysis/medicao.py::gerar_relatorio, publicados pelo relay
+// dentro de acerto_direcional; ausente = secao escondida.
+export type RecorteBalde = { n: number; wins: number; losses: number; profit_total: number; win_rate: number; ev: number };
+export type RecortesRelatorio = {
+  schema_version?: number;
+  resumo: { operacoes: number; wins: number; losses: number; profit_total: number; win_rate: number; ev: number; origens?: Record<string, number>; ignoradas?: number; sem_agente?: number };
+  por_par: Record<string, RecorteBalde>;
+  por_hora: Record<string, RecorteBalde>;
+  por_direcao: Record<string, RecorteBalde>;
+  por_agente: Record<string, RecorteBalde>;
+  notas: string[];
+};
 export type RelayStatusAdaptado = {
   schema_version: number; symbol: string; conta: string | null; status: string;
   age_s: number | null; execution_allowed: boolean; source: string;
@@ -27,6 +40,11 @@ export type RelayStatusAdaptado = {
   // heartbeat; ausente = null (a UI rotula "sem dado do relay").
   estado_robo: string | null;
   halt_reason: string | null;
+  // Estado de rede do launcher (chave ADITIVA, publicada pelo relay
+  // quando o launcher grava 'rede'/'rede_desde' no state.json);
+  // ausente = null (a UI nao mostra o aviso, nunca inventa queda).
+  rede: string | null;
+  rede_desde: number | null;
   conta_demo_autenticada: boolean | null;
   contrato_aberto: Record<string, unknown> | null;
   contrato_aberto_informado: boolean;
@@ -62,12 +80,31 @@ export type RelayStatusAdaptado = {
   // A5 (o dono, 1o update): medidor de acerto direcional dos sinais do
   // painel (somente leitura); ausente = null (a UI nao mostra a secao,
   // nunca inventa numero). 'aviso' ('nao prova vantagem') e obrigatorio.
-  acerto_direcional: { total: Record<string, unknown>; aviso: string } | null;
+  // item 2 (#253): 'recortes' opcional, sanitizado a parte; ausente ou
+  // deformado = secao de recortes escondida (total+aviso intactos).
+  acerto_direcional: { total: Record<string, unknown>; aviso: string; recortes?: RecortesRelatorio } | null;
   // item 16 (fase 2): exposicao por moeda das ordens abertas DEMO,
   // publicada pelo relay (chave ADITIVA 'exposicao_moeda'); ausente ou
   // invalida = null (a UI nao mostra a secao, nunca inventa numero).
   // Mapa vazio {} = sem exposicao aberta (a UI mostra 'sem exposicao').
   exposicao_moeda: Record<string, number> | null;
+  // item 13 (rev4, fase A): latencia do caminho de compra (p50/p95 por
+  // etapa + total), publicada pelo relay (chave ADITIVA 'latencia',
+  // coluna jsonb em odt_status); ausente ou invalida = null (a UI nao
+  // mostra a secao, nunca inventa numero).
+  latencia: LatenciaRelatorio | null;
+  // item 12: veredito da estabilidade da calibracao confianca x
+  // acerto (split-half + medidor), publicada pelo relay (chave
+  // ADITIVA 'calibracao_estabilidade', coluna jsonb em odt_status);
+  // ausente ou invalida = null (a UI nao mostra a secao, nunca
+  // inventa numero).
+  calibracao_estabilidade: CalibracaoEstabilidade | null;
+  // item 36 (registro): saude das fontes de dados/noticias (feed,
+  // payout, dxy, llm, news, calendario, vix, sp500, ...), publicada
+  // pelo relay (chave ADITIVA 'saude_fontes',
+  // engine/data/saude_fontes.py::avalia + ultimo_ok_de); ausente ou
+  // invalida = null (a UI nao mostra a secao, nunca inventa estado).
+  saude_fontes: SaudeFontes | null;
   // item 6: estado do backtest sob demanda; ausente = null.
   backtest: Record<string, unknown> | null;
   aprendizado: {
@@ -92,6 +129,159 @@ const ROSTER: Array<[string, string, string]> = [
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+// item 2 (#253): sanitiza os recortes do relatorio
+// (analysis/medicao.py::gerar_relatorio). Resumo invalido ou corte
+// deformado = recortes descartados (total+aviso seguem intactos);
+// balde invalido = descartado so ele; notas que nao sao strings sao
+// descartadas. Nunca inventa numero.
+function validarRecortes(v: unknown): RecortesRelatorio | null {
+  if (!isRecord(v)) return null;
+  const num = (x: unknown): number | null => typeof x === 'number' && Number.isFinite(x) ? x : null;
+  const inteiro = (x: unknown): number | null => { const n = num(x); return n !== null && Number.isInteger(n) && n >= 0 ? n : null; };
+  const taxa = (x: unknown): number | null => { const n = num(x); return n !== null && n >= 0 && n <= 1 ? n : null; };
+  const r = v.resumo;
+  if (!isRecord(r)) return null;
+  const operacoes = inteiro(r.operacoes); const wins = inteiro(r.wins); const losses = inteiro(r.losses);
+  const profit = num(r.profit_total); const winRate = taxa(r.win_rate); const ev = num(r.ev);
+  if (operacoes === null || wins === null || losses === null || profit === null || winRate === null || ev === null) return null;
+  const resumo: RecortesRelatorio['resumo'] = { operacoes, wins, losses, profit_total: profit, win_rate: winRate, ev };
+  if (isRecord(r.origens)) {
+    const o: Record<string, number> = {};
+    for (const [k, x] of Object.entries(r.origens)) { const n = inteiro(x); if (n !== null) o[k] = n; }
+    resumo.origens = o;
+  }
+  const ign = inteiro(r.ignoradas); if (ign !== null) resumo.ignoradas = ign;
+  const sem = inteiro(r.sem_agente); if (sem !== null) resumo.sem_agente = sem;
+  const corte = (x: unknown): Record<string, RecorteBalde> | null => {
+    if (!isRecord(x)) return null;
+    const out: Record<string, RecorteBalde> = {};
+    for (const [k, b] of Object.entries(x)) {
+      if (!isRecord(b)) continue;
+      const n = inteiro(b.n); const w = inteiro(b.wins); const l = inteiro(b.losses);
+      const p = num(b.profit_total); const t = taxa(b.win_rate); const e = num(b.ev);
+      if (n === null || w === null || l === null || p === null || t === null || e === null) continue;
+      out[k] = { n, wins: w, losses: l, profit_total: p, win_rate: t, ev: e };
+    }
+    return out;
+  };
+  const porPar = corte(v.por_par); const porHora = corte(v.por_hora);
+  const porDirecao = corte(v.por_direcao); const porAgente = corte(v.por_agente);
+  if (porPar === null || porHora === null || porDirecao === null || porAgente === null) return null;
+  const notas = Array.isArray(v.notas) ? v.notas.filter((x): x is string => typeof x === 'string') : [];
+  const rel: RecortesRelatorio = { resumo, por_par: porPar, por_hora: porHora, por_direcao: porDirecao, por_agente: porAgente, notas };
+  const sv = num(v.schema_version); if (sv !== null) rel.schema_version = sv;
+  return rel;
+}
+
+// item 13 (rev4, fase A): sanitiza a latencia do caminho de compra
+// (engine/data/latencia_medicao.py::resumo, publicada pelo relay na
+// chave ADITIVA 'latencia', coluna jsonb em odt_status). p50/p95 por
+// etapa (borda->intencao, intencao->preenchimento, slippage) + total
+// sinal->preenchimento, nas ultimas janela_ops ops DEMO. Ausente ou
+// deformado = null (a UI esconde a secao, nunca inventa numero).
+// Etapa nula = sem medida valida na janela (a UI mostra 'sem dado').
+// Numeros finitos (negativo permitido — slippage e borda podem ser
+// negativos); n/janela_ops: inteiros >= 0.
+export type LatenciaEtapa = { n: number; media: number; p50: number; p95: number; min: number; max: number };
+export type LatenciaRelatorio = {
+  janela_ops: number;
+  por_etapa: { borda_intencao_s: LatenciaEtapa | null; intencao_preenchimento_s: LatenciaEtapa | null; slippage_preco: LatenciaEtapa | null };
+  total: LatenciaEtapa | null;
+  alerta_p95_total_s: number;
+  alerta: boolean | null;
+  conta: string | null;
+};
+export function validarLatencia(v: unknown): LatenciaRelatorio | null {
+  if (!isRecord(v)) return null;
+  const num = (x: unknown): number | null => typeof x === 'number' && Number.isFinite(x) ? x : null;
+  const inteiro = (x: unknown): number | null => { const n = num(x); return n !== null && Number.isInteger(n) && n >= 0 ? n : null; };
+  // undefined = presente mas deformado (rejeita tudo); null = ausente (sem dado).
+  const etapa = (x: unknown): LatenciaEtapa | null | undefined => {
+    if (x === null || x === undefined) return null;
+    if (!isRecord(x)) return undefined;
+    const n = inteiro(x.n); const media = num(x.media); const p50 = num(x.p50);
+    const p95 = num(x.p95); const min = num(x.min); const max = num(x.max);
+    if (n === null || media === null || p50 === null || p95 === null || min === null || max === null) return undefined;
+    return { n, media, p50, p95, min, max };
+  };
+  const janela = inteiro(v.janela_ops);
+  if (janela === null) return null;
+  if (!isRecord(v.por_etapa)) return null;
+  const borda = etapa(v.por_etapa.borda_intencao_s);
+  const preench = etapa(v.por_etapa.intencao_preenchimento_s);
+  const slip = etapa(v.por_etapa.slippage_preco);
+  if (borda === undefined || preench === undefined || slip === undefined) return null;
+  const tot = etapa(v.total);
+  if (tot === undefined) return null;
+  const limiar = num(v.alerta_p95_total_s);
+  if (limiar === null || limiar <= 0) return null;
+  const alerta = v.alerta === null || v.alerta === undefined ? null : typeof v.alerta === 'boolean' ? v.alerta : undefined;
+  if (alerta === undefined) return null;
+  const conta = typeof v.conta === 'string' && v.conta.length > 0 ? v.conta : null;
+  return { janela_ops: janela, por_etapa: { borda_intencao_s: borda, intencao_preenchimento_s: preench, slippage_preco: slip }, total: tot, alerta_p95_total_s: limiar, alerta, conta };
+}
+
+// item 12: sanitiza o veredito da estabilidade da calibracao
+// confianca x acerto (engine/data/calibracao_estabilidade.py::
+// valida_calibracao, publicada pelo relay na chave ADITIVA
+// 'calibracao_estabilidade', coluna jsonb em odt_status).
+// {estavel, desvio_split_half, desvio_medidor, n}. Ausente ou
+// deformado = null (a UI esconde a secao, nunca inventa numero).
+// Desvio null = sem dado (split-half nao se aplica com n < 200;
+// medidor sem faixa qualificada). Desvios sao |diferenca| de
+// valores em [0, 1]; n: inteiro >= 0.
+export type CalibracaoEstabilidade = {
+  estavel: boolean;
+  desvio_split_half: number | null;
+  desvio_medidor: number | null;
+  n: number;
+};
+export function validarCalibracaoEstabilidade(v: unknown): CalibracaoEstabilidade | null {
+  if (!isRecord(v)) return null;
+  if (typeof v.estavel !== 'boolean') return null;
+  const desvio = (x: unknown): number | null | undefined => {
+    if (x === null) return null;
+    if (typeof x !== 'number' || !Number.isFinite(x) || x < 0 || x > 1) return undefined;
+    return x;
+  };
+  const split = desvio(v.desvio_split_half);
+  const medidor = desvio(v.desvio_medidor);
+  if (split === undefined || medidor === undefined) return null;
+  const n = typeof v.n === 'number' && Number.isFinite(v.n) && Number.isInteger(v.n) && v.n >= 0 ? v.n : null;
+  if (n === null) return null;
+  return { estavel: v.estavel, desvio_split_half: split, desvio_medidor: medidor, n };
+}
+
+// item 36 (registro): sanitiza a saude das fontes de dados/noticias
+// (engine/data/saude_fontes.py::avalia + ultimo_ok_de, publicada pelo
+// relay na chave ADITIVA 'saude_fontes'). Por fonte: estado em
+// OK/ATENCAO/FALHA/SEM_REGISTRO, idade_s (s desde a ultima leitura),
+// erro sanitizado (<= 64) e ultimo_ok (epoch do ultimo OK). Ausente,
+// vazio ou sem fonte valida = null (a UI esconde a secao, nunca
+// inventa estado). Fonte deformada = descartada so ela; campo
+// deformado = null so ele; as validas seguem intactas. Teto de 64
+// fontes (o relay publica 24 em FONTES_PAINEL).
+export type SaudeFonteEstado = 'OK' | 'ATENCAO' | 'FALHA' | 'SEM_REGISTRO';
+export type SaudeFonte = { estado: SaudeFonteEstado; idade_s: number | null; erro: string | null; ultimo_ok: number | null };
+export type SaudeFontes = Record<string, SaudeFonte>;
+const SAUDE_FONTE_ESTADOS: ReadonlySet<string> = new Set(['OK', 'ATENCAO', 'FALHA', 'SEM_REGISTRO']);
+export function validarSaudeFontes(v: unknown): SaudeFontes | null {
+  if (!isRecord(v)) return null;
+  const out: SaudeFontes = {};
+  for (const [k, f] of Object.entries(v)) {
+    if (Object.keys(out).length >= 64) break;
+    if (!/^[a-z][a-z0-9_]{0,31}$/.test(k)) continue;
+    if (!isRecord(f)) continue;
+    const estado = typeof f.estado === 'string' && SAUDE_FONTE_ESTADOS.has(f.estado) ? (f.estado as SaudeFonteEstado) : null;
+    if (estado === null) continue;
+    const idade = typeof f.idade_s === 'number' && Number.isFinite(f.idade_s) && f.idade_s >= 0 ? f.idade_s : null;
+    const erro = typeof f.erro === 'string' && f.erro.length > 0 ? f.erro.slice(0, 64) : null;
+    const ultimo = typeof f.ultimo_ok === 'number' && Number.isFinite(f.ultimo_ok) && Number.isInteger(f.ultimo_ok) && f.ultimo_ok > 0 ? f.ultimo_ok : null;
+    out[k] = { estado, idade_s: idade, erro, ultimo_ok: ultimo };
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 function votosDoTrade(row: unknown): Record<string, unknown> | null {
@@ -204,6 +394,11 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     saldo_demo_ts: typeof statusRow.saldo_demo_ts === 'number' && Number.isFinite(statusRow.saldo_demo_ts) ? statusRow.saldo_demo_ts : null,
     estado_robo: estadoRobo,
     halt_reason: typeof statusRow.halt_reason === 'string' && /^[a-z_]{1,80}$/.test(statusRow.halt_reason) ? statusRow.halt_reason : null,
+    // Estado de rede do launcher: so a mensagem exata passa (qualquer
+    // outra string = null); rede_desde = epoch numerico > 0 (floor, o
+    // launcher grava float); ausente/invalido = null (sem aviso).
+    rede: statusRow.rede === 'sem rede, tentando de novo' ? statusRow.rede : null,
+    rede_desde: typeof statusRow.rede_desde === 'number' && Number.isFinite(statusRow.rede_desde) && statusRow.rede_desde > 0 ? Math.floor(statusRow.rede_desde) : null,
     conta_demo_autenticada: autenticada,
     contrato_aberto: contratoAberto,
     contrato_aberto_informado: statusRow.estado_robo !== undefined && Object.prototype.hasOwnProperty.call(statusRow, 'contrato_aberto'),
@@ -237,11 +432,22 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     desempenho: isRecord(statusRow.desempenho) ? statusRow.desempenho : null,
     // A5: passthrough sanitizado; total record + aviso string obrigatorios,
     // qualquer desvio = null (nunca exibe numero sem o aviso).
-    acerto_direcional: (() => { const a = statusRow.acerto_direcional; if (!isRecord(a) || !isRecord(a.total) || typeof a.aviso !== 'string' || a.aviso.length === 0) return null; return { total: a.total, aviso: a.aviso }; })(),
+    // item 2: 'recortes' e opcional e sanitizado a parte (validarRecortes);
+    // deformado = descartado so ele, total+aviso seguem intactos.
+    acerto_direcional: (() => { const a = statusRow.acerto_direcional; if (!isRecord(a) || !isRecord(a.total) || typeof a.aviso !== 'string' || a.aviso.length === 0) return null; const rec = validarRecortes(a.recortes); return rec ? { total: a.total, aviso: a.aviso, recortes: rec } : { total: a.total, aviso: a.aviso }; })(),
     // item 16 (fase 2): passthrough sanitizado do mapa de exposicao por
     // moeda; so moedas (3 letras) com inteiro finito, entrada invalida
     // descartada; ausente/invalido = null, mapa vazio = {} (sem exposicao).
     exposicao_moeda: (() => { const e = statusRow.exposicao_moeda; if (!isRecord(e)) return null; const out: Record<string, number> = {}; for (const [k, v] of Object.entries(e)) { if (!/^[A-Z]{3}$/.test(k)) continue; if (typeof v !== 'number' || !Number.isFinite(v) || !Number.isInteger(v)) continue; out[k] = v; } return out; })(),
+    // item 13 (rev4, fase A): passthrough sanitizado da latencia do
+    // caminho de compra; ausente/deformado = null (nunca inventa).
+    latencia: validarLatencia(statusRow.latencia),
+    // item 12: passthrough sanitizado do veredito da estabilidade
+    // da calibracao; ausente/deformado = null (nunca inventa).
+    calibracao_estabilidade: validarCalibracaoEstabilidade(statusRow.calibracao_estabilidade),
+    // item 36 (registro): passthrough sanitizado da saude das fontes;
+    // ausente/deformado = null (nunca inventa estado).
+    saude_fontes: validarSaudeFontes(statusRow.saude_fontes),
     backtest: isRecord(statusRow.backtest) ? statusRow.backtest : null,
     aprendizado: (() => {
       const ap = statusRow.aprendizado;
@@ -300,6 +506,19 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
       return out;
     })(),
   };
+}
+
+// Estado de rede do launcher no painel. rede: mensagem exata do
+// launcher ('sem rede, tentando de novo') ou null (sem dado);
+// redeDesde: epoch do inicio da queda ou null. semRede so com a
+// mensagem exata; haSegundos = segundos desde a queda (0 se o epoch
+// esta no futuro), null sem epoch. Funcao pura (testavel); a UI
+// formata o texto.
+export const REDE_MSG = 'sem rede, tentando de novo';
+export function redeEstado(rede: string | null | undefined, redeDesde: number | null | undefined, agoraS: number): { semRede: boolean; desde: number | null; haSegundos: number | null } {
+  const semRede = rede === REDE_MSG;
+  const desde = semRede && typeof redeDesde === 'number' && Number.isFinite(redeDesde) && redeDesde > 0 ? Math.floor(redeDesde) : null;
+  return { semRede, desde, haSegundos: desde !== null ? Math.max(0, Math.floor(agoraS) - desde) : null };
 }
 
 // item 9: estado derivado da celula LIMITE DIARIO do painel.
