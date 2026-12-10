@@ -4,8 +4,22 @@
 // engine/storage/halt_status.py and the panel adapter enforces in
 // lib/relay-painel.ts: lowercase + underscore, <= 80 chars). Anything
 // else keeps the fallback below and never leaks.
-export function haltView(estado: string | null | undefined, reason: unknown) {
+// Ordem 10/12 01:09 EST: alem do rotulo amigavel, o banner mostra o
+// motivo CRU do relay (campo `code`) e o horario da ultima publicacao do
+// status (campo `hora`, do heartbeat_ts_epoch). O relay nao publica
+// timestamp do HALT, entao o horario e a ultima atualizacao do status,
+// nunca o inicio do HALT inventado. Ausente/invalido = null (omite, nunca
+// quebra). Nada aqui toca rede/rede_desde (PR #312 da Instinct).
+export function formatHoraHalt(epochS: unknown): string | null {
+  if (typeof epochS !== 'number' || !Number.isFinite(epochS) || epochS <= 0) return null;
+  const d = new Date(epochS * 1000);
+  if (Number.isNaN(d.getTime())) return null;
+  return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+export function haltView(estado: string | null | undefined, reason: unknown, tsEpoch?: unknown) {
   if (estado !== 'halt') return null;
+  const code = typeof reason === 'string' && /^[a-z_]{1,80}$/.test(reason) ? reason : null;
+  const hora = formatHoraHalt(tsEpoch);
   const known: Record<string, [string, string]> = {
     rc_manual_review: ['Uma operação precisa de conferência.', 'Confira os contratos na corretora e o diário antes de reiniciar.'],
     intents_manual_review: ['Existe uma reserva de operação sem desfecho confirmado.', 'Confira na corretora se houve compra. Só depois resolva a pendência e reinicie.'],
@@ -13,18 +27,20 @@ export function haltView(estado: string | null | undefined, reason: unknown) {
     porta_ocupada: ['Uma porta necessária já está em uso.', 'Confira o processo que usa a porta. Não encerre processos desconhecidos.'],
   };
   const row = typeof reason === 'string' ? known[reason] : undefined;
-  if (row) return { cause: row[0], next: row[1],
+  if (row) return { cause: row[0], next: row[1], code, hora,
     note: 'RETOMAR não limpa HALT. Nenhuma compra nova até a revisão.' };
   // bug 1 do painel: o motivo detalhado (ex.: crash_sem_motivo) chegava
   // do relay em halt_reason mas caia no fallback 'indisponível' por nao
   // estar no vocabulario acima. Codigo valido fora do vocabulario =
   // mostra o proprio codigo, nunca 'indisponível'.
-  if (typeof reason === 'string' && /^[a-z_]{1,80}$/.test(reason)) {
-    return { cause: 'Motivo detalhado: ' + reason,
+  if (code !== null) {
+    return { cause: 'Motivo detalhado: ' + code,
       next: 'Confira os erros do motor. Corrija a causa antes de reiniciar.',
+      code, hora,
       note: 'RETOMAR não limpa HALT. Nenhuma compra nova até a revisão.' };
   }
   return { cause: 'O motor parou por segurança. Motivo detalhado indisponível.',
     next: 'Confira os erros do motor. Corrija a causa antes de reiniciar.',
+    code, hora,
     note: 'RETOMAR não limpa HALT. Nenhuma compra nova até a revisão.' };
 }
