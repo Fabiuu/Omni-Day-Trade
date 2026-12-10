@@ -6,13 +6,24 @@ time.monotonic REAL (default) e o guarda de idade do proposal
 SEGUNDOS REAIS no meio do relogio fake: sob carga do CI o dispatch
 paralelo da borda morria (1 compra em vez de 2, buy_at=[1000800.0]).
 
-Repro DETERMINISTICA (sem xfail): atraso REAL de 5s entre a cotacao e
-o consume/dispatch — sem o pino do monotonic fake no harness a compra
-morre; com o pino (fix no _run_opcao_b) o atraso real e invisivel e as
+Repro DETERMINISTICA (sem xfail): atraso entre a cotacao e o
+consume/dispatch — sem o pino do monotonic fake no harness a compra
+morre; com o pino (fix no _run_opcao_b) o atraso e invisivel e as
 2 compras da borda saem.
+
+Atraso INJETADO deterministico (decisão registrada): trabalho de CPU
+bounded (~60ms, SEM sleep) no caminho da cotacao. O bloco real de 5s
+congelava o event loop: timers REAIS (ex.: receipt 0.5s) disparavam
+no freeze e a fase do interleave main/settle variava com a carga do
+xdist. E o sell default do POC (base+900) deixava o contrato 805
+liquidavel NA janela fake [E+900, E+905): na iteracao vermelha (1/30)
+um poll de settle caia na janela, o desfecho 'settled' ganhava o
+desempate final e o run saia rc 0 em vez de 4. O cenario declara
+"run sai com os contratos ainda abertos", entao os DOIS contratos
+ganham sell_time alem do STOP (E+1900): sem poll liquidavel antes do
+STOP, o desfecho nao depende mais da ordem de scheduling.
 """
 import importlib.util
-import time
 from pathlib import Path
 
 import pytest
@@ -49,15 +60,19 @@ def _item8_multi_par_off(monkeypatch):
 @pytest.mark.asyncio
 async def test_atraso_real_na_cotacao_nao_mata_compra_da_borda(
         tmp_path, monkeypatch, capsys):
-    # 5s REAIS de atraso no caminho da cotacao (simula o CI sob carga).
-    # O cenario roda em relogio fake: o atraso real NAO pode estourar o
-    # guarda de idade do proposal nem mudar o resultado da borda.
-    atraso = {'total': 0.0}
+    # Atraso injetado deterministico: spin de CPU bounded, SEM sleep —
+    # ocupa o caminho da cotacao sem congelar o loop por segundos
+    # reais (timers reais nao disparam) e sem avancar o relogio fake.
+    atraso = {'total': 0}
+    ATRASO_SPIN = 400000
 
     async def _lenta(impl, self, *, symbol, direction):
         r = await impl(self, symbol=symbol, direction=direction)
-        time.sleep(5.0)  # bloqueia o loop em TEMPO REAL (carga do CI)
-        atraso['total'] += 5.0
+        _acc = 0
+        for _i in range(ATRASO_SPIN):
+            _acc += _i * _i
+        assert _acc > 0
+        atraso['total'] += 1
         return r
 
     for nome in ('_prepare_reservation_quote',
@@ -69,13 +84,39 @@ async def test_atraso_real_na_cotacao_nao_mata_compra_da_borda(
                                 direction=direction)
 
         monkeypatch.setattr(readonly_mod.DemoReadOnlySession, nome, wrapper)
-    tarde = {804: dict(sell_time=E + 1900)}
+    # os DOIS contratos seguem ABERTOS alem do STOP (ver docstring).
+    tarde = {804: dict(sell_time=E + 1900), 805: dict(sell_time=E + 1900)}
     code, buy_at, out = await fx._run_opcao_b(
         tmp_path, monkeypatch, capsys, feeds=_feeds(),
         rx_schedule=_rx_ate(E, E2),
         bar_schedule=((E2 - 33, E + 780),),
         poc_overrides=tarde, stop_at_clock=E2 + 5,
         extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
-    assert atraso['total'] > 0, 'o atraso real nao entrou no caminho'
+    assert atraso['total'] > 0, 'o atraso injetado nao entrou no caminho'
+    assert code == 4, out
+    assert len(buy_at) == 2, buy_at
+
+
+@pytest.mark.asyncio
+async def test_settle_poll_na_janela_nao_liquida_antes_do_stop(
+        tmp_path, monkeypatch, capsys):
+    # Anti-regressao da corrida (iter vermelha da sonda, seed=37):
+    # FORCA polls do settle com o contrato 805 JA VENCIDO (due em
+    # E+900) ANTES do STOP — janela larga [E+900, E+960) (60s fake;
+    # a janela original de 5s nao garante slot do settle: a main
+    # atravessa em rajada). SETTLE_POLL_S=1 => varios polls na janela
+    # em QUALQUER seed: a corrida vira condicao estrutural. Com os 2
+    # contratos abertos alem do STOP (sell_time E+1900), nenhum poll
+    # liquida: desfecho stopped_by_owner (rc 4) — a corrida ACABOU.
+    # Controle negativo (805 no default base+900) liquida na janela e
+    # sai rc 0, como na iteracao vermelha.
+    monkeypatch.setattr(runner, 'SETTLE_POLL_S', 1)
+    tarde = {804: dict(sell_time=E + 1900), 805: dict(sell_time=E + 1900)}
+    code, buy_at, out = await fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds=_feeds(),
+        rx_schedule=_rx_ate(E, E2),
+        bar_schedule=((E2 - 33, E + 780),),
+        poc_overrides=tarde, stop_at_clock=E2 + 60,
+        extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
     assert code == 4, out
     assert len(buy_at) == 2, buy_at
