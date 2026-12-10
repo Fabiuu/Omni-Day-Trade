@@ -112,3 +112,203 @@ def test_verified_scope_asset_class_isolation(store, symbol, asset_class, accept
     assert linked2 == []
 
 
+
+
+def test_contrato_noturno_datas_pareamento_troca_e_ausencia():
+    from engine.agents.memory_runtime import build_nightly_contract
+
+    start, end, cutoff = 1796774400, 1796860800, 1796864400
+    active = dict(id='cerebro-atual', treinado_desde=start, treinado_ate=end,
+                  dados_ate=cutoff, hash='interno', versao_anterior='interna')
+    arms = dict(nova=dict(versao='cerebro-nova', acuracia=0.40, n=20,
+                          retorno_liquido_por_stake=0.2),
+                atual=dict(versao='cerebro-atual', acuracia=0.60, n=20,
+                           retorno_liquido_por_stake=-0.1))
+    proof = dict(data=cutoff, status='melhor', cobertura=0.5, estabilidade=0.13, **arms)
+    no_data = build_nightly_contract(environment='demo')
+    assert no_data == {'cerebro_troca': {'status': 'sem_dados'}, 'licoes': []}
+    no_switch = build_nightly_contract(environment='demo', active=active, proof=proof,
+                                      switch={'status': 'sem_troca'})
+    assert no_switch['cerebro_troca'] == {'status': 'sem_troca'}
+    assert no_switch['cerebro_versao'] == dict(id='cerebro-atual', treinado_desde=start,
+                                              treinado_ate=end, dados_ate=cutoff)
+    assert no_switch['cerebro_prova'] == proof
+    history = dict(versao='cerebro-atual', data=cutoff)
+    for status in ('trocou', 'sem_troca', 'rollback', 'sem_dados'):
+        switch = dict(status=status, ultima_troca=history)
+        out = build_nightly_contract(environment='demo', switch=switch)
+        assert out['cerebro_troca'] == switch
+    insufficient = dict(data=cutoff, status='amostra_insuficiente', cobertura=0,
+                        estabilidade=None, **{key: dict(versao=arm['versao'],
+                            acuracia=None, n=0, retorno_liquido_por_stake=None)
+                            for key, arm in arms.items()})
+    assert build_nightly_contract(environment='demo', proof=insufficient)[
+        'cerebro_prova'] == insufficient
+    with pytest.raises(ValueError, match='proof_return_status'):
+        build_nightly_contract(environment='demo', proof=dict(proof, status='pior'))
+    with pytest.raises(ValueError, match='paired_cases'):
+        build_nightly_contract(environment='demo', proof=dict(proof, atual=dict(arms['atual'], n=19)))
+    with pytest.raises(ValueError, match='training_period'):
+        build_nightly_contract(environment='demo', active=dict(active, treinado_desde=end+1))
+    with pytest.raises(ValueError, match='utc_epoch'):
+        build_nightly_contract(environment='demo', active=dict(active, treinado_desde=True))
+    with pytest.raises(ValueError, match='without_history'):
+        build_nightly_contract(environment='demo', switch={'status': 'trocou'})
+    with pytest.raises(ValueError, match='demo_only'):
+        build_nightly_contract(environment='real')
+
+
+def test_contrato_noturno_licoes_criacao_utc_ordenacao_limite_e_privacidade():
+    from contextlib import closing
+    from datetime import date, timedelta
+
+    from engine.agents.memory_runtime import build_nightly_contract
+    from engine.data.agent_learning import texto_reflexao_demonstrada
+
+    text = texto_reflexao_demonstrada(dict(result='win', direction='CALL',
+                                          agent_kind='control'))
+    stamp = [1796950000]
+    with closing(sqlite3.connect(':memory:')) as conn:
+        ledger = MemoryLedger(conn, clock=lambda: stamp[0])
+        original = stamp[0]
+        for i in range(25):
+            day = (date(2026, 11, 1) + timedelta(days=i)).isoformat()
+            ledger.record_nightly_lesson(trade_id='op:77', agent='favor', lesson_date=day,
+                                        text=text, environment='demo')
+            stamp[0] += 1
+        ledger.record_nightly_lesson(trade_id='op:77', agent='favor', lesson_date='2026-11-25',
+                                    text=text, environment='demo')  # replay não atualiza criação
+        ledger.record_nightly_lesson(trade_id='op:77', agent='favor', lesson_date='2026-11-26',
+                                    text='texto não permitido de origem externa', environment='demo')
+        ledger.record_nightly_lesson(trade_id='op:80', agent='favor', lesson_date='2026-11-26',
+                                    text=text, environment='demo')
+        conn.execute('UPDATE nightly_lessons SET created_ts=NULL WHERE trade_id=? AND lesson_date=?',
+                     ('op:77', '2026-11-24'))
+        rows = build_nightly_contract(environment='demo', ledger=ledger, trade_id='op:77')['licoes']
+        assert len(rows) == 20
+        assert [r['data'] for r in rows] == [original + i for i in (24, *range(22, 3, -1))]
+        assert all(r == {'agente': 'favor', 'data': r['data'], 'texto': text} for r in rows)
+        assert build_nightly_contract(environment='demo', ledger=ledger, trade_id='op:79')['licoes'] == []
+
+
+def test_treino_noturno_sombra_corte_conta_repetibilidade_e_artefato():
+    from contextlib import closing
+
+    from engine.agents.memory_runtime import (fit_nightly_demo_shadow,
+                                              nightly_demo_training_rows,
+                                              validate_nightly_shadow_artifact)
+
+    clock = [1796900000]
+    with closing(sqlite3.connect(':memory:')) as conn:
+        ledger = MemoryLedger(conn, clock=lambda: clock[0])
+        base = clock[0] + 10
+
+        def sample(op, ref, dt, known, *, won, proof=True, late_snapshot=False):
+            scope = dict(broker='deriv', product='options', contract_family='rise_fall',
+                         asset_class='forex', symbol='frxEURUSD', environment='demo',
+                         duration_s=900, granularity_s=60, provenance_class='demo_analysis')
+            clock[0] = dt + (950 if late_snapshot else 1)
+            ledger.bind_operation_account(operation_id=op, account_ref=ref, environment='demo')
+            ledger.capture_decision(operation_id=op, scope=scope, decided_ts=dt,
+                snapshot=dict(symbol='frxEURUSD', direction='CALL', duration_s=900,
+                              granularity_s=60, indicators={'rsi_14': 45 if won else 50},
+                              role_readings={'entry_timer': {'ok': True}}),
+                votes=[dict(agent_id='favor', status='available', direction='CALL', confidence=0.8),
+                       dict(agent_id='contra', status='abstain')])
+            clock[0] = known
+            closed = dt + 900
+            facts = dict(won=won, epoch_close=closed, profit=0.72 if won else -1.0,
+                         currency='USD', payout=1.72, amount=1.0)
+            evidence = (ledger.record_verified_outcome(account_id=ref, contract_id=int(op),
+                        event_kind='settlement', payload=dict(facts, signal_id=op))
+                        if proof else 'not_verified')
+            ledger.link_operation_outcome(operation_id=op, payload=dict(facts, evidence=evidence))
+
+        sample('1', 'fixture-a', base, base+901, won=True)
+        sample('2', 'fixture-a', base+100, base+1001, won=False)
+        sample('3', 'fixture-b', base+200, base+1101, won=False)
+        sample('4', 'fixture-a', base+300, base+1210, won=True)
+        sample('5', 'fixture-a', base+200, base+1101, won=True, proof=False)
+        sample('6', 'fixture-a', base+150, base+1101, won=True, late_snapshot=True)
+        opts = dict(environment='demo', account_ref='fixture-a', as_of=base+1200)
+        rows = nightly_demo_training_rows(ledger, **opts)
+        assert [(r[0], r[2]) for r in rows] == [(base, 1), (base+100, 0)]
+        assert len(rows[0][1]) == len(rows[1][1]) and rows[0][1] != rows[1][1]
+        early = dict(opts, as_of=base+950)
+        assert fit_nightly_demo_shadow(ledger, **early) == {'status': 'sem_dados', 'n': 1}
+        result = fit_nightly_demo_shadow(ledger, **opts)
+        assert result == fit_nightly_demo_shadow(ledger, **opts)
+        assert result['status'] == 'sombra' and result['n'] == 2
+        assert validate_nightly_shadow_artifact(result)
+        with pytest.raises(ValueError, match='artifact_digest'):
+            validate_nightly_shadow_artifact(dict(result, vies=result['vies'] + 1))
+        with pytest.raises(ValueError, match='feature_shape'):
+            validate_nightly_shadow_artifact(dict(result, coeficientes=[]))
+        with pytest.raises(ValueError, match='demo_only'):
+            nightly_demo_training_rows(ledger, **dict(opts, environment='real'))
+
+
+def test_treino_noturno_runner_outbox_vinculada_sem_backdate(tmp_path):
+    import hashlib
+    from contextlib import closing
+
+    from engine.agents.memory_runtime import fit_nightly_runner_demo_shadow
+    from engine.application.forex_demo_terminal import DDL
+    from engine.execution.executor import INTENT_TABLE_SQL
+    from test_v22x36f_learning import _loja, _rec
+
+    ref = 'dot-' + 'a' * 32
+    other = 'dot-' + 'b' * 32
+    now = 1796957000
+    records = []
+    with closing(sqlite3.connect(':memory:')) as conn:
+        conn.execute(DDL)
+        conn.execute(INTENT_TABLE_SQL)
+        conn.executescript('''CREATE TABLE signals(id, symbol, epoch, conta);
+            CREATE TABLE decisions(id, signal_id, direction, payout, duration_s, stake, conta, approved);
+            CREATE TABLE engine_state(key, value);
+            INSERT INTO engine_state VALUES ('cut_epoch_signal_id', '0');''')
+        for cid, outcome, owner, valid in ((31, 'win', ref, True), (32, 'loss', ref, True),
+                                          (33, 'win', other, True), (34, 'loss', ref, False)):
+            dt = now - 1800 + cid
+            key, sym = f'fixture-{cid}', 'frxEURUSD'
+            status, profit = ('WIN', '0.72') if outcome == 'win' else ('LOSS', '-1')
+            st = dict(contract_id=cid, transaction_id=cid+10, account_ref=owner, buy_price='1',
+                      sell_price='1.72' if outcome == 'win' else '0', profit=profit,
+                      purchase_time=dt+1, sell_time=dt+901, status=status,
+                      source='Deriv_proposal_open_contract')
+            digest = hashlib.sha256(json.dumps(st, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+            body = dict(environment='demo', settlement_digest=digest, settlement=st,
+                        intent_key=key, decision_id=cid, signal_id=cid, symbol=sym, direction='CALL')
+            if not valid:
+                body['settlement']['profit'] = '-0.1'  # digest não confere
+            conn.execute('INSERT INTO signals VALUES (?,?,?,?)', (cid, sym, dt, 'DEMO'))
+            conn.execute('INSERT INTO decisions VALUES (?,?,?,?,?,?,?,?)',
+                         (cid, cid, 'CALL', 1.72, 900, 1.0, 'DEMO', 1))
+            conn.execute('INSERT INTO order_intents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                         (key, f'{owner}:forex:{sym}', cid, key, 1.0, dt * 1000, 'settled', cid,
+                          None, profit, {'WIN': 'won', 'LOSS': 'lost'}[status], st['sell_time'], digest))
+            conn.execute('INSERT INTO forex_demo_terminal_outbox VALUES (?,?,?,?)', (key,cid,digest,json.dumps(body)))
+            rec = _rec(cid, 'favor', 'CALL', 'CALL', outcome, settled=dt+901)
+            rec.update(decided_at=dt, profit=float(profit), cycle_id=f'{sym}:{dt-900}:{dt}',
+                       indicators={'rsi_14': 40 + cid})
+            records.append(rec)
+            records.append(dict(rec, memory_id=f'op:{cid}:entry_timer', indicators=None,
+                                agent='entry_timer', agent_kind='control', vote=None, control={'ok': True}))
+        assert conn.execute('SELECT COUNT(*) FROM forex_demo_terminal_outbox').fetchone()[0] == 4
+        raiz = _loja(tmp_path, records)
+        trace = []
+        conn.set_trace_callback(trace.append)
+        artifact = fit_nightly_runner_demo_shadow(conn, raiz, environment='demo', account_ref=ref,
+                                                  clock=iter((now, now+1)).__next__)
+        assert artifact['status'] == 'sombra' and artifact['n'] == 2
+        assert artifact['dados_ate'] == now+1
+        assert all(stmt.lstrip().startswith('SELECT') for stmt in trace)
+        before = fit_nightly_runner_demo_shadow(conn, raiz, environment='demo', account_ref=ref,
+                                                clock=lambda: now - 1800)
+        assert before == {'status': 'sem_dados', 'n': 0}
+        conn.set_trace_callback(None)
+        conn.execute("UPDATE engine_state SET value='31'")
+        cut = fit_nightly_runner_demo_shadow(conn, raiz, environment='demo', account_ref=ref,
+                                             clock=lambda: now)
+        assert cut == {'status': 'sem_dados', 'n': 1}
