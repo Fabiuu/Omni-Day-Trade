@@ -47,6 +47,15 @@ export function lerVolExtremaSombra(prefs: unknown): boolean {
   return v === true;
 }
 
+// Diz se o corpo de preferencias TRAZ a chave (mesmo com valor false).
+// Diferente de lerVolExtremaSombra (fail-closed: ausente = OFF), este
+// helper so diz se a chave existe — usado no mount para nao sobrescrever
+// o espelho local com OFF quando o motor nunca gravou a chave.
+export function temVolExtremaSombra(prefs: unknown): boolean {
+  if (!prefs || typeof prefs !== 'object') return false;
+  return Object.prototype.hasOwnProperty.call(prefs, CHAVE_VOL_EXTREMA_SOMBRA);
+}
+
 // Corpo do POST /config/preferencias para gravar o toggle. A chave e o
 // valor booleano sao os unicos campos enviados (o endpoint ignora chaves
 // fora da allowlist e rejeita 422 se o tipo nao for booleano).
