@@ -94,7 +94,7 @@ jobs:
         run: |
           set +e
           set -o pipefail
-          python -m pytest $(cat shard-${{ matrix.shard }}.txt) --tb=no -q -rf --junitxml=suite-completa-shard-${{ matrix.shard }}.xml 2>&1 | tee suite-output-shard-${{ matrix.shard }}.log | tail -60
+          python -m pytest $(cat shard-${{ matrix.shard }}.txt) --tb=short -q -rf --junitxml=suite-completa-shard-${{ matrix.shard }}.xml 2>&1 | tee suite-output-shard-${{ matrix.shard }}.log | tail -60
           echo "exit_pytest=${PIPESTATUS[0]}"
       - name: resumo de falhas do shard
         if: always()
@@ -136,6 +136,7 @@ jobs:
     needs: shard
     if: always()
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
@@ -201,6 +202,19 @@ jobs:
               sys.exit(1)
           print('B=0: suite verde')
           PY
+      # Guard de nodeids (#321): compara o junit agregado com os baselines
+      # versionados scripts/nodeids_baseline.lst e scripts/skips_baseline.lst.
+      # rc 1 = nodeid do baseline PERDIDO, skip novo ou skip sem motivo;
+      # rc 2 = junit ausente/vazio/malformado ou baseline ilegivel.
+      # Qualquer rc != 0 reprova o job (sem continue-on-error). Roda em
+      # todo run da suite (PR e push na main) porque o passo vive no job
+      # 'full'; if: always() garante o veredito mesmo com a suite vermelha
+      # (o junit agregado ja existe nesse ponto).
+      - name: guard de nodeids (falha em rc != 0)
+        if: always()
+        run: |
+          set -euo pipefail
+          python scripts/check_nodeids_guard.py --junit suite-completa.xml
       - uses: actions/upload-artifact@v6
         if: always()
         with:
