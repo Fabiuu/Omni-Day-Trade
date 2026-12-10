@@ -31,7 +31,7 @@ async def play(signals, max_pares=3):
 
 
 @pytest.mark.asyncio
-async def test_contagem_pareada_de_sombra_e_entradas_validas():
+async def test_contagem_pareada_de_sombra_e_entradas_validas(tmp_path):
     rows = {}
     for regime in 'sideways', 'trend':
         counts = Counter()
@@ -50,7 +50,8 @@ async def test_contagem_pareada_de_sombra_e_entradas_validas():
         'sideways': dict(sinais=101, sombra=65, sombra_regra14=10, aplica_fake=36),
         'trend': dict(sinais=101, sombra=55, sombra_regra14=0, aplica_fake=46),
     }
-    Path(os.environ['ODT_MATRIX14_OUT']).write_text(json.dumps(rows, indent=2)+'\n')
+    saida = Path(os.environ.get('ODT_MATRIX14_OUT') or tmp_path / 'matriz-item14.json')
+    saida.write_text(json.dumps(rows, indent=2) + '\n', encoding='utf-8')
 
 
 @pytest.mark.asyncio
