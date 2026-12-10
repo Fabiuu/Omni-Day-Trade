@@ -98,6 +98,14 @@ tests/analysis/test_prova29_harness.py::test_parar_via_stop_server_ok
 tests/analysis/test_prova29_harness.py::test_parar_via_stop_server_sem_servidor
 tests/analysis/test_prova29_harness.py::test_parse_epoch
 tests/analysis/test_prova29_harness.py::test_valida_args_spawn
+tests/analysis/test_walk_forward.py::test_consistencia_relatorio_real
+tests/analysis/test_walk_forward.py::test_finaliza_conclusao_intervalo
+tests/analysis/test_walk_forward.py::test_janelas_mensais_cobrem_intervalo_sem_buraco
+tests/analysis/test_walk_forward.py::test_janelas_mensais_intervalo_invalido
+tests/analysis/test_walk_forward.py::test_janelas_mensais_mes_unico
+tests/analysis/test_walk_forward.py::test_replay_fixture_sintetica
+tests/analysis/test_walk_forward.py::test_sem_vazamento_janela_stub
+tests/analysis/test_walk_forward.py::test_treino_so_passado_e_soma_janelas
 tests/test_00_smoke.py::test_break_even
 tests/test_00_smoke.py::test_config_defaults
 tests/test_00_smoke.py::test_models_e_schema
@@ -13760,6 +13768,7 @@ tests/test_votos_log_real.py::test_off_e_legado
 tests/test_votos_log_real.py::test_on_grava_modelo_real_e_raiden
 tests/test_votos_log_real.py::test_resumo_ausente_com_flag_off
 tests/test_votos_log_real.py::test_resumo_so_com_flag_e_timing_only_no_allowlist
+tests/test_w3_collector_eof_flush.py::test_collector_eof_forca_flush_poll_com_deadline
 tests/test_w3_deriv.py::TestActiveSymbols::test_active_symbols_structure
 tests/test_w3_deriv.py::TestActiveSymbols::test_get_active_symbols
 tests/test_w3_deriv.py::TestHistoryRateLimit::test_history_rate_limit_allows_after_2s
