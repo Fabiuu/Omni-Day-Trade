@@ -18,7 +18,12 @@ def test_all_resolution_call_sites_evaluate_clock():
     # v22x38 hotfix 5: o 4o call site e o ramo buy_recusado_api
     # (resolve=persist_demo_recusa_api_no_buy) - MESMO contrato: o
     # relogio e avaliado NA CHAMADA (now_ms()), nunca capturado.
-    assert len(calls) == 4
+    # opcao A (ordem 09/12, corrida terminal_sem_prova): o 5o call site
+    # e o helper _descarta_sem_margem_envio (re-check pre-buy sem
+    # margem de envio resolve a intent SEM ordem pelo caminho do
+    # corte). Um site fora desta lista some sem nenhum teste antigo
+    # quebrar — por isso a contagem e snapshot.
+    assert len(calls) == 5
     for call in calls:
         value = next(k.value for k in call.keywords if k.arg == 'now_ms')
         assert isinstance(value, ast.Call)

@@ -100,8 +100,14 @@ T0 = float(BORDA - 960)
 # forex_demo_terminal_outbox x2, forex_streak_events) — zero vazamento
 # dos campos novos do log_cycle ou do fallback de vela com a flag OFF.
 # Digest 9ad66d53... -> 2da143d1....
-DIGEST_ESPERADO = ('2da143d1a37d1042f74a0c5f74a9d5218efbdd916d3ff6a5fe'
-                   '737e9a9648e469')
+# Re-pin opcao A (ordem 09/12, corrida terminal_sem_prova): campo
+# aditivo recheck_buy_ms (custo do re-check da margem de envio pre-buy)
+# na linha dispatch_validated. Diff cycle-log pre x pos: 10 linhas,
+# mesma ordem, mesmos valores; unica diferenca = a chave aditiva
+# (valor 0 com relogio fake; posicao na linha pela ordenacao
+# alfabetica). Digest 2da143d1... -> 44fbbd06....
+DIGEST_ESPERADO = ('44fbbd06a7f875dfd46b03e793c7a26813c2564064fd2ed9d6'
+                   'fce8edb6b3ad64')
 
 
 class FeedFixture:
