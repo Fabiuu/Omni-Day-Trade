@@ -26,7 +26,8 @@ def halt_diagnostics(work_root):
         code = obj.get('motivo') if type(obj) is dict else None
         if code == 'stake divergente: confira a engrenagem' and obj.get('regra') == 'stake_divergente':
             code = 'stake_divergente'
-        if type(code) is not str or re.fullmatch(r'[a-z_]{1,80}', code) is None:
+        if type(code) is not str or (code not in _RULE_UNITS
+                                     and re.fullmatch(r'[a-z_]{1,80}', code) is None):
             return None, None
         detail = obj.get('medicao')
         unit = _RULE_UNITS.get(code)

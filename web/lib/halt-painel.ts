@@ -2,7 +2,7 @@
 // messages or credentials: an unknown reason is shown ONLY if it is a
 // bounded code (same shape the relay enforces in
 // engine/storage/halt_status.py and the panel adapter enforces in
-// lib/relay-painel.ts: lowercase + underscore, <= 80 chars). Anything
+// lib/relay-painel.ts: lowercase + underscore, <= 80 chars, or an explicit measured rule). Anything
 // else keeps the fallback below and never leaks.
 // Ordem 10/12 01:09 EST: alem do rotulo amigavel, o banner mostra o
 // motivo CRU do relay (campo `code`) e o horario da ultima publicacao do
@@ -22,6 +22,9 @@ const units = new Map<string, string>([
   ['rate_limited', 'quedas_na_janela'],
   ['stake_divergente', 'recusas_consecutivas'],
 ]);
+export function haltReasonCode(reason: unknown): string | null {
+  return typeof reason === 'string' && (units.has(reason) || /^[a-z_]{1,80}$/.test(reason)) ? reason : null;
+}
 const labels = new Map([
   ['pares', 'pares'], ['bloqueios_no_dia', 'bloqueios no dia'],
   ['quedas_na_janela', 'quedas na janela'], ['recusas_consecutivas', 'recusas consecutivas'],
@@ -48,7 +51,7 @@ export function haltMeasurement(reason: unknown, raw: unknown) {
 }
 export function haltView(estado: string | null | undefined, reason: unknown, tsEpoch?: unknown) {
   if (estado !== 'halt') return null;
-  const code = typeof reason === 'string' && /^[a-z_]{1,80}$/.test(reason) ? reason : null;
+  const code = haltReasonCode(reason);
   const hora = formatHoraHalt(tsEpoch);
   const known: Record<string, [string, string]> = {
     rc_manual_review: ['Uma operação precisa de conferência.', 'Confira os contratos na corretora e o diário antes de reiniciar.'],

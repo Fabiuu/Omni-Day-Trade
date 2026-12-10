@@ -5,7 +5,7 @@
 // Funcoes puras (sem fetch): o componente decide a ordem das fontes.
 import type { ReinicioStatus } from './modo-real';
 import { validarReinicio } from './modo-real';
-import { validarHaltDetails, type HaltDetails } from './halt-painel';
+import { haltReasonCode, validarHaltDetails, type HaltDetails } from './halt-painel';
 
 export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null; reason_code: string | null };
 // item 2 (recortes par/hora/direcao/agente, #253): balde e relatorio
@@ -395,7 +395,7 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     saldo_demo: typeof statusRow.saldo_demo === 'number' && Number.isFinite(statusRow.saldo_demo) ? statusRow.saldo_demo : null,
     saldo_demo_ts: typeof statusRow.saldo_demo_ts === 'number' && Number.isFinite(statusRow.saldo_demo_ts) ? statusRow.saldo_demo_ts : null,
     estado_robo: estadoRobo,
-    halt_reason: typeof statusRow.halt_reason === 'string' && /^[a-z_]{1,80}$/.test(statusRow.halt_reason) ? statusRow.halt_reason : null,
+    halt_reason: haltReasonCode(statusRow.halt_reason),
     halt_details: estadoRobo === 'halt' && statusRow.real_somente_leitura !== true && statusRow.conta !== 'REAL'
       ? validarHaltDetails(statusRow.halt_reason, statusRow.halt_details) : null,
     // Estado de rede do launcher: so a mensagem exata passa (qualquer

@@ -219,3 +219,15 @@ test('legacy HALT relay heartbeat keeps the rule and renders unavailable measure
       {observed:'indisponível',limit:null});
   }
 });
+
+test('measured daily rule reaches the banner; unknown numeric codes are rejected',()=>{
+  const render = require2('/tmp/relay-painel-build/halt-painel.js');
+  const payload = {ts_epoch:1500, estado_robo:'halt', halt_reason:'par_bloqueado_2x_dia',
+    halt_details:{valor:2,limite:2,unidade:'bloqueios_no_dia'}};
+  const adapt = row => lib.adaptRelayStatus(row, [], 'frxEURUSD', 1510);
+  const status = adapt(payload);
+  assert.equal(render.haltView(status.estado_robo, status.halt_reason).code,payload.halt_reason);
+  assert.deepEqual(render.haltMeasurement(status.halt_reason, status.halt_details),
+    {observed:'2 bloqueios no dia',limit:'2 bloqueios no dia'});
+  assert.equal(adapt({...payload, halt_reason:'outro_2x'}).halt_reason,null);
+});

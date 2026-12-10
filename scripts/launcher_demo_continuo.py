@@ -2153,11 +2153,15 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             # testes de prova terminal: borda so avanca com terminal).
             if _mudou_sp:
                 _grava_estado(cfg, estado)
-            if any(int(_n_sp) >= 2 for _n_sp in _bd['pares'].values()):
-                return _halt(cfg, 'par_bloqueado_2x_dia',
-                             json.dumps(_bd['pares'], sort_keys=True),
-                             medicao=dict(valor=max(int(n) for n in _bd['pares'].values()),
-                                          limite=2, unidade='bloqueios_no_dia'))
+            # Mantem o curto-circuito da regra: registra a primeira
+            # contagem que disparou, sem ler as seguintes.
+            for _n_sp in _bd['pares'].values():
+                _contagem_sp = int(_n_sp)
+                if _contagem_sp >= 2:
+                    return _halt(cfg, 'par_bloqueado_2x_dia',
+                                 json.dumps(_bd['pares'], sort_keys=True),
+                                 medicao=dict(valor=_contagem_sp, limite=2,
+                                              unidade='bloqueios_no_dia'))
             # Condicao do dono 20:32: exclusao visivel no log (par +
             # motivo + hora do registro, gravado por _registra).
             _ev_spawn = {'evento': 'spawn', 'episodio': episodio,
