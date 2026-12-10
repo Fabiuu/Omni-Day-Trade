@@ -338,3 +338,49 @@ def test_checker_dry_tolerante_a_recheck_buy_ms_ausente(tmp_path):
     assert _verifica_ciclo(str(tmp_path), clog, dec, sinal,
                            'frxAUDJPY', motivos) == ciclo
     assert motivos == []
+
+
+def test_regressao_09_12_recheck_descarta_sem_orfa_e_sem_halt(tmp_path):
+    # REGRESSAO do caso real 09/12 (episodio 58, frxGBPCAD decisao 304:
+    # intent criada 1,1s antes da borda alvo; buy NUNCA enviado; audit
+    # derrubou o sistema com terminal_sem_prova). Com a intent
+    # RESERVADA e o episodio encostado no fim no instante do dispatch,
+    # o re-check pre-buy (opcao A) recusa a compra e descarta a intent
+    # SEM ordem: sem orfa, sem HALT.
+    from decimal import Decimal
+    from engine.application.forex_demo_dispatch_ledger import (
+        ReservedDemoIntent)
+    conn = _db_com_orfa_do_incidente(tmp_path)
+    db_path = str(tmp_path / 'omni.sqlite')
+    agora_mono = BORDA_EPOCH + 900 - 1.1
+    deadline_mono = BORDA_EPOCH + 900
+    # margem no instante do dispatch: 1,1s para o fim (< 3s) = SEM margem
+    assert _episodio_sem_margem_envio(deadline_mono, agora_mono) is True
+    # ANTI-FALSO-VERDE: com a intent pendente o audit REPROVA (= o HALT
+    # do incidente). Se o descarte sumir, este teste morre aqui.
+    assert _prova_terminal_db(db_path, rc=8, desde_s=0) is False
+    assert _audit_episodio_limpo(db_path, exige_db=True) is False
+    key = SCOPE + ':decision:1'
+    binding = ReservedDemoIntent(
+        key=key, scope=SCOPE, proposal_id='prop_corrida', symbol=SYMBOL,
+        decision_row=(1, 1, SYMBOL, BORDA_EPOCH - 900, 'CALL', 1, 900, 1,
+                      1),
+        created_ms=ORFA_CREATED_MS, stake_usd=Decimal('1'))
+    ctx = load_or_create_risk_context(conn, pair_scopes=SCOPES,
+                                      now_ms=ORFA_CREATED_MS,
+                                      forex_symbols=FOREX)
+    # o descarte do re-check: mesma resolucao do corte, relogio avaliado
+    # na chamada
+    assert aceite._descarta_sem_margem_envio(
+        conn, binding=binding, ctx=ctx,
+        now_ms=lambda: int(agora_mono * 1000), extra_syms=None,
+        forex_syms=FOREX) is True
+    assert conn.execute('SELECT state FROM order_intents').fetchone()[0] \
+        == 'resolved_no_buy'
+    # sem orfa pendente e audit limpo: NUNCA mais terminal_sem_prova
+    out = aceite._resolve_orfas_sem_ordem(
+        conn, now_ms=int(time.time() * 1000), prova=PROVA_ZERADA,
+        pair_scopes=SCOPES, forex_symbols=FOREX)
+    assert out == []
+    assert _prova_terminal_db(db_path, rc=8, desde_s=0) is True
+    assert _audit_episodio_limpo(db_path, exige_db=True) is True
