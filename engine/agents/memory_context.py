@@ -191,6 +191,9 @@ class MemoryContextBuilder:
                     broker_value = _finite_number(proof.get(key))
                     linked_value = _finite_number(out.get(key))
                     out[key] = broker_value if broker_value == linked_value else None
+                side = proof.get('purchased_direction')
+                out['purchased_direction'] = (side if side in ('CALL', 'PUT')
+                    and side == out.get('purchased_direction') else None)
                 out['known_at'] = max(int(linked_at), int(proven[1]))
             return out
         return None

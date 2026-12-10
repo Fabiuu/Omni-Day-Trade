@@ -95,11 +95,15 @@ com corte histórico exige prova persistida com timestamp de ingestão.
 A projeção histórica do ledger usa a chegada mais tardia entre a prova de
 liquidação e seu vínculo com a operação, preserva o corte temporal e não usa a
 outbox de leitura atual. Um resultado sem stake, payout e lucro verificados não
-vira retorno estimado. Não preenche dados antigos.
+vira retorno estimado. O lado comprado deve constar na prova vinculada ao
+contrato, coincidir com o vínculo e com a direção da decisão. Os recibos do
+produtor atual não gravam esse campo: a prova fica indisponível para esses
+registros. Não preenche dados antigos.
 
 O comparador recebe as escolhas previamente congeladas das duas políticas e
 exige janelas de teste disjuntas, cortes crescentes e embargo informado pelo
-chamador. Mede o retorno líquido observado por unidade de stake nos mesmos
+chamador. Os cortes e escolhas são declarados, não atestam treino causal,
+origem da política ou promovibilidade. Mede o retorno líquido observado por unidade de stake nos mesmos
 casos. Cada janela exige contagem e cobertura mínimas explícitas; os valores não
 são calibrados aqui. Se uma política escolher um lado sem resultado observado,
 o caso permanece elegível, mas não entra no retorno pareado. Se só existe o lado
@@ -107,8 +111,9 @@ comprado, duas escolhas iguais empatam naquele caso e escolhas divergentes
 reduzem a cobertura. Não há prova de vitória em divergências nessa fonte.
 
 O relatório em sombra não troca o modelo nem aplica pesos, mesmo quando uma
-comparação offline é favorável. A recomendação separada preserva os onze papéis
-e aplica piso final 0,90, sem alterar os pesos ativos ou as regras legadas. Esta
+comparação offline é favorável. O contrato valida uma proposta fornecida com os
+onze papéis e normaliza os valores para o piso 0,90. Não há produtor integrado
+que derive a proposta dos coeficientes do candidato, nem consumidor ativo. Esta
 fatia não liga scheduler, launcher, promoção ou painel.
 
 ## 4. Plano das próximas PRs (Muse)

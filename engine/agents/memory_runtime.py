@@ -819,8 +819,8 @@ def fit_nightly_runner_demo_shadow(conn, directory, *, environment, account_ref,
     return _fit_nightly_shadow_rows(sorted(rows), max(start, _utc_epoch(int(now()))))
 
 
-def nightly_demo_recommended_weights(proposed, *, environment):
-    """Floor for a full DEMO recommendation, not a change to live policy."""
+def normalize_nightly_demo_weight_proposal(proposed, *, environment):
+    """Contract for a supplied proposal; no producer or live consumer."""
     from decimal import Decimal
 
     from engine.agents.directional_contract import AGENT_IDS
@@ -877,13 +877,14 @@ def nightly_ledger_observations(ledger, *, environment, account_ref, start, end,
                 for v in (stake, payout, profit)) or not 0 < stake < payout
                 or out.get('epoch_close') != expires or not expires <= out['known_at'] <= as_of):
             continue
-        if type(out.get('won')) is not bool:
+        side = out.get('purchased_direction')
+        if side not in ('CALL', 'PUT') or side != snapshot['direction'] or type(out.get('won')) is not bool:
             continue
         expected = payout - stake if out['won'] else -stake
         if not math.isclose(profit, expected, rel_tol=0, abs_tol=1e-8):
             continue
         row.update(known=out['known_at'], stake=stake,
-                   observed={snapshot['direction']: profit})
+                   observed={side: profit})
     return tuple(reversed(rows))
 
 
