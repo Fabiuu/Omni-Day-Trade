@@ -52,29 +52,43 @@ async def test_collector_work_um_ciclo_portavel():
         # 4) Prepara factory para collector_work com Deriv mockado
         factory = make_test_recorder_factory(db_path, mock_deriv)
         
-        # 5) Stop event que será setado após 1 iteração
+        # Para quando houver um tick persistido, nao por tempo presumido.
         stop_event = threading.Event()
-        
-        # Thread para setar stop após um breve tempo
-        def set_stop_after_delay():
-            time.sleep(0.5)  # Tempo para 1 ciclo completar
-            stop_event.set()
-        
-        stop_thread = threading.Thread(target=set_stop_after_delay, daemon=True)
+        tick_persistido = threading.Event()
+        erros_espera = []
+
+        def espera_primeiro_tick():
+            prazo = time.monotonic() + 3.0
+            try:
+                while not stop_event.is_set() and time.monotonic() < prazo:
+                    if Path(db_path).is_file():
+                        try:
+                            with closing(sqlite3.connect(db_path, timeout=0)) as conn:
+                                if conn.execute("SELECT 1 FROM ticks LIMIT 1").fetchone():
+                                    tick_persistido.set()
+                                    return
+                        except sqlite3.OperationalError as exc:
+                            if not (str(exc) == 'no such table: ticks'
+                                    or exc.sqlite_errorcode in (sqlite3.SQLITE_BUSY,
+                                                                sqlite3.SQLITE_LOCKED)):
+                                raise
+                    stop_event.wait(0.02)
+            except Exception as exc:
+                erros_espera.append(exc)
+            finally:
+                stop_event.set()
+
+        stop_thread = threading.Thread(target=espera_primeiro_tick, daemon=True)
         stop_thread.start()
-        
-        # 6) Roda collector_work (coleta ticks do Deriv)
-        # Nota: collector_work roda run_forever que roda run_once em loop
-        # O stop event para após a primeira iteração
         try:
-            rc = collector_work(stop_event, factory=factory)
-            # rc pode ser 0 (sucesso) ou StopTimeoutError se demorar muito
-        except Exception as e:
-            # Se der timeout, verificamos mesmo assim se houve escrita
-            pass
-        
-        stop_thread.join(timeout=2)
-        
+            collector_work(stop_event, factory=factory)
+        finally:
+            stop_event.set()
+            stop_thread.join()
+        if erros_espera:
+            raise erros_espera[0]
+        assert tick_persistido.is_set(), 'Nenhum tick simulado persistido em até 3 s'
+
         # 7) Também roda 1 ciclo das fontes HTTP (economic_calendar e myfxbook)
         # Economic Calendar
         conn = sqlite3.connect(db_path)
