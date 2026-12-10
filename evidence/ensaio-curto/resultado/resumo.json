@@ -1,0 +1,30 @@
+{
+  "base": "cb27bc31ba5fa8e56c3a8b64f90c8243e456a8a7",
+  "passou": false,
+  "resultado": {
+    "1": true,
+    "2": null,
+    "3": true,
+    "4": true,
+    "5": true,
+    "6": true,
+    "7": true,
+    "8": true,
+    "9": true,
+    "10": true,
+    "11": true,
+    "12": true,
+    "13": false,
+    "14": true,
+    "15": true,
+    "16": true,
+    "17": true,
+    "18": true,
+    "19": true,
+    "21": true,
+    "29": true,
+    "34": true,
+    "36": true
+  },
+  "escopo": "Testes essenciais isolados por item, sem rede, sem sessão integrada nem PC. Item 2 não medido; item 13 reprovou p50. JUnit/log referenciados por nome local no harness, não publicados."
+}

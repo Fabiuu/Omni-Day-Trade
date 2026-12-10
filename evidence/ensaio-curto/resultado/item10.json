@@ -1,0 +1,17 @@
+{
+  "item": 10,
+  "metrica": "peso ruim não bane e pode se recuperar",
+  "valor": {
+    "exit": 0,
+    "total": 21,
+    "B": 0,
+    "skips": 0,
+    "nodeids_vermelhos_junit": [],
+    "log": "item10.log",
+    "junit": "item10.xml"
+  },
+  "criterio": "todos os testes selecionados executados, B=0 e sem skip",
+  "passou": true,
+  "base": "cb27bc31ba5fa8e56c3a8b64f90c8243e456a8a7",
+  "escopo": "regressão offline selecionada; não prova comportamento no PC"
+}

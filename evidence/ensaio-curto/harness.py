@@ -11,24 +11,24 @@ import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
 CASES = {
-    1: ('quórum/piso e três recusas de stake', 'v22x4_entrada_forcada_demo96 update1_itens_1_21_ajustes forex_demo_stake_spin forex_demo_stake_spin_runner'),
+    1: ('quórum/piso e três recusas de stake', 'v22x4_entrada_forcada_demo96 v22x3_piso_demo::test_override_exige_perfil_e_todos_abaixo update1_itens_1_21_ajustes forex_demo_stake_spin'),
     3: ('pesos por par/hora com amostra mínima', 'update1_item3_10_amostra_minima fiacao_item3_10_sombra'),
     4: ('backtest M15 e retry 429 com resposta simulada', 'v22x37zx_backtest_m15 backtest_m15_coleta_publica gdelt_backoff_429'),
     5: ('pesos por par e faixa do scorecard', 'update1_item5_peso_scorecard update1_item5_pesos_agentes fiacao_item5_peso_scorecard_runner'),
-    6: ('payout baixo exige confiança maior', 'update1_payout_confianca update1_item611_payout_runner_e2e'),
+    6: ('payout baixo exige confiança maior', 'update1_payout_confianca update1_item611_payout_runner_e2e::test_t1_conf_abaixo_da_exigida_recusa_sem_buy update1_item611_payout_runner_e2e::test_t2_conf_acima_da_exigida_compra'),
     7: ('stake fixa / sem martingale', 'forex_ledger_stake_pin forex_stake_de_valor'),
-    8: ('reserva multi-par e recusa sem dispatch parcial', 'item8_borda_fases_ordem item8_multi_recusa_api item8_e2e_pesado'),
-    9: ('limite diário no runner e origem do limite', 'fiacao_item9_limit_watch fiacao_item9_limite_diario_runner item9_limites'),
+    8: ('reserva multi-par e recusa sem dispatch parcial', 'item8_borda_fases_ordem item8_multi_recusa_api::test_recusa_nao_tempo_aborta_o_resto_sem_intent_aberta'),
+    9: ('limite diário no runner e origem do limite', 'fiacao_item9_limit_watch fiacao_item9_limite_diario_runner::test_t1_limite_atingido_nao_compra_e_motivo_chega_ao_log item9_limites'),
     10: ('peso ruim não bane e pode se recuperar', 'update1_item3_10_amostra_minima fiacao_item3_10_sombra'),
-    11: ('divergência de payout cotado/comprado', 'update1_item11_payout_sinal update1_item611_payout_runner_e2e'),
+    11: ('divergência de payout cotado/comprado', 'update1_item11_payout_sinal update1_item611_payout_runner_e2e::test_t5_payout_comprado_divergente_registra_e_liquida update1_item611_payout_runner_e2e::test_t6_payout_igual_sem_divergencia_e_parse_ruim_nao_derruba'),
     12: ('calibração, paridade motor/painel e amostra pequena', 'update1_item12_calibracao_estavel update1_calibracao_confianca'),
     14: ('sinal fraco no lateral vai para sombra', 'update1_item14_lateral_sombra item14_fiacao_runner'),
-    15: ('três perdas reduzem stake, sem aumentar', 'update1_item15_streak_stake update1_item15_runner_e2e'),
-    16: ('exposição direcional por moeda e fail-closed', 'update1_item16_exposicao_moeda update1_item16_hook_runner update1_item16_relay'),
+    15: ('três perdas reduzem stake, sem aumentar', 'update1_item15_streak_stake update1_item15_runner_e2e::test_reducao_real_recusa_ciclo_com_journal'),
+    16: ('exposição direcional por moeda e fail-closed', 'update1_item16_exposicao_moeda update1_item16_relay'),
     17: ('regime no ciclo e peso geométrico', 'update1_item17_peso_regime fiacao_item17_peso_regime_runner item17_regime_cycle_log'),
     18: ('força do dólar observada, sem decisão', 'update1_item18_dolar_contexto forex_observed_usd dxy_fechamento_diario'),
     21: ('toggle de vol extrema e ligação ao runner; painel não provado offline', 'update1_itens_1_21_ajustes'),
-    29: ('launcher atravessa episódios em teste; 7h não provadas offline', 'launcher_demo_continuo v22x37zz15_guard_soak_halt'),
+    29: ('launcher atravessa episódios em teste; 7h não provadas offline', 'launcher_demo_continuo::test_dois_episodios_alinhados_m15_e_stop v22x37zz15_guard_soak_halt'),
     34: ('update e rollback em caminhos de teste', 'item34_migracao_sem_perda'),
     36: ('saúde das fontes, inclusive fonte caída', 'update1_relay_saude_fontes saude_linhas_fontes'),
 }
@@ -36,7 +36,8 @@ GOLD = 'update1_revisao_semanal revisao_semanal_wiring golden_borda_off_byte_a_b
 
 
 def tests(stems):
-    return [f'tests/test_{s}.py' for s in stems.split()]
+    return [f'tests/test_{name}.py{sep}{node}' for name, sep, node in
+            (s.partition('::') for s in stems.split())]
 
 
 def main():

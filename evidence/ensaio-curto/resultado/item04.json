@@ -1,0 +1,17 @@
+{
+  "item": 4,
+  "metrica": "backtest M15 e retry 429 com resposta simulada",
+  "valor": {
+    "exit": 0,
+    "total": 16,
+    "B": 0,
+    "skips": 0,
+    "nodeids_vermelhos_junit": [],
+    "log": "item04.log",
+    "junit": "item04.xml"
+  },
+  "criterio": "todos os testes selecionados executados, B=0 e sem skip",
+  "passou": true,
+  "base": "cb27bc31ba5fa8e56c3a8b64f90c8243e456a8a7",
+  "escopo": "regressão offline selecionada; não prova comportamento no PC"
+}
