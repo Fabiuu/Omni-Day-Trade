@@ -472,7 +472,7 @@ _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
                                 'limite_perda_diaria_usd_pendente',
                                 'limite_perda_sessao_usd',
                                 'limite_perda_sessao_usd_pendente',
-                                'real_ativo', 'rede', 'rede_desde')
+                                'real_ativo', 'rede', 'rede_desde', 'halt_details')
 
 
 def _exposicao_moeda(db_path):
@@ -742,11 +742,11 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # segundos); o runner fica INTOCADO. Arquivo ausente/velho =
     # sem_dado; as sentinelas tem prioridade e NUNCA sao lidas do
     # arquivo (STOP_DONO so o dono cria/remove).
-    from engine.storage.halt_status import halt_reason
-    halt_code = halt_reason(root)
+    from engine.storage.halt_status import halt_diagnostics
     halt = (root / 'HALT_SISTEMA').exists()
     stop = (root / 'STOP_DONO').exists()
     arq = _estado_runner_json(work_root, utc=utc)
+    _conta_launcher = arq.get('conta') if arq is not None else None
     if halt:
         estado_robo = 'halt'
     elif stop:
@@ -946,6 +946,8 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
         _rl = type(_d) is dict and _d.get('real_somente_leitura') is True
     except (OSError, ValueError):
         _rl = False
+    _demo_halt = not (_rl or _conta_launcher == 'REAL')
+    halt_code, halt_details = halt_diagnostics(root, demo_details=_demo_halt)
     _status = {'ts_epoch': int(utc()),
             'real_somente_leitura': _rl,
             'aprendizado': aprendizado,
@@ -956,6 +958,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             'stop_dono': stop,
             'estado_robo': estado_robo,
             'halt_reason': halt_code,
+            'halt_details': halt_details if halt and _demo_halt else None,
             'conta': conta,
             'conta_demo_autenticada': True if ultimo else None,
             'contrato_aberto': aberto,

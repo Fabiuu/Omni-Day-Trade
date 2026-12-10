@@ -137,8 +137,9 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
         raise ValueError('invalid_now')
     base = _base(symbol)
     if (Path(work_root) / 'HALT_SISTEMA').exists():
-        from engine.storage.halt_status import halt_reason
-        base.update(estado_robo='halt', halt_reason=halt_reason(work_root))
+        from engine.storage.halt_status import halt_diagnostics
+        code, detail = halt_diagnostics(work_root)
+        base.update(estado_robo='halt', halt_reason=code, halt_details=detail)
     elif (Path(work_root) / 'PAUSA_NORMAL').exists():
         base['estado_robo'] = 'pausado'
 
