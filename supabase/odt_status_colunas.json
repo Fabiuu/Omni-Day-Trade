@@ -31,6 +31,7 @@
     "tokei",
     "acerto_direcional",
     "halt_reason",
+    "halt_details",
     "atlas",
     "saude_fontes",
     "latencia",
