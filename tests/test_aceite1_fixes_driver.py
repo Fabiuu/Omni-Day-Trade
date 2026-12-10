@@ -3005,8 +3005,12 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         if t is _principal['task']:
             _principal['dormindo'] = True
             try:
-                if d != 1:
-                    clock['t'] += max(d, 0.001)
+                # #300 (fix, mesmo do _run_opcao_c): a task principal avanca
+                # o relogio em TODA fatia de espera, inclusive a fatia de 1s
+                # REAL da espera-janela — sob carga do xdist a convencao d==1
+                # deixava o clock parado e a janela [E2, E2+5] nao era
+                # cruzada. A logica da janela do runner NAO muda.
+                clock['t'] += max(d, 0.001)
                 _aplicar_instantes()
                 await asyncio.sleep(0)
             finally:
