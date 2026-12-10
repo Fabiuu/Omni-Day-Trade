@@ -1,11 +1,11 @@
 -r requirements.txt
 pytest==9.2.0
-pytest-asyncio==1.4.1.post1
+pytest-asyncio==1.5.0
 # f9v (decisão registrada): xdist na suite oficial (-n auto, seed fixo)
 pytest-xdist==3.8.0
 # gate no PC: limite por teste (versao usada pelo Driver)
 pytest-timeout==2.4.0
 # guarda dos workflows: yaml.safe_load em todo .github/workflows/*.yml (so dev, nunca runtime)
-PyYAML==6.0.3
+PyYAML==6.0.4
 # ordem aleatoria OPT-IN (loops de flake com --randomly-seed explicito; pytest.ini desliga por default)
 pytest-randomly==5.1.0
