@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 from engine.ops.linkguard import is_link
 
@@ -38,7 +39,7 @@ def _read_measurement(root, signature):
 
 def write_halt_measurement(path, sentinel_text, measurement, *, rule=None):
     """Separate best-effort detail, bound to the exact durable sentinel."""
-    from engine.ops.durable_json import write_text_durable
+    from engine.ops.durable_json import OwnerLease, StatusOwnerBusy
 
     raw = sentinel_text.encode('utf-8')
     with path.open('rb') as fh:
@@ -46,7 +47,23 @@ def write_halt_measurement(path, sentinel_text, measurement, *, rule=None):
             return
         signature = _signature(raw, os.fstat(fh.fileno()))
     doc = {'sentinela': signature, 'medicao': measurement, 'regra': rule}
-    write_text_durable(path.with_name(_DETAIL_FILE), json.dumps(doc, sort_keys=True))
+    destination = path.with_name(_DETAIL_FILE)
+    data = json.dumps(doc, sort_keys=True).encode('utf-8')
+    # One OS lock attempt; no shared writer, local queue, fsync or retry.
+    # POSIX uses LOCK_NB and Windows uses one LK_NBLCK attempt.
+    try:
+        with OwnerLease(destination):
+            tmp = None
+            try:
+                with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as fh:
+                    tmp = Path(fh.name)
+                    fh.write(data)
+                os.replace(tmp, destination)
+            finally:
+                if tmp is not None:
+                    tmp.unlink(missing_ok=True)
+    except StatusOwnerBusy:
+        return  # Missing telemetry is preferable to waiting on a HALT path.
 
 
 def halt_diagnostics(work_root, *, demo_details=True):
@@ -67,7 +84,7 @@ def halt_diagnostics(work_root, *, demo_details=True):
     if demo_details:
         try:
             doc = _read_measurement(path.parent, signature)
-        except (OSError, ValueError):
+        except (OSError, ValueError, RecursionError):
             doc = None
         if doc is not None:
             if code == 'stake divergente: confira a engrenagem' and doc.get('regra') == 'stake_divergente':

@@ -114,3 +114,77 @@ def test_real_status_keeps_legacy_halt_reason_and_no_details(tmp_path, scope, co
     assert result['estado_robo'] == 'halt'
     assert result['halt_reason'] == expected
     assert result['halt_details'] is None
+
+
+@pytest.mark.parametrize('source', ['launcher', 'runner'])
+def test_halt_returns_while_optional_measurement_lock_is_occupied(tmp_path, source):
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from engine.ops.durable_json import lock_for, OwnerLease
+
+    sidecar = tmp_path / 'HALT_SISTEMA.medicao.json'
+    script = """
+import json
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from engine.application.forex_demo_stake_spin import grava_halt_stake, MOTIVO_PARADA_STAKE
+from engine.storage.halt_status import halt_diagnostics
+from scripts.launcher_demo_continuo import _halt
+
+root, source = Path(sys.argv[1]), sys.argv[2]
+if source == 'launcher':
+    rule = 'rate_limited'
+    assert _halt(SimpleNamespace(work_root=root), rule, medicao={
+        'valor': 6, 'limite': 5, 'unidade': 'quedas_na_janela',
+    }) == ('halt', rule)
+else:
+    rule = MOTIVO_PARADA_STAKE
+    assert grava_halt_stake(root, contagem=3)
+assert set(json.loads((root / 'HALT_SISTEMA').read_text())) == {'motivo', 'ts'}
+assert json.loads((root / 'HALT_SISTEMA').read_text())['motivo'] == rule
+assert halt_diagnostics(root)[1] is None
+"""
+    # Hold both locks: the current optional lease must fail immediately;
+    # regressing to the shared blocking writer would make the child time out.
+    with OwnerLease(sidecar), lock_for(sidecar):
+        subprocess.run([sys.executable, '-c', script, str(tmp_path), source],
+                       cwd=Path(__file__).resolve().parent.parent, check=True, timeout=5)
+        assert not sidecar.exists()
+        assert montar_status(tmp_path)['estado_robo'] == 'halt'
+
+
+@pytest.mark.parametrize('raw', ['{bad json', '[' * 1000 + '0' + ']' * 1000])
+def test_corrupt_optional_sidecar_does_not_hide_halt(tmp_path, raw):
+    (tmp_path / 'HALT_SISTEMA').write_text('{"motivo":"rate_limited"}')
+    (tmp_path / 'HALT_SISTEMA.medicao.json').write_text(raw)
+    out = montar_status(tmp_path)
+    assert out['estado_robo'] == 'halt'
+    assert out['halt_reason'] == 'rate_limited'
+    assert out['halt_details'] is None
+
+
+def test_optional_measurement_windows_lock_is_one_nonblocking_attempt(tmp_path, monkeypatch):
+    from engine.ops import durable_json
+    from engine.storage.halt_status import write_halt_measurement
+
+    attempts = []
+
+    class WindowsLock:
+        LK_NBLCK = 2
+
+        def locking(self, _fd, mode, size):
+            attempts.append((mode, size))
+            raise OSError('busy')
+
+    monkeypatch.setattr(durable_json, 'fcntl', None)
+    monkeypatch.setattr(durable_json, 'msvcrt', WindowsLock())
+    path = tmp_path / 'HALT_SISTEMA'
+    texto = '{"motivo":"rate_limited"}'
+    path.write_text(texto)
+    write_halt_measurement(path, texto, {'valor': 6})
+    assert attempts == [(WindowsLock.LK_NBLCK, 1)]
+    assert not (tmp_path / 'HALT_SISTEMA.medicao.json').exists()
+    assert path.read_text() == texto
