@@ -49,7 +49,7 @@ test('stats bar: 10 blocks, no scroll, label on top, bigger value (variante apro
   assert.equal((bar.match(/<small>/g)||[]).length,10,'10 blocos de stats');
 });
 
-// Ordem Fabin 10/12 01:09 EST: motivo CRU do relay + rotulo amigavel +
+// Ordem 10/12 01:09 EST: motivo CRU do relay + rotulo amigavel +
 // horario. O bug 1 (#220) ja mostrava o codigo para motivos fora do
 // vocabulario, mas o codigo cru ficava escondido nos 4 rotulos conhecidos
 // e nao havia horario nenhum. RED antes do fix.

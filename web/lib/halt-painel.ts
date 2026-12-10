@@ -4,7 +4,7 @@
 // engine/storage/halt_status.py and the panel adapter enforces in
 // lib/relay-painel.ts: lowercase + underscore, <= 80 chars). Anything
 // else keeps the fallback below and never leaks.
-// Ordem Fabin 10/12 01:09 EST: alem do rotulo amigavel, o banner mostra o
+// Ordem 10/12 01:09 EST: alem do rotulo amigavel, o banner mostra o
 // motivo CRU do relay (campo `code`) e o horario da ultima publicacao do
 // status (campo `hora`, do heartbeat_ts_epoch). O relay nao publica
 // timestamp do HALT, entao o horario e a ultima atualizacao do status,
