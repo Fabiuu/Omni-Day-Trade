@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 139; no perfil: 33; com nota: 22.
+- flags lidas no codigo: 144; no perfil: 33; com nota: 22.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -25,7 +25,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CFG_LLM_USERNAME | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +1 | 6 | (sem nota) | (sem nota) |
 | ODT_CFG_PIN | - | scripts/dry_env_efetivo.py | 10 | (sem nota) | (sem nota) |
 | ODT_CFG_RELAY | - | engine/api/config_local.py, engine/application/forex_demo_relay.py +3 | 3 | (sem nota) | (sem nota) |
-| ODT_CFG_SERVICE | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py | 4 | (sem nota) | (sem nota) |
+| ODT_CFG_SERVICE | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py | 5 | (sem nota) | (sem nota) |
 | ODT_CFG_USERNAME | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py | 4 | (sem nota) | (sem nota) |
 | ODT_CICLO_PRESO | `1` | engine/ops/ciclo_preso.py, scripts/aceite_1_live_demo.py +1 | 2 | (sem nota) | (sem nota) |
 | ODT_CICLO_PRESO_LIMITE_S | - | engine/ops/ciclo_preso.py | 1 | (sem nota) | (sem nota) |
@@ -35,6 +35,11 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_COLETA_UNIVERSO_PARES | - | engine/ops/coleta_universo.py | 0 | (sem nota) | (sem nota) |
 | ODT_CORTE_DISPATCH_EPOCH | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_COT | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_CRUZA_DB_PRODUCAO | - | scripts/cruza_divergencia_producao.py | 1 | (sem nota) | (sem nota) |
+| ODT_CRUZA_PIN | - | scripts/cruza_divergencia_producao.py | 1 | (sem nota) | (sem nota) |
+| ODT_CRUZA_PORTFOLIO_JSON | - | scripts/cruza_divergencia_producao.py | 1 | (sem nota) | (sem nota) |
+| ODT_CRUZA_SERVICE | - | scripts/cruza_divergencia_producao.py | 1 | (sem nota) | (sem nota) |
+| ODT_CRUZA_USERNAME | - | scripts/cruza_divergencia_producao.py | 1 | (sem nota) | (sem nota) |
 | ODT_DEBATE_GROQ_PRIMEIRO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
 | ODT_DEMO_ACCOUNT_ID | - | engine/api/config_local.py, engine/application/omni_app_bootstrap.py | 1 | (sem nota) | (sem nota) |
 | ODT_DOLAR_AMPLO_MEDICAO | - | engine/data/dolar_contexto_medicao.py | 1 | Medicao pura da forca do dolar (item 18: USD do provider existente + dolar amplo do Fed, serie FRED DTWEXBGS diaria via cache - NAO e o DXY, rotulo dolar_amplo_fed; com fonte e idade_s; so journal/audit/exibicao, zero influencia no voto): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
