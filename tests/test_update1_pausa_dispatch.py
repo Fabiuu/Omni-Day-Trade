@@ -30,6 +30,19 @@ def test_gate_de_pausa_stop_existe_antes_do_dispatch_validated():
     assert i_gate < i_val < i_buy
 
 
+def test_recheck_margem_envio_depois_do_gate_e_antes_do_dispatch():
+    """Opcao A (ordem 09/12, corrida terminal_sem_prova): o re-check da
+    margem de envio fica DEPOIS do gate unico de pausa/stop e ANTES do
+    dispatch_validated — ultimo gate antes do buy. Fora dessa posicao
+    ele ou deixaria comprar pausado ou deixaria a intent orfa."""
+    src = _fonte_episodio()
+    i_gate = src.index('_motivo = _motivo_pausa_gate(work_root)')
+    i_recheck = src.index('_sem_margem_buy = _episodio_sem_margem_envio(')
+    i_val = src.index("gate_reason='dispatch_validated'")
+    i_buy = src.index('await kernel.dispatch_once()')
+    assert i_gate < i_recheck < i_val < i_buy
+
+
 def test_gate_cobre_o_trecho_pos_espera_da_borda():
     """Stop/pausa DEPOIS do spawn e depois da espera da borda (o furo do
     EURNZD): o gate fica DEPOIS do check stop_flag da espera (:13603),
