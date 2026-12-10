@@ -1,0 +1,693 @@
+{
+  "item": 13,
+  "metrica": "p50/p95 por etapa do runner DEMO offline, em ms, marcados com perf_counter_ns",
+  "valor": {
+    "amostra_por_config": 9,
+    "tabela_p50_p95_ms": {
+      "candidatos_prontos_ate_inicio_da_persistencia": {
+        "padrao_1ms": [
+          37.14,
+          44.473
+        ],
+        "controle_offline_10ms": [
+          33.914,
+          39.756
+        ]
+      },
+      "proposta_binding_e_io_fake": {
+        "padrao_1ms": [
+          5.195,
+          5.256
+        ],
+        "controle_offline_10ms": [
+          5.168,
+          5.253
+        ]
+      },
+      "espera_alvo_A1_fake": {
+        "padrao_1ms": [
+          309.381,
+          328.713
+        ],
+        "controle_offline_10ms": [
+          65.543,
+          80.861
+        ]
+      },
+      "risco_reserva_transacional": {
+        "padrao_1ms": [
+          4.597,
+          6.804
+        ],
+        "controle_offline_10ms": [
+          2.892,
+          5.434
+        ]
+      },
+      "risco_concluido_ate_escrita_ws": {
+        "padrao_1ms": [
+          36.172,
+          42.52
+        ],
+        "controle_offline_10ms": [
+          39.09,
+          48.529
+        ]
+      },
+      "decisao_persistencia_inicio_ate_envio_ws": {
+        "padrao_1ms": [
+          406.853,
+          415.813
+        ],
+        "controle_offline_10ms": [
+          157.444,
+          176.043
+        ]
+      },
+      "envio_ws_ate_ack_validado_sessao": {
+        "padrao_1ms": [
+          0.57,
+          1.94
+        ],
+        "controle_offline_10ms": [
+          0.569,
+          2.545
+        ]
+      },
+      "decisao_ate_ack_validado_sessao": {
+        "padrao_1ms": [
+          407.423,
+          416.347
+        ],
+        "controle_offline_10ms": [
+          159.989,
+          176.612
+        ]
+      }
+    },
+    "dados": {
+      "padrao_1ms": [
+        {
+          "episode": 0,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 398.696141,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.489924,
+            "reserva_entrou": 3.30588,
+            "reserva_saiu": 356.775721,
+            "B_entrou": 390.617625,
+            "B_saiu": 390.623179,
+            "sinal_pronto": -39.334477,
+            "proposta_inicio": 37.66571,
+            "proposta_fim": 39.826742,
+            "risco_inicio": 350.444454,
+            "risco_fim": 356.750082,
+            "A1_espera_inicio": 50.582426,
+            "A1_espera_fim": 327.190938
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.1500001496169716
+          },
+          "decisao_ate_ack_ms": 399.1311,
+          "envio_ate_ack_ms": 0.434959,
+          "transporte_ms": {
+            "fila": 0.152444,
+            "prepara_resposta": 0.050881
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 0,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 406.853168,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.848845,
+            "reserva_entrou": 1.737967,
+            "reserva_saiu": 370.703861,
+            "B_entrou": 395.443857,
+            "B_saiu": 401.041675,
+            "sinal_pronto": -42.697318,
+            "proposta_inicio": 36.600876,
+            "proposta_fim": 41.770919,
+            "risco_inicio": 364.369362,
+            "risco_fim": 370.680951,
+            "A1_espera_inicio": 47.222721,
+            "A1_espera_fim": 356.603996
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.15200014971196651
+          },
+          "decisao_ate_ack_ms": 407.423427,
+          "envio_ate_ack_ms": 0.570259,
+          "transporte_ms": {
+            "fila": 0.348087,
+            "prepara_resposta": 0.046553
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 0,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 415.812535,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.848487,
+            "reserva_entrou": 1.796766,
+            "reserva_saiu": 381.431315,
+            "B_entrou": 393.681609,
+            "B_saiu": 408.113115,
+            "sinal_pronto": -44.473475,
+            "proposta_inicio": 40.096144,
+            "proposta_fim": 45.337141,
+            "risco_inicio": 378.373514,
+            "risco_fim": 381.41583,
+            "A1_espera_inicio": 45.342003,
+            "A1_espera_fim": 371.260842
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.15500014985445887
+          },
+          "decisao_ate_ack_ms": 416.346689,
+          "envio_ate_ack_ms": 0.534154,
+          "transporte_ms": {
+            "fila": 0.329246,
+            "prepara_resposta": 0.042671
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 1,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 400.153225,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.875334,
+            "reserva_entrou": 3.114082,
+            "reserva_saiu": 362.263643,
+            "B_entrou": 392.057975,
+            "B_saiu": 392.06301,
+            "sinal_pronto": -30.004992,
+            "proposta_inicio": 39.256021,
+            "proposta_fim": 41.724777,
+            "risco_inicio": 355.435575,
+            "risco_fim": 362.239226,
+            "A1_espera_inicio": 52.474442,
+            "A1_espera_fim": 332.120426
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.1500001496169716
+          },
+          "decisao_ate_ack_ms": 400.541758,
+          "envio_ate_ack_ms": 0.388533,
+          "transporte_ms": {
+            "fila": 0.139121,
+            "prepara_resposta": 0.048046
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 1,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 408.510205,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 3.15804,
+            "reserva_entrou": 3.932326,
+            "reserva_saiu": 376.561217,
+            "B_entrou": 397.087499,
+            "B_saiu": 402.236128,
+            "sinal_pronto": -33.169644,
+            "proposta_inicio": 38.675689,
+            "proposta_fim": 43.870873,
+            "risco_inicio": 371.551423,
+            "risco_fim": 376.540693,
+            "A1_espera_inicio": 49.31326,
+            "A1_espera_fim": 361.82219
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.15200014971196651
+          },
+          "decisao_ate_ack_ms": 409.152606,
+          "envio_ate_ack_ms": 0.642401,
+          "transporte_ms": {
+            "fila": 0.421315,
+            "prepara_resposta": 0.044849
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 1,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 415.022031,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.54104,
+            "reserva_entrou": 1.546616,
+            "reserva_saiu": 380.73674,
+            "B_entrou": 393.130869,
+            "B_saiu": 407.42754,
+            "sinal_pronto": -37.139711,
+            "proposta_inicio": 40.003109,
+            "proposta_fim": 45.233242,
+            "risco_inicio": 379.236474,
+            "risco_fim": 380.721686,
+            "A1_espera_inicio": 45.238586,
+            "A1_espera_fim": 373.951686
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.15600014990195632
+          },
+          "decisao_ate_ack_ms": 415.829128,
+          "envio_ate_ack_ms": 0.807097,
+          "transporte_ms": {
+            "fila": 0.607747,
+            "prepara_resposta": 0.040045
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 2,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 398.44892,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 2.158019,
+            "reserva_entrou": 7.021519,
+            "reserva_saiu": 355.951981,
+            "B_entrou": 390.07484,
+            "B_saiu": 390.079378,
+            "sinal_pronto": -30.036027,
+            "proposta_inicio": 41.260729,
+            "proposta_fim": 45.885156,
+            "risco_inicio": 351.331595,
+            "risco_fim": 355.928444,
+            "A1_espera_inicio": 56.667237,
+            "A1_espera_fim": 330.746257
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.1500001496169716
+          },
+          "decisao_ate_ack_ms": 398.836286,
+          "envio_ate_ack_ms": 0.387366,
+          "transporte_ms": {
+            "fila": 0.137309,
+            "prepara_resposta": 0.046495
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 2,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 401.127882,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.333194,
+            "reserva_entrou": 2.340129,
+            "reserva_saiu": 364.489484,
+            "B_entrou": 391.475798,
+            "B_saiu": 396.396568,
+            "sinal_pronto": -37.107457,
+            "proposta_inicio": 38.918092,
+            "proposta_fim": 44.174285,
+            "risco_inicio": 361.415341,
+            "risco_fim": 364.47404,
+            "A1_espera_inicio": 49.599554,
+            "A1_espera_fim": 351.606169
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.15200014971196651
+          },
+          "decisao_ate_ack_ms": 401.779759,
+          "envio_ate_ack_ms": 0.651877,
+          "transporte_ms": {
+            "fila": 0.440751,
+            "prepara_resposta": 0.041225
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 2,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 410.405936,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.939832,
+            "reserva_entrou": 1.559098,
+            "reserva_saiu": 378.343779,
+            "B_entrou": 389.109199,
+            "B_saiu": 406.039315,
+            "sinal_pronto": -39.48624,
+            "proposta_inicio": 41.900128,
+            "proposta_fim": 47.11123,
+            "risco_inicio": 375.642464,
+            "risco_fim": 378.329107,
+            "A1_espera_inicio": 47.116278,
+            "A1_espera_fim": 367.363068
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.15600014990195632
+          },
+          "decisao_ate_ack_ms": 412.346186,
+          "envio_ate_ack_ms": 1.94025,
+          "transporte_ms": {
+            "fila": 1.706847,
+            "prepara_resposta": 0.049576
+          },
+          "recusas_atraso_no_episodio": []
+        }
+      ],
+      "controle_offline_10ms": [
+        {
+          "episode": 0,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 148.178109,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.639471,
+            "reserva_entrou": 7.954033,
+            "reserva_saiu": 111.628546,
+            "B_entrou": 141.195827,
+            "B_saiu": 141.200065,
+            "sinal_pronto": -30.413244,
+            "proposta_inicio": 40.854264,
+            "proposta_fim": 43.419702,
+            "risco_inicio": 106.723079,
+            "risco_fim": 111.60618,
+            "A1_espera_inicio": 54.166836,
+            "A1_espera_fim": 82.346022
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.34999999997671694,
+            "fake_B_entrou": 0.15000000002328306,
+            "fake_B_saiu": 0.15000000002328306
+          },
+          "decisao_ate_ack_ms": 148.538758,
+          "envio_ate_ack_ms": 0.360649,
+          "transporte_ms": {
+            "fila": 0.124827,
+            "prepara_resposta": 0.043023
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 0,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 156.862527,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.711287,
+            "reserva_entrou": 1.265223,
+            "reserva_saiu": 122.208195,
+            "B_entrou": 140.252569,
+            "B_saiu": 146.03476,
+            "sinal_pronto": -38.426217,
+            "proposta_inicio": 35.51162,
+            "proposta_fim": 40.690177,
+            "risco_inicio": 116.757586,
+            "risco_fim": 122.191481,
+            "A1_espera_inicio": 46.157526,
+            "A1_espera_fim": 111.700577
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.34999999997671694,
+            "fake_B_entrou": 0.15000000002328306,
+            "fake_B_saiu": 0.15200000011827797
+          },
+          "decisao_ate_ack_ms": 157.434447,
+          "envio_ate_ack_ms": 0.57192,
+          "transporte_ms": {
+            "fila": 0.337133,
+            "prepara_resposta": 0.041061
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 0,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 172.476154,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.969674,
+            "reserva_entrou": 1.561733,
+            "reserva_saiu": 130.37157,
+            "B_entrou": 138.935546,
+            "B_saiu": 164.488803,
+            "sinal_pronto": -39.756376,
+            "proposta_inicio": 39.463547,
+            "proposta_fim": 44.716206,
+            "risco_inicio": 128.68685,
+            "risco_fim": 130.357265,
+            "A1_espera_inicio": 44.721126,
+            "A1_espera_fim": 122.575353
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.34999999997671694,
+            "fake_B_entrou": 0.15000000002328306,
+            "fake_B_saiu": 0.15500000026077032
+          },
+          "decisao_ate_ack_ms": 172.99680700000002,
+          "envio_ate_ack_ms": 0.520653,
+          "transporte_ms": {
+            "fila": 0.320394,
+            "prepara_resposta": 0.03877
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 1,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 146.28359,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.582946,
+            "reserva_entrou": 3.50532,
+            "reserva_saiu": 101.922242,
+            "B_entrou": 136.923846,
+            "B_saiu": 136.928466,
+            "sinal_pronto": -30.349833,
+            "proposta_inicio": 34.400356,
+            "proposta_fim": 37.037368,
+            "risco_inicio": 97.77936,
+            "risco_fim": 101.900682,
+            "A1_espera_inicio": 47.70225,
+            "A1_espera_fim": 75.729842
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499999812338501,
+            "fake_B_entrou": 0.15000001876614988,
+            "fake_B_saiu": 0.15000001876614988
+          },
+          "decisao_ate_ack_ms": 146.64834100000002,
+          "envio_ate_ack_ms": 0.364751,
+          "transporte_ms": {
+            "fila": 0.126292,
+            "prepara_resposta": 0.043885
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 1,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 153.692912,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 4.103813,
+            "reserva_entrou": 4.929064,
+            "reserva_saiu": 113.95335,
+            "B_entrou": 142.807011,
+            "B_saiu": 147.60569,
+            "sinal_pronto": -33.913788,
+            "proposta_inicio": 33.599269,
+            "proposta_fim": 38.76763,
+            "risco_inicio": 111.617072,
+            "risco_fim": 113.935087,
+            "A1_espera_inicio": 44.14252,
+            "A1_espera_fim": 101.886495
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499999812338501,
+            "fake_B_entrou": 0.15000001876614988,
+            "fake_B_saiu": 0.15200001886114478
+          },
+          "decisao_ate_ack_ms": 154.320296,
+          "envio_ate_ack_ms": 0.627384,
+          "transporte_ms": {
+            "fila": 0.4236,
+            "prepara_resposta": 0.040813
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 1,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 157.443742,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.235283,
+            "reserva_entrou": 1.82299,
+            "reserva_saiu": 126.444199,
+            "B_entrou": 137.844197,
+            "B_saiu": 153.402241,
+            "sinal_pronto": -38.889728,
+            "proposta_inicio": 33.893253,
+            "proposta_fim": 39.057299,
+            "risco_inicio": 123.95747,
+            "risco_fim": 126.429983,
+            "A1_espera_inicio": 39.061681,
+            "A1_espera_fim": 115.340273
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499999812338501,
+            "fake_B_entrou": 0.15000001876614988,
+            "fake_B_saiu": 0.1560000190511346
+          },
+          "decisao_ate_ack_ms": 159.989103,
+          "envio_ate_ack_ms": 2.545361,
+          "transporte_ms": {
+            "fila": 2.348407,
+            "prepara_resposta": 0.040527
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 2,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 159.976147,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.822944,
+            "reserva_entrou": 3.124205,
+            "reserva_saiu": 111.475996,
+            "B_entrou": 146.849653,
+            "B_saiu": 146.85715,
+            "sinal_pronto": -30.361034,
+            "proposta_inicio": 39.73348,
+            "proposta_fim": 42.184879,
+            "risco_inicio": 107.031939,
+            "risco_fim": 111.447435,
+            "A1_espera_inicio": 52.889634,
+            "A1_espera_fim": 82.39105
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.34999999997671694,
+            "fake_B_entrou": 0.15000000002328306,
+            "fake_B_saiu": 0.15000000002328306
+          },
+          "decisao_ate_ack_ms": 160.501286,
+          "envio_ate_ack_ms": 0.525139,
+          "transporte_ms": {
+            "fila": 0.218762,
+            "prepara_resposta": 0.061381
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 2,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 167.008523,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.361415,
+            "reserva_entrou": 2.803473,
+            "reserva_saiu": 127.938266,
+            "B_entrou": 156.952211,
+            "B_saiu": 161.468079,
+            "sinal_pronto": -33.545298,
+            "proposta_inicio": 39.104709,
+            "proposta_fim": 44.27927,
+            "risco_inicio": 126.062622,
+            "risco_fim": 127.918215,
+            "A1_espera_inicio": 49.709681,
+            "A1_espera_fim": 118.465085
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.34999999997671694,
+            "fake_B_entrou": 0.15000000002328306,
+            "fake_B_saiu": 0.15200000011827797
+          },
+          "decisao_ate_ack_ms": 167.78261899999998,
+          "envio_ate_ack_ms": 0.774096,
+          "transporte_ms": {
+            "fila": 0.516862,
+            "prepara_resposta": 0.061084
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 2,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 176.043006,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 2.456097,
+            "reserva_entrou": 3.376503,
+            "reserva_saiu": 137.795172,
+            "B_entrou": 154.124457,
+            "B_saiu": 167.923654,
+            "sinal_pronto": -36.394999,
+            "proposta_inicio": 41.532025,
+            "proposta_fim": 46.747241,
+            "risco_inicio": 134.878347,
+            "risco_fim": 137.770065,
+            "A1_espera_inicio": 46.752875,
+            "A1_espera_fim": 127.614235
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.34999999997671694,
+            "fake_B_entrou": 0.15000000002328306,
+            "fake_B_saiu": 0.15600000030826777
+          },
+          "decisao_ate_ack_ms": 176.611947,
+          "envio_ate_ack_ms": 0.568941,
+          "transporte_ms": {
+            "fila": 0.356558,
+            "prepara_resposta": 0.044622
+          },
+          "recusas_atraso_no_episodio": []
+        }
+      ]
+    }
+  },
+  "criterio": "controle diagnóstico; não mede corretora nem PC, não muda prazos e não concede aceite integrado",
+  "passou": null,
+  "base": "560b1cc0494227ae430da2783093dd4abaeb6495",
+  "escopo": "3 bordas independentes por configuração, 3 frames cada. Proposta e risco são spans do trecho observado: a cotação A0 precede a reserva transacional A1. O controle altera apenas o avanço do relógio injetado na espera A1, não o motor. ACK é resposta simulada validada na sessão; max(p95) com 9 pontos."
+}

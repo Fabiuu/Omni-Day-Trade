@@ -47,6 +47,8 @@ def main():
     p.add_argument('--out', type=Path, required=True, help='diretório novo para os resultados')
     p.add_argument('--passo-a0a1', choices=['0.001', '0.0005'])
     p.add_argument('--a0a1', action='store_true')
+    p.add_argument('--clock-control', choices=['normal','jump10'], default='normal')
+    p.add_argument('--trace-ack', nargs='+', type=int)
     p.add_argument('--trace13', nargs='+', type=int)
     p.add_argument('--items', type=int, nargs='+', default=sorted([*CASES, 2, 13, 19]))
     a = p.parse_args()
@@ -118,6 +120,14 @@ def main():
                       {'ODT_A0A1_OUT': out / 'a0a1-timestamps.json'})
         print(d, flush=True)
         return 0 if good else 1
+    if a.trace_ack is not None:
+        for ep in dict.fromkeys(a.trace_ack):
+            node = f'{HERE / "trace_decisao_ack.py"}::test_perfil_decisao_ate_ack[{ep}]'
+            d, good = run(f'ack-{ep:02}', [node], {'ODT_TRACE_DIR': out, 'ODT_TRACE_CLOCK': a.clock_control})
+            print(d, flush=True)
+            if not good:
+                return 1
+        return 0
     if a.trace13 is not None:
         if any(i not in range(10) for i in a.trace13):
             p.error('episódios da sonda: 0 a 9')
