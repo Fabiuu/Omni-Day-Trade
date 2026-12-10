@@ -392,7 +392,7 @@ export default function ForexStatusPanel() {
   // campo ausente = 'sem dado do relay', NUNCA bloqueado/pausado.
   const ehRelay=data?.source==='relay';
   const estadoRobo=ehRelay?(data?.estado_robo??null):null;
-  const haltInfo=haltView(observed?estadoRobo:null,data?.halt_reason);
+  const haltInfo=haltView(observed?estadoRobo:null,data?.halt_reason,data?.heartbeat_ts_epoch);
   // Estado de rede do launcher (relay, chave ADITIVA): banner de aviso
   // quando o launcher esta sem rede e tentando de novo; so com heartbeat
   // vivo (sem conexao com o PC ja tem rotulo proprio). Precedencia do
@@ -593,7 +593,7 @@ export default function ForexStatusPanel() {
         </div>
         <div className="v7-plot">
           <div className="v7-globo" aria-hidden="true" />
-          {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b><span>Próximo passo: {haltInfo.next}</span></div>
+          {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b>{haltInfo.code&&!haltInfo.cause.includes(haltInfo.code)?<span>Motivo: {haltInfo.code}</span>:null}{haltInfo.hora?<span>Atualizado às {haltInfo.hora}</span>:null}<span>Próximo passo: {haltInfo.next}</span></div>
           :data?.real_somente_leitura?<div className="v7-halt-minimal" role="status"><b>CONTA REAL · SOMENTE LEITURA</b><span>Liquidando contrato REAL aberto. Nenhuma compra nova na conta REAL sem clique. Volta sozinho para DEMO.</span></div>
           :mostraRede?<div className="v7-rede-minimal" role="alert"><b>Sem rede, tentando de novo</b><span>{redeTxt}</span></div>
           :offerResume?<div className="v7-halt-minimal" role="alert"><b>MOTOR PAUSADO</b><span>Retome no botão RETOMAR. Nenhuma operação nova é aberta.</span></div>:null}
