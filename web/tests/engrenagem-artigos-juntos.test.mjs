@@ -1,9 +1,9 @@
 // Engrenagem (config): os artigos de telemetria convivem juntos — um merge
 // não pode apagar o outro em silêncio (trava contra conflito aditivo mal
 // resolvido em relay-painel.ts/config-extras.tsx).
-// Hoje cobre calibracao_estabilidade (item 12) + saude_fontes (item 36);
-// a #302 (volatilidade extrema, item 21) estende ESTE arquivo com o 3o
-// assert ao entrar — se o merge dela apagar calibracao ou saude, quebra aqui.
+// Cobre calibracao_estabilidade (item 12) + saude_fontes (item 36) +
+// volatilidade extrema na sombra (item 21): se um merge apagar qualquer
+// um dos tres, quebra aqui.
 // Como rodar: cd web && bash scripts/run_web_tests.sh
 // (o script compila lib/relay-painel.ts para /tmp/relay-painel-build,
 // caminho que os testes .mjs usam).
@@ -63,4 +63,17 @@ test('fonte: os artigos dos dois itens estao juntos na engrenagem', () => {
   assert.match(src, /SAÚDE DAS FONTES/, 'artigo da saude das fontes (item 36) sumiu da engrenagem');
   assert.match(src, /data\?\.calibracao_estabilidade/, 'render da calibracao sumiu');
   assert.match(src, /data\?\.saude_fontes/, 'render da saude sumiu');
+});
+
+test('fonte: switch da volatilidade extrema (item 21) junto, nasce OFF, nada na tela principal', () => {
+  const src = ler('../app/config/config-extras.tsx');
+  assert.match(src, /aria-label="Volatilidade extrema na sombra"/, 'switch da vol extrema sumiu da engrenagem');
+  assert.match(src, /role="switch"/, 'falta role="switch" no switch da vol extrema');
+  assert.match(src, /const \[volExtrema, setVolExtrema\] = useState\(false\)/, 'o switch da vol extrema tem de nascer OFF');
+  assert.match(src, /Desligado por padrão/, 'falta o texto de OFF por padrao na vol extrema');
+  // os 2 artigos de telemetria seguem presentes no mesmo arquivo
+  assert.match(src, /CALIBRAÇÃO · ESTABILIDADE/, 'artigo da calibracao sumiu ao lado da vol extrema');
+  assert.match(src, /SAÚDE DAS FONTES/, 'artigo da saude sumiu ao lado da vol extrema');
+  const painel = ler('../app/ForexStatusPanel.tsx');
+  assert.doesNotMatch(painel, /Volatilidade extrema/, 'vol extrema nao pode estar na tela principal');
 });
