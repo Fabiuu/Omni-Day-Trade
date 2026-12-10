@@ -1,6 +1,6 @@
 // Engrenagem (config): os artigos de telemetria convivem juntos — um merge
-// não pode apagar o outro em silêncio (dica Fabin 20:10, após o conflito
-// aditivo #301 x #305 em relay-painel.ts/config-extras.tsx).
+// não pode apagar o outro em silêncio (trava contra conflito aditivo mal
+// resolvido em relay-painel.ts/config-extras.tsx).
 // Hoje cobre calibracao_estabilidade (item 12) + saude_fontes (item 36);
 // a #302 (volatilidade extrema, item 21) estende ESTE arquivo com o 3o
 // assert ao entrar — se o merge dela apagar calibracao ou saude, quebra aqui.
