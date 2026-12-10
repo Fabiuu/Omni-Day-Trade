@@ -21,6 +21,24 @@ function secaoOperacao() {
   return src.slice(ini, fim);
 }
 
+function efeitoMontagem() {
+  const secao = secaoOperacao();
+  const ini = secao.indexOf('useEffect(() => {');
+  assert.ok(ini >= 0, 'useEffect de montagem nao encontrado');
+  const fim = secao.indexOf('}, []);', ini);
+  assert.ok(fim > ini, 'fim do useEffect nao encontrado');
+  return secao.slice(ini, fim);
+}
+
+function alternarVolExtremaSrc() {
+  const secao = secaoOperacao();
+  const ini = secao.indexOf('async function alternarVolExtrema()');
+  assert.ok(ini >= 0, 'alternarVolExtrema nao encontrada em OperacaoSection');
+  const fim = secao.indexOf('function trocarPar(', ini);
+  assert.ok(fim > ini, 'trocarPar nao encontrada apos alternarVolExtrema');
+  return secao.slice(ini, fim);
+}
+
 test('lerRemoverEntradasForcadas: so true booleano liga; resto = OFF (fail-closed)', () => {
   assert.equal(lib.lerRemoverEntradasForcadas({ demo96_sem_entradas_forcadas: true }), true);
   assert.equal(lib.lerRemoverEntradasForcadas({ demo96_sem_entradas_forcadas: false }), false);
@@ -116,4 +134,53 @@ test('ao montar, o toggle vol extrema le o estado do motor e cai para o espelho 
     'a leitura do GET tem de passar pela chave do motor');
   assert.match(secao, /odt_vol_extrema_sombra/,
     'o espelho local continua como fallback sem servidor local');
+});
+
+// Fail-safe de mount (item 21): temVolExtremaSombra diz se o motor TROUXE
+// a chave, mesmo com valor false. Diferente de lerVolExtremaSombra
+// (fail-closed: ausente = OFF), usado para nao sobrescrever o espelho
+// local com OFF quando o motor nunca gravou a chave.
+test('temVolExtremaSombra: true se a chave existe (qualquer valor); false se ausente', () => {
+  assert.equal(lib.temVolExtremaSombra({ demo96_vol_extrema_sombra: true }), true);
+  assert.equal(lib.temVolExtremaSombra({ demo96_vol_extrema_sombra: false }), true);
+  assert.equal(lib.temVolExtremaSombra({}), false);
+  assert.equal(lib.temVolExtremaSombra({ demo96_sem_entradas_forcadas: true }), false);
+  assert.equal(lib.temVolExtremaSombra(null), false);
+  assert.equal(lib.temVolExtremaSombra(undefined), false);
+  assert.equal(lib.temVolExtremaSombra('x'), false);
+});
+
+test('ao montar, o GET so sobrescreve volExtrema se o motor trouxer a chave (fail-safe, sem piscar OFF)', () => {
+  const efeito = efeitoMontagem();
+  // o espelho local e lido antes do GET (vale se o motor nao trouxer a chave)
+  assert.match(efeito, /window\.localStorage\.getItem\('odt_vol_extrema_sombra'\) === '1'/,
+    'o espelho local tem de ser lido antes do GET');
+  // o sync do GET e guardado pela presenca da chave
+  assert.match(efeito, /if \(temVolExtremaSombra\(j\)\) setVolExtrema\(lerVolExtremaSombra\(j\)\)/,
+    'o GET so pode sobrescrever volExtrema se a resposta trouxer a chave');
+  // falha de rede (catch) nao toca no estado: mantem o espelho local
+  const iniCatch = efeito.indexOf('.catch(() =>');
+  assert.ok(iniCatch >= 0, 'falta o catch do GET de montagem');
+  const trechoCatch = efeito.slice(iniCatch, efeito.indexOf('});', iniCatch) + 3);
+  assert.doesNotMatch(trechoCatch, /setVolExtrema/, 'o catch do GET nao pode sobrescrever volExtrema');
+});
+
+test('ao clicar, o toggle vol extrema atualiza na hora e volta se o motor recusar (rollback), sem rollback sem servidor', () => {
+  const fn = alternarVolExtremaSrc();
+  // otimista: a UI muda antes do POST, a partir do anterior guardado
+  assert.match(fn, /const anterior = volExtrema/, 'tem de guardar o estado anterior para o rollback');
+  assert.match(fn, /const novo = !anterior/, 'o novo estado parte do anterior guardado');
+  assert.match(fn, /setVolExtrema\(novo\)/, 'a UI tem de atualizar na hora (otimista)');
+  // o POST leva o corpo com a chave
+  assert.match(fn, /corpoVolExtremaSombra\(novo\)/, 'o POST tem de levar o corpo com demo96_vol_extrema_sombra');
+  // motor recusou (r.ok false): rollback ao anterior (UI + espelho local)
+  assert.match(fn, /setVolExtrema\(anterior\)/, 'recusa do motor tem de voltar ao estado anterior');
+  assert.match(fn, /localStorage\.setItem\('odt_vol_extrema_sombra', anterior \? '1' : '0'\)/,
+    'o rollback tem de restaurar o espelho local');
+  // sem servidor (catch do fetch): mantem o otimista (espelho local), sem rollback
+  const iniCatch = fn.lastIndexOf('} catch {');
+  assert.ok(iniCatch >= 0, 'falta o catch de rede do POST');
+  const trechoCatch = fn.slice(iniCatch);
+  assert.doesNotMatch(trechoCatch, /setVolExtrema\(anterior\)/, 'sem servidor nao pode haver rollback (vale o espelho local)');
+  assert.match(trechoCatch, /Sem conexão com o motor — preferência só local\./, 'sem servidor tem de avisar que ficou so local');
 });
