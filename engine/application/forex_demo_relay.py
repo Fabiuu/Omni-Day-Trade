@@ -472,7 +472,7 @@ _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
                                 'limite_perda_diaria_usd_pendente',
                                 'limite_perda_sessao_usd',
                                 'limite_perda_sessao_usd_pendente',
-                                'real_ativo')
+                                'real_ativo', 'rede', 'rede_desde')
 
 
 def _exposicao_moeda(db_path):
@@ -1004,12 +1004,34 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             # minima ou se a leitura falha - a UI nao mostra a secao,
             # nunca inventa numero. Telemetria: nao muda decisao.
             'calibracao_estabilidade': _calibracao_estabilidade_cache(
-                work_root, int(utc()))}
+                work_root, int(utc())),
+            # rede (follow-up da #295): estado de rede do launcher,
+            # lido do state.json; string exata ou epoch > 0, ausente/
+            # invalido = None, NUNCA inventado (o painel ativa o
+            # banner sozinho quando a chave chega).
+            'rede': _rede_estado(arq)[0],
+            'rede_desde': _rede_estado(arq)[1]}
     if warming_up:
         _status['warming_up'] = warming_up
     if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:
         _status['saldo_demo_ts'] = int(saldo_ts)
     return _status
+
+
+def _rede_estado(arq):
+    """rede (follow-up da #295): extrai rede/rede_desde do state.json
+    do launcher. rede so passa a string exata do backoff (#214);
+    rede_desde so epoch numerico > 0 (floor). Ausente/invalido =
+    (None, None), NUNCA inventado."""
+    if type(arq) is not dict:
+        return None, None
+    rede = arq.get('rede')
+    rede = rede if rede == 'sem rede, tentando de novo' else None
+    desde = arq.get('rede_desde')
+    desde = (int(desde)
+             if type(desde) in (int, float) and not isinstance(
+                 desde, bool) and desde > 0 else None)
+    return rede, desde
 
 
 def _valida_saude_fontes(work_root):
