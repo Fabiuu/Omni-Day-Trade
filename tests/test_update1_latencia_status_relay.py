@@ -8,8 +8,6 @@ nomeada; (3) so DEMO e so bought/settled (origem separada, item A);
 """
 import sqlite3
 
-import pytest
-
 import engine.application.forex_demo_relay as relay
 
 _DDL = """
@@ -197,8 +195,15 @@ class _HttpSemColunaLatencia:
         return _Resp([])
 
 
-@pytest.mark.parametrize('coluna', ('latencia', 'halt_details'))
-def test_status_sobrevive_sem_coluna_latency_or_halt(tmp_path, monkeypatch, coluna):
+def test_status_sobrevive_sem_coluna_latencia(tmp_path, monkeypatch):
+    _assert_status_sobrevive_sem_coluna(tmp_path, monkeypatch, 'latencia')
+
+
+def test_status_sobrevive_sem_coluna_halt_details(tmp_path, monkeypatch):
+    _assert_status_sobrevive_sem_coluna(tmp_path, monkeypatch, 'halt_details')
+
+
+def _assert_status_sobrevive_sem_coluna(tmp_path, monkeypatch, coluna):
     """Condicao registrada 03/12: build novo ANTES da migration - a base
     responde PGRST204 para a chave latencia; o relay refaz o upsert SEM a
     chave, lembra nos offsets e o status NUNCA para de fluir (padrao da

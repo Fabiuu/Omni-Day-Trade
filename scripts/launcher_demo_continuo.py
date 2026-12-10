@@ -147,14 +147,27 @@ def _halt(cfg, motivo, detalhe=None, *, medicao=None):
     rec = {'motivo': motivo, 'ts': round(time.time(), 3)}
     if detalhe is not None:
         rec['detalhe'] = detalhe
+    path = Path(cfg.work_root) / 'HALT_SISTEMA'
+    texto = json.dumps(rec, sort_keys=True)
+    try:
+        path.write_text(texto, encoding='utf-8')
+    except OSError:
+        gravado = False
+    else:
+        gravado = True
+    if gravado and medicao is not None:
+        try:
+            from engine.storage.halt_status import write_halt_measurement
+
+            write_halt_measurement(path, texto, medicao)
+        except Exception:
+            medicao = None
     if medicao is not None:
         rec['medicao'] = medicao
     try:
-        (Path(cfg.work_root) / 'HALT_SISTEMA').write_text(
-            json.dumps(rec, sort_keys=True), encoding='utf-8')
-    except OSError:
-        pass
-    _registra(cfg, dict({'evento': 'halt'}, **rec))
+        _registra(cfg, dict({'evento': 'halt'}, **rec))
+    except Exception:
+        return 'halt', motivo
     return 'halt', motivo
 
 

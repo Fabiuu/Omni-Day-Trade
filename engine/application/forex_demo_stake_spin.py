@@ -122,17 +122,23 @@ def grava_halt_stake(
         if destino.exists():
             return False
         registro = {"motivo": MOTIVO_PARADA_STAKE, "ts": round(agora(), 3)}
-        if type(contagem) is int and contagem >= LIMITE_RECUSAS_STAKE:
-            registro.update(regra="stake_divergente", medicao=dict(
-                valor=contagem, limite=LIMITE_RECUSAS_STAKE,
-                unidade="recusas_consecutivas"))
         conteudo = json.dumps(registro, sort_keys=True)
         temporario.write_text(conteudo, encoding="utf-8")
         os.replace(temporario, destino)
-        return True
     except OSError:
         try:
             temporario.unlink()
         except OSError:
             pass
         return False
+    if type(contagem) is int and contagem >= LIMITE_RECUSAS_STAKE:
+        try:
+            from engine.storage.halt_status import write_halt_measurement
+
+            write_halt_measurement(destino, conteudo, dict(
+                valor=contagem, limite=LIMITE_RECUSAS_STAKE,
+                unidade="recusas_consecutivas"), rule="stake_divergente")
+        except Exception:
+            # A parada ja foi gravada; falha de telemetria nao muda o retorno.
+            return True
+    return True

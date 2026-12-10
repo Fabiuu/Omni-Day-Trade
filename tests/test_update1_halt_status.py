@@ -46,15 +46,49 @@ def test_measurement_has_no_text_or_unverified_counter(tmp_path):
     assert 'halt_details' in _CHAVES_ADITIVAS_SEM_COLUNA
     path.write_text(json.dumps(dict(motivo='rate_limited', detalhe='free form 98')))
     assert halt_diagnostics(tmp_path) == ('rate_limited', None)
-    for value in ('77 confidential', float('nan'), True, -1, 1000001):
-        path.write_text(json.dumps(dict(motivo='rate_limited', medicao=dict(
-            valor=value, limite=5, unidade='quedas_na_janela', texto='confidential'))))
+    from engine.storage.halt_status import write_halt_measurement
+    texto = path.read_text()
+    for fields in ({}, *({'valor': v} for v in ('77 confidential', float('nan'), True, -1, 1000001))):
+        write_halt_measurement(path, texto, dict(
+            limite=5, unidade='quedas_na_janela', texto='confidential', **fields))
         out = montar_status(tmp_path)
+        assert out['estado_robo'] == 'halt'
         assert out['halt_details'] == dict(limite=5, unidade='quedas_na_janela')
         assert 'confidential' not in json.dumps(out)
-    path.write_text(json.dumps(dict(motivo='rate_limited', medicao=dict(
-        valor=6, limite=5, unidade='foreign_unit'))))
+    write_halt_measurement(path, texto, dict(valor=6, limite=5, unidade='foreign_unit'))
     assert halt_diagnostics(tmp_path) == ('rate_limited', None)
+
+
+def test_measurement_does_not_cross_sentinel_generations(tmp_path):
+    from engine.storage.halt_status import halt_diagnostics, write_halt_measurement
+
+    path = tmp_path / 'HALT_SISTEMA'
+    texto = json.dumps(dict(motivo='rate_limited', ts=1))
+    path.write_text(texto)
+    write_halt_measurement(path, texto, dict(valor=6, limite=5, unidade='quedas_na_janela'))
+    assert halt_diagnostics(tmp_path)[1]['valor'] == 6
+    replacement = tmp_path / 'replacement'
+    replacement.write_text(texto)
+    replacement.replace(path)
+    assert halt_diagnostics(tmp_path) == ('rate_limited', None)
+
+
+def test_stake_halt_legacy_bytes_persist_if_measurement_raises(tmp_path, monkeypatch):
+    from engine.application.forex_demo_stake_spin import grava_halt_stake, MOTIVO_PARADA_STAKE
+    from engine.storage import halt_status
+
+    expected = {'motivo': MOTIVO_PARADA_STAKE, 'ts': 1234.568}
+    seen = []
+
+    def falha(path, *_args, **_kwargs):
+        seen.append(json.loads(path.read_text()))
+        raise RuntimeError('measurement failed')
+
+    monkeypatch.setattr(halt_status, 'write_halt_measurement', falha)
+    assert grava_halt_stake(tmp_path, agora=lambda: 1234.56789, contagem=3)
+    assert seen == [expected]
+    assert json.loads((tmp_path / 'HALT_SISTEMA').read_text()) == expected
+    assert montar_status(tmp_path)['estado_robo'] == 'halt'
 
 
 @pytest.mark.parametrize('scope', ['real_account', 'real_read_only'])
@@ -70,9 +104,12 @@ def test_real_status_keeps_legacy_halt_reason_and_no_details(tmp_path, scope, co
             dict(schema_version=1, ts_epoch=clock, conta='REAL')))
     else:
         (tmp_path / 'real-leitura.json').write_text('{"real_somente_leitura":true}')
-    (tmp_path / 'HALT_SISTEMA').write_text(json.dumps(dict(
-        motivo=code, regra='stake_divergente',
-        medicao=dict(valor=2, limite=2, unidade='bloqueios_no_dia'))))
+    from engine.storage.halt_status import write_halt_measurement
+    path = tmp_path / 'HALT_SISTEMA'
+    texto = json.dumps(dict(motivo=code))
+    path.write_text(texto)
+    write_halt_measurement(path, texto, dict(valor=2, limite=2, unidade='bloqueios_no_dia'),
+                           rule='stake_divergente')
     result = montar_status(tmp_path, utc=lambda: clock)
     assert result['estado_robo'] == 'halt'
     assert result['halt_reason'] == expected

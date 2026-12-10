@@ -216,6 +216,26 @@ def test_taxa_de_quedas_esgotada_gera_halt(tmp_path):
         valor=6, limite=5, unidade='quedas_na_janela')
 
 
+def test_launcher_grava_halt_antes_de_telemetria_que_lanca(tmp_path, monkeypatch):
+    from engine.storage import halt_status
+    from scripts import launcher_demo_continuo as launcher
+
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    observed = []
+
+    def falha(path, *_args):
+        observed.append(json.loads(path.read_text())['motivo'])
+        raise RuntimeError('measurement failed')
+
+    monkeypatch.setattr(halt_status, 'write_halt_measurement', falha)
+    monkeypatch.setattr(launcher, '_registra', lambda *_args: falha(work / 'HALT_SISTEMA'))
+    assert launcher._halt(cfg, 'rate_limited', 'existing detail',
+                          medicao={'valor': 6}) == ('halt', 'rate_limited')
+    assert observed == ['rate_limited', 'rate_limited']
+    assert 'medicao' not in json.loads((work / 'HALT_SISTEMA').read_text())
+
+
 def test_intent_incerto_gera_halt_sem_spawn(tmp_path):
     cfg = _cfg(tmp_path)
     work = tmp_path / 'work'
