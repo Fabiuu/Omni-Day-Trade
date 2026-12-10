@@ -22,6 +22,13 @@ Regras:
 - breakeven e IC de Wilson sao REUSADOS de
   `engine.storage.medidor_estatistica` (ponto unico de normalizacao;
   nunca reimplementados aqui).
+- regra de balde compartilhada: `novo_balde`/`soma_op`/`finaliza_balde`
+  sao a fonte unica da conta (n, acerto, breakeven, IC Wilson,
+  conclusao, amostra_insuficiente); `analysis.walk_forward` (item 25)
+  importa daqui em vez de duplicar, e `analysis.retreino_cronologico`
+  (item 26) faz o mesmo no follow-up da PR #319. `_valida_op` nao e
+  compartilhada: cada modulo normaliza o que precisa (hora aqui,
+  epoch no walk-forward) e so o balde e comum.
 - breakeven do balde usa o payout MEDIO das ops liquidadas do balde
   (mesma conta de `engine.backtest.backtest_m15._agrega`).
 - conclusao usa o INTERVALO, nao o ponto: 'acima' so se o IC inteiro
@@ -108,12 +115,14 @@ def _valida_op(op):
             "hora": hora, "pnl": pnl_f}
 
 
-def _balde() -> dict:
+def novo_balde() -> dict:
+    """Balde vazio (regra de balde compartilhada; ver cabecalho)."""
     return {"n": 0, "wins": 0, "losses": 0, "empates": 0,
             "profit_total": 0.0, "payout_soma": 0.0}
 
 
-def _soma(balde: dict, op: dict) -> None:
+def soma_op(balde: dict, op: dict) -> None:
+    """Soma uma op normalizada no balde (regra compartilhada)."""
     if op["resultado"] == "empate":
         balde["empates"] += 1
         return
@@ -126,7 +135,12 @@ def _soma(balde: dict, op: dict) -> None:
     balde["payout_soma"] += op["payout"]
 
 
-def _finaliza(balde: dict) -> dict:
+def finaliza_balde(balde: dict) -> dict:
+    """Balde -> metricas com IC de Wilson e conclusao por intervalo.
+
+    Regra compartilhada (a fonte e este modulo, item 24); o walk-forward
+    (item 25) importa daqui e o retreino (item 26) importa no follow-up.
+    """
     n = balde["n"]
     wins = balde["wins"]
     if n:
@@ -157,33 +171,33 @@ def _finaliza(balde: dict) -> dict:
 
 def cortes(ops: list, pares=None) -> dict:
     """Computa total + por payout/par/hora a partir das ops lidas."""
-    total = _balde()
+    total = novo_balde()
     por_payout: dict = {}
     por_par: dict = {}
-    por_hora = {"%02d" % h: _balde() for h in range(24)}
+    por_hora = {"%02d" % h: novo_balde() for h in range(24)}
     if pares:
         for s in pares:
-            por_par.setdefault(s, _balde())
+            por_par.setdefault(s, novo_balde())
     ignoradas = 0
     for op in ops:
         norm = _valida_op(op)
         if norm is None:
             ignoradas += 1
             continue
-        _soma(total, norm)
-        _soma(por_payout.setdefault("%.2f" % norm["payout"], _balde()),
+        soma_op(total, norm)
+        soma_op(por_payout.setdefault("%.2f" % norm["payout"], novo_balde()),
               norm)
-        _soma(por_par.setdefault(norm["symbol"], _balde()), norm)
-        _soma(por_hora["%02d" % norm["hora"]], norm)
+        soma_op(por_par.setdefault(norm["symbol"], novo_balde()), norm)
+        soma_op(por_hora["%02d" % norm["hora"]], norm)
     pares_sem_dados = sorted(
         s for s, b in por_par.items() if b["n"] == 0) if pares else []
     return {
         "schema_version": SCHEMA_VERSION,
-        "total": _finaliza(total),
-        "por_payout": {k: _finaliza(v)
+        "total": finaliza_balde(total),
+        "por_payout": {k: finaliza_balde(v)
                        for k, v in sorted(por_payout.items())},
-        "por_par": {k: _finaliza(v) for k, v in sorted(por_par.items())},
-        "por_hora": {k: _finaliza(v) for k, v in sorted(por_hora.items())},
+        "por_par": {k: finaliza_balde(v) for k, v in sorted(por_par.items())},
+        "por_hora": {k: finaliza_balde(v) for k, v in sorted(por_hora.items())},
         "ignoradas": ignoradas,
         "pares_sem_dados": pares_sem_dados,
         "notas": [
