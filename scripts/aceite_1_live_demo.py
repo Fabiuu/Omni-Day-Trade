@@ -57,6 +57,10 @@ from engine.data.dolar_contexto_medicao import (
     le_flag_dolar_amplo_medicao, mede_dolar_contexto)
 from engine.execution.executor import install_intent_schema, _tx
 from engine.application.forex_demo_terminal import install_demo_terminal_outbox, apply_demo_profit_table
+from engine.application.forex_demo_side_projection import (
+    capture_forex_demo_buy_copy, observe_demo_side, project_forex_demo_side_copy,
+    side_divergence_cycle_reporter,
+)
 from engine.ops.real_executor import RealExecutor
 from engine.ops import real_config
 from engine.ops import ciclo_preso as _ciclo_preso
@@ -2109,6 +2113,11 @@ def _busca_votes_export(work_root, *, cycle_id=None, symbol=None,
                     and cid_log.endswith(sufixo)):
                 return d
     return None
+
+
+def _side_receipt_enabled(args):
+    return (_conta_args(args) == 'DEMO'
+            and os.environ.get('ODT_DEMO_SIDE_RECEIPT') == '1')
 
 
 def _conta_args(args):
@@ -11414,14 +11423,20 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                 contract_id=res.contract_id)
             _saldo_json('aplica_settle', work_root,
                         getattr(res, 'sell_price', None))
+            _terminal_observed_ms = now_ms()
             apply_demo_profit_table(
                 enabled=True, conn=conn, binding=binding, context=ctx,
                 risk=risk, raw=raw2, request_id=rid2,
-                observed_ms=now_ms(), session_guard=session_guard,
+                observed_ms=_terminal_observed_ms, session_guard=session_guard,
                 extra_symbols=extra_syms, forex_symbols=forex_symbols,
                 parser=(parse_demo_poc_settlement
                         if _fonte == 'poc'
                         else parse_demo_profit_table))
+            if _fonte == 'poc' and _side_receipt_enabled(args) and symbol.startswith('frx'):
+                observe_demo_side(True, session_guard, ref, project_forex_demo_side_copy,
+                    conn=conn, report_event=side_divergence_cycle_reporter(log_cycle),
+                    intent_key=binding.key, settlement_raw=raw2, settlement_request_id=rid2,
+                    observed_ms=_terminal_observed_ms)
 
             # Item 11 (aprovacao do dono): payout cotado vs
             # contrato comprado, 1x por contrato, journal aditivo;
@@ -14048,11 +14063,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _marca_decisao_abortada(conn, did,
                                                         'real_guard_blocked')
                                 return 'retry_borda'
+                        _buy_request_id = secrets.randbelow(2 ** 52) + 1
                         kernel = create_demo_dispatch_kernel(
                             enabled=True, conn=conn, binding=binding, context=ctx, risk=risk,
                             boundary=boundary, ws=ws, evidence_provider=evidence_args,
                             session_guard=session_guard, utc_ms=now_ms,
-                            request_id=secrets.randbelow(2 ** 52) + 1,
+                            request_id=_buy_request_id,
                             extra_symbols=extra_syms,
                             forex_symbols=_forex_reserva,
                             price=(float(_real_params['stake'])
@@ -14378,6 +14394,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             orders_sent = 1
                             raw = await session._await_incoming_message(timeout_s=RECEIPT_TIMEOUT_S)
                         receipt = kernel.record_buy_receipt(raw)
+                        if _side_receipt_enabled(args) and symbol.startswith('frx'):
+                            observe_demo_side(True, session_guard, ref,
+                                capture_forex_demo_buy_copy, conn=conn,
+                                environment='demo', intent_key=binding.key,
+                                request_id=_buy_request_id, buy_raw=raw)
                         _compras_borda += 1
                         persist_evidence(receipt=json.loads(raw))
                         _saldo_json('grava_recibo', work_root, raw)
@@ -14779,15 +14800,21 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     contract_id=res.contract_id)
                                 _saldo_json('aplica_settle', work_root,
                                             getattr(res, 'sell_price', None))
+                                _terminal_observed_ms = now_ms()
                                 apply_demo_profit_table(
                                     enabled=True, conn=conn, binding=binding, context=ctx,
                                     risk=risk, raw=raw2, request_id=rid2,
-                                    observed_ms=now_ms(), session_guard=session_guard,
+                                    observed_ms=_terminal_observed_ms, session_guard=session_guard,
                                     extra_symbols=extra_syms,
                                     forex_symbols=_forex_reserva,
                                     parser=(parse_demo_poc_settlement
                                             if _fonte == 'poc'
                                             else parse_demo_profit_table))
+                                if _fonte == 'poc' and _side_receipt_enabled(args) and symbol.startswith('frx'):
+                                    observe_demo_side(True, session_guard, ref, project_forex_demo_side_copy,
+                                        conn=conn, report_event=side_divergence_cycle_reporter(log_cycle),
+                                        intent_key=binding.key, settlement_raw=raw2, settlement_request_id=rid2,
+                                        observed_ms=_terminal_observed_ms)
 
                                 # Item 11 (aprovacao do dono):
                                 # payout cotado vs contrato comprado,

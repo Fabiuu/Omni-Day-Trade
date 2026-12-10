@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 144; no perfil: 33; com nota: 22.
+- flags lidas no codigo: 145; no perfil: 33; com nota: 23.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -42,6 +42,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CRUZA_USERNAME | - | scripts/cruza_divergencia_producao.py | 1 | (sem nota) | (sem nota) |
 | ODT_DEBATE_GROQ_PRIMEIRO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
 | ODT_DEMO_ACCOUNT_ID | - | engine/api/config_local.py, engine/application/omni_app_bootstrap.py | 1 | (sem nota) | (sem nota) |
+| ODT_DEMO_SIDE_RECEIPT | - | scripts/aceite_1_live_demo.py | 1 | OFF por padrao; com 1 so observa recibos novos e POC terminal de Forex DEMO, sem influir no voto, compra ou liquidacao | Remover do ambiente; sem retroagir nem apagar a prova ja gravada |
 | ODT_DOLAR_AMPLO_MEDICAO | - | engine/data/dolar_contexto_medicao.py | 1 | Medicao pura da forca do dolar (item 18: USD do provider existente + dolar amplo do Fed, serie FRED DTWEXBGS diaria via cache - NAO e o DXY, rotulo dolar_amplo_fed; com fonte e idade_s; so journal/audit/exibicao, zero influencia no voto): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
 | ODT_DRY_FORCA_PARES | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_DXY_SEMENTE | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
@@ -75,12 +76,12 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_GDELT_DOC_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_DB | - | scripts/news_runtime_service.py | 0 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 1 | (sem nota) | (sem nota) |
-| ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 4 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
+| ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 5 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
 | ODT_GRAFICO | `1` | engine/agents/team.py, engine/storage/forex_agent_settlement_json.py +2 | 8 | (sem nota) | (sem nota) |
 | ODT_HEALTH_HOST | - | engine/orchestrator.py | 1 | (sem nota) | (sem nota) |
 | ODT_HOME | - | engine/bridge/odt_logger.py, engine/coletor.py +1 | 7 | (sem nota) | (sem nota) |
 | ODT_ITEM11_PAYOUT_SINAL | - | engine/storage/payout_sinal_medicao.py | 0 | Medicao pura do payout do sinal (cotado do contrato vs usado na decisao, item 11): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
-| ODT_ITEM6_PAYOUT_CONF | - | engine/data/payout_peso.py | 2 | (sem nota) | (sem nota) |
+| ODT_ITEM6_PAYOUT_CONF | - | engine/data/payout_peso.py | 3 | (sem nota) | (sem nota) |
 | ODT_LLM_MODEL_ARG | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_LLM_TOP_N | - | scripts/simula_cota_dia.py | 0 | (sem nota) | (sem nota) |
 | ODT_LLM_TOP_N_REAL | - | scripts/aceite_1_live_demo.py | 3 | Limite de candidatos com LLM no REAL (fora do perfil) | Remover a flag |
@@ -93,7 +94,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_MOTIVO_VOTO | `1` | engine/storage/forex_agent_settlement_json.py, scripts/aceite_1_live_demo.py +1 | 3 | Motivo detalhado por voto indisponivel (ligado no perfil) | Tirar do perfil |
 | ODT_MULTIRROUND_CADEIA | - | engine/agents/llm.py | 1 | (sem nota) | (sem nota) |
 | ODT_MULTIRROUND_TIMEOUT_ROTA_S | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
-| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 23 | (sem nota) | (sem nota) |
+| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 24 | (sem nota) | (sem nota) |
 | ODT_NETWORK_WATCHDOG_JSON | - | engine/api/painel_estatico.py, engine/api/painel_readonly.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_BOOT_DIAG | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_CADEIA | - | engine/agents/base.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |

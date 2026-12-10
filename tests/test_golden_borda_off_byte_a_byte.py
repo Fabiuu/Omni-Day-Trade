@@ -143,7 +143,7 @@ class LlmFixture:
                            'confidence': 0.9, 'rationale': 'fixture-borda1545'})
 
 
-async def _responder_golden(ws_holder, stop_flag, clock):
+async def _responder_golden(ws_holder, stop_flag, clock, *, side_proof=False):
     server = ServerProtocol(state=OPEN)
     state = {}
     consumed = 0
@@ -201,6 +201,11 @@ async def _responder_golden(ws_holder, stop_flag, clock):
                                  purchase_time=base, sell_time=base + 896)]))
             else:
                 continue
+            if side_proof and 'buy' in reply:
+                reply['buy']['transaction_id'] = 901
+            if side_proof and 'proposal_open_contract' in reply:
+                reply['proposal_open_contract']['contract_type'] = (
+                    'PUT' if EPISODIO['direction'] == 'CALL' else 'CALL')
             sp = ServerProtocol(state=OPEN)
             sp.send_text(json.dumps(reply).encode())
             for chunk in sp.data_to_send():
@@ -320,7 +325,7 @@ def _explica_diff(a, b, caminho=''):
     return ''
 
 
-async def _dirige_borda_fixture(tmp_path, monkeypatch, capsys):
+async def _dirige_borda_fixture(tmp_path, monkeypatch, capsys, *, side_proof=False):
     monkeypatch.setattr(runner, '_feed_contexts', _fake_contexts)
     clock = {'t': T0}
     monkeypatch.setattr(runner, 'collect_context_role_inputs',
@@ -343,7 +348,7 @@ async def _dirige_borda_fixture(tmp_path, monkeypatch, capsys):
     async def run_with_responder(**kw):
         nonlocal responder
         responder = asyncio.ensure_future(
-            _responder_golden(ws_holder, stop_flag, clock))
+            _responder_golden(ws_holder, stop_flag, clock, side_proof=side_proof))
         try:
             return await original_run(**kw)
         finally:
