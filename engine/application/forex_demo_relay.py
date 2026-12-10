@@ -746,6 +746,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     halt = (root / 'HALT_SISTEMA').exists()
     stop = (root / 'STOP_DONO').exists()
     arq = _estado_runner_json(work_root, utc=utc)
+    _conta_launcher = arq.get('conta') if arq is not None else None
     if halt:
         estado_robo = 'halt'
     elif stop:
@@ -945,7 +946,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
         _rl = type(_d) is dict and _d.get('real_somente_leitura') is True
     except (OSError, ValueError):
         _rl = False
-    _demo_halt = not (_rl or (arq is not None and arq.get('conta') == 'REAL'))
+    _demo_halt = not (_rl or _conta_launcher == 'REAL')
     halt_code, halt_details = halt_diagnostics(root, demo_details=_demo_halt)
     _status = {'ts_epoch': int(utc()),
             'real_somente_leitura': _rl,
