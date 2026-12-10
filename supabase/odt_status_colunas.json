@@ -41,6 +41,8 @@
     "limite_perda_sessao_usd",
     "limite_perda_sessao_usd_pendente",
     "real_ativo",
+    "rede",
+    "rede_desde",
     "id"
   ],
   "condicionais_sem_coluna": {
