@@ -12116,7 +12116,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'achado', 'proposal_ask', 'confianca_exigida',
             'idade_proposal_s', 'idade_intent_s', 'ordem_borda', 'n_borda',
             'motivo_guarda',
-            'fila_suprimidas')}
+            'fila_suprimidas',
+            # Item 17 patch 2 (ordem registrada 09/12): regime do ciclo no
+            # cycle-log - SO observabilidade (mesmo valor da linha de votos,
+            # v22x36f-2), zero influencia na decisao.
+            'regime')}
         # itens 6+11 (aprovado pelo dono): campos novos so passam nos
         # eventos novos (por nome); nenhum evento legado muda.
         if fields.get('gate_reason') in (
@@ -13482,6 +13486,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     anchor_utc = _pk.get('anchor_utc')
                     collected = _pk.get('collected')
                     contexts = _pk.get('contexts')
+                    try:
+                        _regime_ciclo = _regime_do_ciclo(contexts)
+                    except Exception:
+                        _regime_ciclo = None
                     cycle_id = _pk.get('cycle_id')
                     direction = _pk.get('direction')
                     mem_used = _pk.get('mem_used')
@@ -13527,6 +13535,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         refusals.record(reason='fora_janela_borda')
                         log_cycle(
                             symbol=symbol, direction=direction,
+                            regime=_regime_ciclo,
                             approved=False,
                             gate_reason='fora_janela_borda',
                             decisao_epoch=int(_agora_decisao),
@@ -13547,6 +13556,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _lig6, _err6 = le_flag_item6()
                     if _err6 is not None:
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=True,
                                   gate_reason='item6_flag_invalida',
                                   erro=_err6)
@@ -13567,6 +13577,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         'forex_min_payout_total'].default))
                         except Exception as _exc6:
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=True,
                                       gate_reason='item6_exigida_erro',
                                       erro=type(_exc6).__name__)
@@ -13575,6 +13586,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 refusals.record(
                                     reason='payout_conf_insuficiente')
                                 log_cycle(symbol=symbol, direction=direction,
+                                          regime=_regime_ciclo,
                                           approved=False,
                                           gate_reason='payout_conf_insuficiente',
                                           payout=_ratio6,
@@ -13590,6 +13602,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # evento payout_conf_ausente pra medir a cobertura
                         # da confianca 3B.
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=True,
                                   gate_reason='payout_conf_ausente',
                                   payout=(None if ratio is None
@@ -13686,6 +13699,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     if not _snapshot_available(view):
                         refusals.record(reason='broker_snapshot_stale')
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=True,
                                   gate_reason='broker_snapshot_stale',
                                   **_broker_stamps(view))
@@ -13704,6 +13718,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # RESERVA — virada descarta o ciclo, sem reserva.
                         refusals.record(reason='cycle_candle_rolled')
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=True,
                                   gate_reason='cycle_candle_rolled',
                                   **_broker_stamps(view))
@@ -13719,6 +13734,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         except Exception as _exp_exc:
                             refusals.record(reason='exposicao_moeda_erro')
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=True,
                                       gate_reason='exposicao_moeda_erro',
                                       **_diag_exc(_exp_exc))
@@ -13730,6 +13746,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         if not _permitido_exp:
                             refusals.record(reason='exposicao_moeda')
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=True,
                                       gate_reason='exposicao_moeda')
                             _marca_decisao_abortada(conn, did,
@@ -13747,6 +13764,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     if _episodio_sem_margem_envio(deadline, monotonic()):
                         refusals.record(reason='episodio_sem_margem_envio')
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=True,
                                   gate_reason='episodio_sem_margem_envio')
                         _marca_decisao_abortada(conn, did,
@@ -13804,6 +13822,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                    str(_rm[1]).lower())[:60])
                                 refusals.record(reason=_rz)
                                 log_cycle(symbol=symbol, direction=direction,
+                                          regime=_regime_ciclo,
                                           approved=False, gate_reason=_rz,
                                           cycle_id=cycle_id)
                                 _marca_decisao_abortada(conn, did, _rz)
@@ -13816,7 +13835,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # v22x4 hotfix 9b (Driver 03:17, decisão registrada):
                         # a excecao NAO e mais engolida - classe + codigo
                         # + frames na linha do gate.
-                        log_cycle(symbol=symbol, direction=direction, approved=True,
+                        log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo, approved=True,
                                   gate_reason='reservation_refused',
                                   **_diag_exc(_res_exc))
                         # v22x4 hotfix 9b (Driver 03:17): decisao
@@ -13844,6 +13864,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     traded = True
                     if _fallback_este:
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=True,
                                   gate_reason='FALLBACK_FORCADO',
                                   fallback_origem=_fb_origem,
@@ -13868,7 +13889,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                              if r.get('status') == 'available' and r.get('action') == direction
                              and r.get('confidence') is not None]
                     winner_conf = sum(confs) / len(confs) if confs else None
-                    log_cycle(symbol=symbol, direction=direction, approved=True,
+                    log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo, approved=True,
                               confidence=winner_conf,
                               signal={'id': sid, 'epoch': now // 1000},
                               **dict(_decision_details(collected, selection, memory_used=mem_used),
@@ -13949,6 +13971,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             except ValueError as _e15:
                                 refusals.record(reason=str(_e15))
                                 log_cycle(symbol=symbol, direction=direction,
+                                          regime=_regime_ciclo,
                                           approved=True,
                                           gate_reason=str(_e15))
                                 _marca_decisao_abortada(conn, did, str(_e15))
@@ -13964,6 +13987,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 if not _stake_igual_decisao(_stake_atual, stake_decisao):
                                     refusals.record(reason='streak_stake_diverge')
                                     log_cycle(symbol=symbol, direction=direction,
+                                              regime=_regime_ciclo,
                                               approved=True,
                                               gate_reason='streak_stake_diverge')
                                     try:
@@ -13974,7 +13998,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         print(f'streak_stake_diverge: intent nao fechada ({type(exc).__name__})', file=sys.stderr)
                                     _marca_decisao_abortada(conn, did, 'streak_stake_diverge')
                                     if _spin.recusa():
-                                        log_cycle(symbol=symbol, direction=direction, approved=True,
+                                        log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo, approved=True,
                                                   gate_reason=MOTIVO_PARADA_STAKE)
                                         if not grava_halt_stake(work_root) and not (work_root / 'HALT_SISTEMA').exists():
                                             print('stake_spin: HALT_SISTEMA nao gravado', file=sys.stderr)
@@ -13993,6 +14018,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             if not RealExecutor(root=work_root).clique_na_sessao():
                                 refusals.record(reason='real_sem_clique_na_sessao')
                                 log_cycle(symbol=symbol, direction=direction,
+                                          regime=_regime_ciclo,
                                           approved=True,
                                           gate_reason='real_sem_clique_na_sessao')
                                 _marca_decisao_abortada(conn, did,
@@ -14005,6 +14031,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             if not _ok_conf:
                                 refusals.record(reason=_mot_conf)
                                 log_cycle(symbol=symbol, direction=direction,
+                                          regime=_regime_ciclo,
                                           approved=True, gate_reason=_mot_conf,
                                           confidence=winner_conf,
                                           cycle_id=cycle_id)
@@ -14020,6 +14047,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             except Exception:
                                 refusals.record(reason='real_guard_blocked')
                                 log_cycle(symbol=symbol, direction=direction,
+                                          regime=_regime_ciclo,
                                           approved=True,
                                           gate_reason='real_guard_blocked',
                                           traceback=traceback.format_exc())
@@ -14045,6 +14073,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         refusals.record(reason='risk_session_edge_error')
                         try:
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=True,
                                       gate_reason='risk_session_edge_error',
                                       traceback=traceback.format_exc())
@@ -14102,6 +14131,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     if not _snapshot_available(view):
                         refusals.record(reason='broker_snapshot_stale')
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=True,
                                   gate_reason='broker_snapshot_stale',
                                   **_broker_stamps(view))
@@ -14128,6 +14158,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     if not (0 <= atraso_s <= 5) or not votos_do_ciclo:
                         refusals.record(reason='dispatch_window_missed')
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=True,
                                   gate_reason='dispatch_window_missed',
                                   cycle_id=cycle_id, atraso_s=atraso_s,
@@ -14158,6 +14189,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 now_ms=now_ms(), extra_syms=extra_syms,
                                 forex_syms=_forex_reserva):
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=False,
                                       gate_reason=_motivo + '_sem_resolucao',
                                       cycle_id=cycle_id,
@@ -14165,6 +14197,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             outcome = 'manual_review_unknown'
                             return 'stop_borda'
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=False, gate_reason=_motivo,
                                   cycle_id=cycle_id,
                                   **_broker_stamps(view))
@@ -14198,6 +14231,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 now_ms=now_ms, extra_syms=extra_syms,
                                 forex_syms=_forex_reserva):
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=False,
                                       gate_reason='episodio_sem_margem_envio_recheck_sem_resolucao',
                                       cycle_id=cycle_id,
@@ -14206,6 +14240,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             outcome = 'manual_review_unknown'
                             return 'stop_borda'
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=False,
                                   gate_reason='episodio_sem_margem_envio_recheck',
                                   cycle_id=cycle_id,
@@ -14215,7 +14250,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             conn, did, 'episodio_sem_margem_envio_recheck')
                         _entries_puladas.add(entry_s)
                         return 'retry_borda'
-                    log_cycle(symbol=symbol, direction=direction, approved=True,
+                    log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo, approved=True,
                               gate_reason='dispatch_validated',
                               cycle_id=cycle_id, atraso_s=atraso_s,
                               recheck_buy_ms=_recheck_buy_ms,
@@ -14276,6 +14312,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                      and _idade_i > 1.8)
                                   else None))
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=True, gate_reason='dispatch_timing',
                                   cycle_id=cycle_id, idade_proposal_s=_idade_p,
                                   idade_intent_s=_idade_i,
@@ -14293,6 +14330,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 risk_context=ctx)
                             _ok_v = (_rc_v == 'resolved_no_buy')
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=False,
                                       gate_reason=(_motivo_v if _ok_v
                                                    else _motivo_v + '_sem_resolucao'),
@@ -14315,12 +14353,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 now_ms=now_ms(), extra_syms=extra_syms,
                                 forex_syms=_forex_reserva):
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=False,
                                       gate_reason='corte_dispatch_sem_resolucao',
                                       cycle_id=cycle_id)
                             outcome = 'manual_review_unknown'
                             return 'stop_borda'
                         log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo,
                                   approved=False,
                                   gate_reason='corte_dispatch',
                                   cycle_id=cycle_id)
@@ -14363,6 +14403,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 now_ms=now_ms(), extra_syms=extra_syms,
                                 forex_syms=_forex_reserva)
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=False,
                                       gate_reason=('corte_dispatch' if _ok_corte
                                                    else 'corte_dispatch_sem_resolucao'),
@@ -14414,6 +14455,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         now_ms=kw['now_ms'],
                                         recusa=_recusa)))
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=False,
                                       gate_reason=(
                                           'buy_recusado_api' if _ok_recusa
@@ -14439,6 +14481,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         if _is_market_closed(_disp_exc):
                             refusals.record(reason='market_closed')
                             log_cycle(symbol=symbol, direction=direction,
+                                      regime=_regime_ciclo,
                                       approved=True,
                                       gate_reason='market_closed',
                                       **_disp_diag)
@@ -14467,7 +14510,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             orders_sent = 1
                         elif dispatch_state == 'attempted_unknown':
                             orders_unknown = 1
-                        log_cycle(symbol=symbol, direction=direction, approved=True,
+                        log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo, approved=True,
                                   gate_reason='dispatch_refused', **_disp_diag)
                         # v22x4 hotfix 9b (Driver 03:17): ABORTADA so
                         # quando PROVADO que nada saiu (not_attempted;
@@ -14521,6 +14565,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         buy_price=_ach['buy_price'])
                                     log_cycle(
                                         symbol=symbol, direction=direction,
+                                        regime=_regime_ciclo,
                                         approved=True,
                                         gate_reason='recibo_perdido_adotado',
                                         contract_id=_ach['contract_id'],
@@ -14534,6 +14579,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 else:
                                     log_cycle(
                                         symbol=symbol, direction=direction,
+                                        regime=_regime_ciclo,
                                         approved=True,
                                         gate_reason=(
                                             'recibo_perdido_sem_achado'),
@@ -14541,6 +14587,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         **_disp_diag)
                             except Exception as _adop_exc:
                                 log_cycle(symbol=symbol, direction=direction,
+                                          regime=_regime_ciclo,
                                           approved=True,
                                           gate_reason=(
                                               'recibo_perdido_adocao_falhou'),
@@ -14635,6 +14682,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 except Exception as _poc_exc:
                                     refusals.record(reason='settle_poc_poll_failed')
                                     log_cycle(symbol=symbol, direction=direction,
+                                              regime=_regime_ciclo,
                                               approved=True,
                                               gate_reason='settle_poc_poll_failed',
                                               **_diag_exc(_poc_exc))
@@ -14650,6 +14698,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     except Exception as _rec_exc:
                                         refusals.record(reason='settle_reconnect_failed')
                                         log_cycle(symbol=symbol, direction=direction,
+                                                  regime=_regime_ciclo,
                                                   approved=True,
                                                   gate_reason='settle_reconnect_failed',
                                                   **_diag_exc(_rec_exc))
@@ -14686,6 +14735,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     # sem settlement mantem manual_review_unknown.
                                     refusals.record(reason='settle_poll_failed')
                                     log_cycle(symbol=symbol, direction=direction,
+                                              regime=_regime_ciclo,
                                               approved=True,
                                               gate_reason='settle_poll_failed',
                                               **_diag_exc(_settle_exc))
@@ -14708,6 +14758,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 if monotonic() - _settle_falha_desde > SETTLE_DUAL_FAIL_S:
                                     refusals.record(reason='settle_dual_source_failed')
                                     log_cycle(symbol=symbol, direction=direction,
+                                              regime=_regime_ciclo,
                                               approved=True,
                                               gate_reason='settle_dual_source_failed')
                                     break
@@ -14757,6 +14808,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         conn, utc, raw2, res.contract_id,
                                         log_event=lambda _m: log_cycle(
                                             symbol=symbol, direction=direction,
+                                            regime=_regime_ciclo,
                                             approved=True,
                                             gate_reason='payout_comprado_divergente',
                                             contract_id=res.contract_id, **_m))
@@ -14790,7 +14842,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     extra_symbols=_syms_persistencia(
                                         extra_syms, _forex_reserva),
                                     conta=_conta_args(args))
-                                log_cycle(symbol=symbol, direction=direction, approved=True,
+                                log_cycle(symbol=symbol, direction=direction,
+                                  regime=_regime_ciclo, approved=True,
                                           result=_settlement_result(res.status))
                                 outcome = 'settled'
                                 if getattr(args, 'e4_await_after_settle', False):
