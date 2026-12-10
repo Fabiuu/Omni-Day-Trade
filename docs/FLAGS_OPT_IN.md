@@ -78,7 +78,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 4 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
 | ODT_GRAFICO | `1` | engine/agents/team.py, engine/storage/forex_agent_settlement_json.py +2 | 8 | (sem nota) | (sem nota) |
 | ODT_HEALTH_HOST | - | engine/orchestrator.py | 1 | (sem nota) | (sem nota) |
-| ODT_HOME | - | engine/bridge/odt_logger.py, engine/coletor.py +1 | 6 | (sem nota) | (sem nota) |
+| ODT_HOME | - | engine/bridge/odt_logger.py, engine/coletor.py +1 | 7 | (sem nota) | (sem nota) |
 | ODT_ITEM11_PAYOUT_SINAL | - | engine/storage/payout_sinal_medicao.py | 0 | Medicao pura do payout do sinal (cotado do contrato vs usado na decisao, item 11): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
 | ODT_ITEM6_PAYOUT_CONF | - | engine/data/payout_peso.py | 2 | (sem nota) | (sem nota) |
 | ODT_LLM_MODEL_ARG | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
