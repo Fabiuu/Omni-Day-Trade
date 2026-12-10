@@ -94,7 +94,7 @@ jobs:
         run: |
           set +e
           set -o pipefail
-          python -m pytest $(cat shard-${{ matrix.shard }}.txt) --tb=no -q -rf --junitxml=suite-completa-shard-${{ matrix.shard }}.xml 2>&1 | tee suite-output-shard-${{ matrix.shard }}.log | tail -60
+          python -m pytest $(cat shard-${{ matrix.shard }}.txt) --tb=short -q -rf --junitxml=suite-completa-shard-${{ matrix.shard }}.xml 2>&1 | tee suite-output-shard-${{ matrix.shard }}.log | tail -60
           echo "exit_pytest=${PIPESTATUS[0]}"
       - name: resumo de falhas do shard
         if: always()
