@@ -20,8 +20,8 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
-BASELINE = AQUI / "nodeids_baseline.txt"
-SKIPS = AQUI / "skips_baseline.txt"
+BASELINE = AQUI / "nodeids_baseline.lst"
+SKIPS = AQUI / "skips_baseline.lst"
 
 
 class ErroEntrada(Exception):
