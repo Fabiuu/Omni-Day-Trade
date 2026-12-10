@@ -47,7 +47,7 @@ def main():
     p.add_argument('--out', type=Path, required=True, help='diretório novo para os resultados')
     p.add_argument('--passo-a0a1', choices=['0.001', '0.0005'])
     p.add_argument('--a0a1', action='store_true')
-    p.add_argument('--clock-control', choices=['normal','jump10'], default='normal')
+    p.add_argument('--clock-control', choices=['normal','jump10','real-edge'], default='normal')
     p.add_argument('--trace-ack', nargs='+', type=int)
     p.add_argument('--trace13', nargs='+', type=int)
     p.add_argument('--items', type=int, nargs='+', default=sorted([*CASES, 2, 13, 19]))

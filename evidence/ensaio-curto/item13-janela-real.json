@@ -1,0 +1,750 @@
+{
+  "item": 13,
+  "metrica": "decisão→envio e subetapas no runner DEMO offline",
+  "valor": {
+    "amostras": {
+      "relogio_fake": 3,
+      "janela_relogio_real": 9
+    },
+    "p50_p95_ms": {
+      "relogio_fake": {
+        "espera_agenda_A0": {
+          "p50": 34.6852,
+          "p95": 34.9372
+        },
+        "espera_agenda_A1": {
+          "p50": 313.7991,
+          "p95": 331.6217
+        },
+        "espera_agenda_B": {
+          "p50": 24.0517,
+          "p95": 27.716
+        },
+        "proposta_montagem_pre_serializacao": {
+          "p50": 0.0105,
+          "p95": 0.0202
+        },
+        "proposta_serializacao": {
+          "p50": 0.006,
+          "p95": 0.0073
+        },
+        "buy_serializacao": {
+          "p50": 0.0073,
+          "p95": 0.0082
+        },
+        "espera_agenda_total": {
+          "p50": 372.5359,
+          "p95": 378.5717
+        },
+        "decisao_ate_envio_menos_agenda": {
+          "p50": 51.4949,
+          "p95": 59.9175
+        },
+        "log_write_pos_risco": {
+          "p50": 0.0032,
+          "p95": 0.0034
+        },
+        "log_flush_pos_risco": {
+          "p50": 0.2558,
+          "p95": 0.9044
+        },
+        "ws_send_inicio_ate_escrita": {
+          "p50": 0.0332,
+          "p95": 0.0359
+        },
+        "escrita_transporte_fake": {
+          "p50": 0.0019,
+          "p95": 0.0025
+        },
+        "ate_envio_ms": {
+          "p50": 419.2781,
+          "p95": 430.0666
+        },
+        "envio_ate_ack_ms": {
+          "p50": 0.5832,
+          "p95": 4.4642
+        },
+        "decisao_ate_ack_ms": {
+          "p50": 419.8614,
+          "p95": 434.5308
+        },
+        "cotacao_total": {
+          "p50": 5.1959,
+          "p95": 5.2
+        },
+        "risco_fim_ate_ws": {
+          "p50": 48.1796,
+          "p95": 49.01
+        },
+        "risco_transacional": {
+          "p50": 2.7058,
+          "p95": 3.0941
+        },
+        "candidatos_prontos_ate_decisao": {
+          "p50": 33.1246,
+          "p95": 35.3125
+        },
+        "residuo_pos_risco_sem_espera_B_log_ws": {
+          "p50": 24.0139,
+          "p95": 29.9682
+        }
+      },
+      "janela_relogio_real": {
+        "espera_agenda_A0": {
+          "p50": 395.6412,
+          "p95": 399.0975
+        },
+        "espera_agenda_A1": {
+          "p50": 2837.4795,
+          "p95": 2880.3619
+        },
+        "espera_agenda_B": {
+          "p50": 322.4106,
+          "p95": 355.7916
+        },
+        "proposta_montagem_pre_serializacao": {
+          "p50": 0.0117,
+          "p95": 0.0203
+        },
+        "proposta_serializacao": {
+          "p50": 0.0062,
+          "p95": 0.0068
+        },
+        "buy_serializacao": {
+          "p50": 0.0087,
+          "p95": 0.0139
+        },
+        "espera_agenda_total": {
+          "p50": 3559.1087,
+          "p95": 3597.6656
+        },
+        "decisao_ate_envio_menos_agenda": {
+          "p50": 57.8571,
+          "p95": 127.374
+        },
+        "log_write_pos_risco": {
+          "p50": 0.0038,
+          "p95": 0.0073
+        },
+        "log_flush_pos_risco": {
+          "p50": 0.2747,
+          "p95": 0.5704
+        },
+        "ws_send_inicio_ate_escrita": {
+          "p50": 0.0282,
+          "p95": 0.0436
+        },
+        "escrita_transporte_fake": {
+          "p50": 0.0009,
+          "p95": 0.0014
+        },
+        "ate_envio_ms": {
+          "p50": 3625.5744,
+          "p95": 3668.8045
+        },
+        "envio_ate_ack_ms": {
+          "p50": 0.4069,
+          "p95": 0.5352
+        },
+        "decisao_ate_ack_ms": {
+          "p50": 3625.8995,
+          "p95": 3669.2114
+        },
+        "cotacao_total": {
+          "p50": 4.626,
+          "p95": 5.0753
+        },
+        "risco_fim_ate_ws": {
+          "p50": 341.9705,
+          "p95": 395.4756
+        },
+        "risco_transacional": {
+          "p50": 1.5907,
+          "p95": 5.732
+        },
+        "candidatos_prontos_ate_decisao": {
+          "p50": 34.791,
+          "p95": 45.7003
+        },
+        "residuo_pos_risco_sem_espera_B_log_ws": {
+          "p50": 19.0884,
+          "p95": 59.9108
+        }
+      }
+    },
+    "dados": {
+      "relogio_fake": [
+        {
+          "episode": 0,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 405.887872,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.325276,
+            "reserva_entrou": 2.279076,
+            "reserva_saiu": 356.904734,
+            "B_entrou": 391.96607,
+            "B_saiu": 391.970764,
+            "sinal_pronto": -30.775852,
+            "proposta_inicio": 37.236419,
+            "proposta_fim": 39.741802,
+            "risco_inicio": 353.783739,
+            "risco_fim": 356.877826,
+            "A1_espera_inicio": 50.45582,
+            "A1_espera_fim": 333.773063
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 34.937167,
+            "espera_agenda_A1": 283.317243,
+            "espera_agenda_B": 27.715981,
+            "proposta_montagem_pre_serializacao": 0.020222,
+            "proposta_serializacao": 0.007329,
+            "buy_serializacao": 0.007299,
+            "espera_agenda_total": 345.970391,
+            "decisao_ate_envio_menos_agenda": 59.91748100000001,
+            "log_write_pos_risco": 0.003153,
+            "log_flush_pos_risco": 0.904378,
+            "ws_send_inicio_ate_escrita": 0.035928,
+            "escrita_transporte_fake": 0.001566
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.1500001496169716
+          },
+          "decisao_ate_ack_ms": 406.319349,
+          "envio_ate_ack_ms": 0.431477,
+          "transporte_ms": {
+            "fila": 0.16775,
+            "prepara_resposta": 0.05145
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 0,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 419.278141,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.620999,
+            "reserva_entrou": 2.147957,
+            "reserva_saiu": 371.115713,
+            "B_entrou": 403.662096,
+            "B_saiu": 409.884079,
+            "sinal_pronto": -33.124609,
+            "proposta_inicio": 37.499027,
+            "proposta_fim": 42.699072,
+            "risco_inicio": 370.086573,
+            "risco_fim": 371.09853,
+            "A1_espera_inicio": 48.111337,
+            "A1_espera_fim": 361.910441
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 34.68516,
+            "espera_agenda_A1": 313.799104,
+            "espera_agenda_B": 24.051675,
+            "proposta_montagem_pre_serializacao": 0.010306,
+            "proposta_serializacao": 0.005954,
+            "buy_serializacao": 0.007153,
+            "espera_agenda_total": 372.535939,
+            "decisao_ate_envio_menos_agenda": 46.74220200000002,
+            "log_write_pos_risco": 0.003372,
+            "log_flush_pos_risco": 0.070252,
+            "ws_send_inicio_ate_escrita": 0.033241,
+            "escrita_transporte_fake": 0.002479
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.15200014971196651
+          },
+          "decisao_ate_ack_ms": 419.861386,
+          "envio_ate_ack_ms": 0.583245,
+          "transporte_ms": {
+            "fila": 0.359106,
+            "prepara_resposta": 0.047648
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 0,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 430.066578,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.791854,
+            "reserva_entrou": 2.076784,
+            "reserva_saiu": 385.473029,
+            "B_entrou": 401.488354,
+            "B_saiu": 422.662399,
+            "sinal_pronto": -35.312514,
+            "proposta_inicio": 40.613066,
+            "proposta_fim": 45.80896,
+            "risco_inicio": 382.753832,
+            "risco_fim": 385.459643,
+            "A1_espera_inicio": 45.814184,
+            "A1_espera_fim": 377.435892
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 32.604562,
+            "espera_agenda_A1": 331.621708,
+            "espera_agenda_B": 14.345408,
+            "proposta_montagem_pre_serializacao": 0.010522,
+            "proposta_serializacao": 0.005856,
+            "buy_serializacao": 0.008245,
+            "espera_agenda_total": 378.571678,
+            "decisao_ate_envio_menos_agenda": 51.49489999999997,
+            "log_write_pos_risco": 0.002792,
+            "log_flush_pos_risco": 0.255794,
+            "ws_send_inicio_ate_escrita": 0.026538,
+            "escrita_transporte_fake": 0.001943
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5,
+            "fake_reserva_saiu": -0.3499998503830284,
+            "fake_B_entrou": 0.1500001496169716,
+            "fake_B_saiu": 0.15500014985445887
+          },
+          "decisao_ate_ack_ms": 434.530772,
+          "envio_ate_ack_ms": 4.464194,
+          "transporte_ms": {
+            "fila": 4.233597,
+            "prepara_resposta": 0.049197
+          },
+          "recusas_atraso_no_episodio": []
+        }
+      ],
+      "janela_relogio_real": [
+        {
+          "episode": 0,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 3609.760765,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 2.058713,
+            "reserva_entrou": 3.080785,
+            "reserva_saiu": 3280.541036,
+            "B_entrou": 3600.969498,
+            "B_saiu": 3600.980457,
+            "sinal_pronto": -31.643456,
+            "proposta_inicio": 400.044551,
+            "proposta_fim": 402.982143,
+            "risco_inicio": 3274.785212,
+            "risco_fim": 3280.517167,
+            "A1_espera_inicio": 413.250658,
+            "A1_espera_fim": 3250.727669
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 396.945748,
+            "espera_agenda_A1": 2837.477011,
+            "espera_agenda_B": 317.988782,
+            "proposta_montagem_pre_serializacao": 0.017658,
+            "proposta_serializacao": 0.006802,
+            "buy_serializacao": 0.011706,
+            "espera_agenda_total": 3552.411541,
+            "decisao_ate_envio_menos_agenda": 57.34922400000005,
+            "log_write_pos_risco": 0.007126,
+            "log_flush_pos_risco": 0.256771,
+            "ws_send_inicio_ate_escrita": 0.043009,
+            "escrita_transporte_fake": 0.001128
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5967486469307914,
+            "fake_reserva_saiu": -0.3192859230330214,
+            "fake_B_entrou": 0.0011392150772735476,
+            "fake_B_saiu": 0.0011494200443848968
+          },
+          "decisao_ate_ack_ms": 3610.171947,
+          "envio_ate_ack_ms": 0.411182,
+          "transporte_ms": {
+            "fila": 0.177866,
+            "prepara_resposta": 0.084903
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 0,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 3617.727051,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.780982,
+            "reserva_entrou": 1.551724,
+            "reserva_saiu": 3292.181902,
+            "B_entrou": 3606.940447,
+            "B_saiu": 3611.074823,
+            "sinal_pronto": -34.791035,
+            "proposta_inicio": 400.685902,
+            "proposta_fim": 404.944107,
+            "risco_inicio": 3288.605209,
+            "risco_fim": 3292.161922,
+            "A1_espera_inicio": 410.1472,
+            "A1_espera_fim": 3247.208601
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 398.081313,
+            "espera_agenda_A1": 2837.061401,
+            "espera_agenda_B": 312.863718,
+            "proposta_montagem_pre_serializacao": 0.010726,
+            "proposta_serializacao": 0.006221,
+            "buy_serializacao": 0.013871,
+            "espera_agenda_total": 3548.006432,
+            "decisao_ate_envio_menos_agenda": 69.72061899999972,
+            "log_write_pos_risco": 0.003789,
+            "log_flush_pos_risco": 0.112178,
+            "ws_send_inicio_ate_escrita": 0.034134,
+            "escrita_transporte_fake": 0.000877
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.595131329027936,
+            "fake_reserva_saiu": -0.30449877702631056,
+            "fake_B_entrou": 0.010257459012791514,
+            "fake_B_saiu": 0.014391803066246212
+          },
+          "decisao_ate_ack_ms": 3618.125001,
+          "envio_ate_ack_ms": 0.39795,
+          "transporte_ms": {
+            "fila": 0.231116,
+            "prepara_resposta": 0.064392
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 0,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 3668.804485,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.990703,
+            "reserva_entrou": 3.934098,
+            "reserva_saiu": 3295.833229,
+            "B_entrou": 3609.305925,
+            "B_saiu": 3619.704814,
+            "sinal_pronto": -36.38955,
+            "proposta_inicio": 403.502312,
+            "proposta_fim": 408.451653,
+            "risco_inicio": 3295.043037,
+            "risco_fim": 3295.822026,
+            "A1_espera_inicio": 408.456733,
+            "A1_espera_fim": 3245.936239
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 391.192182,
+            "espera_agenda_A1": 2837.479506,
+            "espera_agenda_B": 312.758798,
+            "proposta_montagem_pre_serializacao": 0.010344,
+            "proposta_serializacao": 0.00593,
+            "buy_serializacao": 0.009114,
+            "espera_agenda_total": 3541.430486,
+            "decisao_ate_envio_menos_agenda": 127.37399899999991,
+            "log_write_pos_risco": 0.002631,
+            "log_flush_pos_risco": 0.276686,
+            "ws_send_inicio_ate_escrita": 0.024397,
+            "escrita_transporte_fake": 0.000717
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5911508080316707,
+            "fake_reserva_saiu": -0.29924946592655033,
+            "fake_B_entrou": 0.014221150078810751,
+            "fake_B_saiu": 0.024620561045594513
+          },
+          "decisao_ate_ack_ms": 3669.2113830000003,
+          "envio_ate_ack_ms": 0.406898,
+          "transporte_ms": {
+            "fila": 0.158838,
+            "prepara_resposta": 0.038238
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 1,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 3616.105728,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 2.538009,
+            "reserva_entrou": 4.258227,
+            "reserva_saiu": 3274.154702,
+            "B_entrou": 3605.366783,
+            "B_saiu": 3605.370496,
+            "sinal_pronto": -32.859953,
+            "proposta_inicio": 399.92362,
+            "proposta_fim": 403.268617,
+            "risco_inicio": 3270.961925,
+            "risco_fim": 3274.135238,
+            "A1_espera_inicio": 413.953918,
+            "A1_espera_fim": 3249.893326
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 395.641155,
+            "espera_agenda_A1": 2835.939408,
+            "espera_agenda_B": 326.668074,
+            "proposta_montagem_pre_serializacao": 0.020284,
+            "proposta_serializacao": 0.006786,
+            "buy_serializacao": 0.008593,
+            "espera_agenda_total": 3558.248637,
+            "decisao_ate_envio_menos_agenda": 57.857090999999855,
+            "log_write_pos_risco": 0.007254,
+            "log_flush_pos_risco": 0.274713,
+            "ws_send_inicio_ate_escrita": 0.043496,
+            "escrita_transporte_fake": 0.000951
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5955686749657616,
+            "fake_reserva_saiu": -0.32567107398062944,
+            "fake_B_entrou": 0.005538717028684914,
+            "fake_B_saiu": 0.005541900056414306
+          },
+          "decisao_ate_ack_ms": 3616.492548,
+          "envio_ate_ack_ms": 0.38682,
+          "transporte_ms": {
+            "fila": 0.198095,
+            "prepara_resposta": 0.05468
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 1,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 3625.574383,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 6.682228,
+            "reserva_entrou": 8.414069,
+            "reserva_saiu": 3286.837656,
+            "B_entrou": 3611.91429,
+            "B_saiu": 3618.555205,
+            "sinal_pronto": -37.213783,
+            "proposta_inicio": 398.984884,
+            "proposta_fim": 404.024291,
+            "risco_inicio": 3285.228368,
+            "risco_fim": 3286.819022,
+            "A1_espera_inicio": 409.629258,
+            "A1_espera_fim": 3274.38996
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 389.511306,
+            "espera_agenda_A1": 2864.760702,
+            "espera_agenda_B": 322.410628,
+            "proposta_montagem_pre_serializacao": 0.012469,
+            "proposta_serializacao": 0.006232,
+            "buy_serializacao": 0.00876,
+            "espera_agenda_total": 3576.682636,
+            "decisao_ate_envio_menos_agenda": 48.89174700000012,
+            "log_write_pos_risco": 0.003789,
+            "log_flush_pos_risco": 0.326431,
+            "ws_send_inicio_ate_escrita": 0.028062,
+            "escrita_transporte_fake": 0.000835
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.587059353943914,
+            "fake_reserva_saiu": -0.30863448593299836,
+            "fake_B_entrou": 0.016439513070508838,
+            "fake_B_saiu": 0.023081224993802607
+          },
+          "decisao_ate_ack_ms": 3625.8994930000003,
+          "envio_ate_ack_ms": 0.32511,
+          "transporte_ms": {
+            "fila": 0.200577,
+            "prepara_resposta": 0.043063
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 1,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 3627.350706,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.749239,
+            "reserva_entrou": 2.337994,
+            "reserva_saiu": 3296.456549,
+            "B_entrou": 3590.094847,
+            "B_saiu": 3620.181113,
+            "sinal_pronto": -45.700309,
+            "proposta_inicio": 396.022344,
+            "proposta_fim": 400.64834,
+            "risco_inicio": 3293.810588,
+            "risco_fim": 3296.441369,
+            "A1_espera_inicio": 400.653828,
+            "A1_espera_fim": 3281.015722
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 387.124966,
+            "espera_agenda_A1": 2880.361894,
+            "espera_agenda_B": 291.621853,
+            "proposta_montagem_pre_serializacao": 0.011252,
+            "proposta_serializacao": 0.006159,
+            "buy_serializacao": 0.008051,
+            "espera_agenda_total": 3559.108713,
+            "decisao_ate_envio_menos_agenda": 68.2419930000001,
+            "log_write_pos_risco": 0.002475,
+            "log_flush_pos_risco": 0.406135,
+            "ws_send_inicio_ate_escrita": 0.025679,
+            "escrita_transporte_fake": 0.000823
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5846499879844487,
+            "fake_reserva_saiu": -0.29052883200347424,
+            "fake_B_entrou": 0.003107456024736166,
+            "fake_B_saiu": 0.03319343505427241
+          },
+          "decisao_ate_ack_ms": 3627.6906870000003,
+          "envio_ate_ack_ms": 0.339981,
+          "transporte_ms": {
+            "fila": 0.189988,
+            "prepara_resposta": 0.041005
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 2,
+          "symbol": "frxEURCHF",
+          "ate_envio_ms": 3619.132363,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.38162,
+            "reserva_entrou": 2.467248,
+            "reserva_saiu": 3258.139671,
+            "B_entrou": 3600.120403,
+            "B_saiu": 3600.130899,
+            "sinal_pronto": -31.961362,
+            "proposta_inicio": 400.668047,
+            "proposta_fim": 405.181136,
+            "risco_inicio": 3257.233961,
+            "risco_fim": 3258.113281,
+            "A1_espera_inicio": 415.991276,
+            "A1_espera_fim": 3249.865181
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 398.180013,
+            "espera_agenda_A1": 2833.873905,
+            "espera_agenda_B": 341.304176,
+            "proposta_montagem_pre_serializacao": 0.019929,
+            "proposta_serializacao": 0.006508,
+            "buy_serializacao": 0.008118,
+            "espera_agenda_total": 3573.3580939999997,
+            "decisao_ate_envio_menos_agenda": 45.77426900000046,
+            "log_write_pos_risco": 0.00438,
+            "log_flush_pos_risco": 0.570447,
+            "ws_send_inicio_ate_escrita": 0.043601,
+            "escrita_transporte_fake": 0.001378
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.597372091957368,
+            "fake_reserva_saiu": -0.3416963469935581,
+            "fake_B_entrou": 0.00028037303127348423,
+            "fake_B_saiu": 0.0002901430707424879
+          },
+          "decisao_ate_ack_ms": 3619.667586,
+          "envio_ate_ack_ms": 0.535223,
+          "transporte_ms": {
+            "fila": 0.222138,
+            "prepara_resposta": 0.060712
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 2,
+          "symbol": "frxGBPJPY",
+          "ate_envio_ms": 3640.363134,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 0.700527,
+            "reserva_entrou": 1.324399,
+            "reserva_saiu": 3260.553958,
+            "B_entrou": 3616.921026,
+            "B_saiu": 3629.636366,
+            "sinal_pronto": -34.510088,
+            "proposta_inicio": 402.669824,
+            "proposta_fim": 407.745114,
+            "risco_inicio": 3259.520853,
+            "risco_fim": 3260.534464,
+            "A1_espera_inicio": 413.487206,
+            "A1_espera_fim": 3256.263774
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 399.097478,
+            "espera_agenda_A1": 2842.776568,
+            "espera_agenda_B": 355.791552,
+            "proposta_montagem_pre_serializacao": 0.011043,
+            "proposta_serializacao": 0.006035,
+            "buy_serializacao": 0.008741,
+            "espera_agenda_total": 3597.6655980000005,
+            "decisao_ate_envio_menos_agenda": 42.69753599999967,
+            "log_write_pos_risco": 0.002586,
+            "log_flush_pos_risco": 0.141223,
+            "ws_send_inicio_ate_escrita": 0.028184,
+            "escrita_transporte_fake": 0.000819
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.5959670819574967,
+            "fake_reserva_saiu": -0.3367342490237206,
+            "fake_B_entrou": 0.01962905505206436,
+            "fake_B_saiu": 0.03234515304211527
+          },
+          "decisao_ate_ack_ms": 3640.88997,
+          "envio_ate_ack_ms": 0.526836,
+          "transporte_ms": {
+            "fila": 0.199044,
+            "prepara_resposta": 0.042969
+          },
+          "recusas_atraso_no_episodio": []
+        },
+        {
+          "episode": 2,
+          "symbol": "frxAUDCAD",
+          "ate_envio_ms": 3657.46044,
+          "marcos_ms": {
+            "dec": 0.0,
+            "dec_persistida": 1.166121,
+            "reserva_entrou": 2.01116,
+            "reserva_saiu": 3261.997873,
+            "B_entrou": 3615.684077,
+            "B_saiu": 3644.173461,
+            "sinal_pronto": -35.882076,
+            "proposta_inicio": 406.422237,
+            "proposta_fim": 411.490149,
+            "risco_inicio": 3261.461687,
+            "risco_fim": 3261.984822,
+            "A1_espera_inicio": 411.496141,
+            "A1_espera_fim": 3259.85813
+          },
+          "subetapas_ms": {
+            "espera_agenda_A0": 394.656128,
+            "espera_agenda_A1": 2848.361989,
+            "espera_agenda_B": 353.206625,
+            "proposta_montagem_pre_serializacao": 0.011671,
+            "proposta_serializacao": 0.006001,
+            "buy_serializacao": 0.008317,
+            "espera_agenda_total": 3596.224742,
+            "decisao_ate_envio_menos_agenda": 61.23569799999996,
+            "log_write_pos_risco": 0.002096,
+            "log_flush_pos_risco": 0.086918,
+            "ws_send_inicio_ate_escrita": 0.027281,
+            "escrita_transporte_fake": 0.000944
+          },
+          "marcos_fake_s": {
+            "fake_reserva_entrou": -3.593908714945428,
+            "fake_reserva_saiu": -0.3339189449325204,
+            "fake_B_entrou": 0.019763763062655926,
+            "fake_B_saiu": 0.04825378500390798
+          },
+          "decisao_ate_ack_ms": 3657.8999519999998,
+          "envio_ate_ack_ms": 0.439512,
+          "transporte_ms": {
+            "fila": 0.30876,
+            "prepara_resposta": 0.041641
+          },
+          "recusas_atraso_no_episodio": []
+        }
+      ]
+    }
+  },
+  "criterio": "diagnóstico; não altera o critério integrado; separa espera de agenda das demais etapas observadas",
+  "passou": null,
+  "base": "560b1cc0494227ae430da2783093dd4abaeb6495",
+  "escopo": "Janela E−3,6s a E+0,9s progride em tempo real por perf_counter. Fora da janela a preparação é simulada, e feed, websocket, corretora e respostas sempre são fakes. Alvos originais A0 E−3,2s, A1 E−0,35s e B a partir de E. Tempo sem espera identificada inclui barreiras, I/O, serviço e overhead; não equivale a CPU. Montagem mede entrada no pedido até serialização, excluindo criação anterior do dict. Log/IO explícito é write+flush síncronos do cycle-log, sem atribuir o resto de I/O. Não mede websocket frio, reabertura, RTT real ou PC."
+}
