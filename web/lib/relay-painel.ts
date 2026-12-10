@@ -99,6 +99,12 @@ export type RelayStatusAdaptado = {
   // ausente ou invalida = null (a UI nao mostra a secao, nunca
   // inventa numero).
   calibracao_estabilidade: CalibracaoEstabilidade | null;
+  // item 36 (registro): saude das fontes de dados/noticias (feed,
+  // payout, dxy, llm, news, calendario, vix, sp500, ...), publicada
+  // pelo relay (chave ADITIVA 'saude_fontes',
+  // engine/data/saude_fontes.py::avalia + ultimo_ok_de); ausente ou
+  // invalida = null (a UI nao mostra a secao, nunca inventa estado).
+  saude_fontes: SaudeFontes | null;
   // item 6: estado do backtest sob demanda; ausente = null.
   backtest: Record<string, unknown> | null;
   aprendizado: {
@@ -246,6 +252,36 @@ export function validarCalibracaoEstabilidade(v: unknown): CalibracaoEstabilidad
   const n = typeof v.n === 'number' && Number.isFinite(v.n) && Number.isInteger(v.n) && v.n >= 0 ? v.n : null;
   if (n === null) return null;
   return { estavel: v.estavel, desvio_split_half: split, desvio_medidor: medidor, n };
+}
+
+// item 36 (registro): sanitiza a saude das fontes de dados/noticias
+// (engine/data/saude_fontes.py::avalia + ultimo_ok_de, publicada pelo
+// relay na chave ADITIVA 'saude_fontes'). Por fonte: estado em
+// OK/ATENCAO/FALHA/SEM_REGISTRO, idade_s (s desde a ultima leitura),
+// erro sanitizado (<= 64) e ultimo_ok (epoch do ultimo OK). Ausente,
+// vazio ou sem fonte valida = null (a UI esconde a secao, nunca
+// inventa estado). Fonte deformada = descartada so ela; campo
+// deformado = null so ele; as validas seguem intactas. Teto de 64
+// fontes (o relay publica 24 em FONTES_PAINEL).
+export type SaudeFonteEstado = 'OK' | 'ATENCAO' | 'FALHA' | 'SEM_REGISTRO';
+export type SaudeFonte = { estado: SaudeFonteEstado; idade_s: number | null; erro: string | null; ultimo_ok: number | null };
+export type SaudeFontes = Record<string, SaudeFonte>;
+const SAUDE_FONTE_ESTADOS: ReadonlySet<string> = new Set(['OK', 'ATENCAO', 'FALHA', 'SEM_REGISTRO']);
+export function validarSaudeFontes(v: unknown): SaudeFontes | null {
+  if (!isRecord(v)) return null;
+  const out: SaudeFontes = {};
+  for (const [k, f] of Object.entries(v)) {
+    if (Object.keys(out).length >= 64) break;
+    if (!/^[a-z][a-z0-9_]{0,31}$/.test(k)) continue;
+    if (!isRecord(f)) continue;
+    const estado = typeof f.estado === 'string' && SAUDE_FONTE_ESTADOS.has(f.estado) ? (f.estado as SaudeFonteEstado) : null;
+    if (estado === null) continue;
+    const idade = typeof f.idade_s === 'number' && Number.isFinite(f.idade_s) && f.idade_s >= 0 ? f.idade_s : null;
+    const erro = typeof f.erro === 'string' && f.erro.length > 0 ? f.erro.slice(0, 64) : null;
+    const ultimo = typeof f.ultimo_ok === 'number' && Number.isFinite(f.ultimo_ok) && Number.isInteger(f.ultimo_ok) && f.ultimo_ok > 0 ? f.ultimo_ok : null;
+    out[k] = { estado, idade_s: idade, erro, ultimo_ok: ultimo };
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 function votosDoTrade(row: unknown): Record<string, unknown> | null {
@@ -409,6 +445,9 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     // item 12: passthrough sanitizado do veredito da estabilidade
     // da calibracao; ausente/deformado = null (nunca inventa).
     calibracao_estabilidade: validarCalibracaoEstabilidade(statusRow.calibracao_estabilidade),
+    // item 36 (registro): passthrough sanitizado da saude das fontes;
+    // ausente/deformado = null (nunca inventa estado).
+    saude_fontes: validarSaudeFontes(statusRow.saude_fontes),
     backtest: isRecord(statusRow.backtest) ? statusRow.backtest : null,
     aprendizado: (() => {
       const ap = statusRow.aprendizado;
