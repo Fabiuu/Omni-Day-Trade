@@ -1,14 +1,14 @@
-"""Trava a trava sem-cripto: o .lst dos baselines nao vira ponto cego.
+"""Trava a trava de ativos vetados: o .lst dos baselines nao vira ponto cego.
 
 Os baselines do guard de nodeids usam .lst porque um nodeid de teste que
-AFIRMA ausencia de cripto (ex.: parametro 'asset_class-crypto') reprovaria a
-varredura de .txt. Aqui:
-1. a varredura sem-cripto continua cobrindo todo tipo de arquivo de
+AFIRMA a ausencia de um ativo vetado (nome com termo vetado no parametro)
+reprovaria a varredura de .txt. Aqui:
+1. a varredura de ativos vetados continua cobrindo todo tipo de arquivo de
    codigo/config (py, toml, yml, json, md, txt);
 2. .lst so existe nos DOIS caminhos exatos dos baselines (nada de .lst
    em outro lugar do repo);
 3. esses .lst so podem conter linhas de nodeid (tests/...py::...) ou
-   nodeid + TAB + motivo, e comentarios '#': prosa livre/cripto escondida
+   nodeid + TAB + motivo, e comentarios '#': prosa livre/termo vetado escondido
    nao passa.
 """
 import re
