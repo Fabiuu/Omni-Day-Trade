@@ -88,3 +88,65 @@ def test_no_io_signature():
 
     sig = inspect.signature(validate_anti_overfitting)
     assert list(sig.parameters) == ['strategies', 'n_folds', 'payout']
+
+
+def test_nightly_proof_excludes_unobserved_side_and_future_settlement():
+    from engine.application.forex_demo_anti_overfitting import compare_nightly_demo_fold
+
+    rows = [
+        dict(case='a', decided=1001, expires=1011, known=1012, stake=2,
+             observed={'CALL': 1.4}, candidate='CALL', current='CALL'),
+        dict(case='b', decided=1020, expires=1030, known=1031, stake=1,
+             observed={'CALL': -1}, candidate='PUT', current='CALL'),
+        dict(case='c', decided=1040, expires=1050, known=1999, stake=1,
+             observed={'CALL': -1}, candidate='CALL', current='CALL'),
+    ]
+    proof = compare_nightly_demo_fold(rows, environment='demo', trained_through=980,
+        test_start=1000, test_end=1100, as_of=1110, embargo_s=10, min_paired=2, min_coverage=0.5)
+    assert proof['status'] == 'amostra_insuficiente'
+    assert proof['n'] == 1 and proof['eligible'] == 3
+    assert proof['retorno_nova'] == pytest.approx(0.7)
+    assert proof['retorno_atual'] == pytest.approx(0.7)
+    assert proof['authority'] == 'none'
+
+
+@pytest.mark.parametrize('new,old,expected', [(0.72,-1,'melhor'),
+                                               (-1,0.72,'pior'), (0.72,0.72,'empate')])
+def test_nightly_paired_economics_inert_even_on_win(new, old, expected):
+    from engine.application.forex_demo_anti_overfitting import compare_nightly_demo_fold
+
+    rows = [dict(case='case', decided=1001, expires=1011, known=1012, stake=1,
+                 observed={'CALL': new, 'PUT': old}, candidate='CALL', current='PUT')]
+    opts = dict(environment='demo', trained_through=980, test_start=1000, test_end=1100,
+                as_of=1110, embargo_s=10, min_paired=1, min_coverage=1)
+    proof = compare_nightly_demo_fold(rows, **opts)
+    assert proof == {'status': expected, 'n': 1, 'eligible': 1, 'cobertura': 1,
+                     'retorno_nova': new, 'retorno_atual': old, 'authority': 'none'}
+    with pytest.raises(ValueError, match='invalid_nightly_proof_window'):
+        compare_nightly_demo_fold(rows, **dict(opts, trained_through=991))
+    with pytest.raises(ValueError, match='demo_only'):
+        compare_nightly_demo_fold(rows, **dict(opts, environment='real'))
+    with pytest.raises(ValueError, match='invalid_nightly_proof_case'):
+        compare_nightly_demo_fold(rows * 2, **opts)
+
+
+def test_nightly_walk_forward_disjoint_folds_keep_low_coverage_from_winning():
+    from engine.application.forex_demo_anti_overfitting import compare_nightly_demo_walk_forward
+
+    def window(shift):
+        return dict(trained_through=980+shift, test_start=1000+shift,
+            test_end=1100+shift, as_of=1110+shift, cases=[dict(
+                case=f'case{shift}', decided=1001+shift, expires=1011+shift,
+                known=1012+shift, stake=1, observed={'CALL': 0.8, 'PUT': -1},
+                candidate='CALL', current='PUT')])
+
+    opts = dict(environment='demo', embargo_s=10, min_paired=1, min_coverage=1)
+    good = compare_nightly_demo_walk_forward([window(0), window(100)], **opts)
+    assert good['status'] == 'melhor' and good['estabilidade'] == 0
+    partial = window(100)
+    partial['cases'][0]['observed'] = {'CALL': 0.8}
+    weak = compare_nightly_demo_walk_forward([window(0), partial], **opts)
+    assert weak['status'] == 'amostra_insuficiente' and weak['cobertura'] == 0.5
+    assert weak['authority'] == 'none'
+    with pytest.raises(ValueError, match='overlapping'):
+        compare_nightly_demo_walk_forward([window(0), window(99)], **opts)

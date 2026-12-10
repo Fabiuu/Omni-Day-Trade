@@ -115,7 +115,7 @@ class MemoryContextBuilder:
     def _op_in_partition(self, operation_id: str, as_of: int) -> bool:
         return self._bound_account(operation_id, as_of) is not None
 
-    def _latest_outcome(self, operation_id: str, as_of: int) -> dict | None:
+    def _latest_outcome(self, operation_id: str, as_of: int, *, with_receipt=False) -> dict | None:
         """ÚLTIMA revisão do outcome CONHECIDA no as_of (captured E ingested
         <= as_of — backdating de captured não expõe resultado futuro), com
         prova TAMBÉM conhecida no as_of e CONSISTENTE: won/epoch_close/
@@ -125,12 +125,12 @@ class MemoryContextBuilder:
         if bound is None:
             return None  # legacy_unbound / outra conta / sem partição
         rows = self.conn.execute(
-            "SELECT payload FROM trade_events"
+            "SELECT payload, ingested_ts FROM trade_events"
             " WHERE operation_id=? AND kind='operation_outcome'"
             " AND captured_ts<=? AND ingested_ts<=? AND ingested_ts>?"
             " ORDER BY captured_ts DESC, event_id DESC",
             (operation_id, as_of, as_of, read_cut_ts(self.conn))).fetchall()
-        for (payload,) in rows:  # primeira com prova válida, mais recente
+        for payload, linked_at in rows:  # primeira com prova válida, mais recente
             try:
                 out = json.loads(payload)
             except ValueError:
@@ -185,6 +185,13 @@ class MemoryContextBuilder:
             cur = proof.get("currency")
             out["currency"] = cur if (isinstance(cur, str) and cur
                                       and out["profit"] is not None) else None
+            if with_receipt:
+                # Retorno financeiro exige stake e payout coincidentes com a prova.
+                for key in ('amount', 'payout'):
+                    broker_value = _finite_number(proof.get(key))
+                    linked_value = _finite_number(out.get(key))
+                    out[key] = broker_value if broker_value == linked_value else None
+                out['known_at'] = max(int(linked_at), int(proven[1]))
             return out
         return None
 

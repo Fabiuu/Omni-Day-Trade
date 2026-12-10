@@ -565,10 +565,9 @@ def _nightly_features(snapshot, vote_rows):
     return tuple(output)
 
 
-def nightly_demo_training_rows(ledger, *, environment, account_ref,
-                               as_of, limit=2048):
-    """Amostras históricas compactas de uma conta DEMO, sem inferir outro lado."""
-    from engine.agents.memory_context import MemoryContextBuilder
+def _nightly_demo_snapshots(ledger, *, environment, account_ref, as_of, limit,
+                             start=0, decision_end=None, reject_truncated=False):
+    """First recorded decision snapshots as known at the given cutoff."""
     from engine.data.forbidden_origin import is_forbidden
 
     if type(environment) is not str or environment != 'demo':
@@ -578,23 +577,24 @@ def nightly_demo_training_rows(ledger, *, environment, account_ref,
     _utc_epoch(as_of)
     if type(limit) is not int or not 1 <= limit <= 4096:
         raise ValueError('invalid_nightly_train_limit')
-    builder = MemoryContextBuilder(ledger, account_ref=account_ref)
     # A primeira decisão persistida e conhecida para cada operação. Replays
     # posteriores, snapshots retrodatados e correções pós-corte não vazam.
     cursor = ledger.conn.execute('''
         SELECT s.decision_id, s.operation_id, s.scope_key, s.payload, s.captured_ts, s.ingested_ts
         FROM decision_snapshots s JOIN operation_account_bindings b USING(operation_id)
         WHERE b.environment='demo' AND b.account_pseudonym=? AND b.ingested_ts<=?
-          AND s.ingested_ts>? AND s.captured_ts<=? AND s.ingested_ts<=?
+          AND s.ingested_ts>? AND s.captured_ts>=? AND s.captured_ts<=? AND s.ingested_ts<=?
           AND NOT EXISTS (SELECT 1 FROM decision_snapshots x
              WHERE x.operation_id=s.operation_id AND x.ingested_ts>? AND x.ingested_ts<=?
                AND (x.captured_ts, x.ingested_ts, x.decision_id) <
                    (s.captured_ts, s.ingested_ts, s.decision_id))
         ORDER BY s.captured_ts DESC, s.decision_id ASC LIMIT ?
     ''', (ledger.account_pseudonym(account_ref), as_of, _read_cut_ts(ledger.conn),
-          as_of, as_of, _read_cut_ts(ledger.conn), as_of, limit))
-    samples = []
-    for decision_id, operation_id, scope_json, raw, captured, ingested in cursor:
+          start, as_of if decision_end is None else min(as_of, decision_end),
+          as_of, _read_cut_ts(ledger.conn), as_of, limit))
+    for index, (decision_id, operation_id, scope_json, raw, captured, ingested) in enumerate(cursor, 1):
+        if reject_truncated and index == limit:
+            raise ValueError('nightly_observation_window_too_large')
         try:
             scope, snapshot = json.loads(scope_json), json.loads(raw)
             if (type(scope) is not dict or type(snapshot) is not dict or
@@ -606,6 +606,23 @@ def nightly_demo_training_rows(ledger, *, environment, account_ref,
                     snapshot.get('direction') not in ('CALL', 'PUT') or
                     snapshot.get('decided_ts') != captured or is_forbidden(snapshot)):
                 continue
+            yield decision_id, operation_id, captured, ingested, snapshot
+        except (TypeError, ValueError, OverflowError):
+            continue
+
+
+def nightly_demo_training_rows(ledger, *, environment, account_ref,
+                               as_of, limit=2048):
+    """Amostras históricas compactas de uma conta DEMO, sem inferir outro lado."""
+    from engine.agents.memory_context import MemoryContextBuilder
+    from engine.data.forbidden_origin import is_forbidden
+
+    cursor = _nightly_demo_snapshots(ledger, environment=environment,
+                                    account_ref=account_ref, as_of=as_of, limit=limit)
+    builder = MemoryContextBuilder(ledger, account_ref=account_ref)
+    samples = []
+    for decision_id, operation_id, captured, ingested, snapshot in cursor:
+        try:
             outcome = builder._latest_outcome(operation_id, as_of)
             if outcome is None or type(outcome.get('won')) is not bool:
                 continue
@@ -800,3 +817,107 @@ def fit_nightly_runner_demo_shadow(conn, directory, *, environment, account_ref,
                     snapshot['role_readings'][role] = record['vote'].get('reason_detail')
             rows.append((decided, _nightly_features(snapshot, votes), int(status == 'won')))
     return _fit_nightly_shadow_rows(sorted(rows), max(start, _utc_epoch(int(now()))))
+
+
+def nightly_demo_recommended_weights(proposed, *, environment):
+    """Floor for a full DEMO recommendation, not a change to live policy."""
+    from decimal import Decimal
+
+    from engine.agents.directional_contract import AGENT_IDS
+    from engine.agents.directional_selection import _weights
+
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_weights_demo_only')
+    floor = Decimal('0.90')
+    validated = _weights(proposed, profile='forex_v1')
+    return tuple((agent, format(max(weight, floor), '.12f'))
+                 for agent, weight in zip(AGENT_IDS, validated))
+
+
+def build_nightly_shadow_report(*, environment, active, active_weights, proof=None):
+    """Build an inert DEMO report; no result can swap runtime hold state here."""
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_shadow_demo_only')
+    checked = _export_nightly_proof(proof)
+    if checked is not None and (type(active) is not dict or
+                                checked['atual']['versao'] != active.get('id') or
+                                checked['nova']['versao'] == checked['atual']['versao']):
+        checked = None
+    report = build_nightly_contract(environment=environment, active=active, proof=checked,
+        switch={'status': 'sem_troca' if checked else 'sem_dados'})
+    return {'report': report, 'active_weights': active_weights}
+
+
+def nightly_ledger_observations(ledger, *, environment, account_ref, start, end, as_of):
+    """Project one broker-observed direction per scoped decision; no backfill."""
+    from engine.agents.memory_context import MemoryContextBuilder
+
+    for stamp in (start, end, as_of):
+        _utc_epoch(stamp)
+    if not start < end <= as_of:
+        raise ValueError('invalid_nightly_observation_window')
+    cursor = _nightly_demo_snapshots(ledger, environment=environment,
+        account_ref=account_ref, as_of=as_of, limit=4096, start=start, decision_end=end-1,
+        reject_truncated=True)
+    builder = MemoryContextBuilder(ledger, account_ref=account_ref)
+    rows = []
+    for _did, op, decided, captured, snapshot in cursor:
+        duration = snapshot.get('duration_s')
+        if not start <= decided < end or type(duration) is not int or duration <= 0:
+            continue
+        expires = decided + duration
+        row = dict(case=op, decided=decided, expires=expires, known=None,
+                   stake=None, observed={})
+        rows.append(row)
+        out = builder._latest_outcome(op, as_of, with_receipt=True)
+        if out is None or not decided <= captured < expires:
+            continue
+        stake, payout, profit = (out.get(key) for key in ('amount', 'payout', 'profit'))
+        if (any(type(v) not in (int, float) or abs(v) > 10**12 or not math.isfinite(v)
+                for v in (stake, payout, profit)) or not 0 < stake < payout
+                or out.get('epoch_close') != expires or not expires <= out['known_at'] <= as_of):
+            continue
+        if type(out.get('won')) is not bool:
+            continue
+        expected = payout - stake if out['won'] else -stake
+        if not math.isclose(profit, expected, rel_tol=0, abs_tol=1e-8):
+            continue
+        row.update(known=out['known_at'], stake=stake,
+                   observed={snapshot['direction']: profit})
+    return tuple(reversed(rows))
+
+
+def evaluate_nightly_ledger_walk_forward(ledger, *, environment, account_ref,
+        windows, embargo_s, min_paired, min_coverage):
+    """Join precomputed shadow/current choices to known ledger receipts.
+
+    Choices are supplied by the offline evaluator. Inputs do not grant the
+    caller authority to promote, write a version or apply recommendations.
+    """
+    from engine.application.forex_demo_anti_overfitting import compare_nightly_demo_walk_forward
+
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_proof_demo_only')
+    if type(windows) not in (list, tuple) or not 2 <= len(windows) <= 16:
+        raise ValueError('invalid_nightly_proof_windows')
+    verified = []
+    for window in windows:
+        _strict_fields(window, ('trained_through', 'test_start', 'test_end', 'as_of', 'choices'))
+        choices = window['choices']
+        if type(choices) is not dict or len(choices) > 4096:
+            raise ValueError('invalid_nightly_policy_choices')
+        rows = nightly_ledger_observations(ledger, environment=environment,
+            account_ref=account_ref, start=window['test_start'], end=window['test_end'],
+            as_of=window['as_of'])
+        cases = []
+        for row in rows:
+            chosen = choices.get(row['case'])
+            if chosen is not None and (type(chosen) is not tuple or len(chosen) != 2 or
+                    any(type(side) is not str or side not in ('CALL', 'PUT') for side in chosen)):
+                raise ValueError('invalid_nightly_policy_choice')
+            candidate, current = chosen if chosen is not None else (None, None)
+            cases.append(dict(row, candidate=candidate, current=current))
+        verified.append({**{key: window[key] for key in (
+            'trained_through','test_start','test_end','as_of')}, 'cases': cases})
+    return compare_nightly_demo_walk_forward(verified, environment=environment,
+        embargo_s=embargo_s, min_paired=min_paired, min_coverage=min_coverage)

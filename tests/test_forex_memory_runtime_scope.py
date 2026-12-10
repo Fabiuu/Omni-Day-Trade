@@ -312,3 +312,112 @@ def test_treino_noturno_runner_outbox_vinculada_sem_backdate(tmp_path):
         cut = fit_nightly_runner_demo_shadow(conn, raiz, environment='demo', account_ref=ref,
                                              clock=lambda: now)
         assert cut == {'status': 'sem_dados', 'n': 1}
+
+
+@pytest.mark.parametrize('recommended, expected', [
+    ('0.5', '0.900000000000'), ('0.899999999999', '0.900000000000'),
+    ('0.90', '0.900000000000'), ('1.2', '1.200000000000'),
+])
+def test_nightly_recommendation_preserves_final_weight_floor(recommended, expected):
+    from engine.agents.directional_contract import AGENT_IDS
+    from engine.agents.memory_runtime import nightly_demo_recommended_weights
+
+    proposed = tuple((agent, recommended) for agent in AGENT_IDS)
+    weights = nightly_demo_recommended_weights(proposed, environment='demo')
+    assert weights == tuple((agent, expected) for agent in AGENT_IDS)
+    assert proposed == tuple((agent, recommended) for agent in AGENT_IDS)
+
+
+def test_nightly_recommendation_does_not_drop_roles_or_accept_real():
+    from engine.agents.directional_contract import AGENT_IDS
+    from engine.agents.memory_runtime import nightly_demo_recommended_weights
+
+    proposed = tuple((agent, '0.90') for agent in AGENT_IDS)
+    with pytest.raises(ValueError, match='demo_only'):
+        nightly_demo_recommended_weights(proposed, environment='real')
+    with pytest.raises(ValueError, match='invalid_weights'):
+        nightly_demo_recommended_weights(proposed[:-1], environment='demo')
+    with pytest.raises(ValueError, match='invalid_weight'):
+        nightly_demo_recommended_weights(proposed[:-1] + ((AGENT_IDS[-1], 'NaN'),),
+                                        environment='demo')
+
+
+@pytest.mark.parametrize('status', ['melhor', 'pior', 'empate', 'amostra_insuficiente', None])
+def test_shadow_report_never_swaps_current_model_or_weights(status):
+    from engine.agents.directional_contract import AGENT_IDS
+    from engine.agents.memory_runtime import build_nightly_shadow_report
+
+    clock = 1796864400
+    active = dict(id='cerebro-atual', treinado_desde=clock-4000,
+                  treinado_ate=clock-2000, dados_ate=clock-1000)
+    pesos = tuple((agent, '1.00') for agent in AGENT_IDS)
+    novo, atual = {'melhor': (0.4, -0.1), 'pior': (-0.1, 0.4),
+                   'empate': (0.3, 0.3), 'amostra_insuficiente': (0.4, -0.1),
+                   None: (None, None)}[status]
+    proof = None if status is None else dict(data=clock, status=status,
+        cobertura=0.5, estabilidade=0.1, nova=dict(versao='cerebro-nova',
+            acuracia=0.5, n=3, retorno_liquido_por_stake=novo),
+        atual=dict(versao='cerebro-atual', acuracia=0.6, n=3, retorno_liquido_por_stake=atual))
+    result = build_nightly_shadow_report(environment='demo', active=active,
+        active_weights=pesos, proof=proof)
+    assert result['active_weights'] == pesos
+    assert result['report']['cerebro_versao'] == active
+    assert result['report']['cerebro_troca'] == {'status': 'sem_troca' if proof else 'sem_dados'}
+    assert result['report'].get('cerebro_prova') == proof
+    if proof:
+        mismatched = dict(proof, atual=dict(proof['atual'], versao='cerebro-outro'))
+        result = build_nightly_shadow_report(environment='demo', active=active,
+            active_weights=pesos, proof=mismatched)
+        assert result['report']['cerebro_troca'] == {'status': 'sem_dados'}
+        assert 'cerebro_prova' not in result['report']
+        assert result['active_weights'] == pesos
+
+
+def test_nightly_ledger_uses_known_receipt_and_only_purchased_side():
+    from engine.agents.memory_runtime import (nightly_ledger_observations,
+                                              evaluate_nightly_ledger_walk_forward)
+    from engine.application.forex_demo_anti_overfitting import compare_nightly_demo_fold
+
+    with sqlite3.connect(':memory:') as conn:
+        t = [1796900000]
+        ledger = MemoryLedger(conn, clock=lambda: t[0])
+        start = t[0] + 100
+        end = start + 30
+        for op, delta, account in [('1', 1, 'fixture-a'), ('2', 10, 'fixture-a'),
+                                   ('3', 20, 'fixture-b')]:
+            dt = start + delta
+            t[0] = dt + 1
+            scope = dict(broker='deriv', product='options', contract_family='rise_fall',
+                         asset_class='forex', symbol='frxEURUSD', environment='demo',
+                         duration_s=5, granularity_s=60, provenance_class='demo_analysis')
+            ledger.bind_operation_account(operation_id=op, account_ref=account, environment='demo')
+            ledger.capture_decision(operation_id=op, scope=scope, decided_ts=dt,
+                snapshot=dict(symbol='frxEURUSD', direction='CALL', duration_s=5), votes=[])
+            t[0] = end + (100 if op == '2' else 2)
+            facts = dict(won=True, epoch_close=dt+5, profit=0.8, currency='USD',
+                         payout=1.8, amount=1)
+            event = ledger.record_verified_outcome(account_id=account, contract_id=int(op),
+                event_kind='settlement', payload=dict(facts, signal_id=op), captured_ts=dt+5)
+            ledger.link_operation_outcome(operation_id=op, payload=dict(facts, evidence=event),
+                                          captured_ts=dt+5)
+        as_of = end+10
+        rows = nightly_ledger_observations(ledger, environment='demo', account_ref='fixture-a',
+                                           start=start, end=end, as_of=as_of)
+        assert [r['case'] for r in rows] == ['1', '2']
+        assert rows[0]['known'] == end+2 and rows[0]['observed'] == {'CALL': 0.8}
+        assert rows[1]['known'] is None and rows[1]['observed'] == {}
+        opts = dict(environment='demo', trained_through=start-10, test_start=start,
+                    test_end=end, as_of=as_of, embargo_s=5, min_paired=1, min_coverage=0.5)
+        proof = compare_nightly_demo_fold([dict(r, candidate='PUT', current='CALL') for r in rows], **opts)
+        assert proof['status'] == 'amostra_insuficiente' and proof['n'] == 0
+        proof = compare_nightly_demo_fold([dict(r, candidate='CALL', current='CALL') for r in rows], **opts)
+        assert proof['status'] == 'empate' and proof['n'] == 1
+
+        wf = evaluate_nightly_ledger_walk_forward(ledger, environment='demo', account_ref='fixture-a',
+            embargo_s=5, min_paired=1, min_coverage=1, windows=[
+                dict(trained_through=start-10, test_start=start, test_end=start+8, as_of=as_of,
+                     choices={'1': ('CALL','CALL')}),
+                dict(trained_through=start, test_start=start+8, test_end=end, as_of=end+101,
+                     choices={'2': ('CALL','CALL')}),
+            ])
+        assert wf['status'] == 'empate' and wf['n'] == 2 and wf['authority'] == 'none'
