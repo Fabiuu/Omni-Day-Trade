@@ -1,0 +1,22 @@
+{
+  "item": 13,
+  "metrica": "decisão registrada → início de escrita BUY no transporte fake (monotonic_ns real)",
+  "valor": {
+    "amostras": 3,
+    "tempos_ms": [
+      398.167064,
+      402.330253,
+      410.570654
+    ],
+    "p50_ms": 402.330253,
+    "p95_ms": 410.570654,
+    "compras_fora_da_janela_fake": 0,
+    "recusas_atraso_observadas": 0,
+    "motivos_atraso": [],
+    "origem": "fixture multi-par DEMO; envio no transporte simulado"
+  },
+  "criterio": "p50 <= 300 ms, p95 <= 800 ms, 0 compras fora da janela e 0 recusas por atraso observadas",
+  "passou": false,
+  "base": "cb27bc31ba5fa8e56c3a8b64f90c8243e456a8a7",
+  "escopo": "offline, apenas 3 amostras da borda simulada; não mede PC nem corretora"
+}

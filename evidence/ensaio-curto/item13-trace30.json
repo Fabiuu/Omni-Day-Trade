@@ -1,0 +1,623 @@
+{
+  "item": 13,
+  "metrica": "tempo monotônico da entrada da persistência da decisão até início da escrita BUY no transporte simulado",
+  "valor": {
+    "resumo_ms": {
+      "min": 361.731,
+      "p50": 422.623,
+      "p95": 506.325,
+      "max": 537.362
+    },
+    "etapas_ms": {
+      "persistencia": {
+        "min": 0.293,
+        "p50": 0.852,
+        "p95": 3.868,
+        "max": 7.911
+      },
+      "reserva_A0_A1": {
+        "min": 332.468,
+        "p50": 379.924,
+        "p95": 444.337,
+        "max": 458.681
+      },
+      "reserva_ate_B": {
+        "min": 4.768,
+        "p50": 17.416,
+        "p95": 66.465,
+        "max": 68.177
+      },
+      "barreira_B": {
+        "min": 0.004,
+        "p50": 3.82,
+        "p95": 28.257,
+        "max": 50.208
+      },
+      "B_ate_envio": {
+        "min": 2.37,
+        "p50": 6.238,
+        "p95": 31.692,
+        "max": 42.56
+      }
+    },
+    "episodios": 10,
+    "envios": 30,
+    "compras_fora_janela_fixture": 0,
+    "amostras": [
+      {
+        "episode": 0,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 413.266329,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 1.40014,
+          "reserva_entrou": 2.512421,
+          "reserva_saiu": 343.66605,
+          "B_entrou": 409.207708,
+          "B_saiu": 409.211771
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 0,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 415.217952,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.536596,
+          "reserva_entrou": 1.031483,
+          "reserva_saiu": 386.227461,
+          "B_entrou": 410.787622,
+          "B_saiu": 412.462248
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15200014971196651
+        }
+      },
+      {
+        "episode": 0,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 422.622821,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.577258,
+          "reserva_entrou": 1.376409,
+          "reserva_saiu": 404.971146,
+          "B_entrou": 409.73964,
+          "B_saiu": 417.573741
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1750001508044079
+        }
+      },
+      {
+        "episode": 1,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 394.87099,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 1.113837,
+          "reserva_entrou": 2.03045,
+          "reserva_saiu": 367.750471,
+          "B_entrou": 388.566346,
+          "B_saiu": 388.570718
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 1,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 401.622076,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.74349,
+          "reserva_entrou": 1.776016,
+          "reserva_saiu": 378.45724,
+          "B_entrou": 392.882461,
+          "B_saiu": 397.118158
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15200014971196651
+        }
+      },
+      {
+        "episode": 1,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 409.413662,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 1.849457,
+          "reserva_entrou": 3.086562,
+          "reserva_saiu": 383.010598,
+          "B_entrou": 391.087087,
+          "B_saiu": 403.220129
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15600014990195632
+        }
+      },
+      {
+        "episode": 2,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 413.835012,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 1.244443,
+          "reserva_entrou": 2.405517,
+          "reserva_saiu": 402.565584,
+          "B_entrou": 411.210412,
+          "B_saiu": 411.214773
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 2,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 415.285189,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.74196,
+          "reserva_entrou": 1.574753,
+          "reserva_saiu": 404.061134,
+          "B_entrou": 411.447295,
+          "B_saiu": 412.775421
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15200014971196651
+        }
+      },
+      {
+        "episode": 2,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 435.637993,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.852245,
+          "reserva_entrou": 1.510806,
+          "reserva_saiu": 404.9874,
+          "B_entrou": 409.849295,
+          "B_saiu": 418.334016
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.16800015047192574
+        }
+      },
+      {
+        "episode": 3,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 453.358607,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 7.910704,
+          "reserva_entrou": 13.745522,
+          "reserva_saiu": 384.837515,
+          "B_entrou": 426.305556,
+          "B_saiu": 426.310415
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 3,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 443.480514,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.979036,
+          "reserva_entrou": 1.742695,
+          "reserva_saiu": 390.759378,
+          "B_entrou": 439.644208,
+          "B_saiu": 441.110733
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15200014971196651
+        }
+      },
+      {
+        "episode": 3,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 450.552018,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 2.025238,
+          "reserva_entrou": 3.02325,
+          "reserva_saiu": 410.270855,
+          "B_entrou": 437.880025,
+          "B_saiu": 444.168974
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.19500015175435692
+        }
+      },
+      {
+        "episode": 4,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 481.537552,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 1.163809,
+          "reserva_entrou": 2.285208,
+          "reserva_saiu": 428.580586,
+          "B_entrou": 466.36127,
+          "B_saiu": 466.366053
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 4,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 506.325117,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.65797,
+          "reserva_entrou": 1.845133,
+          "reserva_saiu": 446.182384,
+          "B_entrou": 479.293025,
+          "B_saiu": 490.927834
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15200014971196651
+        }
+      },
+      {
+        "episode": 4,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 537.362346,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.526286,
+          "reserva_entrou": 1.262267,
+          "reserva_saiu": 459.942881,
+          "B_entrou": 477.413026,
+          "B_saiu": 505.670495
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15500014985445887
+        }
+      },
+      {
+        "episode": 5,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 361.731206,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 2.733444,
+          "reserva_entrou": 4.077262,
+          "reserva_saiu": 339.58608,
+          "B_entrou": 356.314738,
+          "B_saiu": 356.319418
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 5,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 372.698617,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.522248,
+          "reserva_entrou": 1.530141,
+          "reserva_saiu": 343.974394,
+          "B_entrou": 357.688878,
+          "B_saiu": 362.007134
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15200014971196651
+        }
+      },
+      {
+        "episode": 5,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 382.231045,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 1.062868,
+          "reserva_entrou": 1.796805,
+          "reserva_saiu": 348.892138,
+          "B_entrou": 356.12534,
+          "B_saiu": 375.197548
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15600014990195632
+        }
+      },
+      {
+        "episode": 6,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 431.171039,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 2.078979,
+          "reserva_entrou": 3.200687,
+          "reserva_saiu": 400.969179,
+          "B_entrou": 427.24267,
+          "B_saiu": 427.246906
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 6,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 436.725835,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.824535,
+          "reserva_entrou": 2.33774,
+          "reserva_saiu": 411.216072,
+          "B_entrou": 428.010104,
+          "B_saiu": 431.898473
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15200014971196651
+        }
+      },
+      {
+        "episode": 6,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 445.16912,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 1.739157,
+          "reserva_entrou": 3.550284,
+          "reserva_saiu": 419.367014,
+          "B_entrou": 425.636349,
+          "B_saiu": 438.208755
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15600014990195632
+        }
+      },
+      {
+        "episode": 7,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 401.956066,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 3.868032,
+          "reserva_entrou": 5.112823,
+          "reserva_saiu": 372.747308,
+          "B_entrou": 395.960595,
+          "B_saiu": 395.965624
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 7,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 443.307316,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.457787,
+          "reserva_entrou": 1.124131,
+          "reserva_saiu": 379.467409,
+          "B_entrou": 396.88386,
+          "B_saiu": 400.74686
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15400014980696142
+        }
+      },
+      {
+        "episode": 7,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 454.143088,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.450208,
+          "reserva_entrou": 0.92517,
+          "reserva_saiu": 387.550004,
+          "B_entrou": 395.743021,
+          "B_saiu": 445.950641
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15800014999695122
+        }
+      },
+      {
+        "episode": 8,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 423.878586,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 1.269145,
+          "reserva_entrou": 1.82059,
+          "reserva_saiu": 348.042723,
+          "B_entrou": 414.507428,
+          "B_saiu": 414.512234
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 8,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 427.022543,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.368627,
+          "reserva_entrou": 0.94281,
+          "reserva_saiu": 353.904955,
+          "B_entrou": 422.082356,
+          "B_saiu": 423.608062
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15200014971196651
+        }
+      },
+      {
+        "episode": 8,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 434.3465,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.394925,
+          "reserva_entrou": 0.824363,
+          "reserva_saiu": 400.828978,
+          "B_entrou": 421.128207,
+          "B_saiu": 427.775243
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15600014990195632
+        }
+      },
+      {
+        "episode": 9,
+        "symbol": "frxEURCHF",
+        "ate_envio_ms": 362.764398,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 2.981754,
+          "reserva_entrou": 3.465045,
+          "reserva_saiu": 335.933395,
+          "B_entrou": 352.831155,
+          "B_saiu": 352.836187
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.1500001496169716
+        }
+      },
+      {
+        "episode": 9,
+        "symbol": "frxGBPJPY",
+        "ate_envio_ms": 367.988067,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.563367,
+          "reserva_entrou": 1.063592,
+          "reserva_saiu": 341.701306,
+          "B_entrou": 359.352886,
+          "B_saiu": 363.173152
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15200014971196651
+        }
+      },
+      {
+        "episode": 9,
+        "symbol": "frxAUDCAD",
+        "ate_envio_ms": 377.439889,
+        "marcos_ms": {
+          "dec": 0.0,
+          "dec_persistida": 0.293355,
+          "reserva_entrou": 0.756117,
+          "reserva_saiu": 346.301942,
+          "B_entrou": 358.274987,
+          "B_saiu": 371.201892
+        },
+        "marcos_fake_s": {
+          "fake_reserva_entrou": -3.5,
+          "fake_reserva_saiu": -0.3499998503830284,
+          "fake_B_entrou": 0.1500001496169716,
+          "fake_B_saiu": 0.15600014990195632
+        }
+      }
+    ]
+  },
+  "criterio": "p50≤300 ms e p95≤800 ms; zero compras fora da janela",
+  "passou": false,
+  "base": "cb27bc31ba5fa8e56c3a8b64f90c8243e456a8a7",
+  "escopo": "Diagnóstico offline, não mede a corretora nem o PC. Fixture reaplicada em dez processos separados. A fixture já valida o timestamp fake de recepção do BUY para todos os envios. Recusas por atraso foram verificadas no primeiro probe, não instrumentadas nesta decomposição."
+}

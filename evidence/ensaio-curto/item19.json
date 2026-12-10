@@ -1,0 +1,34 @@
+{
+  "item": 19,
+  "metrica": "SHA256 do arquivo canônico em dois processos",
+  "valor": {
+    "sha256": [
+      "44fbbd06a7f875dfd46b03e793c7a26813c2564064fd2ed9d6fce8edb6b3ad64",
+      "44fbbd06a7f875dfd46b03e793c7a26813c2564064fd2ed9d6fce8edb6b3ad64"
+    ],
+    "testes": [
+      {
+        "exit": 0,
+        "total": 22,
+        "B": 0,
+        "skips": 0,
+        "nodeids_vermelhos_junit": [],
+        "log": "replay-1.log",
+        "junit": "replay-1.xml"
+      },
+      {
+        "exit": 0,
+        "total": 22,
+        "B": 0,
+        "skips": 0,
+        "nodeids_vermelhos_junit": [],
+        "log": "replay-2.log",
+        "junit": "replay-2.xml"
+      }
+    ]
+  },
+  "criterio": "dois hashes não nulos iguais ao digest pinado pela fixture; zero falhas e skips",
+  "passou": true,
+  "base": "cb27bc31ba5fa8e56c3a8b64f90c8243e456a8a7",
+  "escopo": "replay offline, separado da sessão DEMO"
+}

@@ -1,0 +1,89 @@
+[
+  {
+    "episode": 0,
+    "symbol": "frxEURCHF",
+    "ate_envio_ms": 372.058019,
+    "marcos_ms": {
+      "dec": 0.0,
+      "dec_persistida": 0.849361,
+      "reserva_entrou": 4.494278,
+      "reserva_saiu": 346.840244,
+      "B_entrou": 362.189388,
+      "B_saiu": 362.194179
+    },
+    "marcos_fake_s": {
+      "fake_reserva_entrou": -3.5,
+      "fake_reserva_saiu": -0.3499998503830284,
+      "fake_B_entrou": 0.1500001496169716,
+      "fake_B_saiu": 0.1500001496169716
+    },
+    "transporte_ms": {
+      "fila": 0.127654,
+      "prepara_resposta": 0.047164
+    },
+    "recusas_atraso_no_episodio": [],
+    "marcos_transporte_relativos_ms": {
+      "envio": 0.0,
+      "consumo_da_fila": 0.127654,
+      "resposta": 0.174818
+    }
+  },
+  {
+    "episode": 0,
+    "symbol": "frxGBPJPY",
+    "ate_envio_ms": 375.267497,
+    "marcos_ms": {
+      "dec": 0.0,
+      "dec_persistida": 0.828767,
+      "reserva_entrou": 1.764812,
+      "reserva_saiu": 350.821738,
+      "B_entrou": 367.608175,
+      "B_saiu": 371.044732
+    },
+    "marcos_fake_s": {
+      "fake_reserva_entrou": -3.5,
+      "fake_reserva_saiu": -0.3499998503830284,
+      "fake_B_entrou": 0.1500001496169716,
+      "fake_B_saiu": 0.15200014971196651
+    },
+    "transporte_ms": {
+      "fila": 0.453204,
+      "prepara_resposta": 0.044992
+    },
+    "recusas_atraso_no_episodio": [],
+    "marcos_transporte_relativos_ms": {
+      "envio": 7.750711,
+      "consumo_da_fila": 8.203915,
+      "resposta": 8.248907
+    }
+  },
+  {
+    "episode": 0,
+    "symbol": "frxAUDCAD",
+    "ate_envio_ms": 383.207511,
+    "marcos_ms": {
+      "dec": 0.0,
+      "dec_persistida": 0.401369,
+      "reserva_entrou": 1.558063,
+      "reserva_saiu": 354.084208,
+      "B_entrou": 365.82444,
+      "B_saiu": 376.135204
+    },
+    "marcos_fake_s": {
+      "fake_reserva_entrou": -3.5,
+      "fake_reserva_saiu": -0.3499998503830284,
+      "fake_B_entrou": 0.1500001496169716,
+      "fake_B_saiu": 0.15600014990195632
+    },
+    "transporte_ms": {
+      "fila": 1.432593,
+      "prepara_resposta": 0.040193
+    },
+    "recusas_atraso_no_episodio": [],
+    "marcos_transporte_relativos_ms": {
+      "envio": 17.485907,
+      "consumo_da_fila": 18.9185,
+      "resposta": 18.958693
+    }
+  }
+]

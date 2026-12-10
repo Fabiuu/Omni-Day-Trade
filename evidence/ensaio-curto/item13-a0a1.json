@@ -1,0 +1,567 @@
+{
+  "item": 13,
+  "metrica": "decomposição de A0/A1 em uma borda DEMO simulada",
+  "valor": {
+    "etapas": {
+      "espera_relogio_fake": {
+        "n": 6,
+        "min_ms": 26.762,
+        "max_ms": 280.629
+      },
+      "espera_turno": {
+        "n": 6,
+        "min_ms": 0.003,
+        "max_ms": 5.755
+      },
+      "json_dumps_ativo": {
+        "n": 27,
+        "min_ms": 0.004,
+        "max_ms": 0.075
+      },
+      "bind_leitura_estado": {
+        "n": 6,
+        "min_ms": 0.591,
+        "max_ms": 4.13
+      },
+      "espera_lock_tx": {
+        "n": 3,
+        "min_ms": 0.001,
+        "max_ms": 0.001
+      },
+      "espera_lock_lock": {
+        "n": 3,
+        "min_ms": 0.0,
+        "max_ms": 0.001
+      },
+      "IO_websocket_simulado": {
+        "n": 3,
+        "min_ms": 0.404,
+        "max_ms": 4.685
+      },
+      "A0_cotacao": {
+        "n": 3,
+        "min_ms": 4.574,
+        "max_ms": 5.303
+      },
+      "A1_gate": {
+        "n": 3,
+        "min_ms": 0.117,
+        "max_ms": 0.331
+      },
+      "A1_exposicao_estado": {
+        "n": 3,
+        "min_ms": 0.334,
+        "max_ms": 3.012
+      },
+      "A1_reserva_local": {
+        "n": 3,
+        "min_ms": 1.732,
+        "max_ms": 7.575
+      },
+      "A0_A1_total": {
+        "n": 3,
+        "min_ms": 319.403,
+        "max_ms": 327.866
+      },
+      "log_write_ativo": {
+        "n": 0,
+        "min_ms": null,
+        "max_ms": null
+      },
+      "log_flush_ativo": {
+        "n": 0,
+        "min_ms": null,
+        "max_ms": null
+      }
+    },
+    "marcos": [
+      {
+        "etapa": "espera_relogio_fake",
+        "ordem": 0,
+        "ms": 26.762,
+        "extra": null,
+        "inicio_relativo_ms": 0.022
+      },
+      {
+        "etapa": "espera_turno",
+        "ordem": 0,
+        "ms": 0.004,
+        "extra": null,
+        "inicio_relativo_ms": 26.789
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 0,
+        "ms": 0.043,
+        "extra": null,
+        "inicio_relativo_ms": 30.583
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 0,
+        "ms": 0.075,
+        "extra": null,
+        "inicio_relativo_ms": 30.82
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 0,
+        "ms": 0.005,
+        "extra": null,
+        "inicio_relativo_ms": 30.897
+      },
+      {
+        "etapa": "bind_leitura_estado",
+        "ordem": 0,
+        "ms": 4.13,
+        "extra": null,
+        "inicio_relativo_ms": 26.799
+      },
+      {
+        "etapa": "espera_lock_tx",
+        "ordem": 0,
+        "ms": 0.001,
+        "extra": null,
+        "inicio_relativo_ms": 30.937
+      },
+      {
+        "etapa": "espera_lock_lock",
+        "ordem": 0,
+        "ms": 0.0,
+        "extra": null,
+        "inicio_relativo_ms": 30.939
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 0,
+        "ms": 0.006,
+        "extra": null,
+        "inicio_relativo_ms": 30.963
+      },
+      {
+        "etapa": "espera_relogio_fake",
+        "ordem": 1,
+        "ms": 30.371,
+        "extra": null,
+        "inicio_relativo_ms": 0.674
+      },
+      {
+        "etapa": "espera_relogio_fake",
+        "ordem": 2,
+        "ms": 29.697,
+        "extra": null,
+        "inicio_relativo_ms": 1.358
+      },
+      {
+        "etapa": "IO_websocket_simulado",
+        "ordem": 0,
+        "ms": 0.404,
+        "extra": null,
+        "inicio_relativo_ms": 30.947
+      },
+      {
+        "etapa": "A0_cotacao",
+        "ordem": 0,
+        "ms": 4.574,
+        "extra": null,
+        "inicio_relativo_ms": 26.795
+      },
+      {
+        "etapa": "espera_turno",
+        "ordem": 1,
+        "ms": 0.366,
+        "extra": null,
+        "inicio_relativo_ms": 31.046
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 1,
+        "ms": 0.033,
+        "extra": null,
+        "inicio_relativo_ms": 31.722
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 1,
+        "ms": 0.063,
+        "extra": null,
+        "inicio_relativo_ms": 31.92
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 1,
+        "ms": 0.006,
+        "extra": null,
+        "inicio_relativo_ms": 31.985
+      },
+      {
+        "etapa": "bind_leitura_estado",
+        "ordem": 1,
+        "ms": 0.591,
+        "extra": null,
+        "inicio_relativo_ms": 31.416
+      },
+      {
+        "etapa": "espera_lock_tx",
+        "ordem": 1,
+        "ms": 0.001,
+        "extra": null,
+        "inicio_relativo_ms": 32.01
+      },
+      {
+        "etapa": "espera_lock_lock",
+        "ordem": 1,
+        "ms": 0.0,
+        "extra": null,
+        "inicio_relativo_ms": 32.011
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 1,
+        "ms": 0.005,
+        "extra": null,
+        "inicio_relativo_ms": 32.022
+      },
+      {
+        "etapa": "IO_websocket_simulado",
+        "ordem": 1,
+        "ms": 4.685,
+        "extra": null,
+        "inicio_relativo_ms": 32.014
+      },
+      {
+        "etapa": "A0_cotacao",
+        "ordem": 1,
+        "ms": 5.303,
+        "extra": null,
+        "inicio_relativo_ms": 31.413
+      },
+      {
+        "etapa": "espera_turno",
+        "ordem": 2,
+        "ms": 5.755,
+        "extra": null,
+        "inicio_relativo_ms": 31.056
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 2,
+        "ms": 0.037,
+        "extra": null,
+        "inicio_relativo_ms": 37.196
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 2,
+        "ms": 0.064,
+        "extra": null,
+        "inicio_relativo_ms": 37.427
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 2,
+        "ms": 0.004,
+        "extra": null,
+        "inicio_relativo_ms": 37.493
+      },
+      {
+        "etapa": "bind_leitura_estado",
+        "ordem": 2,
+        "ms": 0.712,
+        "extra": null,
+        "inicio_relativo_ms": 36.814
+      },
+      {
+        "etapa": "espera_lock_tx",
+        "ordem": 2,
+        "ms": 0.001,
+        "extra": null,
+        "inicio_relativo_ms": 37.53
+      },
+      {
+        "etapa": "espera_lock_lock",
+        "ordem": 2,
+        "ms": 0.001,
+        "extra": null,
+        "inicio_relativo_ms": 37.532
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 2,
+        "ms": 0.006,
+        "extra": null,
+        "inicio_relativo_ms": 37.548
+      },
+      {
+        "etapa": "IO_websocket_simulado",
+        "ordem": 2,
+        "ms": 4.495,
+        "extra": null,
+        "inicio_relativo_ms": 37.536
+      },
+      {
+        "etapa": "A0_cotacao",
+        "ordem": 2,
+        "ms": 5.232,
+        "extra": null,
+        "inicio_relativo_ms": 36.812
+      },
+      {
+        "etapa": "espera_relogio_fake",
+        "ordem": 0,
+        "ms": 266.322,
+        "extra": null,
+        "inicio_relativo_ms": 42.142
+      },
+      {
+        "etapa": "espera_turno",
+        "ordem": 0,
+        "ms": 0.004,
+        "extra": null,
+        "inicio_relativo_ms": 308.469
+      },
+      {
+        "etapa": "A1_gate",
+        "ordem": 0,
+        "ms": 0.331,
+        "extra": null,
+        "inicio_relativo_ms": 308.474
+      },
+      {
+        "etapa": "A1_exposicao_estado",
+        "ordem": 0,
+        "ms": 3.012,
+        "extra": null,
+        "inicio_relativo_ms": 308.806
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 0,
+        "ms": 0.047,
+        "extra": null,
+        "inicio_relativo_ms": 312.495
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 0,
+        "ms": 0.072,
+        "extra": null,
+        "inicio_relativo_ms": 312.745
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 0,
+        "ms": 0.005,
+        "extra": null,
+        "inicio_relativo_ms": 312.819
+      },
+      {
+        "etapa": "bind_leitura_estado",
+        "ordem": 0,
+        "ms": 1.027,
+        "extra": null,
+        "inicio_relativo_ms": 311.832
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 0,
+        "ms": 0.01,
+        "extra": null,
+        "inicio_relativo_ms": 313.321
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 0,
+        "ms": 0.019,
+        "extra": null,
+        "inicio_relativo_ms": 318.004
+      },
+      {
+        "etapa": "A1_reserva_local",
+        "ordem": 0,
+        "ms": 7.575,
+        "extra": null,
+        "inicio_relativo_ms": 311.821
+      },
+      {
+        "etapa": "A0_A1_total",
+        "ordem": 0,
+        "ms": 319.403,
+        "extra": null,
+        "inicio_relativo_ms": 0.0
+      },
+      {
+        "etapa": "espera_relogio_fake",
+        "ordem": 1,
+        "ms": 277.741,
+        "extra": null,
+        "inicio_relativo_ms": 42.144
+      },
+      {
+        "etapa": "espera_turno",
+        "ordem": 1,
+        "ms": 0.003,
+        "extra": null,
+        "inicio_relativo_ms": 319.888
+      },
+      {
+        "etapa": "A1_gate",
+        "ordem": 1,
+        "ms": 0.192,
+        "extra": null,
+        "inicio_relativo_ms": 319.891
+      },
+      {
+        "etapa": "A1_exposicao_estado",
+        "ordem": 1,
+        "ms": 0.483,
+        "extra": null,
+        "inicio_relativo_ms": 320.084
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 1,
+        "ms": 0.042,
+        "extra": null,
+        "inicio_relativo_ms": 320.934
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 1,
+        "ms": 0.069,
+        "extra": null,
+        "inicio_relativo_ms": 321.165
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 1,
+        "ms": 0.005,
+        "extra": null,
+        "inicio_relativo_ms": 321.236
+      },
+      {
+        "etapa": "bind_leitura_estado",
+        "ordem": 1,
+        "ms": 0.703,
+        "extra": null,
+        "inicio_relativo_ms": 320.575
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 1,
+        "ms": 0.009,
+        "extra": null,
+        "inicio_relativo_ms": 321.397
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 1,
+        "ms": 0.011,
+        "extra": null,
+        "inicio_relativo_ms": 321.761
+      },
+      {
+        "etapa": "A1_reserva_local",
+        "ordem": 1,
+        "ms": 1.732,
+        "extra": null,
+        "inicio_relativo_ms": 320.569
+      },
+      {
+        "etapa": "A0_A1_total",
+        "ordem": 1,
+        "ms": 321.643,
+        "extra": null,
+        "inicio_relativo_ms": 0.664
+      },
+      {
+        "etapa": "espera_relogio_fake",
+        "ordem": 2,
+        "ms": 280.629,
+        "extra": null,
+        "inicio_relativo_ms": 42.047
+      },
+      {
+        "etapa": "espera_turno",
+        "ordem": 2,
+        "ms": 0.003,
+        "extra": null,
+        "inicio_relativo_ms": 322.678
+      },
+      {
+        "etapa": "A1_gate",
+        "ordem": 2,
+        "ms": 0.117,
+        "extra": null,
+        "inicio_relativo_ms": 322.681
+      },
+      {
+        "etapa": "A1_exposicao_estado",
+        "ordem": 2,
+        "ms": 0.334,
+        "extra": null,
+        "inicio_relativo_ms": 322.799
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 2,
+        "ms": 0.036,
+        "extra": null,
+        "inicio_relativo_ms": 323.463
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 2,
+        "ms": 0.065,
+        "extra": null,
+        "inicio_relativo_ms": 323.668
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 2,
+        "ms": 0.005,
+        "extra": null,
+        "inicio_relativo_ms": 323.734
+      },
+      {
+        "etapa": "bind_leitura_estado",
+        "ordem": 2,
+        "ms": 0.614,
+        "extra": null,
+        "inicio_relativo_ms": 323.14
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 2,
+        "ms": 0.008,
+        "extra": null,
+        "inicio_relativo_ms": 323.855
+      },
+      {
+        "etapa": "json_dumps_ativo",
+        "ordem": 2,
+        "ms": 0.013,
+        "extra": null,
+        "inicio_relativo_ms": 324.101
+      },
+      {
+        "etapa": "A1_reserva_local",
+        "ordem": 2,
+        "ms": 6.071,
+        "extra": null,
+        "inicio_relativo_ms": 323.135
+      },
+      {
+        "etapa": "A0_A1_total",
+        "ordem": 2,
+        "ms": 327.866,
+        "extra": null,
+        "inicio_relativo_ms": 1.346
+      }
+    ]
+  },
+  "criterio": "diagnóstico observacional, sem alterar o gate de latência",
+  "passou": null,
+  "base": "cb27bc3",
+  "escopo": "uma borda, três reservas; spans aninhados se sobrepõem; sem rede externa"
+}
