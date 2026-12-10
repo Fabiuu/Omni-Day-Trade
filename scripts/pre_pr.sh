@@ -13,6 +13,10 @@
 # continua sendo o gate, 1x por commit, e cobre tudo isso. Incremental OK
 # nao dispensa o completo.
 #   bash scripts/pre_pr.sh [base]     # base padrao: origin/main
+# #272: pipefail em TODO o script — falha de guarda no meio de um
+# pipeline (ex.: guarda | tail) derruba o gate; sem ele o rc lido era
+# o do tail (falso verde, incidente da #271). Travado por
+# tests/test_guarda_pre_pr_pipefail.py (nao remover esta linha).
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
@@ -46,7 +50,11 @@ if [ "$INCREMENTAL" -eq 1 ]; then
   if [ "${#PYS_INC[@]}" -gt 0 ]; then
     if ! "$PY" -m ruff --version >/dev/null 2>&1; then for RF in /tmp/rf "$HOME/.local/ruff"; do if [ -d "$RF" ]; then export PYTHONPATH="$RF${PYTHONPATH:+:$PYTHONPATH}"; "$PY" -m ruff --version >/dev/null 2>&1 && break; fi; done; fi
     if "$PY" -m ruff --version >/dev/null 2>&1; then
-      "$PY" -m ruff check --select F821,F401 "${PYS_INC[@]}" || falha "ruff incremental"
+      if ! "$PY" -m ruff check --select F821,F401 "${PYS_INC[@]}"; then
+        falha "ruff incremental"
+        # #278: sugestao, NAO aplicada (pre_pr nunca roda --fix)
+        echo "pre_pr: sugestao (NAO aplicada): $PY -m ruff check --fix --select F821,F401 <arquivos>; confira 'git diff --stat' antes do commit" >&2
+      fi
     else
       falha "ruff nao instalado: o job f821-f401 do CI roda ruff; instale (pip install ruff, ou pip install --target ~/.local/ruff ruff (tambem aceito: /tmp/rf)) e rode de novo"
     fi
@@ -97,6 +105,28 @@ TESTES_DOCS=(
 )
 "$PY" -m pytest -q -p no:cacheprovider "${TESTES_DOCS[@]}" || falha "testes de docs/inventario falharam"
 
+# 5.1) testes do instalador (ordem do patch da Instinct, #263): 16 arquivos,
+# 79 testes, ~2 s. Roda logo apos os testes de docs, antes das guardas
+# estaticas. Falhou qualquer um = "testes do instalador falharam".
+TESTES_INSTALADOR=(
+  tests/test_backup_horario_instalador_pacote7.py
+  tests/test_backup_rotacao_instalador_pacote7.py
+  tests/test_desinstalacao_pacote7.py
+  tests/test_evidencia_zip_pacote7.py
+  tests/test_icone_oficial.py
+  tests/test_instalador_pipeline_t10.py
+  tests/test_installer_updater.py
+  tests/test_iss_guarda_pre_push.py
+  tests/test_item34_migracao_sem_perda.py
+  tests/test_tarefas_unicas_pacote7.py
+  tests/test_tray_arglist_pacote7.py
+  tests/test_update_over_install.py
+  tests/test_updater_checar_pacote7.py
+  tests/test_v22x351_instalador_fixes.py
+  tests/test_v22x37u_backup_tarefa_instalador.py
+  tests/test_versao_build_pacote7.py
+)
+"$PY" -m pytest -q -p no:cacheprovider "${TESTES_INSTALADOR[@]}" || falha "testes do instalador falharam"
 
 # 5.5) guardas ESTATICAS do full (ordem registrada 03/12): estaticas e
 # rapidas (~10 s no conjunto), pegam no pre_pr o que antes so o full via
@@ -114,6 +144,8 @@ GUARDAS_ESTATICAS=(
   tests/test_guarda_partida_news_db.py
   tests/test_guarda_pre_pr_nodeids_existem.py
   tests/test_guarda_pin_literal.py
+  tests/test_guarda_pre_pr_pipefail.py
+  tests/test_guarda_ruff_sem_fix.py
   tests/test_guarda_stake_privado_sem_escrita.py
   tests/test_guarda_transport_legado_sem_import.py
   tests/test_guarda_workflows_yaml.py::test_workflows_yaml_parseiam
@@ -129,10 +161,19 @@ GUARDAS_ESTATICAS=(
 "$PY" -m pytest -q -p no:cacheprovider "${GUARDAS_ESTATICAS[@]}" || falha "guardas estaticas falharam"
 
 # 6) ruff F821/F401 nos .py alterados (mesmo escopo do job f821-f401 do CI)
+# #278: pre_pr e CI rodam SOMENTE 'ruff check'; --fix nunca e aplicado
+# aqui. Fix manual usa --select explicito e confere 'git diff --stat'
+# antes do commit; a sugestao abaixo imprime o comando exato, sem aplicar.
 if ! "$PY" -m ruff --version >/dev/null 2>&1; then for RF in /tmp/rf "$HOME/.local/ruff"; do if [ -d "$RF" ]; then export PYTHONPATH="$RF${PYTHONPATH:+:$PYTHONPATH}"; "$PY" -m ruff --version >/dev/null 2>&1 && break; fi; done; fi
 if "$PY" -m ruff --version >/dev/null 2>&1; then
   mapfile -t PYS < <(git diff --name-only --diff-filter=d "$BASE"...HEAD | grep '\.py$')
-  [ "${#PYS[@]}" -eq 0 ] || "$PY" -m ruff check --select F821,F401 "${PYS[@]}" || falha "ruff"
+  if [ "${#PYS[@]}" -gt 0 ]; then
+    if ! "$PY" -m ruff check --select F821,F401 "${PYS[@]}"; then
+      falha "ruff"
+      # #278: sugestao, NAO aplicada (pre_pr nunca roda --fix)
+      echo "pre_pr: sugestao (NAO aplicada): $PY -m ruff check --fix --select F821,F401 <arquivos>; confira 'git diff --stat' antes do commit" >&2
+    fi
+  fi
 else
   falha "ruff nao instalado: o job f821-f401 do CI roda ruff; instale (pip install ruff, ou pip install --target ~/.local/ruff ruff (tambem aceito: /tmp/rf)) e rode de novo"
 fi

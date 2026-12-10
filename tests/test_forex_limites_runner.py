@@ -31,7 +31,7 @@ def _reserve(c, ctx, manager):
 
 
 def _key():
-    return PAIRS['frxGBPUSD'] + ':decision:2'
+    return PAIRS['frxGBPUSD'] + ':slot:87300'
 
 
 def test_sessao_configurada_bloqueia(tmp_path):
@@ -149,7 +149,7 @@ def test_reserva_virada_brt_reinicia(tmp_path):
     manager = risk(env)
     _insert_settled(c, PAIRS['frxGBPUSD'], 'prior', '-10', t0 - 2,
                     t0 * 1000 - 5000)
-    assert _reserve_at(c, ctx, manager, (t0 + 1) * 1000) == PAIRS['frxGBPUSD'] + ':decision:2'
+    assert _reserve_at(c, ctx, manager, (t0 + 1) * 1000) == PAIRS['frxGBPUSD'] + ':slot:' + str(-((-(t0 + 1)) // 900) * 900)
     c.close()
 
     c = db(tmp_path / 'risk2.sqlite')
@@ -189,7 +189,7 @@ def test_formato_real_de_pair_scopes(tmp_path):
 
     c = db(tmp_path / 'risk2.sqlite')
     ctx = load_or_create_risk_context(c, pair_scopes=scopes, now_ms=DAY + 1000)
-    assert _reserve(c, ctx, risk({'ODT_FOREX_LIMITE_PERDA_DIARIA_USD': '10'})) == scopes['frxGBPUSD'] + ':decision:2'
+    assert _reserve(c, ctx, risk({'ODT_FOREX_LIMITE_PERDA_DIARIA_USD': '10'})) == scopes['frxGBPUSD'] + ':slot:87300'
     c.close()
 
 

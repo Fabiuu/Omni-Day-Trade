@@ -246,6 +246,8 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 /* Variante aprovada 14:05: aviso HALT minimo, layout horizontal identico. */
 .v7 .v7-halt-minimal{position:absolute;top:5px;left:5px;right:5px;z-index:3;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid #c57988;border-radius:10px;background:#271c2bed;color:#f5e3ee;font-size:12px;line-height:1.4;min-height:0}
 .v7 .v7-halt-minimal b{font-size:12px;color:#ffbdd0}
+.v7 .v7-rede-minimal{position:absolute;top:5px;left:5px;right:5px;z-index:3;display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid #b98a3e;border-radius:10px;background:#2b2413ed;color:#f5ead2;font-size:12px;line-height:1.4;min-height:0}
+.v7 .v7-rede-minimal b{font-size:12px;color:#ffd98a}
 
 /* ui/painel-novo: secoes novas da engrenagem (/config). */
 .v7-cfg-secao{border:1px solid #cab9db55;border-radius:12px;background:#ffffff0a;padding:10px 12px;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
@@ -278,6 +280,10 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-legacy-diag .mode-card{border:1px solid #4b4068;border-radius:10px;padding:10px}
 .v7-legacy-diag table{width:100%;border-collapse:collapse;font-size:10px}
 .v7-legacy-diag th,.v7-legacy-diag td{text-align:left;padding:3px 6px;border-bottom:1px solid #a59ac333}
+/* item 2 (#253): tabelas dos recortes de acerto (par/hora/direcao/agente). */
+.v7-recortes table{width:100%;border-collapse:collapse;font-size:10px}
+.v7-recortes th,.v7-recortes td{text-align:left;padding:3px 6px;border-bottom:1px solid #a59ac333}
+.v7-recortes td:nth-child(n+2),.v7-recortes th:nth-child(n+2){text-align:right}
 /* ui/painel-novo (restaura v7-pets): fileira de agentes na engrenagem —
    mesmas regras do painel antigo, sem a posicao no grid principal. */
 .v7-cfg-secao .v7-pets-row{display:grid;grid-template-columns:repeat(11,minmax(0,1fr));gap:5px;align-items:stretch}

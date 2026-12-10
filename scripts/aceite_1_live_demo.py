@@ -39,6 +39,7 @@ if __package__ in (None, ''):
 
 from engine.data.deriv_demo_readonly import DemoReadOnlySession, DemoReadOnlyError, PAIRS, CONTRATO_DURACAO_S
 from engine.storage.panel_json import append_panel_cycle_json_debounced
+from engine.storage.panel_json import _RC_ABSTAIN_PANEL
 from engine.storage.ajustes_demo import diff_toggles, le_toggles
 from engine.storage import streak_stake
 from engine.storage import exposicao_moeda as _exp_moeda
@@ -2510,6 +2511,139 @@ def _candle_close_epoch(view):
         if type(ep) in (int, float) and not type(ep) is bool:
             return ep
     return None
+
+
+def _candle_fechado_por_ticks(feed, fecha_alvo):
+    """Candle fix 1.1.0 (DEMO): fallback do fechamento da vela pelos
+    ticks do proprio feed quando a confirmacao da API atrasa alem do
+    deadline (candle_close_unconfirmed; lag 48-118s no PC em 09/12).
+    Regras do dono:
+    - 'ticks': minuto coberto E virada provada por tick alem do
+      fechamento (candle_local.pronto_epoch) — a vela fecha e a
+      origem fica registrada (deriv/ticks);
+    - 'no_ticks': sem tick no minuto — NUNCA inventa vela vazia; o
+      chamador pula so aquele par com motivo logado;
+    - 'parcial': ticks so DENTRO do minuto, virada nao provada — vela
+      parcial NUNCA vira ancora/sinal/trade (critico na virada dos
+      15 min, onde o bot entra).
+    Retorna dict(status, candle, ultimo_tick_epoch, fecha_alvo);
+    candle so existe em 'ticks'. NUNCA migra para assinatura: usa os
+    ticks que o feed ja guarda (deque local, sem rede)."""
+    from engine.data.candle_ticks_sombra import candle_local
+    out = {'status': 'no_ticks', 'candle': None,
+           'ultimo_tick_epoch': None, 'ultimo_tick_dentro': None,
+           'fecha_alvo': fecha_alvo}
+    if type(fecha_alvo) not in (int, float) or isinstance(fecha_alvo, bool):
+        return out
+    brutos = list(getattr(feed, 'ticks', None) or ())
+    epochs = [t[0] for t in brutos
+              if type(t) in (tuple, list) and len(t) >= 2
+              and type(t[0]) in (int, float) and not isinstance(t[0], bool)]
+    if epochs:
+        out['ultimo_tick_epoch'] = max(epochs)
+        dentro = [e for e in epochs if fecha_alvo - 60 <= e < fecha_alvo]
+        if dentro:
+            out['ultimo_tick_dentro'] = max(dentro)
+    local = candle_local(brutos, fecha_alvo - 60)
+    if local is None:
+        return out
+    if local.get('pronto_epoch') is None:
+        out['status'] = 'parcial'
+        return out
+    out['status'] = 'ticks'
+    out['candle'] = local
+    out['candle']['ultimo_tick_dentro'] = out['ultimo_tick_dentro']
+    return out
+
+
+def _overlay_candles_fallback(view, symbol, registro, log, now_epoch=None):
+    """Candle fix 1.1.0 (DEMO): sobrepoe ao candle_batch do SNAPSHOT as
+    velas fechadas por ticks (registro do run), sem tocar o feed real:
+    vela ticks injetada no batch do feed pararia o feed em
+    candle_revised quando a vela oficial chegasse (merge por epoch),
+    e a vela ticks NUNCA vai para o banco (o DB guarda so candles
+    oficiais). Quando a vela da Deriv chega para o mesmo minuto, ela
+    PREVALECE e o registro cede; a divergencia (close do candle ticks a
+    >1s da borda OU close diferente do oficial) vira candle_divergente,
+    logada UMA unica vez por minuto. A ancora do slot e o MESMO epoch
+    antes e depois — sem trade duplicado no mesmo slot."""
+    if type(view) is not dict or not registro:
+        return
+    batch = view.get('candle_batch')
+    closed = list(getattr(batch, 'closed', None) or ())
+    por_ep = {}
+    for c in closed:
+        ep = getattr(c, 'epoch', None)
+        if type(ep) in (int, float) and not isinstance(ep, bool):
+            por_ep[ep] = c
+    novas = []
+    for (sym, abertura), local in list(registro.items()):
+        if sym != symbol:
+            continue
+        api = por_ep.get(abertura)
+        if api is not None:
+            from engine.data.candle_ticks_sombra import compara
+            d = compara(local, api)
+            dentro = local.get('ultimo_tick_dentro')
+            gap_close_s = (round(abertura + 60 - dentro, 3)
+                           if type(dentro) in (int, float)
+                           and not isinstance(dentro, bool) else None)
+            if ((gap_close_s is not None and gap_close_s > 1.0)
+                    or d.get('d_close') not in (None, 0)):
+                log(symbol=symbol, approved=False,
+                    gate_reason='candle_divergente', cycle_id=None,
+                    abertura=abertura, origem_antes='ticks',
+                    close_ticks=local.get('close'),
+                    close_deriv=getattr(api, 'close', None),
+                    gap_close_ticks_s=gap_close_s, comparacao=d)
+            del registro[(sym, abertura)]
+            continue
+        novas.append((abertura, local))
+    if not novas:
+        return
+    from engine.models import Candle as _Candle
+    feitas = [_Candle(symbol=symbol, granularity_s=60, epoch=int(a),
+                      open=float(v['open']), high=float(v['high']),
+                      low=float(v['low']), close=float(v['close']))
+              for a, v in novas]
+    merged = tuple(sorted(closed + feitas, key=lambda c: c.epoch))
+    try:
+        view['candle_batch'] = dataclasses.replace(batch, closed=merged)
+    except TypeError:
+        import copy as _copy
+        copia = _copy.copy(batch)
+        copia.closed = merged
+        view['candle_batch'] = copia
+    if type(now_epoch) in (int, float) and not isinstance(now_epoch, bool):
+        # candle_age_s do snapshot veio do batch SEM a vela do overlay;
+        # recalcula contra o fechamento mais novo visivel no ciclo.
+        ultimo = merged[-1]
+        fecha = getattr(ultimo, 'epoch', 0) + getattr(
+            ultimo, 'granularity_s', 60)
+        view['candle_age_s'] = max(0, now_epoch - fecha)
+
+
+class _FeedCandlesFallback:
+    """Candle fix 1.1.0 (DEMO): proxy do feed que aplica
+    _overlay_candles_fallback em TODO snapshot lido pelo ciclo (espera
+    do close, reserva, dispatch) — a vela fechada por ticks fica
+    coerente em todos os gates de ancora/virada sem tocar o feed real.
+    Atributos e metodos passam direto (ticks, batch, stop, etc.)."""
+
+    def __init__(self, inner, symbol, registro, log):
+        self._inner = inner
+        self._symbol = symbol
+        self._registro = registro
+        self._log = log
+
+    def __getattr__(self, nome):
+        return getattr(self._inner, nome)
+
+    def snapshot(self, now_epoch, now_mono):
+        view = self._inner.snapshot(now_epoch, now_mono)
+        _overlay_candles_fallback(view, self._symbol, self._registro,
+                                  self._log, now_epoch=now_epoch)
+        return view
 
 
 def _cycle_candle_rolled(anchor_epoch, current_epoch):
@@ -5976,6 +6110,74 @@ async def _cancela_tarefas(tarefas):
         t.cancel()
     if tarefas:
         await asyncio.gather(*tarefas, return_exceptions=True)
+
+
+async def _reconcilia_boot_intents_pendentes(*, conn, session, now_ms,
+                                             log_cycle=None, maximo=8):
+    """Boot-reconcile (ordem do dono 14:24:37 + 14:58:07): UMA passada no
+    startup sobre intents 'intent' pendentes (contract_id NULL — crash no
+    meio do slot ou chave legada ':decision:' da migracao #291), que sem
+    isso bloqueiam o par para sempre. Por linha: 1 leitura portfolio + 1
+    profit_table READ-ONLY na sessao principal; a Deriv decide —
+    liquidada -> settled com o contract_id da prova; nunca existiu ->
+    resolved_no_buy (abandonada); qualquer outra forma -> manual_review,
+    a linha segue pendente e o par continua bloqueado pela exposure
+    (fail-closed). Prazo < 15 min = manual_review sem tocar (a analise ja
+    recusa). Idempotente: rodada repetida no boot da o MESMO estado
+    (linha terminal = 'noop', zero escrita). Nunca levanta, NUNCA buy,
+    NUNCA ordem nova."""
+    from engine.application.forex_demo_dispatch_ledger import (
+        reconcilia_boot_intent_pendente)
+    try:
+        rows = conn.execute(
+            "SELECT idempotency_key,created_ms FROM order_intents"
+            " WHERE state='intent' AND contract_id IS NULL"
+            ' ORDER BY created_ms LIMIT ?', (int(maximo),)).fetchall()
+    except Exception:
+        return []
+    out = []
+    for key, created_ms in rows:
+        res = dict(status='manual_review', motivo='falha_na_reconciliacao')
+        try:
+            praw, prid = await session._portfolio_message()
+            traw, trid = await session._profit_table_message(
+                date_from=created_ms // 1000 - 60)
+        except Exception:
+            pass
+        else:
+            try:
+                res = reconcilia_boot_intent_pendente(
+                    conn, key=key, portfolio_raw=praw,
+                    portfolio_request_id=prid, profit_raw=traw,
+                    profit_request_id=trid, observed_ms=now_ms())
+            except Exception:
+                pass
+        out.append(dict(key=key, result=res.get('status'),
+                        motivo=res.get('motivo')))
+        if log_cycle is not None:
+            try:
+                log_cycle(approved=False,
+                          gate_reason='boot_reconcile_intent',
+                          result=res.get('status'))
+            except Exception:
+                pass
+    if out and log_cycle is not None:
+        # Resumo do boot (ordem do dono 15:07:50): contagens por desfecho
+        # no log do runner (o painel consome o cycle-log; web/ e da Muse).
+        resumo = {'settled': 0, 'abandonada': 0, 'manual_review': 0}
+        for e in out:
+            if e['result'] == 'settled':
+                resumo['settled'] += 1
+            elif e['result'] == 'resolved_no_buy':
+                resumo['abandonada'] += 1
+            elif e['result'] == 'manual_review':
+                resumo['manual_review'] += 1
+        try:
+            log_cycle(approved=False, gate_reason='boot_reconcile_resumo',
+                      result='resumo', boot_reconcile=resumo)
+        except Exception:
+            pass
+    return out
 
 
 async def _reconcilia_unknowns_startup(*, conn, session, ref, now_ms,
@@ -9647,6 +9849,43 @@ def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
     return sid, did
 
 
+_WARN_SEM_ABSTAIN = {}
+_WARN_SEM_ABSTAIN_MAX = 8
+
+
+def _votes_tem_abstain(conn):
+    """True se votes tem as colunas da v3 (abstain). SEM cache de
+    resultado: id() de conexao fechada e reutilizado e vira falso verde
+    entre testes; o PRAGMA table_info e barato (uma vez por voto, <=5
+    por ciclo). Banco pre-v3 (schema montado na mao, sem migrar) segue
+    no INSERT antigo — NUNCA silencioso: WARNING uma vez por conexao
+    (em producao so acontece se a migracao v3 falhar; queremos ver).
+    _WARN_SEM_ABSTAIN guarda REF FORTE: enquanto referenciada o id() nao
+    e reutilizado, entao conexao NOVA (reconexao) tem id diferente e o
+    aviso sai 1x de novo — nunca fica mudo. sqlite3.Connection NAO
+    aceita weakref (TypeError provado) e close() nao e interceptavel em
+    tipo imutavel, entao o registro e LIMITADO a _WARN_SEM_ABSTAIN_MAX
+    entradas (FIFO): num app 24h o retido e no maximo 8 objetos de
+    conexao fechada (handle C liberado no close), sem crescimento.
+    Descarte do FIFO NUNCA silencioso (ordem 09:42 09/12): cada entrada
+    descartada loga WARNING, senao o aviso se perde em silencio."""
+    cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
+    tem = 'abstain' in cols and 'abstain_reason' in cols
+    if not tem and id(conn) not in _WARN_SEM_ABSTAIN:
+        import logging
+        _log = logging.getLogger('odt.panel')
+        while len(_WARN_SEM_ABSTAIN) >= _WARN_SEM_ABSTAIN_MAX:
+            _WARN_SEM_ABSTAIN.pop(next(iter(_WARN_SEM_ABSTAIN)))
+            _log.warning(
+                'registro de aviso abstain cheio (%d) — entrada antiga '
+                'descartada; aviso pode repetir nessa conexão',
+                _WARN_SEM_ABSTAIN_MAX)
+        _WARN_SEM_ABSTAIN[id(conn)] = conn
+        _log.warning(
+            'votes sem coluna abstain — migração v3 não aplicada')
+    return tem
+
+
 def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection):
     """v22m2f7c (decisão registrada, opcao escolhida; Driver 23:58; SEM
     dado ficticio): persiste o painel REAL avaliado do ciclo — 1 signal, os votos reais
@@ -9677,13 +9916,28 @@ def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection):
             if acao is None:
                 acao = rec.get('direction')
             conf = rec.get('confidence')
-            conn.execute(
-                'INSERT INTO votes(signal_id,agent_name,approve,confidence,'
-                "rationale,conta) VALUES(?,?,?,?,?,'DEMO')",
-                (sid, str(papel), 1 if acao in ('CALL', 'PUT') else 0,
-                 float(conf) if type(conf) in (int, float)
-                 and not isinstance(conf, bool) else 0.0,
-                 razao))
+            if _votes_tem_abstain(conn):
+                _rc = rec.get('reason_code')
+                _abstain = (1 if type(_rc) is str
+                            and _rc in _RC_ABSTAIN_PANEL else None)
+                conn.execute(
+                    'INSERT INTO votes(signal_id,agent_name,approve,'
+                    "confidence,rationale,conta,abstain,abstain_reason) "
+                    "VALUES(?,?,?,?,?,'DEMO',?,?)",
+                    (sid, str(papel), 1 if acao in ('CALL', 'PUT') else 0,
+                     float(conf) if type(conf) in (int, float)
+                     and not isinstance(conf, bool) else 0.0,
+                     razao, _abstain,
+                     str(_rc) if _abstain else None))
+            else:
+                # banco pre-v3 (sem migracao): INSERT antigo, identico
+                conn.execute(
+                    'INSERT INTO votes(signal_id,agent_name,approve,'
+                    "confidence,rationale,conta) VALUES(?,?,?,?,?,'DEMO')",
+                    (sid, str(papel), 1 if acao in ('CALL', 'PUT') else 0,
+                     float(conf) if type(conf) in (int, float)
+                     and not isinstance(conf, bool) else 0.0,
+                     razao))
         aprovado = (1 if getattr(selection, 'result', None) in ('CALL', 'PUT')
                     else 0)
         conn.execute(
@@ -11722,10 +11976,24 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'segundos_aguardando_settle',
             'par_hora_sombra_marcados',
         'bloqueadas', 'sombras', 'recusados', 'gate_chamadas',
+            # Candle fix 1.1.0 (decisão registrada, DEMO): fallback de
+            # fechamento da vela pelos ticks — origem, lag, ultimo tick
+            # e contagem de bordas; motivo do fallback no skip legado;
+            # divergencia ticks x Deriv (close/lacuna) quando a vela
+            # oficial chega.
+            'origem_candle', 'candle_lag_s', 'ultimo_tick_epoch',
+            'bordas_em_fallback', 'candle_fallback', 'abertura',
+            'close_ticks', 'close_deriv', 'gap_close_ticks_s',
+            'comparacao',
             # v22x4 hotfix 9b (decisão registrada): classe + codigo engine
             # + frames basename:linha de excecao em gate de
             # reserva/ordem (nunca str(exc) generica).
             'gate_erro', 'gate_erro_codigo', 'gate_erro_tb',
+            # Boot-reconcile 1.1.0 (ordem do dono 14:24:37 + 15:07:50):
+            # resumo da reconciliacao de intents pendentes no boot —
+            # contagens settled/abandonada/manual_review visiveis no
+            # log/painel (campo unico, dict compacto).
+            'boot_reconcile',
             # v22x18 (decisão registrada): traceback bruto completo
             # redigido em todo HALT/refused.
             'gate_erro_tb_full',
@@ -12151,6 +12419,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         # liam None). Teto de tempo; falha so registra calendar_unknown
         # no log e segue, nunca trava a fila (fail-closed do Tokei fica).
         await _aquece_calendario(calendar, log_cycle=log_cycle)
+        # Candle fix 1.1.0 (DEMO): registro das velas fechadas por
+        # ticks no run (overlay do snapshot; ver _FeedCandlesFallback).
+        _candle_fallback_velas = {}
         if feeds_factory is not None:
             feeds = feeds_factory()
         else:
@@ -12163,6 +12434,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         if _warm:
             print(json.dumps(dict(feed_warmup=_warm),
                              allow_nan=False, sort_keys=True))
+        # Candle fix 1.1.0 (DEMO): o ciclo le snapshots SEMPRE pelo
+        # proxy do overlay; o feed real segue intacto.
+        feeds = {s: _FeedCandlesFallback(f, s, _candle_fallback_velas,
+                                         log_cycle)
+                 for s, f in feeds.items()}
         # Pacote 6 (diagnostico de boot das noticias): so sob
         # ODT_NEWS_BOOT_DIAG=1; OFF = nenhum import nem leitura de disco.
         if os.environ.get('ODT_NEWS_BOOT_DIAG') == '1':
@@ -12503,6 +12779,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 conn=conn, session=session, ref=ref, now_ms=now_ms,
                 symbols=symbols, log_cycle=log_cycle, sleep=sleep,
                 tarefas=_tarefas_unknown)
+            # Boot-reconcile (ordem do dono 14:24:37): intents pendentes
+            # (contract_id NULL) reconciliadas pela Deriv read-only —
+            # sem isso a linha legada ATIVA bloqueava o par para sempre.
+            await _reconcilia_boot_intents_pendentes(
+                conn=conn, session=session, now_ms=now_ms,
+                log_cycle=log_cycle)
         # issue 70 fatia 2b launcher (condicao do dono 20:32): exclusoes
         # ativas visiveis no log de ciclo do boot (par + motivo + hora do
         # proprio registro). So leitura do argv; o universo ja veio
@@ -12982,6 +13264,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         _entries_puladas = set()
         _despacho = {'pronto': False}
         _borda_stats = {'encerradas_teto': 0, 'reentradas': {}}
+        # Candle fix 1.1.0 (DEMO): bordas que fecharam vela por ticks
+        # (fallback do close atrasado) — contagem vai em cada log de
+        # fallback para leitura por borda no painel.
+        _candle_fallback_bordas = set()
         orders_sent = 0
         # v22x36zj: total de compras do run (perfil paralelo compra
         # em toda borda; no serial equivale a orders_sent final).
@@ -15258,6 +15544,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                            if _perfil_demo96_ativo(
                                                args, _conta_close)
                                            else entry_s - 55))
+                    _fb_motivo = None
+                    _fb_ultimo_tick = None
                     while True:
                         anchor_candle = _candle_close_epoch(
                             feeds[symbol].snapshot(utc(), monotonic()))
@@ -15278,6 +15566,34 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         await sleep(0.5)
                     if anchor_candle is None and stop_flag['stop']:
                         break
+                    if anchor_candle is None:
+                        # Candle fix 1.1.0 (DEMO): a confirmacao do close
+                        # atrasou alem do _limite_close — fecha a vela do
+                        # minuto PELOS TICKS do proprio feed, com origem
+                        # registrada (deriv/ticks). Vela PARCIAL (virada
+                        # nao provada) ou par SEM tick: NAO inventa vela
+                        # — o motivo segue no skip legado logo abaixo.
+                        _fb = _candle_fechado_por_ticks(feeds[symbol],
+                                                        fecha_alvo)
+                        if _fb['status'] == 'ticks':
+                            anchor_candle = fecha_alvo
+                            _candle_fallback_velas[(symbol,
+                                                    fecha_alvo - 60)] = (
+                                                        _fb['candle'])
+                            _candle_fallback_bordas.add(entry_s)
+                            log_cycle(
+                                symbol=symbol, approved=True,
+                                gate_reason='candle_fechado_por_ticks',
+                                cycle_id=None, origem_candle='ticks',
+                                candle_close_alvo=fecha_alvo,
+                                candle_lag_s=round(
+                                    utc_borda() - fecha_alvo, 3),
+                                ultimo_tick_epoch=_fb['ultimo_tick_epoch'],
+                                bordas_em_fallback=len(
+                                    _candle_fallback_bordas))
+                        else:
+                            _fb_motivo = _fb['status']
+                            _fb_ultimo_tick = _fb['ultimo_tick_epoch']
                     if os.environ.get('ODT_CANDLE_TICKS') == '1':
                         # SOMBRA: grava candle local (ticks) vs API; nao
                         # decide nada. Falha vira contador, nunca derruba.
@@ -15293,7 +15609,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   gate_reason='candle_close_unconfirmed',
                                   cycle_id=None,
                                   candle_close_alvo=fecha_alvo,
-                                  candle_close_depois=_close_visto)
+                                  candle_close_depois=_close_visto,
+                                  candle_fallback=_fb_motivo,
+                                  ultimo_tick_epoch=_fb_ultimo_tick)
                         _entries_puladas.add(entry_s)
                         if getattr(args, 'v20_smoke', False):
                             # v22g (Driver 11:24): no smoke o skip
