@@ -16,6 +16,7 @@ NUNCA conta no teto, NUNCA ocupa par. NENHUMA compra aqui; o caminho de
 compra (reserva/ledger cycle_id+symbol) e ligado no 3B com dry + soak.
 """
 import re
+from collections import Counter
 
 from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
@@ -73,12 +74,13 @@ def _candidato_valido(c):
             and not isinstance(c.get('confianca'), bool))
 
 
-def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA):
+def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *, sombra_sem_disputa=None):
     """Escolhe quais candidatos podem abrir nesta borda.
     candidatos: [{'symbol','direction','confianca'}] (qualquer ordem).
     ativos: [{'symbol','direction'}] das operacoes ja abertas.
     Retorna {'aprovados': [...], 'recusados': [{...,'motivo'}]}; aprovados
-    em ordem de prioridade (confianca desc). Teto conta ativos+aprovados.
+    em ordem de prioridade (confianca desc). Teto conta ativos+aprovados,
+    exceto a sombra de auditoria indicada pelo chamador (item 14).
     """
     if type(max_pares) is not int or isinstance(max_pares, bool) \
             or not 1 <= max_pares <= 25:
@@ -86,6 +88,7 @@ def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA):
     cand = [c for c in (candidatos if type(candidatos) is list else [])
             if _candidato_valido(c)]
     cand.sort(key=lambda c: float(c['confianca']), reverse=True)
+    repeticoes = Counter(c['symbol'] for c in cand) if sombra_sem_disputa else {}
     atv = [a for a in (ativos if type(ativos) is list else [])
            if type(a) is dict and type(a.get('symbol')) is str]
     ocupados = {a['symbol'] for a in atv}
@@ -95,6 +98,11 @@ def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA):
         sim = c['symbol']
         if sim in ocupados:
             recusados.append({**c, 'motivo': 'par_ja_em_operacao'})
+            continue
+        # O runner traz um candidato por simbolo. Duplicatas de chamadores
+        # diretos mantem o caminho preexistente para evitar dois planos do par.
+        if sombra_sem_disputa and repeticoes[sim] == 1 and sombra_sem_disputa(c):
+            aprovados.append(c)
             continue
         if len(ocupados) >= max_pares:
             recusados.append({**c, 'motivo': 'teto_pares_borda'})

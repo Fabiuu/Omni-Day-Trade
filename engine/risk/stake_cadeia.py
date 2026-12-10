@@ -61,6 +61,12 @@ def _base(kelly_apto, saldo):
     return min(max(KELLY_FRACAO * s, KELLY_MIN_USD), KELLY_MAX_USD), 'kelly_limitado'
 
 
+def e_sombra_lateral_fraca(confianca, regime, *, forcada=False):
+    """Predicado do item 14, apos validar a entrada e calibrar a confianca."""
+    return (regime == 'sideways' and forcada is not True
+            and TIERS[1][0] <= confianca < TIERS[0][0])
+
+
 def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
                 saldo=None, mult_streak=1.0, limite_diario_usd=None,
                 perda_acumulada_usd=0.0, reservado_usd=0.0, regime=None):
@@ -102,7 +108,7 @@ def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
         if mult_tier == 0.0:
             sombra = True
             motivos.append('confianca_abaixo_0.55_sombra')
-        elif mult_tier < 1.0 and regime == 'sideways':
+        elif e_sombra_lateral_fraca(conf, regime):
             # Item 14: mercado lateral + sinal fraco (tier metade) =
             # sombra (regra 20). O sinal segue registrado, nunca operado.
             sombra = True
