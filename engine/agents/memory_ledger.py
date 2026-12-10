@@ -34,7 +34,7 @@ import time
 from contextlib import contextmanager
 from datetime import date
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory_schema_migrations(
@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS nightly_lessons(
   agent TEXT NOT NULL,
   lesson_date TEXT NOT NULL,
   lesson_text TEXT NOT NULL,
+  created_ts INTEGER,
   UNIQUE(trade_id, agent, lesson_date));
 CREATE TABLE IF NOT EXISTS memory_local_keys(
   name TEXT PRIMARY KEY,
@@ -280,6 +281,21 @@ class MemoryLedger:
                     self.conn.execute(
                         f"UPDATE {table} SET ingested_ts=captured_ts"
                         " WHERE ingested_ts IS NULL")
+            # v6: hora de criação real, independente da data da operação.
+            # Legado sem hora comprovada permanece NULL; sem backfill fictício.
+            lesson_cols = {r[1] for r in self.conn.execute(
+                "PRAGMA table_info(nightly_lessons)")}
+            if "created_ts" not in lesson_cols:
+                try:
+                    self.conn.execute(
+                        "ALTER TABLE nightly_lessons ADD COLUMN created_ts INTEGER")
+                except sqlite3.OperationalError:
+                    if "created_ts" not in {r[1] for r in self.conn.execute(
+                            "PRAGMA table_info(nightly_lessons)")}:
+                        raise
+            self.conn.execute(
+                "CREATE INDEX IF NOT EXISTS nightly_lessons_export_idx ON "
+                "nightly_lessons(trade_id, created_ts DESC, lesson_id)")
             if self.conn.execute(
                     "SELECT 1 FROM memory_cut_epoch WHERE id=1").fetchone() is None:
                 legacy = _legacy_max(self.conn)
@@ -400,11 +416,12 @@ class MemoryLedger:
                 cursor = self.conn.cursor()
                 cursor.execute(
                     """
-                    INSERT INTO nightly_lessons (lesson_id, trade_id, agent, lesson_date, lesson_text)
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT INTO nightly_lessons
+                      (lesson_id, trade_id, agent, lesson_date, lesson_text, created_ts)
+                    VALUES (?, ?, ?, ?, ?, ?)
                     ON CONFLICT(trade_id, agent, lesson_date) DO NOTHING
                     """,
-                    (lesson_id, trade_id, agent, lesson_date, text),
+                    (lesson_id, trade_id, agent, lesson_date, text, int(self.clock())),
                 )
                 cursor.execute(
                     """

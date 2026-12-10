@@ -1,6 +1,6 @@
 # Ciclo noturno de evolução — spec do painel + contrato de dados
 
-**Status:** spec + contrato PROPOSTO. Só documentação; nenhum código, teste, flag ou motor muda nesta PR.
+**Status:** contrato do motor DEMO reconciliado; painel e automação não mudam nesta etapa.
 **Ordem:** 14:08 BRT 10/12/2026. **Divisão:** motor = Instinct; analysis/web (painel) = Muse. Sem cruzar trabalho.
 **Base:** main `6f35c5d` (merge da #338, item 14).
 
@@ -17,7 +17,7 @@ APIs externas (Nemotron, Groq, notícias, Deriv) seguem iguais; o ciclo é uma c
 
 **Regras (ordem vigente):** peso mínimo 0,90; nenhum agente perde voz; nada travado por % de acerto. Só DEMO, só free tier, leve em RAM/CPU (roda de madrugada, ocioso).
 
-**Estado em 10/12:** 20/20 itens da v11 com código na main; 18/20 feitos e provados offline (faltam item 2, taxa observada no PC/painel, e item 13, três rodadas). O ciclo noturno é trabalho novo da v1.1.0, fora dos 20.
+O ciclo noturno é trabalho novo da v1.1.0, fora dos 20 itens anteriores.
 
 ## 2. O que o painel vai mostrar
 
@@ -32,36 +32,63 @@ APIs externas (Nemotron, Groq, notícias, Deriv) seguem iguais; o ciclo é uma c
 
 Regras de exibição: sem dado publicado, a seção fica oculta/vazia (fail-closed, sem erro). Sem número inventado: sem amostra, mostra "sem dados". Nenhum texto de lição vaza PII (guarda `DOT[0-9]{8}` do #193 vale aqui também).
 
-## 3. Contrato de dados — PROPOSTO
+## 3. Contrato de dados do motor DEMO
 
-> **Isto é uma proposta.** O Quest reconcilia com o plano do motor da Instinct. O painel vai ler o que o motor publicar, não o contrário: se o plano do motor usar outras chaves ou formatos, o painel se adapta a elas e este spec é atualizado na PR de painel correspondente.
+Contrato reconciliado com a #339. Esta etapa treina apenas um candidato local em
+sombra. Não publica peso ativo, não decide entrada e não muda o painel ou o
+transporte atual. Prova, troca e agenda são etapas separadas. O motor fornece um
+objeto interno com este formato, preparado para o relay quando houver dados reais.
 
-Convenção seguida: chaves **aditivas** publicadas pelo relay em `odt_status` (coluna jsonb), como `latencia` (item 13) e `calibracao_estabilidade` (item 12) — ver `web/lib/relay-painel.ts` (`validarLatencia`, `validarCalibracaoEstabilidade`) e `docs/MAPA_MODULOS.md`.
-
-Proposta de chaves:
+O treino em sombra pode ler os arquivos de memória por papel e a outbox de
+liquidações já vinculada à conta DEMO, à decisão e ao contrato. É uma chamada
+local explícita, fora da entrada, não instalada/agendada. Sem prova válida ou
+sem duas classes, não gera candidato. Votos e controles permanecem separados;
+campos não registrados ficam ausentes e o rótulo vale só para o lado comprado.
+A hora histórica de chegada da prova não está nessa outbox: este adaptador
+atesta disponibilidade na leitura atual e não serve para walk-forward. O caminho
+com corte histórico exige prova persistida com timestamp de ingestão.
 
 ```jsonc
-// cerebro_versao — versão ativa do cérebro
-{ "id": "cerebro-20261210-0230", "treinado_ate": 1765332600, "dados_ate": 1765332600 }
+// cerebro_versao — omitir enquanto não houver versão ativa
+{ "id": "cerebro-20261210-0230", "treinado_desde": 1796774400,
+  "treinado_ate": 1796860800, "dados_ate": 1796864400 }
 
-// cerebro_prova — última prova walk-forward (nova vs atual)
-{ "data": 1765332600,
-  "nova":  { "versao": "cerebro-20261210-0230", "acuracia": 0.512, "n": 1200 },
-  "atual": { "versao": "cerebro-20261209-0230", "acuracia": 0.498, "n": 1200 },
-  "vencedora": "nova" }
+// cerebro_prova — omitir se nunca houve prova; métricas calculadas nos mesmos casos
+{ "data": 1796947200, "status": "melhor", "cobertura": 0.64, "estabilidade": 0.037,
+  "nova":  { "versao": "cerebro-nova", "acuracia": 0.512, "n": 120,
+             "retorno_liquido_por_stake": 0.028 },
+  "atual": { "versao": "cerebro-atual", "acuracia": 0.520, "n": 120,
+             "retorno_liquido_por_stake": 0.014 } }
 
-// cerebro_troca — última troca; null quando não houve troca na noite
-{ "data": 1765332600, "de": "cerebro-20261209-0230", "para": "cerebro-20261210-0230", "motivo": "nova melhor no walk-forward" }
+// cerebro_troca — obrigatório, nunca null; ultima_troca é omitido se nunca ocorreu
+{ "status": "sem_troca", "ultima_troca": { "versao": "cerebro-atual", "data": 1796864400 } }
 
-// licoes — lições da reflexão (lista, mais recente primeiro)
-[ { "agente": "Hikari", "data": 1765320000, "texto": "..." } ]
+// licoes — saída pelo trade_id interno; o identificador não aparece no JSON
+[ { "agente": "favor", "data": 1796864400, "texto": "Exemplo de formato." } ]
 ```
 
-- Epochs em segundos UTC; `treinado_ate` / `dados_ate` delimitam o treino (nunca dado futuro).
-- `vencedora`: `"nova"` | `"atual"` | `"empate"` (empate = mantém a atual).
-- `licoes`: texto livre por agente; o motor limita tamanho/quantidade por noite (teto a definir no plano do motor) para não estourar o relay.
-- **Validação fail-closed no painel** (padrão `relay-painel.ts`): tipo errado, campo ausente ou valor fora do domínio → `null` (seção oculta/vazia). Nunca quebra o painel, nunca usa valor inválido.
-- **Sem coluna nova sem migration versionada** (padrão #312: migration em `supabase/migrations/` + `notify pgrst, 'reload schema'`). Se o motor preferir publicar as lições por outro canal (ex.: arquivo/endpoint próprio), o painel lê de lá e o contrato é atualizado aqui.
+- Datas: segundos inteiros UTC. `treinado_desde` e `treinado_ate` delimitam as datas
+  de decisão cobertas pelo treino. `dados_ate` é o limite de conhecimento usado
+  para selecionar evidência de treino. Hash e versão anterior ficam internos.
+- `cerebro_prova.status`: `melhor`, `pior`, `empate` ou `amostra_insuficiente`.
+  Só pode decidir a troca pelo retorno líquido por unidade de stake, nos mesmos
+  casos com payout observado. Acurácia é apenas informativa. Cobertura é a
+  fração dos casos elegíveis com observação pareada; estabilidade é uma medida
+  não negativa da variação do retorno pareado nas janelas, a calcular na etapa
+  de prova. Sem observações, as métricas indisponíveis são `null`, nunca zero
+  inventado; cobertura zero indica nenhum caso pareado.
+- `cerebro_troca.status`: `trocou`, `sem_troca`, `rollback` ou `sem_dados`.
+  `ultima_troca`, quando presente, é a última versão adotada e a data UTC,
+  independentemente do status da noite. Em `trocou` e `rollback` o histórico é
+  obrigatório. `sem_troca` não se confunde com `sem_dados`.
+- `licoes`: no máximo 20 por operação, da criação mais recente para a mais
+  antiga, com desempate determinístico. Data é a **criação** em UTC, não a data
+  da operação; o painel converte para Brasília. Lições legadas sem data de
+  criação comprovada não são retrodatadas. Só saem agente, data e texto. O
+  motor aceita na saída apenas os textos fixos de reflexão e os papéis
+  elegíveis. Não entrega PII nem identificadores internos.
+- A ausência de uma versão ativa ou de uma prova não é erro e não bloqueia
+  entradas DEMO. Contratos inválidos são recusados antes de publicação.
 
 ## 4. Plano das próximas PRs (Muse)
 
