@@ -5,6 +5,7 @@
 // Funcoes puras (sem fetch): o componente decide a ordem das fontes.
 import type { ReinicioStatus } from './modo-real';
 import { validarReinicio } from './modo-real';
+import { validarHaltDetails, type HaltDetails } from './halt-painel';
 
 export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null; reason_code: string | null };
 // item 2 (recortes par/hora/direcao/agente, #253): balde e relatorio
@@ -40,6 +41,7 @@ export type RelayStatusAdaptado = {
   // heartbeat; ausente = null (a UI rotula "sem dado do relay").
   estado_robo: string | null;
   halt_reason: string | null;
+  halt_details: HaltDetails | null;
   // Estado de rede do launcher (chave ADITIVA, publicada pelo relay
   // quando o launcher grava 'rede'/'rede_desde' no state.json);
   // ausente = null (a UI nao mostra o aviso, nunca inventa queda).
@@ -394,6 +396,8 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     saldo_demo_ts: typeof statusRow.saldo_demo_ts === 'number' && Number.isFinite(statusRow.saldo_demo_ts) ? statusRow.saldo_demo_ts : null,
     estado_robo: estadoRobo,
     halt_reason: typeof statusRow.halt_reason === 'string' && /^[a-z_]{1,80}$/.test(statusRow.halt_reason) ? statusRow.halt_reason : null,
+    halt_details: estadoRobo === 'halt' && statusRow.real_somente_leitura !== true && statusRow.conta !== 'REAL'
+      ? validarHaltDetails(statusRow.halt_reason, statusRow.halt_details) : null,
     // Estado de rede do launcher: so a mensagem exata passa (qualquer
     // outra string = null); rede_desde = epoch numerico > 0 (floor, o
     // launcher grava float); ausente/invalido = null (sem aviso).

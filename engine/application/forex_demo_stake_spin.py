@@ -113,6 +113,7 @@ class SpinStakeDemo:
 def grava_halt_stake(
     work_root: Path,
     agora: Callable[[], float] = time.time,
+    *, contagem: int | None = None,
 ) -> bool:
     """Grava o marcador de parada do stake sem sobrescrever um existente."""
     destino = Path(work_root) / "HALT_SISTEMA"
@@ -120,10 +121,12 @@ def grava_halt_stake(
     try:
         if destino.exists():
             return False
-        conteudo = json.dumps(
-            {"motivo": MOTIVO_PARADA_STAKE, "ts": round(agora(), 3)},
-            sort_keys=True,
-        )
+        registro = {"motivo": MOTIVO_PARADA_STAKE, "ts": round(agora(), 3)}
+        if type(contagem) is int and contagem >= LIMITE_RECUSAS_STAKE:
+            registro.update(regra="stake_divergente", medicao=dict(
+                valor=contagem, limite=LIMITE_RECUSAS_STAKE,
+                unidade="recusas_consecutivas"))
+        conteudo = json.dumps(registro, sort_keys=True)
         temporario.write_text(conteudo, encoding="utf-8")
         os.replace(temporario, destino)
         return True

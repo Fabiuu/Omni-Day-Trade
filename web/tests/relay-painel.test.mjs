@@ -196,3 +196,14 @@ test('atlas ausente/invalido: aguardando leitura, nunca fabricado', () => {
   assert.equal(s1.atlas.confidence, null);
   assert.equal(s1.atlas.calibrated, false);
 });
+
+
+test('relay validates typed HALT details and does not expose them outside DEMO HALT',()=>{
+  const base = { ts_epoch: 1500, estado_robo: 'halt', halt_reason: 'rate_limited',
+                 halt_details: {valor:6,limite:5,unidade:'quedas_na_janela', private:'SECRET'} };
+  const adapt = x => lib.adaptRelayStatus(x, [], 'frxEURUSD', 1510).halt_details;
+  assert.deepEqual(adapt(base), {valor:6,limite:5,unidade:'quedas_na_janela'});
+  assert.equal(adapt({...base, estado_robo:'operando'}), null);
+  assert.equal(adapt({...base, real_somente_leitura:true}), null);
+  assert.equal(adapt({...base, halt_reason:'rc_manual_review'}), null);
+});

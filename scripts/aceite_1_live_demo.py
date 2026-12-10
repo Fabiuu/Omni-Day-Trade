@@ -13995,7 +13995,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     if _spin.recusa():
                                         log_cycle(symbol=symbol, direction=direction, **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}), approved=True,
                                                   gate_reason=MOTIVO_PARADA_STAKE)
-                                        if not grava_halt_stake(work_root) and not (work_root / 'HALT_SISTEMA').exists():
+                                        if not grava_halt_stake(work_root, contagem=_spin.contagem) and not (work_root / 'HALT_SISTEMA').exists():
                                             print('stake_spin: HALT_SISTEMA nao gravado', file=sys.stderr)
                                         stopped['sentinela'] = 'HALT_SISTEMA'
                                         stopped['ack'] = None

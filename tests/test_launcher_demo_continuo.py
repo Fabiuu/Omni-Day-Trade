@@ -211,6 +211,9 @@ def test_taxa_de_quedas_esgotada_gera_halt(tmp_path):
     assert (d, motivo) == ('halt', 'rate_limited')
     assert len(spawn.chamadas) == 6
     assert (work / 'HALT_SISTEMA').exists()
+    from engine.application.forex_demo_relay import montar_status
+    assert montar_status(work)['halt_details'] == dict(
+        valor=6, limite=5, unidade='quedas_na_janela')
 
 
 def test_intent_incerto_gera_halt_sem_spawn(tmp_path):
