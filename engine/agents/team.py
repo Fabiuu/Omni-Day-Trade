@@ -13,6 +13,13 @@ from engine.agents.timemachine import MonteCarloAgent
 from engine.agents.knowledge import get_role_knowledge, compose_directional_system
 
 
+FOREX_V1_ROLE_NAMES = tuple(cls.name for cls in (
+    FavorAgent, ContraAgent, TechnicalAnalyst, VolatilityAnalyst, NewsAnalyst,
+    EntryTimerAgent, MonteCarloAgent, ContextScoreAnalyst, MultiRoundDebateAgent,
+    RiskDebateAgent, SynthesisAgent,
+))
+
+
 def build_team(
     client: LlmClient,
     model: str,

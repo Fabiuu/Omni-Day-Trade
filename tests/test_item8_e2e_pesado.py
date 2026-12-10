@@ -573,3 +573,51 @@ async def test_e2e4_recusa_api_aborta_resto_da_borda(
     assert intents.get('frxAUDCAD') == ('resolved_no_buy', None), (intents, diag)
     assert 'intent' not in {st for st, _ in intents.values()}, (intents, diag)
     assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists(), diag
+
+
+@pytest.mark.asyncio
+async def test_e2e_entrada_nao_espera_reflexao_noturna(tmp_path, monkeypatch, capsys):
+    from contextlib import closing
+    from datetime import datetime, timezone
+    from threading import Event
+
+    from engine.agents.memory_ledger import MemoryLedger
+    from engine.agents.memory_runtime import run_nightly_demo_reflection
+    from test_v22x36f_learning import _loja, _rec
+
+    dia = datetime.fromtimestamp(E - 86400, timezone.utc).date().isoformat()
+    raiz = _loja(tmp_path, [_rec(77, 'favor', 'CALL', 'CALL', 'win', settled=E - 86400)])
+    started, release = Event(), Event()
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+
+    class ReflexaoDemorada(MemoryLedger):
+        def record_nightly_lesson(self, **kwargs):
+            started.set()
+            if not release.wait(100):
+                raise RuntimeError('fixture_reflexao_nao_liberada')
+            return super().record_nightly_lesson(**kwargs)
+
+    def noite():
+        with closing(sqlite3.connect(tmp_path / 'a.sqlite')) as conn:
+            return run_nightly_demo_reflection(
+                raiz, ReflexaoDemorada(conn), day=dia, environment='demo')
+
+    compras_durante_reflexao = []
+    job = asyncio.create_task(asyncio.to_thread(noite))
+    try:
+        assert await asyncio.to_thread(started.wait, 3)
+        code, buy_at, buys_req, out, _ = await asyncio.wait_for(
+            _run_guarda(tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2,
+                        on_buy=lambda req: compras_durante_reflexao.append(
+                            started.is_set() and not release.is_set() and not job.done())),
+            timeout=85)
+        assert code == 4 and out['status'] == 'stopped_by_owner', out
+        assert len(buys_req) == 2 and compras_durante_reflexao == [True, True]
+        assert all(E <= t < E + 3 for t in buy_at), buy_at
+        _assert_rota_demo_fake(buys_req, SIMBOLOS2, out)
+        assert not job.done()
+    finally:
+        release.set()
+        noite_result = await asyncio.wait_for(job, timeout=5)
+    assert noite_result['status'] == 'ok'
+    assert noite_result['roles']['favor'] == dict(status='ok', lessons=1, errors=0)
