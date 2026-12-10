@@ -32,13 +32,21 @@ import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
+from datetime import date
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory_schema_migrations(
   version INTEGER PRIMARY KEY,
   applied_ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS nightly_lessons(
+  lesson_id TEXT PRIMARY KEY NOT NULL,
+  trade_id TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  lesson_date TEXT NOT NULL,
+  lesson_text TEXT NOT NULL,
+  UNIQUE(trade_id, agent, lesson_date));
 CREATE TABLE IF NOT EXISTS memory_local_keys(
   name TEXT PRIMARY KEY,
   value TEXT NOT NULL);
@@ -362,6 +370,60 @@ class MemoryLedger:
                 "UPDATE memory_schema_migrations SET applied_ts=applied_ts"
                 " WHERE version=?", (SCHEMA_VERSION,))
             yield
+
+    def record_nightly_lesson(self, *, trade_id, agent, lesson_date, text, environment):
+        """Persiste uma reflexão DEMO; replay divergente não sobrescreve.
+
+        O chamador deve fornecer apenas IDs locais e texto de reflexão
+        sanitizado; este método não consulta conta, broker ou fontes externas.
+        """
+        if environment != "demo" or type(environment) is not str:
+            raise ValueError("Invalid environment")
+
+        fields = (("trade_id", trade_id, 128), ("agent", agent, 64),
+                  ("lesson_date", lesson_date, 10), ("text", text, 4096))
+        for name, val, limit in fields:
+            if type(val) is not str or not val.strip() or len(val) > limit:
+                raise ValueError(f"Invalid {name}")
+
+        try:
+            d = date.fromisoformat(lesson_date)
+            if d.isoformat() != lesson_date:
+                raise ValueError("Invalid ISO date format")
+        except (ValueError, TypeError) as e:
+            raise ValueError("Invalid lesson_date") from e
+
+        identity = json.dumps([trade_id, agent, lesson_date],
+                              ensure_ascii=False, separators=(",", ":"))
+        lesson_id = _sha("nightly_lesson:" + identity)
+
+        try:
+            with self._atomic():
+                cursor = self.conn.cursor()
+                cursor.execute(
+                    """
+                    INSERT INTO nightly_lessons (lesson_id, trade_id, agent, lesson_date, lesson_text)
+                    VALUES (?, ?, ?, ?, ?)
+                    ON CONFLICT(trade_id, agent, lesson_date) DO NOTHING
+                    """,
+                    (lesson_id, trade_id, agent, lesson_date, text),
+                )
+                cursor.execute(
+                    """
+                    SELECT lesson_id, lesson_text FROM nightly_lessons
+                    WHERE trade_id = ? AND agent = ? AND lesson_date = ?
+                    """,
+                    (trade_id, agent, lesson_date),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    raise self._unavailable("memory_write_failed")
+                existing_id, existing_text = row
+                if existing_id != lesson_id or existing_text != text:
+                    raise LedgerConflict()
+                return lesson_id
+        except sqlite3.OperationalError:
+            raise self._unavailable("memory_write_failed")
 
     # --- captura atômica: snapshot + votos + outbox numa transação ---
 
