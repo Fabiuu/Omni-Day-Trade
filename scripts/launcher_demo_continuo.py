@@ -1728,6 +1728,24 @@ def _montar_state_payload(cfg, *, agora=time.time):
     # removido (RETOMAR), volta a 'operando'. STOP_DONO segue via
     # sentinela sagrada, intocado.
     pausado = (Path(cfg.work_root) / 'PAUSA_NORMAL').exists()
+    # rede (follow-up da #295, spec no corpo dela): estado de rede do
+    # continuo (backoff da #214) copiado do launcher-continuo-estado.json
+    # (escrita atomica do _grava_estado; leitura ro = thread-safe, sem
+    # compartilhar o dict com o escritor em fundo). Ausente/invalido =
+    # None, NUNCA inventado; migration do Supabase vai junto na PR.
+    rede = None
+    rede_desde = None
+    try:
+        _est = json.loads(_estado_path(cfg).read_text(encoding='utf-8'))
+        if type(_est) is dict:
+            if _est.get('rede') == 'sem rede, tentando de novo':
+                rede = _est['rede']
+            _rd = _est.get('rede_desde')
+            if (type(_rd) in (int, float) and not isinstance(_rd, bool)
+                    and _rd > 0):
+                rede_desde = int(_rd)
+    except (OSError, ValueError):
+        pass
     return {'schema_version': 1, 'ts_epoch': int(agora()),
             'pid': os.getpid(),
             'status': 'pausado' if pausado else 'operando', 'conta': 'DEMO',
@@ -1736,7 +1754,8 @@ def _montar_state_payload(cfg, *, agora=time.time):
             'candles': candles, 'stats_dia': stats, 'saldo_demo': saldo,
             'saldo_demo_ts': saldo_ts,
             'stats_dia_real': stats_real,
-            'contrato_aberto_real': aberto_real}
+            'contrato_aberto_real': aberto_real,
+            'rede': rede, 'rede_desde': rede_desde}
 
 
 def _creditos_pos_ultimo_buy(cfg, purchase_time):
