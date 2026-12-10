@@ -393,9 +393,7 @@ class MemoryLedger:
         except (ValueError, TypeError) as e:
             raise ValueError("Invalid lesson_date") from e
 
-        identity = json.dumps([trade_id, agent, lesson_date],
-                              ensure_ascii=False, separators=(",", ":"))
-        lesson_id = _sha("nightly_lesson:" + identity)
+        lesson_id = self.nightly_lesson_id(trade_id, agent, lesson_date)
 
         try:
             with self._atomic():
@@ -424,6 +422,20 @@ class MemoryLedger:
                 return lesson_id
         except sqlite3.OperationalError:
             raise self._unavailable("memory_write_failed")
+
+    @staticmethod
+    def nightly_lesson_id(trade_id, agent, lesson_date):
+        identity = json.dumps([trade_id, agent, lesson_date],
+                              ensure_ascii=False, separators=(",", ":"))
+        return _sha("nightly_lesson:" + identity)
+
+    def read_nightly_lesson(self, *, trade_id, agent, lesson_date):
+        """Lê somente pela chave determinística, sem fallback ou scan."""
+        return self.conn.execute(
+            "SELECT agent, lesson_date, lesson_text FROM nightly_lessons"
+            " WHERE lesson_id = ?",
+            (self.nightly_lesson_id(trade_id, agent, lesson_date),),
+        ).fetchone()
 
     # --- captura atômica: snapshot + votos + outbox numa transação ---
 

@@ -316,3 +316,63 @@ async def settle_verified_memory(store,client,model,*,max_calls=2,ledger=None):
         if evidence_alerts:
             result['evidence_alerts'] = evidence_alerts
     return result
+
+
+def run_nightly_demo_reflection(directory, ledger, *, day, environment,
+                                extra_symbols=None):
+    """Continuação explícita fora da entrada; use o MemoryLedger DEMO existente.
+
+    O chamador noturno é dono da janela de manutenção. Não chamar na
+    entrada, não abrir conexão aqui, não autorizar execução nem usar rede.
+    Cada papel falha isoladamente. O pacote comum contém apenas lições
+    lidas pela chave exata deste ciclo; não alimenta sinais de entrada.
+    """
+    from datetime import date, datetime, timezone
+    from engine.agents.team import FOREX_V1_ROLE_NAMES
+    from engine.data.agent_learning import (
+        iter_settlement_records, texto_reflexao_demonstrada,
+    )
+
+    if environment != 'demo' or type(environment) is not str:
+        raise ValueError('nightly_reflection_demo_only')
+    dia = date.fromisoformat(day)
+    if dia.isoformat() != day:
+        raise ValueError('nightly_reflection_noncanonical_day')
+    roles = {role: dict(status='sem_dados', lessons=0, errors=0)
+             for role in FOREX_V1_ROLE_NAMES}
+    packet = {}
+    for record in iter_settlement_records(directory, conta='DEMO',
+                                          extra_symbols=extra_symbols):
+        if record['conta'] != 'DEMO' or record['provenance'] != 'demo_verified':
+            continue
+        role = record['agent']
+        if role not in roles:
+            continue
+        state = roles[role]
+        try:
+            if datetime.fromtimestamp(record['settled_at'], timezone.utc).date() != dia:
+                continue
+            text = texto_reflexao_demonstrada(record)
+            if text is None:
+                continue
+            key = dict(trade_id=record['operation_id'], agent=role, lesson_date=day)
+            lesson_id = ledger.record_nightly_lesson(**key, text=text, environment='demo')
+            row = ledger.read_nightly_lesson(**key)
+            if row != (role, day, text):
+                raise ValueError('nightly_reflection_readback_mismatch')
+        except Exception:
+            # Fronteira de falha de um papel; sem texto de exceção nos status.
+            state['errors'] += 1
+            state['status'] = 'degradado'
+            continue
+        state['lessons'] += 1
+        if state['status'] != 'degradado':
+            state['status'] = 'ok'
+        # Visão do próprio ciclo, determinística e limitada. Sem IDs na saída.
+        packet[lesson_id] = row
+        if len(packet) > 32:
+            del packet[max(packet)]
+    shared = tuple(packet[key] for key in sorted(packet))
+    status = ('degradado' if any(r['errors'] for r in roles.values()) else
+              'ok' if shared else 'sem_dados')
+    return dict(status=status, roles=roles, shared_context=shared)
