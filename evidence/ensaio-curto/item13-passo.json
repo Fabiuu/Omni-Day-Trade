@@ -1,0 +1,1068 @@
+{
+  "item": 13,
+  "metrica": "efeito de reduzir o passo do relógio fake durante espera A0/A1",
+  "valor": [
+    {
+      "passo_ms": 1.0,
+      "espera_A1_ms": [
+        274.073,
+        309.422,
+        322.957
+      ],
+      "mediana_A1_ms": 309.422,
+      "saidas_fake_s": [
+        -0.3499998503830284,
+        -0.3499998503830284,
+        -0.3499998503830284
+      ],
+      "marcos": [
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 0,
+          "ms": 33.428184,
+          "extra": {
+            "passo_s": 0.001,
+            "entrada_fake_s": -3.5,
+            "alvo_fake_s": -3.199999999953434,
+            "saida_fake_s": -3.1999999857507646
+          },
+          "inicio_relativo_ms": 0.017
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 0,
+          "ms": 0.003995,
+          "extra": null,
+          "inicio_relativo_ms": 33.449
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.04421,
+          "extra": null,
+          "inicio_relativo_ms": 34.549
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.06931,
+          "extra": null,
+          "inicio_relativo_ms": 34.781
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.004771,
+          "extra": null,
+          "inicio_relativo_ms": 34.854
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 0,
+          "ms": 1.43851,
+          "extra": null,
+          "inicio_relativo_ms": 33.459
+        },
+        {
+          "etapa": "espera_lock_tx",
+          "ordem": 0,
+          "ms": 0.001024,
+          "extra": null,
+          "inicio_relativo_ms": 34.903
+        },
+        {
+          "etapa": "espera_lock_lock",
+          "ordem": 0,
+          "ms": 0.000471,
+          "extra": null,
+          "inicio_relativo_ms": 34.905
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.0065,
+          "extra": null,
+          "inicio_relativo_ms": 34.927
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 1,
+          "ms": 33.381078,
+          "extra": {
+            "passo_s": 0.001,
+            "entrada_fake_s": -3.5,
+            "alvo_fake_s": -3.199999999953434,
+            "saida_fake_s": -3.1999999857507646
+          },
+          "inicio_relativo_ms": 1.632
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 2,
+          "ms": 31.544999,
+          "extra": {
+            "passo_s": 0.001,
+            "entrada_fake_s": -3.5,
+            "alvo_fake_s": -3.199999999953434,
+            "saida_fake_s": -3.1999999857507646
+          },
+          "inicio_relativo_ms": 3.479
+        },
+        {
+          "etapa": "IO_websocket_simulado",
+          "ordem": 0,
+          "ms": 0.602213,
+          "extra": null,
+          "inicio_relativo_ms": 34.911
+        },
+        {
+          "etapa": "A0_cotacao",
+          "ordem": 0,
+          "ms": 2.078839,
+          "extra": null,
+          "inicio_relativo_ms": 33.454
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 1,
+          "ms": 0.620285,
+          "extra": null,
+          "inicio_relativo_ms": 35.014
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.036551,
+          "extra": null,
+          "inicio_relativo_ms": 38.211
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.070221,
+          "extra": null,
+          "inicio_relativo_ms": 38.426
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.004697,
+          "extra": null,
+          "inicio_relativo_ms": 38.499
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 1,
+          "ms": 2.894296,
+          "extra": null,
+          "inicio_relativo_ms": 35.639
+        },
+        {
+          "etapa": "espera_lock_tx",
+          "ordem": 1,
+          "ms": 0.001111,
+          "extra": null,
+          "inicio_relativo_ms": 38.537
+        },
+        {
+          "etapa": "espera_lock_lock",
+          "ordem": 1,
+          "ms": 0.000338,
+          "extra": null,
+          "inicio_relativo_ms": 38.539
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.006302,
+          "extra": null,
+          "inicio_relativo_ms": 38.556
+        },
+        {
+          "etapa": "IO_websocket_simulado",
+          "ordem": 1,
+          "ms": 2.283397,
+          "extra": null,
+          "inicio_relativo_ms": 38.544
+        },
+        {
+          "etapa": "A0_cotacao",
+          "ordem": 1,
+          "ms": 5.207563,
+          "extra": null,
+          "inicio_relativo_ms": 35.636
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 2,
+          "ms": 5.918361,
+          "extra": null,
+          "inicio_relativo_ms": 35.025
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.034772,
+          "extra": null,
+          "inicio_relativo_ms": 41.909
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.068348,
+          "extra": null,
+          "inicio_relativo_ms": 42.125
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.004649,
+          "extra": null,
+          "inicio_relativo_ms": 42.195
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 2,
+          "ms": 1.280875,
+          "extra": null,
+          "inicio_relativo_ms": 40.946
+        },
+        {
+          "etapa": "espera_lock_tx",
+          "ordem": 2,
+          "ms": 0.000779,
+          "extra": null,
+          "inicio_relativo_ms": 42.23
+        },
+        {
+          "etapa": "espera_lock_lock",
+          "ordem": 2,
+          "ms": 0.00042,
+          "extra": null,
+          "inicio_relativo_ms": 42.232
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.006051,
+          "extra": null,
+          "inicio_relativo_ms": 42.248
+        },
+        {
+          "etapa": "IO_websocket_simulado",
+          "ordem": 2,
+          "ms": 3.873626,
+          "extra": null,
+          "inicio_relativo_ms": 42.236
+        },
+        {
+          "etapa": "A0_cotacao",
+          "ordem": 2,
+          "ms": 5.179007,
+          "extra": null,
+          "inicio_relativo_ms": 40.944
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 0,
+          "ms": 274.073039,
+          "extra": {
+            "passo_s": 0.001,
+            "entrada_fake_s": -3.1729999844683334,
+            "alvo_fake_s": -0.34999999997671694,
+            "saida_fake_s": -0.3499998503830284
+          },
+          "inicio_relativo_ms": 46.223
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 0,
+          "ms": 0.003668,
+          "extra": null,
+          "inicio_relativo_ms": 320.299
+        },
+        {
+          "etapa": "A1_gate",
+          "ordem": 0,
+          "ms": 1.82866,
+          "extra": null,
+          "inicio_relativo_ms": 320.305
+        },
+        {
+          "etapa": "A1_exposicao_estado",
+          "ordem": 0,
+          "ms": 5.099494,
+          "extra": null,
+          "inicio_relativo_ms": 322.135
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.043024,
+          "extra": null,
+          "inicio_relativo_ms": 328.561
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.07108,
+          "extra": null,
+          "inicio_relativo_ms": 328.785
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.004543,
+          "extra": null,
+          "inicio_relativo_ms": 328.858
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 0,
+          "ms": 1.646521,
+          "extra": null,
+          "inicio_relativo_ms": 327.247
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.010845,
+          "extra": null,
+          "inicio_relativo_ms": 329.338
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.021788,
+          "extra": null,
+          "inicio_relativo_ms": 347.532
+        },
+        {
+          "etapa": "A1_reserva_local",
+          "ordem": 0,
+          "ms": 24.99601,
+          "extra": null,
+          "inicio_relativo_ms": 327.238
+        },
+        {
+          "etapa": "A0_A1_total",
+          "ordem": 0,
+          "ms": 352.243348,
+          "extra": null,
+          "inicio_relativo_ms": 0.0
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 1,
+          "ms": 309.421843,
+          "extra": {
+            "passo_s": 0.001,
+            "entrada_fake_s": -3.1729999844683334,
+            "alvo_fake_s": -0.34999999997671694,
+            "saida_fake_s": -0.3499998503830284
+          },
+          "inicio_relativo_ms": 46.226
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 1,
+          "ms": 0.002974,
+          "extra": null,
+          "inicio_relativo_ms": 355.65
+        },
+        {
+          "etapa": "A1_gate",
+          "ordem": 1,
+          "ms": 1.445588,
+          "extra": null,
+          "inicio_relativo_ms": 355.654
+        },
+        {
+          "etapa": "A1_exposicao_estado",
+          "ordem": 1,
+          "ms": 2.496338,
+          "extra": null,
+          "inicio_relativo_ms": 357.102
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.039054,
+          "extra": null,
+          "inicio_relativo_ms": 360.145
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.074942,
+          "extra": null,
+          "inicio_relativo_ms": 360.376
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.005448,
+          "extra": null,
+          "inicio_relativo_ms": 360.453
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 1,
+          "ms": 0.88051,
+          "extra": null,
+          "inicio_relativo_ms": 359.608
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.010066,
+          "extra": null,
+          "inicio_relativo_ms": 360.614
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.013322,
+          "extra": null,
+          "inicio_relativo_ms": 362.851
+        },
+        {
+          "etapa": "A1_reserva_local",
+          "ordem": 1,
+          "ms": 5.12533,
+          "extra": null,
+          "inicio_relativo_ms": 359.601
+        },
+        {
+          "etapa": "A0_A1_total",
+          "ordem": 1,
+          "ms": 363.113068,
+          "extra": null,
+          "inicio_relativo_ms": 1.618
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 2,
+          "ms": 322.956521,
+          "extra": {
+            "passo_s": 0.001,
+            "entrada_fake_s": -3.173999984515831,
+            "alvo_fake_s": -0.34999999997671694,
+            "saida_fake_s": -0.3499998503830284
+          },
+          "inicio_relativo_ms": 46.125
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 2,
+          "ms": 0.003319,
+          "extra": null,
+          "inicio_relativo_ms": 369.084
+        },
+        {
+          "etapa": "A1_gate",
+          "ordem": 2,
+          "ms": 0.772326,
+          "extra": null,
+          "inicio_relativo_ms": 369.089
+        },
+        {
+          "etapa": "A1_exposicao_estado",
+          "ordem": 2,
+          "ms": 0.953547,
+          "extra": null,
+          "inicio_relativo_ms": 369.863
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.039578,
+          "extra": null,
+          "inicio_relativo_ms": 371.605
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.067927,
+          "extra": null,
+          "inicio_relativo_ms": 371.834
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.006148,
+          "extra": null,
+          "inicio_relativo_ms": 371.904
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 2,
+          "ms": 1.114256,
+          "extra": null,
+          "inicio_relativo_ms": 370.826
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.009151,
+          "extra": null,
+          "inicio_relativo_ms": 372.053
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.011287,
+          "extra": null,
+          "inicio_relativo_ms": 374.062
+        },
+        {
+          "etapa": "A1_reserva_local",
+          "ordem": 2,
+          "ms": 3.863025,
+          "extra": null,
+          "inicio_relativo_ms": 370.82
+        },
+        {
+          "etapa": "A0_A1_total",
+          "ordem": 2,
+          "ms": 371.220754,
+          "extra": null,
+          "inicio_relativo_ms": 3.467
+        }
+      ]
+    },
+    {
+      "passo_ms": 0.5,
+      "espera_A1_ms": [
+        566.566,
+        580.628,
+        588.221
+      ],
+      "mediana_A1_ms": 580.628,
+      "saidas_fake_s": [
+        -0.3495002171257511,
+        -0.3495002171257511,
+        -0.3495002171257511
+      ],
+      "marcos": [
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 0,
+          "ms": 65.087452,
+          "extra": {
+            "passo_s": 0.0005,
+            "entrada_fake_s": -3.5,
+            "alvo_fake_s": -3.199999999953434,
+            "saida_fake_s": -3.19950002070982
+          },
+          "inicio_relativo_ms": 0.021
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 0,
+          "ms": 0.004452,
+          "extra": null,
+          "inicio_relativo_ms": 65.112
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.042007,
+          "extra": null,
+          "inicio_relativo_ms": 68.237
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.069634,
+          "extra": null,
+          "inicio_relativo_ms": 68.466
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.005046,
+          "extra": null,
+          "inicio_relativo_ms": 68.538
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 0,
+          "ms": 3.459011,
+          "extra": null,
+          "inicio_relativo_ms": 65.122
+        },
+        {
+          "etapa": "espera_lock_tx",
+          "ordem": 0,
+          "ms": 0.001293,
+          "extra": null,
+          "inicio_relativo_ms": 68.588
+        },
+        {
+          "etapa": "espera_lock_lock",
+          "ordem": 0,
+          "ms": 0.000566,
+          "extra": null,
+          "inicio_relativo_ms": 68.59
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.006616,
+          "extra": null,
+          "inicio_relativo_ms": 68.613
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 1,
+          "ms": 65.376563,
+          "extra": {
+            "passo_s": 0.0005,
+            "entrada_fake_s": -3.5,
+            "alvo_fake_s": -3.199999999953434,
+            "saida_fake_s": -3.19950002070982
+          },
+          "inicio_relativo_ms": 3.32
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 2,
+          "ms": 63.337442,
+          "extra": {
+            "passo_s": 0.0005,
+            "entrada_fake_s": -3.5,
+            "alvo_fake_s": -3.199999999953434,
+            "saida_fake_s": -3.19950002070982
+          },
+          "inicio_relativo_ms": 5.372
+        },
+        {
+          "etapa": "IO_websocket_simulado",
+          "ordem": 0,
+          "ms": 0.624919,
+          "extra": null,
+          "inicio_relativo_ms": 68.598
+        },
+        {
+          "etapa": "A0_cotacao",
+          "ordem": 0,
+          "ms": 4.124604,
+          "extra": null,
+          "inicio_relativo_ms": 65.117
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 1,
+          "ms": 0.645008,
+          "extra": null,
+          "inicio_relativo_ms": 68.698
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.034198,
+          "extra": null,
+          "inicio_relativo_ms": 70.034
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.066435,
+          "extra": null,
+          "inicio_relativo_ms": 70.243
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.004157,
+          "extra": null,
+          "inicio_relativo_ms": 70.312
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 1,
+          "ms": 0.997707,
+          "extra": null,
+          "inicio_relativo_ms": 69.348
+        },
+        {
+          "etapa": "espera_lock_tx",
+          "ordem": 1,
+          "ms": 0.000886,
+          "extra": null,
+          "inicio_relativo_ms": 70.35
+        },
+        {
+          "etapa": "espera_lock_lock",
+          "ordem": 1,
+          "ms": 0.000548,
+          "extra": null,
+          "inicio_relativo_ms": 70.351
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.006477,
+          "extra": null,
+          "inicio_relativo_ms": 70.366
+        },
+        {
+          "etapa": "IO_websocket_simulado",
+          "ordem": 1,
+          "ms": 4.137145,
+          "extra": null,
+          "inicio_relativo_ms": 70.356
+        },
+        {
+          "etapa": "A0_cotacao",
+          "ordem": 1,
+          "ms": 5.164393,
+          "extra": null,
+          "inicio_relativo_ms": 69.344
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 2,
+          "ms": 5.898837,
+          "extra": null,
+          "inicio_relativo_ms": 68.71
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.040412,
+          "extra": null,
+          "inicio_relativo_ms": 76.174
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.07136,
+          "extra": null,
+          "inicio_relativo_ms": 76.384
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.00609,
+          "extra": null,
+          "inicio_relativo_ms": 76.457
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 2,
+          "ms": 1.878589,
+          "extra": null,
+          "inicio_relativo_ms": 74.611
+        },
+        {
+          "etapa": "espera_lock_tx",
+          "ordem": 2,
+          "ms": 0.0008,
+          "extra": null,
+          "inicio_relativo_ms": 76.493
+        },
+        {
+          "etapa": "espera_lock_lock",
+          "ordem": 2,
+          "ms": 0.000305,
+          "extra": null,
+          "inicio_relativo_ms": 76.495
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.006489,
+          "extra": null,
+          "inicio_relativo_ms": 76.51
+        },
+        {
+          "etapa": "IO_websocket_simulado",
+          "ordem": 2,
+          "ms": 3.293867,
+          "extra": null,
+          "inicio_relativo_ms": 76.499
+        },
+        {
+          "etapa": "A0_cotacao",
+          "ordem": 2,
+          "ms": 5.197229,
+          "extra": null,
+          "inicio_relativo_ms": 74.61
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 0,
+          "ms": 566.565986,
+          "extra": {
+            "passo_s": 0.0005,
+            "entrada_fake_s": -3.176500022294931,
+            "alvo_fake_s": -0.34999999997671694,
+            "saida_fake_s": -0.3495002171257511
+          },
+          "inicio_relativo_ms": 79.909
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 0,
+          "ms": 0.004007,
+          "extra": null,
+          "inicio_relativo_ms": 646.48
+        },
+        {
+          "etapa": "A1_gate",
+          "ordem": 0,
+          "ms": 1.433789,
+          "extra": null,
+          "inicio_relativo_ms": 646.485
+        },
+        {
+          "etapa": "A1_exposicao_estado",
+          "ordem": 0,
+          "ms": 3.490155,
+          "extra": null,
+          "inicio_relativo_ms": 647.922
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.046728,
+          "extra": null,
+          "inicio_relativo_ms": 652.026
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.070751,
+          "extra": null,
+          "inicio_relativo_ms": 652.271
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.005031,
+          "extra": null,
+          "inicio_relativo_ms": 652.344
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 0,
+          "ms": 0.954253,
+          "extra": null,
+          "inicio_relativo_ms": 651.426
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.010229,
+          "extra": null,
+          "inicio_relativo_ms": 652.823
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 0,
+          "ms": 0.018968,
+          "extra": null,
+          "inicio_relativo_ms": 656.554
+        },
+        {
+          "etapa": "A1_reserva_local",
+          "ordem": 0,
+          "ms": 7.341496,
+          "extra": null,
+          "inicio_relativo_ms": 651.415
+        },
+        {
+          "etapa": "A0_A1_total",
+          "ordem": 0,
+          "ms": 658.764826,
+          "extra": null,
+          "inicio_relativo_ms": 0.0
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 1,
+          "ms": 580.627927,
+          "extra": {
+            "passo_s": 0.0005,
+            "entrada_fake_s": -3.176500022294931,
+            "alvo_fake_s": -0.34999999997671694,
+            "saida_fake_s": -0.3495002171257511
+          },
+          "inicio_relativo_ms": 79.912
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 1,
+          "ms": 0.003063,
+          "extra": null,
+          "inicio_relativo_ms": 660.542
+        },
+        {
+          "etapa": "A1_gate",
+          "ordem": 1,
+          "ms": 0.544986,
+          "extra": null,
+          "inicio_relativo_ms": 660.546
+        },
+        {
+          "etapa": "A1_exposicao_estado",
+          "ordem": 1,
+          "ms": 1.523034,
+          "extra": null,
+          "inicio_relativo_ms": 661.093
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.038257,
+          "extra": null,
+          "inicio_relativo_ms": 663.242
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.067591,
+          "extra": null,
+          "inicio_relativo_ms": 663.462
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.004734,
+          "extra": null,
+          "inicio_relativo_ms": 663.532
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 1,
+          "ms": 0.940184,
+          "extra": null,
+          "inicio_relativo_ms": 662.626
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.010724,
+          "extra": null,
+          "inicio_relativo_ms": 663.691
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 1,
+          "ms": 0.012426,
+          "extra": null,
+          "inicio_relativo_ms": 665.228
+        },
+        {
+          "etapa": "A1_reserva_local",
+          "ordem": 1,
+          "ms": 3.666604,
+          "extra": null,
+          "inicio_relativo_ms": 662.619
+        },
+        {
+          "etapa": "A0_A1_total",
+          "ordem": 1,
+          "ms": 662.982466,
+          "extra": null,
+          "inicio_relativo_ms": 3.309
+        },
+        {
+          "etapa": "espera_relogio_fake",
+          "ordem": 2,
+          "ms": 588.220988,
+          "extra": {
+            "passo_s": 0.0005,
+            "entrada_fake_s": -3.177000022260472,
+            "alvo_fake_s": -0.34999999997671694,
+            "saida_fake_s": -0.3495002171257511
+          },
+          "inicio_relativo_ms": 79.81
+        },
+        {
+          "etapa": "espera_turno",
+          "ordem": 2,
+          "ms": 0.002359,
+          "extra": null,
+          "inicio_relativo_ms": 668.032
+        },
+        {
+          "etapa": "A1_gate",
+          "ordem": 2,
+          "ms": 0.592717,
+          "extra": null,
+          "inicio_relativo_ms": 668.036
+        },
+        {
+          "etapa": "A1_exposicao_estado",
+          "ordem": 2,
+          "ms": 1.471965,
+          "extra": null,
+          "inicio_relativo_ms": 668.63
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.055397,
+          "extra": null,
+          "inicio_relativo_ms": 671.0
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.09437,
+          "extra": null,
+          "inicio_relativo_ms": 671.295
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.00658,
+          "extra": null,
+          "inicio_relativo_ms": 671.392
+        },
+        {
+          "etapa": "bind_leitura_estado",
+          "ordem": 2,
+          "ms": 1.320818,
+          "extra": null,
+          "inicio_relativo_ms": 670.112
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.009917,
+          "extra": null,
+          "inicio_relativo_ms": 671.574
+        },
+        {
+          "etapa": "json_dumps_ativo",
+          "ordem": 2,
+          "ms": 0.010593,
+          "extra": null,
+          "inicio_relativo_ms": 672.922
+        },
+        {
+          "etapa": "A1_reserva_local",
+          "ordem": 2,
+          "ms": 4.046787,
+          "extra": null,
+          "inicio_relativo_ms": 670.105
+        },
+        {
+          "etapa": "A0_A1_total",
+          "ordem": 2,
+          "ms": 668.795634,
+          "extra": null,
+          "inicio_relativo_ms": 5.362
+        }
+      ]
+    }
+  ],
+  "criterio": "diagnóstico, não gate de aceite",
+  "passou": null,
+  "base": "cb27bc3",
+  "escopo": "uma borda por configuração, três reservas simultâneas em cada borda; mesmo alvo E−350ms, sem alteração no código versionado do motor"
+}

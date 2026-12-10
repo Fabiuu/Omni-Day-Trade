@@ -12,3 +12,5 @@ python harness.py --repo /caminho/do/checkout \
 - O harness para no primeiro item vermelho, erro de execução, skip ou falta de evidência. Em caso de timeout, o lote não é aprovado. Não há reexecução automática.
 - `--trace13 0 1 2 3 4 5 6 7 8 9` roda a sonda de diagnóstico em 10 bordas, com 3 envios simulados em cada. O cronômetro monotônico real vai da entrada na função que persiste a decisão até o início da escrita de BUY no transporte fake. A abertura e o corte do candle são simulados.
 - Evidência anexada: item 19 verde, 22/22 testes em cada processo; item 13 acima do limite de p50 offline (p50 422,623 ms, p95 506,325 ms, 30 envios). O restante não tem aceite completo. Nenhum resultado offline libera o PC nem comprova desempenho na corretora.
+
+A comparação `--passo-a0a1 0.001` e `--passo-a0a1 0.0005` está em `item13-passo.json`. Os testes essenciais de todos os itens estão resumidos em `resultado/resumo.json`; o lote não está aprovado.

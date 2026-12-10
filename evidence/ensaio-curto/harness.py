@@ -45,6 +45,7 @@ def main():
     p.add_argument('--repo', type=Path, required=True)
     p.add_argument('--python', type=Path, default=Path(sys.executable))
     p.add_argument('--out', type=Path, required=True, help='diretório novo para os resultados')
+    p.add_argument('--passo-a0a1', choices=['0.001', '0.0005'])
     p.add_argument('--a0a1', action='store_true')
     p.add_argument('--trace13', nargs='+', type=int)
     p.add_argument('--items', type=int, nargs='+', default=sorted([*CASES, 2, 13, 19]))
@@ -107,6 +108,11 @@ def main():
         print(f'{item:02}: {"pendente" if passed is None else "passou" if passed else "STOP"}', flush=True)
         return passed is not False
 
+    if a.passo_a0a1:
+        d, good = run('passo-a0a1', [str(HERE / 'compare_passo_a0a1.py')],
+                      {'ODT_A0A1_STEP': a.passo_a0a1, 'ODT_A0A1_OUT': out / 'passo-timestamps.json'})
+        print(d, flush=True)
+        return 0 if good else 1
     if a.a0a1:
         d, good = run('a0a1', [str(HERE / 'trace_a0a1.py')],
                       {'ODT_A0A1_OUT': out / 'a0a1-timestamps.json'})
