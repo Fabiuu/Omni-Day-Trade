@@ -395,7 +395,8 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     saldo_demo: typeof statusRow.saldo_demo === 'number' && Number.isFinite(statusRow.saldo_demo) ? statusRow.saldo_demo : null,
     saldo_demo_ts: typeof statusRow.saldo_demo_ts === 'number' && Number.isFinite(statusRow.saldo_demo_ts) ? statusRow.saldo_demo_ts : null,
     estado_robo: estadoRobo,
-    halt_reason: haltReasonCode(statusRow.halt_reason),
+    halt_reason: haltReasonCode(statusRow.halt_reason,
+      statusRow.real_somente_leitura !== true && statusRow.conta !== 'REAL'),
     halt_details: estadoRobo === 'halt' && statusRow.real_somente_leitura !== true && statusRow.conta !== 'REAL'
       ? validarHaltDetails(statusRow.halt_reason, statusRow.halt_details) : null,
     // Estado de rede do launcher: so a mensagem exata passa (qualquer

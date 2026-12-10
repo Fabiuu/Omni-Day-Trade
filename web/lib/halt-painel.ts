@@ -22,8 +22,8 @@ const units = new Map<string, string>([
   ['rate_limited', 'quedas_na_janela'],
   ['stake_divergente', 'recusas_consecutivas'],
 ]);
-export function haltReasonCode(reason: unknown): string | null {
-  return typeof reason === 'string' && (units.has(reason) || /^[a-z_]{1,80}$/.test(reason)) ? reason : null;
+export function haltReasonCode(reason: unknown, demoDetails = true): string | null {
+  return typeof reason === 'string' && ((demoDetails && units.has(reason)) || /^[a-z_]{1,80}$/.test(reason)) ? reason : null;
 }
 const labels = new Map([
   ['pares', 'pares'], ['bloqueios_no_dia', 'bloqueios no dia'],

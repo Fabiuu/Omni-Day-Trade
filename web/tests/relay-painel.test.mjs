@@ -231,3 +231,18 @@ test('measured daily rule reaches the banner; unknown numeric codes are rejected
     {observed:'2 bloqueios no dia',limit:'2 bloqueios no dia'});
   assert.equal(adapt({...payload, halt_reason:'outro_2x'}).halt_reason,null);
 });
+
+test('REAL account and read-only relay retain legacy HALT presentation',()=>{
+  const render = require2('/tmp/relay-painel-build/halt-painel.js');
+  const base = {ts_epoch:1500, estado_robo:'halt',
+    halt_details:{valor:2,limite:2,unidade:'bloqueios_no_dia'}};
+  for (const scope of [{conta:'REAL'}, {real_somente_leitura:true}]) {
+    const adapt = halt_reason => lib.adaptRelayStatus({...base,...scope,halt_reason}, [], 'frxEURUSD', 1510);
+    const daily = adapt('par_bloqueado_2x_dia');
+    assert.equal(daily.halt_reason,null);
+    assert.equal(daily.halt_details,null);
+    assert.deepEqual(render.haltView(daily.estado_robo,daily.halt_reason,daily.heartbeat_ts_epoch),
+      render.haltView('halt',null,1500));
+    assert.equal(adapt('rate_limited').halt_reason,'rate_limited');
+  }
+});

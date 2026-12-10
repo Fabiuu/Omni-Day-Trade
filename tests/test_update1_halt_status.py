@@ -1,5 +1,7 @@
 """Halt reason uses closed code, never copies free-form details."""
 import json
+
+import pytest
 from engine.storage.halt_status import halt_reason
 from engine.application.forex_demo_relay import montar_status
 from engine.storage.continuo_status import read_continuo_status
@@ -53,3 +55,25 @@ def test_measurement_has_no_text_or_unverified_counter(tmp_path):
     path.write_text(json.dumps(dict(motivo='rate_limited', medicao=dict(
         valor=6, limite=5, unidade='foreign_unit'))))
     assert halt_diagnostics(tmp_path) == ('rate_limited', None)
+
+
+@pytest.mark.parametrize('scope', ['real_account', 'real_read_only'])
+@pytest.mark.parametrize('code,expected', [
+    ('par_bloqueado_2x_dia', None),
+    ('stake divergente: confira a engrenagem', None),
+    ('rate_limited', 'rate_limited'),
+])
+def test_real_status_keeps_legacy_halt_reason_and_no_details(tmp_path, scope, code, expected):
+    clock = 1796060000
+    if scope == 'real_account':
+        (tmp_path / 'state.json').write_text(json.dumps(
+            dict(schema_version=1, ts_epoch=clock, conta='REAL')))
+    else:
+        (tmp_path / 'real-leitura.json').write_text('{"real_somente_leitura":true}')
+    (tmp_path / 'HALT_SISTEMA').write_text(json.dumps(dict(
+        motivo=code, regra='stake_divergente',
+        medicao=dict(valor=2, limite=2, unidade='bloqueios_no_dia'))))
+    result = montar_status(tmp_path, utc=lambda: clock)
+    assert result['estado_robo'] == 'halt'
+    assert result['halt_reason'] == expected
+    assert result['halt_details'] is None

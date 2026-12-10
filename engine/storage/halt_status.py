@@ -13,7 +13,7 @@ _RULE_UNITS = {
 }
 
 
-def halt_diagnostics(work_root):
+def halt_diagnostics(work_root, *, demo_details=True):
     path = Path(work_root) / 'HALT_SISTEMA'
     try:
         if any(is_link(p) for p in (path, *path.parents)) or not path.is_file():
@@ -24,11 +24,13 @@ def halt_diagnostics(work_root):
             return None, None
         obj = json.loads(raw)
         code = obj.get('motivo') if type(obj) is dict else None
-        if code == 'stake divergente: confira a engrenagem' and obj.get('regra') == 'stake_divergente':
+        if demo_details and code == 'stake divergente: confira a engrenagem' and obj.get('regra') == 'stake_divergente':
             code = 'stake_divergente'
-        if type(code) is not str or (code not in _RULE_UNITS
+        if type(code) is not str or ((not demo_details or code not in _RULE_UNITS)
                                      and re.fullmatch(r'[a-z_]{1,80}', code) is None):
             return None, None
+        if not demo_details:
+            return code, None
         detail = obj.get('medicao')
         unit = _RULE_UNITS.get(code)
         if unit is None or type(detail) is not dict or detail.get('unidade') != unit:
@@ -44,4 +46,4 @@ def halt_diagnostics(work_root):
 
 
 def halt_reason(work_root):
-    return halt_diagnostics(work_root)[0]
+    return halt_diagnostics(work_root, demo_details=False)[0]

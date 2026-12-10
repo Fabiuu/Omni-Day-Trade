@@ -743,7 +743,6 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # sem_dado; as sentinelas tem prioridade e NUNCA sao lidas do
     # arquivo (STOP_DONO so o dono cria/remove).
     from engine.storage.halt_status import halt_diagnostics
-    halt_code, halt_details = halt_diagnostics(root)
     halt = (root / 'HALT_SISTEMA').exists()
     stop = (root / 'STOP_DONO').exists()
     arq = _estado_runner_json(work_root, utc=utc)
@@ -946,6 +945,8 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
         _rl = type(_d) is dict and _d.get('real_somente_leitura') is True
     except (OSError, ValueError):
         _rl = False
+    _demo_halt = not (_rl or (arq is not None and arq.get('conta') == 'REAL'))
+    halt_code, halt_details = halt_diagnostics(root, demo_details=_demo_halt)
     _status = {'ts_epoch': int(utc()),
             'real_somente_leitura': _rl,
             'aprendizado': aprendizado,
@@ -955,8 +956,8 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             'saldo_demo': saldo,
             'stop_dono': stop,
             'estado_robo': estado_robo,
-            'halt_reason': halt_code if halt else None,
-            'halt_details': halt_details if halt and not _rl else None,
+            'halt_reason': halt_code,
+            'halt_details': halt_details if halt and _demo_halt else None,
             'conta': conta,
             'conta_demo_autenticada': True if ultimo else None,
             'contrato_aberto': aberto,
