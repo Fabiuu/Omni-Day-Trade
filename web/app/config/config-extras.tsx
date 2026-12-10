@@ -13,7 +13,7 @@ import ErrosAba from '../ErrosAba';
 import MarketCards from '../MarketCards';
 import { adaptRelayStatus, adaptRelayTrades, placarBreakeven } from '../../lib/relay-painel';
 import type { RecortesRelatorio, RecorteBalde } from '../../lib/relay-painel';
-import { lerRemoverEntradasForcadas, corpoRemoverEntradasForcadas, lerVolExtremaSombra, corpoVolExtremaSombra } from '../../lib/ajustes-demo96';
+import { lerRemoverEntradasForcadas, corpoRemoverEntradasForcadas, lerVolExtremaSombra, corpoVolExtremaSombra, temVolExtremaSombra } from '../../lib/ajustes-demo96';
 import { agregaInvalidParse } from '../../lib/invalid-parse-painel';
 import type { InvalidParseContagem } from '../../lib/invalid-parse-painel';
 import { FOREX_PARES, rotuloPar } from '../../lib/forex-pares';
@@ -514,10 +514,12 @@ export function OperacaoSection() {
       if (salvo && FOREX_PARES.includes(salvo as any)) setPar(salvo);
     } catch { /* ignore */ }
     // A verdade vem do motor (config-local.json); o espelho local so vale
-    // quando nao ha servidor local para ler.
+    // quando nao ha servidor local para ler. Fail-safe (item 21): a chave
+    // so sobrescreve o espelho local se o motor a trouxer; ausente = o
+    // motor nunca gravou, e o toggle nao pisca para OFF.
     fetch('/config/preferencias', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (j) { setRemover(lerRemoverEntradasForcadas(j)); setVolExtrema(lerVolExtremaSombra(j)); } })
+      .then((j) => { if (j) { setRemover(lerRemoverEntradasForcadas(j)); if (temVolExtremaSombra(j)) setVolExtrema(lerVolExtremaSombra(j)); } })
       .catch(() => { /* sem servidor local: vale o espelho local */ });
     (async () => {
       try {
@@ -547,7 +549,9 @@ export function OperacaoSection() {
     } catch { setMsgRemover('Sem conexão com o motor — preferência só local.'); }
   }
   async function alternarVolExtrema() {
-    const novo = !volExtrema;
+    const anterior = volExtrema;
+    const novo = !anterior;
+    // Otimista: a UI muda na hora; o POST confirma (ou desfaz) depois.
     setVolExtrema(novo);
     try { window.localStorage.setItem('odt_vol_extrema_sombra', novo ? '1' : '0'); } catch { /* ignore */ }
     // Escreve a chave no motor; a resposta traz as preferencias gravadas
@@ -557,8 +561,20 @@ export function OperacaoSection() {
       const r = await fetch('/config/preferencias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpoVolExtremaSombra(novo)) });
       const j = await r.json().catch(() => ({}));
       if (r.ok && j && j.preferencias) setVolExtrema(lerVolExtremaSombra(j.preferencias));
-      else setMsgVolExtrema('Sem conexão com o motor — preferência só local.');
-    } catch { setMsgVolExtrema('Sem conexão com o motor — preferência só local.'); }
+      else {
+        if (!r.ok) {
+          // O motor recusou a escrita (ex.: 422): rollback ao anterior
+          // para a UI nao divergir do motor.
+          setVolExtrema(anterior);
+          try { window.localStorage.setItem('odt_vol_extrema_sombra', anterior ? '1' : '0'); } catch { /* ignore */ }
+        }
+        setMsgVolExtrema('Sem conexão com o motor — preferência só local.');
+      }
+    } catch {
+      // Sem servidor local (ex.: Vercel): vale o espelho local, sem
+      // rollback — o estado otimista fica como preferencia local.
+      setMsgVolExtrema('Sem conexão com o motor — preferência só local.');
+    }
   }
   function trocarPar(v: string) {
     setPar(v);
