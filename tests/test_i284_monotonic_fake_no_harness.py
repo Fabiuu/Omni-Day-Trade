@@ -95,3 +95,28 @@ async def test_atraso_real_na_cotacao_nao_mata_compra_da_borda(
     assert atraso['total'] > 0, 'o atraso injetado nao entrou no caminho'
     assert code == 4, out
     assert len(buy_at) == 2, buy_at
+
+
+@pytest.mark.asyncio
+async def test_settle_poll_na_janela_nao_liquida_antes_do_stop(
+        tmp_path, monkeypatch, capsys):
+    # Anti-regressao da corrida (iter vermelha da sonda, seed=37):
+    # FORCA polls do settle com o contrato 805 JA VENCIDO (due em
+    # E+900) ANTES do STOP — janela larga [E+900, E+960) (60s fake;
+    # a janela original de 5s nao garante slot do settle: a main
+    # atravessa em rajada). SETTLE_POLL_S=1 => varios polls na janela
+    # em QUALQUER seed: a corrida vira condicao estrutural. Com os 2
+    # contratos abertos alem do STOP (sell_time E+1900), nenhum poll
+    # liquida: desfecho stopped_by_owner (rc 4) — a corrida ACABOU.
+    # Controle negativo (805 no default base+900) liquida na janela e
+    # sai rc 0, como na iteracao vermelha.
+    monkeypatch.setattr(runner, 'SETTLE_POLL_S', 1)
+    tarde = {804: dict(sell_time=E + 1900), 805: dict(sell_time=E + 1900)}
+    code, buy_at, out = await fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds=_feeds(),
+        rx_schedule=_rx_ate(E, E2),
+        bar_schedule=((E2 - 33, E + 780),),
+        poc_overrides=tarde, stop_at_clock=E2 + 60,
+        extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
+    assert code == 4, out
+    assert len(buy_at) == 2, buy_at
