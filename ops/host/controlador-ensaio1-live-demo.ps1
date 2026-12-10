@@ -34,6 +34,18 @@
 #   outra saida (BUY, intent incerto, erro, queda): o hook FALHA, o
 #   supervisor PARA (rc 3) e o desfecho e ENSAIO1_REVISAO_MANUAL -
 #   nunca novo runner negociador.
+# ISSUE #274 (decisao registrada 09/12): EXCECAO do gate acima para
+#   manual_review_reconnect_diverged - trial e producao na MESMA conta
+#   DEMO: o contrato aberto que a memoria do trial nao conhece pode ser
+#   DA PRODUCAO. No fim da tentativa divergente o controlador cruza
+#   READ-ONLY o portfolio DEMO com a omni.db da producao
+#   (scripts/cruza_divergencia_producao.py; guarda do runner INTOCAVEL):
+#   100% casado = 'esperado sem fix', marcador CRUZA_ESPERADO_SEM_FIX.json
+#   no work do trial e relancamento NA HORA, mesma janela (o gate exige
+#   o marcador DA tentativa que morreu + audit-empty + --pre); perdeu
+#   slot = janela estende pra -MaxMinutesEstendido (105). Sem casamento
+#   ou cruzamento ilegivel = HALT real. Producao NUNCA e tocada.
+#   -ProducaoDbPath vazio desliga o cruzamento (legado byte-identico).
 # DECLARACAO ENSAIO vs PRODUCAO (preservada do t1b):
 #   PRODUCAO: MaxAttempts=3 consecutivos, escada 5s/15s/60s, limite por
 #     JANELA 3/600s, sem limite global, RunnerExtraArgs=@(), sessao ate
@@ -71,6 +83,14 @@ param(
  # byte-identico (sintetico). Forex roda o MESMO caminho.
  [ValidateSet('R_100','frxEURUSD','frxGBPUSD','frxUSDJPY')][string]$Symbol='R_100',
  [int]$MaxMinutes=30,
+ # Issue #274 (decisao registrada 09/12): banco da PRODUCAO para o
+ # cruzamento read-only da divergencia de reconnect (trial e producao
+ # na MESMA conta DEMO). Vazio = cruzamento DESLIGADO: divergencia
+ # segue HALT real (comportamento legado byte-identico).
+ [string]$ProducaoDbPath='',
+ # Janela estendida quando o relancamento pos-divergencia casada perde
+ # slot (decisao registrada 09/12): 105 min.
+ [int]$MaxMinutesEstendido=105,
  [int]$DeadlineSeconds=7200,
  [int]$DryDeadlineSeconds=7200,
  # v22w2 (Driver 00:06 item 1): flags NOVAS do runner entram por
@@ -152,6 +172,10 @@ function Read-LastStatus([string]$LogPath){
 }
 function Running-Hook($Ctx){
  $script:Diag.trial_dir=$Ctx.TrialDir
+ # Issue #274: slot (15 min) do inicio da tentativa - o relancamento
+ # pos-divergencia casada compara e estende a janela pra 105 min se um
+ # slot inteiro foi queimado.
+ $script:SlotDaTentativa=[math]::Floor([double](Get-Date -UFormat %s)/900)
  if(-not $script:DispatchVisto){
   # Uma vez visto o dispatch_validated no cycle-log do trial, o teto
   # NUNCA mais escreve STOP: o contrato e acompanhado ate liquidacao/
@@ -198,6 +222,39 @@ function End-Hook($Ctx){
   (@{ts=(Get-Date -Format o);motivo='dry_dispatch_validated_fim_etapa_dry';origem='controlador_ensaio1'} | ConvertTo-Json -Compress) | Set-Content -Encoding UTF8 (Join-Path (Join-Path $Ctx.TrialDir 'work') 'HALT_SISTEMA')
   Log ('ensaio1: dry_dispatch_validated na tentativa '+$Ctx.Attempt+'; HALT_SISTEMA escrito (fim da etapa dry)')
  }
+ if($status -eq 'manual_review_reconnect_diverged' -and $ProducaoDbPath -ne ''){
+  # Issue #274 (decisao registrada 09/12): divergencia de reconnect com
+  # a MESMA conta DEMO da producao - o contrato aberto que a memoria do
+  # trial nao conhece pode ser DA PRODUCAO. Cruzamento read-only
+  # (portfolio x order_intents da producao; guarda do runner INTOCAVEL):
+  # 100% casado = 'esperado sem fix' + relanca na hora, SEM HALT; sem
+  # casamento ou cruzamento ilegivel = HALT real (caminho abaixo).
+  $env:ODT_CRUZA_SERVICE=$env:ODT_CFG_SERVICE
+  $env:ODT_CRUZA_USERNAME=$env:ODT_CFG_USERNAME
+  $env:ODT_CRUZA_PIN=$env:ODT_CFG_PIN
+  $env:ODT_CRUZA_DB_PRODUCAO=$ProducaoDbPath
+  $cruzaOut=(& $script:PyExe -X utf8 $script:CruzaPath 2>$null)
+  $cruzaRc=$LASTEXITCODE
+  $cruza=$null
+  if($cruzaOut){try{$cruza=($cruzaOut|Select-Object -Last 1|ConvertFrom-Json)}catch{$cruza=$null}}
+  $cruzaRes='ilegivel'
+  if($null -ne $cruza){$cruzaRes=[string]$cruza.resultado}
+  $script:Diag.phases+=@{action='cruza_divergencia';etapa=$script:EtapaAtual;attempt=$Ctx.Attempt;rc=$cruzaRc;resultado=$cruzaRes;at=(Get-Date -Format o)}
+  Save-Diag
+  if($cruzaRc -eq 0 -and $null -ne $cruza -and $cruza.resultado -eq 'esperado_sem_fix'){
+   $marker=@{ts=(Get-Date -Format o);attempt=[int]$Ctx.Attempt;resultado='esperado_sem_fix';detalhe=[string]$cruza.detalhe;origem='controlador_ensaio1'}
+   ($marker|ConvertTo-Json -Compress)|Set-Content -Encoding UTF8 (Join-Path (Join-Path $Ctx.TrialDir 'work') 'CRUZA_ESPERADO_SEM_FIX.json')
+   if($null -ne $script:SlotDaTentativa -and [math]::Floor([double](Get-Date -UFormat %s)/900) -gt $script:SlotDaTentativa -and $cfg.MaxMinutes -lt $MaxMinutesEstendido){
+    # Perdeu slot no relancamento: janela estende pra 105 min (decisao registrada 09/12).
+    $cfg.MaxMinutes=$MaxMinutesEstendido
+    $script:Diag.phases+=@{action='janela_estendida_105';etapa=$script:EtapaAtual;attempt=$Ctx.Attempt;at=(Get-Date -Format o)}
+    Save-Diag
+   }
+   Log ('ensaio1: divergencia 100% casada com a producao na tentativa '+$Ctx.Attempt+' ('+[string]$cruza.detalhe+'); esperado sem fix - relancamento liberado, SEM HALT')
+   return
+  }
+  Log ('ensaio1: divergencia NAO casada (ou cruzamento ilegivel) na tentativa '+$Ctx.Attempt+'; HALT real')
+ }
  if([int]$Ctx.ExitCode -eq 3 -or $status.StartsWith('manual_review') -or $status -eq 'stop_failed_manual_review'){
   # BUY incerto: STOP imediato e REVISAO - NUNCA repetir.
   $script:Diag.manual_review=$true
@@ -216,9 +273,24 @@ function Gate-AntesDeRelancar($Ctx){
  $status=''
  if($null -ne $st){$status=[string]$st.status}
  if($status -ne 'no_signal_documented'){
-  $script:Diag.phases+=@{action='gate_bloqueou';etapa=$script:EtapaAtual;motivo='status_anterior';status=$status;attempt=$anterior;at=(Get-Date -Format o)}
+  # Issue #274: divergencia de reconnect SO relanca com o marcador do
+  # cruzamento DESTA tentativa (End-Hook ja provou 100% casado).
+  $liberadoCruza=$false
+  if($status -eq 'manual_review_reconnect_diverged'){
+   $mk=Join-Path (Join-Path ([string]$Ctx.TrialDir) 'work') 'CRUZA_ESPERADO_SEM_FIX.json'
+   if(Test-Path $mk){
+    $mj=$null
+    try{$mj=Get-Content $mk -Raw|ConvertFrom-Json}catch{$mj=$null}
+    if($null -ne $mj -and [int]$mj.attempt -eq $anterior){$liberadoCruza=$true}
+   }
+  }
+  if(-not $liberadoCruza){
+   $script:Diag.phases+=@{action='gate_bloqueou';etapa=$script:EtapaAtual;motivo='status_anterior';status=$status;attempt=$anterior;at=(Get-Date -Format o)}
+   Save-Diag
+   throw ('GATE_RELAUNCH:status_anterior='+$status)
+  }
+  $script:Diag.phases+=@{action='gate_cruza_liberou';etapa=$script:EtapaAtual;attempt=$anterior;at=(Get-Date -Format o)}
   Save-Diag
-  throw ('GATE_RELAUNCH:status_anterior='+$status)
  }
  $trialDb=Join-Path ([string]$Ctx.TrialDir) 'run.sqlite'
  & $script:PyExe -X utf8 $script:CheckerPath --audit-empty --db-path $trialDb 2>$null |Out-Null
@@ -289,6 +361,9 @@ try{
  Save-Diag
  $script:PyExe=$cfg.PythonExe
  $script:CheckerPath=Join-Path $RepoDir 'scripts\check_ensaio1_live_demo.py'
+ # Issue #274: cruzamento read-only divergencia x producao (mesmo padrao
+ # do checker: script versionado chamado pelo python do runtime).
+ $script:CruzaPath=Join-Path $RepoDir 'scripts\cruza_divergencia_producao.py'
  $script:ZipEvidenciaPath=Join-Path $RepoDir 'ops\host\zip_evidencia.py'
  $script:RunnerPath=Join-Path $RepoDir 'scripts\aceite_1_live_demo.py'
  # Exclusividade ANTES de lancar: nenhum runner do ensaio vivo.
