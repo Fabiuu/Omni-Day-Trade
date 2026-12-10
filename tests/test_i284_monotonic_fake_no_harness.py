@@ -25,6 +25,7 @@ STOP, o desfecho nao depende mais da ordem de scheduling.
 """
 import importlib.util
 import time
+import warnings
 from pathlib import Path
 
 import pytest
@@ -102,6 +103,10 @@ async def test_atraso_real_na_cotacao_nao_mata_compra_da_borda(
                  f"{atraso['spin_s'] / max(atraso['total'], 1) * 1000:.1f}"
                  "ms/chamada (400000 iteracoes fixas)")
     print(spin_info)
+    # so LOGA: nunca assert (runner lento nao pode virar flake novo);
+    # warning se passar de ~10x o medido (~150ms por chamada).
+    if atraso['spin_s'] / max(atraso['total'], 1) > 0.150:
+        warnings.warn(f"spin do harness lento: {spin_info}")
     assert atraso['total'] > 0, 'o atraso injetado nao entrou no caminho'
     assert code == 4, f"{spin_info}\n{out}"
     assert len(buy_at) == 2, f"{spin_info}\n{buy_at}"
