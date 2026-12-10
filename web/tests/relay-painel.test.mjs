@@ -207,3 +207,15 @@ test('relay validates typed HALT details and does not expose them outside DEMO H
   assert.equal(adapt({...base, real_somente_leitura:true}), null);
   assert.equal(adapt({...base, halt_reason:'rc_manual_review'}), null);
 });
+
+test('legacy HALT relay heartbeat keeps the rule and renders unavailable measurement',()=>{
+  const legacy = {ts_epoch:1500, estado_robo:'halt', halt_reason:'rate_limited'};
+  const render = require2('/tmp/relay-painel-build/halt-painel.js');
+  for (const payload of [legacy, {...legacy, halt_details:null}]) {
+    const status = lib.adaptRelayStatus(payload, [], 'frxEURUSD', 1510);
+    assert.equal(status.estado_robo, 'halt');
+    assert.equal(status.halt_reason, 'rate_limited');
+    assert.deepEqual(render.haltMeasurement(status.halt_reason, status.halt_details),
+      {observed:'indisponível',limit:null});
+  }
+});

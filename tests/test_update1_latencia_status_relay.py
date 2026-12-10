@@ -8,6 +8,8 @@ nomeada; (3) so DEMO e so bought/settled (origem separada, item A);
 """
 import sqlite3
 
+import pytest
+
 import engine.application.forex_demo_relay as relay
 
 _DDL = """
@@ -167,6 +169,7 @@ class _HttpSemColunaLatencia:
         self.posts = []
         self._ultimo = None
         self.tem_coluna = False  # vira True quando a migration e aplicada
+        self.coluna = kw.get('coluna', 'latencia')
 
     async def __aenter__(self):
         return self
@@ -177,9 +180,9 @@ class _HttpSemColunaLatencia:
     async def post(self, url, headers=None, json=None):
         self.posts.append((url, dict(json)))
         if url.endswith('odt_status'):
-            if 'latencia' in json and not self.tem_coluna:
+            if self.coluna in json and not self.tem_coluna:
                 return _Resp({'code': 'PGRST204',
-                              'message': "Could not find the 'latencia' "
+                              'message': f"Could not find the '{self.coluna}' "
                                          "column of 'odt_status' in the "
                                          "schema cache"}, status_code=400)
             self._ultimo = json.get('ts_epoch')
@@ -194,13 +197,16 @@ class _HttpSemColunaLatencia:
         return _Resp([])
 
 
-def test_status_sobrevive_sem_coluna_latencia(tmp_path, monkeypatch):
+@pytest.mark.parametrize('coluna', ('latencia', 'halt_details'))
+def test_status_sobrevive_sem_coluna_latency_or_halt(tmp_path, monkeypatch, coluna):
     """Condicao registrada 03/12: build novo ANTES da migration - a base
     responde PGRST204 para a chave latencia; o relay refaz o upsert SEM a
     chave, lembra nos offsets e o status NUNCA para de fluir (padrao da
     coluna profit)."""
     import asyncio
-    http = _HttpSemColunaLatencia()
+    http = _HttpSemColunaLatencia(coluna=coluna)
+    if coluna == 'halt_details':
+        (tmp_path / 'HALT_SISTEMA').write_text('{"motivo":"rate_limited"}')
     env = {'ODT_RELAY_ENABLED': '1', 'SUPABASE_URL': 'https://x.supabase.co',
            'SUPABASE_RELAY_KEY': 'k', 'ODT_RELAY_HMAC_SECRET': 's' * 64}
     stop = {'stop': False}
@@ -221,9 +227,14 @@ def test_status_sobrevive_sem_coluna_latencia(tmp_path, monkeypatch):
     assert out == 'stopped'
     posts = [j for u, j in http.posts if u.endswith('odt_status')]
     assert len(posts) == 3
-    assert 'latencia' in posts[0]
-    assert all('latencia' not in j for j in posts[1:])
-    assert fallbacks == ['latencia_sem_coluna']
+    assert coluna in posts[0]
+    assert all(coluna not in j for j in posts[1:])
+    assert fallbacks == [coluna + '_sem_coluna']
+    if coluna == 'halt_details':
+        assert posts[0][coluna] is None
+        assert all(j['estado_robo'] == 'halt' and j['halt_reason'] == 'rate_limited'
+                   for j in posts)
+        assert http._ultimo == 1000.0
 
 
 def test_latencia_sem_coluna_retenta_apos_uma_hora_e_volta(tmp_path):
