@@ -11,7 +11,7 @@ jsonschema==4.26.0  # validacao de schema do collector_health (import de topo em
 
 # Indicadores (tarefas 03 e 04). pandas-ta exige Python >= 3.12.
 numpy==2.2.6
-pandas==2.3.3
+pandas==3.1.2
 numba==0.61.2
 pandas-ta==0.4.71b0
 
