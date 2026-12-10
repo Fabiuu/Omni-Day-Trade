@@ -1,4 +1,4 @@
-# Ordem 09:42 09/12 (Fabin): a corrida do HALT terminal_sem_prova vira
+# Ordem 09:42 09/12 (dono): a corrida do HALT terminal_sem_prova vira
 # PR (nao hotfix no PC). Caso real 09/12: intent criada a 1,1s da borda
 # (decisao 304, frxGBPCAD), buy NUNCA enviado (reconciliado read-only na
 # Deriv: profit_table/portfolio sem candidato), episodio seguinte sem
@@ -41,7 +41,7 @@ def test_repro_intent_a_1_1s_do_fim_do_episodio_nao_e_criada():
 
 
 def test_caso_limite_exato_2_9s_recusa():
-    # dica do Fabin 10:00: cobrir o caso limite exato — 2,9s (< 3,0)
+    # dica do dono: cobrir o caso limite exato — 2,9s (< 3,0)
     # RECUSA, 3,0s (margem exata) ainda cria
     assert _episodio_sem_margem_envio(BORDA_EPOCH, BORDA_EPOCH - 2.9) is True
 
@@ -144,7 +144,7 @@ def test_gate_da_margem_ligado_antes_da_reserva():
                                 and arg.value.value
                                 == 'episodio_sem_margem_envio'):
                             motivo = motivo and True
-                # dica do Fabin 10:00: o abort grava motivo proprio no
+                # dica do dono: o abort grava motivo proprio no
                 # log de ciclo (o painel consome) pra contar ocorrencias
                 if nome == 'log_cycle':
                     for arg in sub.keywords:
