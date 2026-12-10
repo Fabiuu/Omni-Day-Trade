@@ -62,7 +62,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/bridge/snapshot_producer.py | 264 | faltando ligacao | so outros sem-import importam: engine/bridge/panel_snapshot.py | 1 | 2 | 1 |
 | engine/bridge/telemetry.py | 646 | incompleto | so outros sem-import importam: engine/bridge/panel_snapshot.py, engine/bridge/relay_ref.py | 3 | 5 | 3 |
 | engine/coletor.py | 52 | ferramenta | entrada propria | 0 | 4 | 3 |
-| engine/collector_work.py | 185 | incompleto | so outros sem-import importam: engine/coletor.py | 1 | 3 | 2 |
+| engine/collector_work.py | 185 | incompleto | so outros sem-import importam: engine/coletor.py | 1 | 4 | 2 |
 | engine/data/backfill.py | 58 | ferramenta | entrada propria | 0 | 0 | 1 |
 | engine/data/candle_import.py | 209 | ativo via script | importado por scripts/validate_capture.py | 1 | 2 | 2 |
 | engine/data/cftc_legacy_transform.py | 487 | faltando ligacao | so testes importam | 0 | 1 | 1 |
