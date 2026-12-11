@@ -7,6 +7,9 @@ from pathlib import Path
 
 import pytest
 import tests.test_aceite1_live_dry_run as dry
+from tests.relogio_fixture_290 import (  # noqa: F401
+    _sem_monotonic_real, estado_relogio_limpo, relogio_fake,
+)
 
 import scripts.aceite_1_live_demo as runner
 
@@ -16,18 +19,19 @@ fx = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fx)
 
 
-async def _run_multi(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
+async def _run_multi(tmp_path, monkeypatch, capsys, relogio, *, feeds, rx_schedule=(),
                        bar_schedule=(), extra_argv=(), poc_overrides=None,
                        stop_at_clock=None, clock_start=1000500.0, on_buy=None,
                        on_buy_erros=None, atraso_broker_s=0,
                        forex_extra=frozenset(), avanca_nao_principal=True,
-                       monotonic_fake=False, avanca_no_buy_s=0.0,
+                       avanca_no_buy_s=0.0,
                        buy_erro_codigo=None, recebido_fresco_offset_s=0.0):
     """Runner do harness pinado, com relogio iniciado antes da ancora."""
     from websockets.server import ServerProtocol
     from websockets.protocol import OPEN
     ws_holder = {}
-    clock = {'t': clock_start}
+    clock = relogio.clock
+    clock['t'] = clock_start
     stop_flag = {'stop': False}
     buy_at = []
     buys_req = []
@@ -165,32 +169,24 @@ async def _run_multi(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                                      http_factory=dry.FakeHttp,
                                      socket_factory=socket_factory,
                                      forex_extra=forex_extra)
-        if monotonic_fake:
-            # TESTE: a producao grava recebido_mono com time.monotonic()
-            # real (deriv_demo_readonly.__quote) e o guard do B le o
-            # monotonic INJETADO — sem este ajuste os relogios divergem.
-            # Sombra NO METODO DA INSTANCIA (type() continua
-            # DemoReadOnlySession, exigencia de prepare_quote_multi): so
-            # o carimbo devolvido troca pro clock fake; handle e consume
-            # seguem pela sessao real.
+        if recebido_fresco_offset_s:
+            # E2E-3/3b isolam a idade da intent da guarda do proposal.
             _prep_real = sessao._prepare_reservation_quote_multi
 
             async def _prep_mono_fake(**kw):
-                handle, _recv_real = await _prep_real(**kw)
-                # recebido_fresco_offset_s > 0 "rejuvensce" o proposal SO
+                handle, recebido_fake = await _prep_real(**kw)
+                # recebido_fresco_offset_s > 0 "rejuvenesce" o proposal SO
                 # para a comparacao da guarda (E2E-3/3b: deixa o proposal
                 # fresco enquanto a intent envelhece de verdade pelo
                 # avanco do clock — created_ms e binding NAO sao
                 # tocados, entao o kernel valida normal no dispatch).
-                return handle, clock['t'] + recebido_fresco_offset_s
+                return handle, recebido_fake + recebido_fresco_offset_s
 
             sessao._prepare_reservation_quote_multi = _prep_mono_fake
         return sessao
-    kwargs=dict(session_factory=session_factory,llm_factory=lambda args: dry.FakeLlm(),calendar_factory=lambda:None,sleep=fake_sleep,sleep_e8=fake_sleep_e8,feed_pump=fake_pump,utc=lambda:clock['t'],now_ms=lambda:int(clock['t']*1000),feeds_factory=lambda:feeds,argv=['--aceite1-live-demo','--service','svc','--username','usr','--pin','DOT_TEST','--llm-service','lsvc','--llm-username','lusr','--db-path',str(tmp_path/'a.sqlite'),'--work-root',str(tmp_path/'work'),'--max-minutes','5',*extra_argv])
-    if monotonic_fake:
-        # E2E-2/2b/3/3b: monotonic INJETADO (parametro do run, default
-        # time.monotonic; NUNCA pinar runner.time.monotonic = time global).
-        kwargs['monotonic'] = lambda: clock['t']
+    kwargs=dict(session_factory=session_factory,llm_factory=lambda args: dry.FakeLlm(),calendar_factory=lambda:None,sleep=fake_sleep,sleep_e8=fake_sleep_e8,feed_pump=fake_pump,utc=lambda:clock['t'],monotonic=relogio.mono,now_ms=lambda:int(clock['t']*1000),feeds_factory=lambda:feeds,argv=['--aceite1-live-demo','--service','svc','--username','usr','--pin','DOT_TEST','--llm-service','lsvc','--llm-username','lusr','--db-path',str(tmp_path/'a.sqlite'),'--work-root',str(tmp_path/'work'),'--max-minutes','5',*extra_argv])
+    from engine.data import deriv_demo_readonly as readonly
+    fx._assert_mesmo_relogio(readonly, kwargs, relogio.mono)
     tasks=[asyncio.ensure_future(selective()),asyncio.ensure_future(broker())]
     try: code=await runner.run(**kwargs)
     finally:
@@ -227,7 +223,7 @@ def _llm_por_simbolo(monkeypatch, tabela, vistos):
 
 @pytest.mark.asyncio
 async def test_e2e_4_pares_pernas_disjuntas_3_compras_e_teto(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, relogio_fake):
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     vistos = []
     _llm_por_simbolo(monkeypatch, {'frxEURCHF': ('CALL', 0.95),
@@ -235,7 +231,7 @@ async def test_e2e_4_pares_pernas_disjuntas_3_compras_e_teto(
                                    'frxAUDCAD': ('CALL', 0.85),
                                    'frxNZDUSD': ('CALL', 0.80)}, vistos)
     code, buy_at, buys_req, out = await _run_multi(
-        tmp_path, monkeypatch, capsys, feeds=_feeds(SIMBOLOS4),
+        tmp_path, monkeypatch, capsys, relogio_fake, feeds=_feeds(SIMBOLOS4),
         rx_schedule=RX, bar_schedule=(),
         poc_overrides={804 + i: dict(status='open', is_sold=0)
                        for i in range(4)},
@@ -320,12 +316,12 @@ def _snapshot_created_ms(tmp_path, simbolo, caixa, erros):
     return _hook
 
 
-async def _run_guarda(tmp_path, monkeypatch, capsys, simbolos, llm, **kw):
+async def _run_guarda(tmp_path, monkeypatch, capsys, relogio, simbolos, llm, **kw):
     vistos = []
     _llm_por_simbolo(monkeypatch, llm, vistos)
     n = len(simbolos)
     code, buy_at, buys_req, out = await _run_multi(
-        tmp_path, monkeypatch, capsys, feeds=_feeds(simbolos),
+        tmp_path, monkeypatch, capsys, relogio, feeds=_feeds(simbolos),
         rx_schedule=RX, bar_schedule=(),
         poc_overrides={804 + i: dict(status='open', is_sold=0)
                        for i in range(n)},
@@ -333,7 +329,7 @@ async def _run_guarda(tmp_path, monkeypatch, capsys, simbolos, llm, **kw):
                     '--universo-forex-25', '--excluir-symbols',
                     _excl(simbolos)),
         stop_at_clock=E + 120, forex_extra=frozenset(simbolos),
-        avanca_nao_principal=False, monotonic_fake=True, **kw)
+        avanca_nao_principal=False, **kw)
     return code, buy_at, buys_req, out, vistos
 
 
@@ -351,7 +347,7 @@ def _assert_rota_demo_fake(buys_req, simbolos, diag):
 
 @pytest.mark.asyncio
 async def test_e2e2_guarda_proposal_velho_aborta_sem_buy(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, relogio_fake):
     """E2E-2 (#237 item 8): o buy do contrato 1 atrasa +2s; o contrato 2
     chega ao B com proposal de ~5.3s (> 4.0 estrito, ainda dentro da
     janela de dispatch de 5s) -> guarda proposal_velho: SEM buy do
@@ -359,7 +355,7 @@ async def test_e2e2_guarda_proposal_velho_aborta_sem_buy(
     rc esperado: 4 (stop do dono no fim da janela, como o cenario base)."""
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     code, buy_at, buys_req, out, vistos = await _run_guarda(
-        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2, avanca_no_buy_s=2.0)
+        tmp_path, monkeypatch, capsys, relogio_fake, SIMBOLOS2, LLM2, avanca_no_buy_s=2.0)
     diag = repr((set(vistos), len(buy_at), out))
     assert code == 4 and out['status'] == 'stopped_by_owner', diag
     assert len(buys_req) == 1, diag
@@ -384,13 +380,13 @@ async def test_e2e2_guarda_proposal_velho_aborta_sem_buy(
 
 @pytest.mark.asyncio
 async def test_e2e2b_borda_exata_4s_proposal_nao_dispara(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, relogio_fake):
     """E2E-2b: avanco calibrado para a idade do proposal do contrato 2
     fechar EXATAMENTE em 4.0s (base medida 3.348 + 0.652). O corte e >
     ESTRITO: 4.0 NAO dispara e o contrato 2 COMpra. rc esperado: 4."""
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     code, buy_at, buys_req, out, vistos = await _run_guarda(
-        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2, avanca_no_buy_s=0.652)
+        tmp_path, monkeypatch, capsys, relogio_fake, SIMBOLOS2, LLM2, avanca_no_buy_s=0.652)
     diag = repr((set(vistos), len(buy_at), out))
     assert code == 4 and out['status'] == 'stopped_by_owner', diag
     clog = _clog(tmp_path)
@@ -420,7 +416,7 @@ async def test_e2e2b_borda_exata_4s_proposal_nao_dispara(
 
 @pytest.mark.asyncio
 async def test_e2e2c_borda_4s_face_dispara_acima_do_jitter(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, relogio_fake):
     """E2E-2c (ordem 23:52): face DISPARA da borda 4.0 amostrada com
     offset +150ms ACIMA do jitter observado (91ms): o avanco calibrado
     0.652 + 0.150 = 0.802 pousa a idade do proposal do contrato 2 em
@@ -429,7 +425,7 @@ async def test_e2e2c_borda_4s_face_dispara_acima_do_jitter(
     HALT, zero intent aberta. rc esperado: 4."""
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     code, buy_at, buys_req, out, vistos = await _run_guarda(
-        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2, avanca_no_buy_s=0.802)
+        tmp_path, monkeypatch, capsys, relogio_fake, SIMBOLOS2, LLM2, avanca_no_buy_s=0.802)
     diag = repr((set(vistos), len(buy_at), out))
     assert code == 4 and out['status'] == 'stopped_by_owner', diag
     assert len(buys_req) == 1, diag
@@ -450,7 +446,7 @@ async def test_e2e2c_borda_4s_face_dispara_acima_do_jitter(
 
 @pytest.mark.asyncio
 async def test_e2e3_guarda_intent_velha_aborta_sem_buy(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, relogio_fake):
     """E2E-3: o clock avanca +2s no buy do contrato 1 (a intent do
     contrato 2 envelhece de verdade para ~2.5s; o proposal e'
     rejuvenescido em 1.5s SO na comparacao da guarda, ficando ~3.85s
@@ -459,7 +455,7 @@ async def test_e2e3_guarda_intent_velha_aborta_sem_buy(
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     snap, erros = [], []
     code, buy_at, buys_req, out, vistos = await _run_guarda(
-        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2,
+        tmp_path, monkeypatch, capsys, relogio_fake, SIMBOLOS2, LLM2,
         avanca_no_buy_s=2.0, recebido_fresco_offset_s=1.5,
         on_buy=_snapshot_created_ms(tmp_path, 'frxGBPJPY', snap, erros),
         on_buy_erros=erros)
@@ -490,7 +486,7 @@ async def test_e2e3_guarda_intent_velha_aborta_sem_buy(
 
 @pytest.mark.asyncio
 async def test_e2e3b_borda_exata_1_8s_intent_nao_dispara(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, relogio_fake):
     """E2E-3b: avanco calibrado (base medida 0.502 + 1.298) para a idade
     da intent do contrato 2 pousar na regiao de 1.8s, com o proposal
     rejuvenescido 1.5s SO na guarda (< 4.0). O corte e > ESTRITO: a
@@ -500,7 +496,7 @@ async def test_e2e3b_borda_exata_1_8s_intent_nao_dispara(
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     snap, erros = [], []
     code, buy_at, buys_req, out, vistos = await _run_guarda(
-        tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2,
+        tmp_path, monkeypatch, capsys, relogio_fake, SIMBOLOS2, LLM2,
         avanca_no_buy_s=1.298, recebido_fresco_offset_s=1.5,
         on_buy=_snapshot_created_ms(tmp_path, 'frxGBPJPY', snap, erros),
         on_buy_erros=erros)
@@ -532,7 +528,7 @@ async def test_e2e3b_borda_exata_1_8s_intent_nao_dispara(
 
 @pytest.mark.asyncio
 async def test_e2e4_recusa_api_aborta_resto_da_borda(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, relogio_fake):
     """E2E-4: o BUY do contrato 1 volta ERRO DA API (frame msg_type buy
     com error.codigo 'InvalidtoBuy', como _roda_com_buy_erro do hotfix5).
     APROVADO SE: so 1 buy no fio; contratos 2 e 3 (reservados, nao
@@ -545,7 +541,7 @@ async def test_e2e4_recusa_api_aborta_resto_da_borda(
     registrado, nao inventado."""
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     code, buy_at, buys_req, out, vistos = await _run_guarda(
-        tmp_path, monkeypatch, capsys, SIMBOLOS3, LLM3,
+        tmp_path, monkeypatch, capsys, relogio_fake, SIMBOLOS3, LLM3,
         buy_erro_codigo='InvalidtoBuy')
     diag = repr((set(vistos), len(buy_at), out))
     # rc TRAVADO NO COMPORTAMENTO ATUAL do caminho MULTI: 4
@@ -576,7 +572,7 @@ async def test_e2e4_recusa_api_aborta_resto_da_borda(
 
 
 @pytest.mark.asyncio
-async def test_e2e_entrada_nao_espera_reflexao_noturna(tmp_path, monkeypatch, capsys):
+async def test_e2e_entrada_nao_espera_reflexao_noturna(tmp_path, monkeypatch, capsys, relogio_fake):
     from contextlib import closing
     from datetime import datetime, timezone
     from threading import Event
@@ -607,7 +603,7 @@ async def test_e2e_entrada_nao_espera_reflexao_noturna(tmp_path, monkeypatch, ca
     try:
         assert await asyncio.to_thread(started.wait, 3)
         code, buy_at, buys_req, out, _ = await asyncio.wait_for(
-            _run_guarda(tmp_path, monkeypatch, capsys, SIMBOLOS2, LLM2,
+            _run_guarda(tmp_path, monkeypatch, capsys, relogio_fake, SIMBOLOS2, LLM2,
                         on_buy=lambda req: compras_durante_reflexao.append(
                             started.is_set() and not release.is_set() and not job.done())),
             timeout=85)
