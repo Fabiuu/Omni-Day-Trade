@@ -474,7 +474,7 @@ _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
                                 'limite_perda_sessao_usd_pendente',
                                 'real_ativo', 'rede', 'rede_desde', 'halt_details',
                                 'cerebro_versao', 'cerebro_prova',
-                                'cerebro_troca')
+                                'cerebro_troca', 'licoes')
 
 
 def _exposicao_moeda(db_path):
@@ -639,6 +639,7 @@ def _desempenho_cache(work_root, agora):
 # (ultima_troca omitida sem historico). Nunca inventa versao nem prova.
 # Cache de 60 s como os demais.
 _CEREBRO_CACHE = {}
+_LICOES_TETO = 20
 
 
 def _cerebro_nocturno_cache(work_root, agora):
@@ -670,6 +671,61 @@ def _cerebro_nocturno_cache(work_root, agora):
         pub = {}
     _CEREBRO_CACHE[chave] = (agora, pub)
     return pub
+
+
+def _licoes(db_path):
+    """Ciclo noturno (#340 motor / PR 3 do painel): licoes da reflexao
+    noturna no status do relay. Fonte: tabela nightly_lessons do ledger
+    (a MESMA base do motor), na operacao mais recente com licoes,
+    exportada por memory_runtime._export_nightly_lessons — a MESMA
+    validacao estrita da #340 (11 papeis, allowlist fixa de textos de
+    reflexao, data de criacao UTC inteira). O relay NAO confia no
+    painel para cortar: re-ordena por data desc com desempate
+    deterministico, deduplica por agente+data+texto e corta em 20 aqui.
+    O bloco e reescrito inteiro a cada ciclo: SEM cache — recomputado
+    da base em todo montar_status — e publicado como null quando vazio,
+    porque o upsert merge do PostgREST so atualiza as colunas enviadas:
+    chave omitida deixaria o bloco ANTERIOR persistido (stale); o null
+    apaga e o painel fica oculto (validarLicoes(null) = null).
+    Falha de leitura = None com fallback contado em /saude. Nunca
+    inventa licao."""
+    out = None
+    try:
+        if db_path:
+            from types import SimpleNamespace
+            from engine.agents.memory_runtime import _export_nightly_lessons
+            from scripts.acerto_direcional import _ro
+            conn = _ro(str(db_path))
+            try:
+                row = conn.execute(
+                    "SELECT trade_id FROM nightly_lessons "
+                    "WHERE typeof(created_ts) = 'integer' "
+                    "ORDER BY created_ts DESC, lesson_id ASC LIMIT 1"
+                ).fetchone()
+                if row is not None:
+                    bruto = _export_nightly_lessons(
+                        SimpleNamespace(conn=conn), row[0])
+                    vistos = set()
+                    dedup = []
+                    for item in bruto:
+                        chave_item = (item['agente'], item['data'],
+                                      item['texto'])
+                        if chave_item in vistos:
+                            continue
+                        vistos.add(chave_item)
+                        dedup.append(item)
+                    dedup.sort(key=lambda i: (-i['data'], i['agente'],
+                                              i['texto']))
+                    if dedup:
+                        out = dedup[:_LICOES_TETO]
+            finally:
+                conn.close()
+            if out is not None:
+                out = json.loads(json.dumps(out, allow_nan=False))
+    except Exception as _e:
+        _conta_fallback('licoes_relay', _e)
+        out = None
+    return out
 
 
 def _calibracao_estabilidade_cache(work_root, agora):
@@ -1070,6 +1126,14 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # (ultima_troca omitida sem historico, troca nunca null). Nunca
     # inventa numero.
     _status.update(_cerebro)
+    # Ciclo noturno (#340 motor / PR 3 do painel): chave ADITIVA
+    # licoes, SEMPRE presente: lista valida ou null. O null apaga o
+    # bloco do ciclo anterior no upsert merge (chave omitida deixaria
+    # stale persistido) e o painel fica oculto — fail-closed sem
+    # inventar licao. Bloco reescrito inteiro a cada ciclo, ordenado
+    # por data desc, dedupado por agente+data+texto e cortado em 20
+    # AQUI no relay — nao confia no painel para cortar.
+    _status['licoes'] = _licoes(db_path)
     if warming_up:
         _status['warming_up'] = warming_up
     if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:
