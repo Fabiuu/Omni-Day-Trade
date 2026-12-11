@@ -70,6 +70,11 @@ def _modulos_esperados(install_dir: Path):
     try:
         linhas = arq.read_text(encoding='utf-8').splitlines()
     except OSError:
+        # Sem lista: so aceito em checkout de DEV. No payload
+        # INSTALADO (COMMIT na raiz do install_dir) a lista ausente
+        # e payload incompleto por si so — falha clara, nao no-op.
+        if (install_dir / 'COMMIT').exists():
+            raise PayloadIncompleto('PACOTES_ESPERADOS.txt')
         return []  # checkout de dev / sem payload: nada a conferir
     return [l.strip() for l in linhas
             if l.strip() and not l.startswith('#')]

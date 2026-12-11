@@ -14,12 +14,15 @@ import pytest
 import engine.application.omni_app_bootstrap as boot
 
 
-def _install(tmp_path, modulos, presentes=()):
+def _install(tmp_path, modulos, presentes=(), empacotado=False):
     app = tmp_path / 'app'
     app.mkdir(parents=True)
     if modulos is not None:
         (app / 'PACOTES_ESPERADOS.txt').write_text(
             '\n'.join(modulos) + '\n', encoding='utf-8')
+    if empacotado:
+        # payload instalado carrega COMMIT na raiz do install_dir
+        (tmp_path / 'COMMIT').write_text('a' * 40, encoding='utf-8')
     for m in presentes:
         (app / m).mkdir(parents=True)
     return tmp_path
@@ -29,6 +32,14 @@ def test_sem_lista_nao_confere_nada(tmp_path):
     _install(tmp_path, None)
     assert boot._modulos_esperados(tmp_path) == []
     boot._confere_modulos_payload(tmp_path)  # nao levanta
+
+
+def test_empacotado_sem_lista_falha_claro(tmp_path):
+    # payload INSTALADO sem a lista e por si so payload incompleto:
+    # falha clara no boot, nao no-op de dev.
+    _install(tmp_path, None, presentes=['engine'], empacotado=True)
+    with pytest.raises(boot.PayloadIncompleto, match='PACOTES_ESPERADOS'):
+        boot._confere_modulos_payload(tmp_path)
 
 
 def test_payload_completo_passa(tmp_path):

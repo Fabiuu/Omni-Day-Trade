@@ -91,7 +91,13 @@ Write-Output ('PAYLOAD_PACOTES: ' + ($copiar -join ', '))
 foreach($p in $copiar){
  robocopy (Join-Path $RepoDir $p) (Join-Path $appDir $p) /E /NFL /NDL /NJH /NJS /XD __pycache__ .git | Out-Null
 }
-# Lista do que FOI copiado: o bootstrap do app instalado confere
+# Verificacao POS-copia: robocopy tolera falha silenciosa, entao o
+# manifesto NAO pode confiar na lista planejada — confere no disco.
+# Faltando qualquer pacote, o BUILD falha aqui com os NOMES, muito
+# antes de o payload virar instalador e chegar quebrado ao alvo.
+$naoCopiados=@($copiar | Where-Object { -not (Test-Path (Join-Path $appDir $_)) })
+if($naoCopiados.Count -gt 0){ throw ('PAYLOAD_INCOMPLETO: nao copiados: ' + ($naoCopiados -join ', ')) }
+# Lista VERIFICADA no disco: o bootstrap do app instalado confere
 # (preflight fail-closed, #347). Faltando qualquer pacote, o app
 # NAO sobe e reporta os nomes, em vez de instalar quebrado.
 [IO.File]::WriteAllText((Join-Path $appDir 'PACOTES_ESPERADOS.txt'),((@($sementes)+@($derivados.Keys) | Sort-Object) -join "`n") + "`n",(New-Object Text.UTF8Encoding($false)))
