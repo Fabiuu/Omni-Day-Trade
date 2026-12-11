@@ -21,27 +21,30 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p prova-290
-          codigo=7421569016644ad9d28deb64cc67835b793798e6
-          git rev-parse HEAD "$codigo" > prova-290/commits.txt
+          cd "$GITHUB_WORKSPACE"
+          prova="$RUNNER_TEMP/prova-290"
+          mkdir -p "$prova"
+          codigo=637c090e89af566ffda3d4b1eca680177ad24513
+          git rev-parse HEAD "$codigo" > "$prova/commits.txt"
           git diff --exit-code "$codigo" HEAD -- . ':(exclude).github/workflows/prova-290-temporaria.yml'
           export PYTEST_BLOCK_EXTERNAL_SOCKET=1
           f=tests/test_update1_item16_hook_runner.py
           opts=(-v -p no:cacheprovider -o addopts=)
-          python -m pytest --collect-only -q -p no:randomly -o addopts= "$f" > prova-290/coleta.txt
-          mapfile -t invertida < <(grep '^tests/test_update1_item16_hook_runner.py::' prova-290/coleta.txt | tac)
+          python -m pytest --collect-only -q -p no:randomly -o addopts= "$f" > "$prova/coleta.txt"
+          mapfile -t invertida < <(grep '^tests/test_update1_item16_hook_runner.py::' "$prova/coleta.txt" | tac)
           test "${#invertida[@]}" -eq 10
           rc=0
-          python -m pytest "${opts[@]}" -p no:randomly --junitxml=prova-290/normal.xml "$f" 2>&1 | tee prova-290/normal.log || rc=1
-          python -m pytest "${opts[@]}" -p no:randomly --junitxml=prova-290/invertida.xml "${invertida[@]}" 2>&1 | tee prova-290/invertida.log || rc=1
-          python -m pytest "${opts[@]}" -p randomly --randomly-seed=290 --junitxml=prova-290/randomly.xml "$f" 2>&1 | tee prova-290/randomly.log || rc=1
-          python - <<'PY'
+          python -m pytest "${opts[@]}" -p no:randomly --junitxml="$prova/normal.xml" "$f" 2>&1 | tee "$prova/normal.log" || rc=1
+          python -m pytest "${opts[@]}" -p no:randomly --junitxml="$prova/invertida.xml" "${invertida[@]}" 2>&1 | tee "$prova/invertida.log" || rc=1
+          python -m pytest "${opts[@]}" -p randomly --randomly-seed=290 --junitxml="$prova/randomly.xml" "$f" 2>&1 | tee "$prova/randomly.log" || rc=1
+          python - "$prova" <<'PY'
           from pathlib import Path
+          import sys
           from xml.etree import ElementTree as E
           nomes = ('normal', 'invertida', 'randomly')
           ordens = []
           for nome in nomes:
-              p = Path('prova-290') / f'{nome}.xml'
+              p = Path(sys.argv[1]) / f'{nome}.xml'
               ts = E.parse(p).getroot().find('testsuite')
               counts = tuple(int(ts.attrib[k]) for k in ('tests','failures','errors','skipped'))
               print(nome, counts)
@@ -56,6 +59,6 @@ jobs:
         if: always()
         with:
           name: prova-item16-290
-          path: prova-290/
+          path: ${{ runner.temp }}/prova-290/
           if-no-files-found: error
           retention-days: 7
