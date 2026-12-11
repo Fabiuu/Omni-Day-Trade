@@ -1,9 +1,14 @@
+import io
 import json
+import sys
+import time
+import urllib.request
 import sqlite3
 from datetime import datetime
 
 import pytest
 
+from scripts.evidencia_harness import segmento_demo_windows as segmento
 from scripts.evidencia_harness.segmento_demo_windows import (
     checkpoint, janela, le_totais, valida_checkpoint,
 )
@@ -75,3 +80,70 @@ async def test_preflight_virtual_fecha_sessao_sem_buy_e_recusa_real():
         with pytest.raises(ValueError, match='sessao_virtual_nao_verificada'):
             await verifica_demo_virtual(sessao)
         assert sessao.eventos == ['connect', 'close']
+
+
+@pytest.fixture
+def job_windows_sem_rede(tmp_path, monkeypatch, capsys):
+    from engine.data import deriv_demo_readonly
+    from tests.test_deriv_new_demo_readonly import Harness, PIN
+
+    build = 'c' * 40
+    (tmp_path / 'COMMIT').write_text(build)
+    inicio = '2026-12-14T13:00:00Z'
+    monkeypatch.setattr(time, 'time', lambda: datetime.fromisoformat(inicio).timestamp())
+    token_fixture = 'pat_' + 'a' * 64
+    monkeypatch.setenv('OMNI_VALIDACAO_AMBIENTE', 'demo')
+    monkeypatch.setenv('ODT_CI_DEMO_TOKEN', token_fixture)
+    monkeypatch.setattr(sys, 'argv', ['segmento_demo_windows.py', '--install',
+                        str(tmp_path), '--build', build, '--janela', inicio,
+                        '--parte', 'A', '--ensaio'])
+    monkeypatch.setattr(sys, 'path', list(sys.path))
+    harness = Harness()
+    session_cls = deriv_demo_readonly.DemoReadOnlySession
+    criadas = []
+
+    def sessao(**kwargs):
+        criadas.append(kwargs['expected_environment'])
+        return session_cls(http_factory=harness.http, socket_factory=harness.socket,
+                           **kwargs)
+
+    monkeypatch.setattr(deriv_demo_readonly, 'DemoReadOnlySession', sessao)
+
+    def verifica_abortou():
+        assert segmento.main() == 1
+        saida = capsys.readouterr()
+        assert saida.err == 'tipo_conta=nao_confirmado decisao_guarda=abortar\n'
+        assert not saida.out
+        assert token_fixture not in saida.err and PIN not in saida.err
+        assert harness.opened == 0 and not harness.sockets
+        assert all(method == 'GET' for method, _ in harness.rest)
+        assert not (tmp_path / 'data' / 'omni.db').exists()
+
+    return harness, PIN, criadas, verifica_abortou
+
+
+def test_job_windows_aborta_authorize_nao_virtual_sem_ordem(monkeypatch, job_windows_sem_rede):
+    harness, pin, sessoes, verifica_abortou = job_windows_sem_rede
+    # A leitura inicial tem uma conta virtual com pin valido. A segunda
+    # checagem de autorizacao, na propria sessao, devolve o mesmo pin REAL.
+    monkeypatch.setattr(urllib.request, 'urlopen', lambda *a, **kw: io.BytesIO(
+        json.dumps({'data': [{'account_id': pin, 'account_type': 'demo',
+                             'currency': 'USD', 'status': 'active'}]}).encode()))
+    harness.accounts['data'][0]['account_type'] = 'real'
+    verifica_abortou()
+    assert sessoes == ['demo']
+    assert len(harness.rest) == 1
+
+
+def test_job_windows_aborta_authorize_timeout_sem_ordem(monkeypatch, job_windows_sem_rede):
+    harness, _pin, sessoes, verifica_abortou = job_windows_sem_rede
+    chamadas = []
+
+    def timeout(req, *, timeout):
+        chamadas.append((req.get_method(), timeout))
+        raise TimeoutError('synthetic timeout')
+
+    monkeypatch.setattr(urllib.request, 'urlopen', timeout)
+    verifica_abortou()
+    assert len(chamadas) == 1 and chamadas[0][0] == 'GET'
+    assert sessoes == [] and harness.rest == []
