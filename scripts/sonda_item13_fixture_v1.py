@@ -9,7 +9,8 @@ import asyncio
 import inspect
 import json
 from collections import defaultdict
-from time import monotonic, monotonic_ns
+from time import monotonic, monotonic_ns, time
+from types import SimpleNamespace
 
 from engine.application.borda_fases import BordaFases
 from scripts.sonda_item13_v1 import Envio, Espera
@@ -43,8 +44,8 @@ def _harness_janela_real(fixture, real_windows):
             return self.inicio is not None and not self.fim
 
     fonte = inspect.getsource(fixture._run_multi)
+    pinado = 'relogio' in inspect.signature(fixture._run_multi).parameters
     marcadores = {
-        "clock = {'t': clock_start}": 'clock = RelogioBorda(t=clock_start)',
         'async def fake_sleep(d):': (
             'async def fake_sleep(d):\n        if clock.ativo():\n'
             '            await asyncio.sleep(min(.010, max(d,.001)))\n'
@@ -53,13 +54,15 @@ def _harness_janela_real(fixture, real_windows):
             'async def fake_sleep_e8(d):\n        if clock.ativo():\n'
             '            await fake_sleep(d)\n            return'),
     }
+    if not pinado:
+        marcadores["clock = {'t': clock_start}"] = 'clock = RelogioBorda(t=clock_start)'
     for marcador, troca in marcadores.items():
         if fonte.count(marcador) != 1:
             raise RuntimeError('fixture mudou, revise a instrumentacao')
         fonte = fonte.replace(marcador, troca)
     namespace = dict(fixture._run_multi.__globals__, RelogioBorda=RelogioBorda)
     exec(compile(fonte, '<fixture_local_janela_real>', 'exec'), namespace)
-    return namespace['_run_multi']
+    return namespace['_run_multi'], RelogioBorda, pinado
 
 
 async def medir_episodio(fixture, tmp_path, monkeypatch, capsys,
@@ -77,7 +80,7 @@ async def medir_episodio(fixture, tmp_path, monkeypatch, capsys,
     esperas = defaultdict(list)
     em_b = set()
     envios, janelas = [], []
-    harness = _harness_janela_real(fixture, janelas)
+    harness, tipo_relogio, pinado = _harness_janela_real(fixture, janelas)
 
     def persist(*args, **kwargs):
         carimbo = monotonic_ns()
@@ -141,8 +144,21 @@ async def medir_episodio(fixture, tmp_path, monkeypatch, capsys,
     monkeypatch.setattr(BordaFases, '_espera_relogio', aguardar_relogio)
     monkeypatch.setattr(BordaFases, 'b_inicio', marcar_b)
     monkeypatch.setattr(fixture.dry.Wire, 'write', registrar)
-    await fixture.test_e2e_4_pares_pernas_disjuntas_3_compras_e_teto(
-        tmp_path, monkeypatch, capsys)
+    caso = fixture.test_e2e_4_pares_pernas_disjuntas_3_compras_e_teto
+    if pinado:
+        from engine.data import deriv_demo_readonly
+
+        clock = tipo_relogio()
+
+        def mono():
+            return clock['t']
+
+        monkeypatch.setattr(deriv_demo_readonly, 'time',
+                            SimpleNamespace(monotonic=mono, time=time))
+        await caso(tmp_path, monkeypatch, capsys,
+                   SimpleNamespace(clock=clock, mono=mono))
+    else:
+        await caso(tmp_path, monkeypatch, capsys)
     rows = [json.loads(line) for line in
             (tmp_path / 'work' / 'cycle-log.jsonl').read_text().splitlines()]
     late = ('tardio', 'atraso', 'sem_margem_envio', 'corte_dispatch',
