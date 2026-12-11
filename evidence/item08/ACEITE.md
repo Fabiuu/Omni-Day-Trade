@@ -25,3 +25,18 @@ Os oito cenários do arquivo E2E pesado não foram somados aos 25; o arquivo foi
 ## Validação integrada em DEMO ainda pendente
 
 No PC de operação, após autorização para o ensaio, conferir no log do runner a ordem das fases e os horários em uma borda com múltiplos pares. Quando houver casos observáveis, reconciliar reservas e despachos com intents e recibos confirmados, verificar o limite de exposições e documentar se uma recusa encerrou o restante da borda sem envio adicional ou intent pendente. Não provocar recusa ou executar ordens só para completar este documento. Se algum cenário não ocorrer, marque-o como não observado, sem aprovar por analogia com a fixture. A operação e a autorização de conta REAL ficam fora deste aceite.
+
+## Cadência sem votos no perfil DEMO 96
+
+Recorte offline em `8976dec4c8afb68eae873e7f793db18b0abff052`, que contém a main `35990f991223f64daf4d75fc0b7e1eaf6a6e303f`. Broker, mercado, relógio e votos simulados, sem rede. Python 3.13.18 e websockets 17.4. Resultado: 11 testes passaram, zero falhas, erros ou skips, EXIT 0. Arquivos do recorte: `tests/test_item8_demo_cadencia.py` e `tests/test_v22x37zz17_no_quorum_sem_voto.py`. JUnit local SHA-256: `7bec09cba07bae50c143ace49e7cc3226fdbe66685260713a0e2c6409f1d7c59`.
+
+| Borda simulada | Resultado observado |
+| --- | --- |
+| E | EURUSD votado cumpriu a janela; nenhuma compra sem votos adicional. |
+| E+900 | EURUSD seguia ocupado. GBPUSD, próximo elegível no ranking da fixture, comprou sem quórum. |
+| E+1800 | Exposição no teto no início; liberou antes do prazo da reserva. EURUSD comprou sem votos, sem aplicar piso de confiança. |
+| E+2700 | Exposição permaneceu no teto. Motivos `exposicao_maxima_2` e `sem_reserva_valida_demo96` registrados, sem nova ordem. |
+
+`test_cadencia_demo_quatro_bordas_sem_furar_teto` conferiu três envios no transporte simulado, exatamente nas três bordas elegíveis. `test_cadencia_demo_todos_ocupados_pula_e_retorna_na_borda_seguinte` provou o skip quando todos os pares elegíveis estavam ocupados e a retomada na borda seguinte após liberar um par. `test_sem_voto_escolhe_proximo_par_ranqueado_livre` verifica a seleção quando o melhor par está ocupado; `test_reavalia_vaga_no_tick_mas_nao_reserva_depois_de_e` cobre a reavaliação antes do prazo e o skip quando a vaga só abriria tarde demais.
+
+Não há reserva depois de E nem despacho fora de E+0 a E+5s. Teto de três do plano multipar, limite de exposição, par ocupado, HALT e bloqueio de conta REAL nesta rota permanecem vigentes. Este recorte não substitui o JUnit oficial da PR nem o ensaio DEMO integrado e não demonstra execução em corretora.
