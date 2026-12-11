@@ -27,7 +27,7 @@ for ordem in normal inversa; do
       --proc /proc --dev /dev --clearenv --setenv PATH /usr/bin:/bin \
       --setenv HOME "$out" --setenv TMPDIR "$out" \
       --setenv PYTHONDONTWRITEBYTECODE 1 --setenv PYTEST_BLOCK_EXTERNAL_SOCKET 1 \
-      --setenv ODT_SONDA_ITEM13_SAIDA "$out" --chdir "$root" \
+      --setenv SONDA_ITEM13_SAIDA "$out" --chdir "$root" \
       "$py" -m pytest -q -p no:randomly -p no:cacheprovider \
       --basetemp "$out/pytest-$ep" --junitxml "$out/episodio-$ep.xml" \
       "scripts/rodar_sonda_item13_v1.py::test_serie_item13_v1[$n]" \

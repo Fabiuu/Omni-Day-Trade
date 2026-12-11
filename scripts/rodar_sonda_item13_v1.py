@@ -17,7 +17,7 @@ async def test_serie_item13_v1(episodio, tmp_path, monkeypatch, capsys):
     # Executar com namespace sem rede e ambiente limpo (ver roteiro).
     from tests import test_item8_e2e_pesado as fixture
 
-    out = Path(os.environ['ODT_SONDA_ITEM13_SAIDA']).resolve(strict=True)
+    out = Path(os.environ['SONDA_ITEM13_SAIDA']).resolve(strict=True)
     root = Path(__file__).resolve().parents[1]
     if out == root or out.is_relative_to(root):
         raise ValueError('a medicao grava fora do checkout')
