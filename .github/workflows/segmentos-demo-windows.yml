@@ -62,11 +62,8 @@ jobs:
           set -euo pipefail
           [[ "$GITHUB_REF" == refs/heads/main && "$OMNI_VALIDACAO_AMBIENTE" == demo ]]
           [[ "$JANELA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:(00|15|30|45):00Z$ ]]
-          if [[ "$PARTE" == B ]]; then
-            [[ "$ENSAIO" == false && "$CHECKPOINT_RUN" =~ ^[1-9][0-9]+$ && "$CHECKPOINT_SHA" =~ ^[0-9a-f]{64}$ ]]
-          else
-            [[ "$PARTE" == A && -z "$CHECKPOINT_RUN" && -z "$CHECKPOINT_SHA" ]]
-          fi
+          # Bloqueia A/B longos antes de tocar o runner Windows.
+          [[ "$PARTE" == A && "$ENSAIO" == true && -z "$CHECKPOINT_RUN" && -z "$CHECKPOINT_SHA" ]]
       - name: validate source of the exact installer artifact
         id: verificar
         env:
@@ -144,47 +141,15 @@ jobs:
           } finally { Pop-Location }
           'INSTALL_OK bootstrap=OK modo=smoke_sem_credenciais' >> $env:GITHUB_STEP_SUMMARY
 
-      - name: retrieve the sanitized checkpoint for B
-        if: inputs.parte == 'B'
+      - name: verify virtual account and DEMO WebSocket without orders
         env:
-          GH_TOKEN: ${{ github.token }}
-          CHECKPOINT_RUN: ${{ inputs.checkpoint_a_run_id }}
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ($env:CHECKPOINT_RUN -cnotmatch '^[1-9][0-9]+$') { throw 'ID invalido' }
-          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CHECKPOINT_RUN" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or $run.path -cne '.github/workflows/segmentos-demo-windows.yml' -or $run.event -cne 'workflow_dispatch' -or $run.head_branch -cne 'main' -or $run.head_sha -cne $env:GITHUB_SHA -or $run.conclusion -cne 'success') { throw 'Origem do checkpoint invalida' }
-          gh run download $env:CHECKPOINT_RUN --repo $env:GITHUB_REPOSITORY --name demo-checkpoint-A --dir "$env:RUNNER_TEMP\odt-checkpoint-a"
-          if ($LASTEXITCODE -ne 0) { throw 'Checkpoint indisponivel' }
-
-      - name: run installed DEMO launcher and emit sanitized checkpoint
-        env:
-          ODT_CI_DEMO_TOKEN: ${{ secrets.OMNI_DEMO_ONLY_TOKEN }}
-          ODT_CI_LLM_FREE: ${{ secrets.OMNI_NVIDIA_FREE_KEY }}
+          ODT_CI_DEMO_TOKEN: ${{ secrets.OMNI_DEMO_READONLY_TOKEN }}
           BUILD: ${{ needs.preflight.outputs.installer_commit }}
-          EXE_SHA: ${{ needs.preflight.outputs.exe_sha }}
           JANELA: ${{ inputs.janela_utc }}
-          PARTE: ${{ inputs.parte }}
-          ENSAIO: ${{ inputs.ensaio_curto }}
-          CHECKPOINT_SHA: ${{ inputs.checkpoint_a_sha256 }}
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $d = 'C:\Omni Teste Com Espaço AcentoÇÃO'
-          $out = Join-Path $env:GITHUB_WORKSPACE "evidence\checkpoint-$env:PARTE"
-          $params = @('--install', $d, '--out', $out, '--build', $env:BUILD, '--exe-sha', $env:EXE_SHA, '--janela', $env:JANELA, '--parte', $env:PARTE)
-          if ($env:ENSAIO -ceq 'true') { $params += '--ensaio' }
-          if ($env:PARTE -ceq 'B') { $params += @('--anterior', "$env:RUNNER_TEMP\odt-checkpoint-a\checkpoint.json", '--hash-anterior', $env:CHECKPOINT_SHA) }
-          # Logs do launcher podem incluir identificadores: nao ecoar nem subir.
-          & "$d\python\python.exe" scripts/evidencia_harness/segmento_demo_windows.py @params *> "$env:RUNNER_TEMP\segmento-local.log"
-          if ($LASTEXITCODE -ne 0) { throw 'Segmento DEMO nao concluiu; nenhum estado publicado' }
-          $hash = (Get-FileHash -LiteralPath (Join-Path $out 'checkpoint.json') -Algorithm SHA256).Hash.ToLowerInvariant()
-          "CHECKPOINT_SHA256=$hash" >> $env:GITHUB_STEP_SUMMARY
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: demo-checkpoint-${{ inputs.parte }}
-          path: evidence/checkpoint-${{ inputs.parte }}/checkpoint.json
-          if-no-files-found: error
-          retention-days: 7
+          & "$d\python\python.exe" scripts/evidencia_harness/segmento_demo_windows.py --install $d --build $env:BUILD --janela $env:JANELA --parte A --ensaio *> "$env:RUNNER_TEMP\preflight-demo-local.log"
+          if ($LASTEXITCODE -ne 0) { throw 'Preflight DEMO falhou; nenhuma ordem ou estado publicado' }
+          'DEMO_READONLY_PREFLIGHT_OK: sem ordem' >> $env:GITHUB_STEP_SUMMARY

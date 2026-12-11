@@ -46,3 +46,32 @@ def test_totais_nao_publica_ids_e_falha_com_intent_pendente(tmp_path):
         conn.execute("INSERT INTO order_intents VALUES ('unknown', 999)")
     with pytest.raises(ValueError, match='intent_nao_terminal'):
         le_totais(p)
+
+
+@pytest.mark.asyncio
+async def test_preflight_virtual_fecha_sessao_sem_buy_e_recusa_real():
+    from scripts.evidencia_harness.segmento_demo_windows import verifica_demo_virtual
+
+    class Sessao:
+        def __init__(self, **auth):
+            self.auth = auth
+            self.eventos = []
+
+        async def connect_and_verify(self):
+            self.eventos.append('connect')
+            return self.auth
+
+        async def close(self):
+            self.eventos.append('close')
+
+    demo = Sessao(environment='demo', account_type='demo', verified=True, can_buy=False)
+    await verifica_demo_virtual(demo)
+    assert demo.eventos == ['connect', 'close']
+    for auth in (dict(environment='demo', account_type='real', verified=True, can_buy=False),
+                 dict(environment='real', account_type='demo', verified=True, can_buy=False),
+                 dict(environment='demo', account_type='demo', verified=False, can_buy=False),
+                 dict(environment='demo', account_type='demo', verified=True, can_buy=True)):
+        sessao = Sessao(**auth)
+        with pytest.raises(ValueError, match='sessao_virtual_nao_verificada'):
+            await verifica_demo_virtual(sessao)
+        assert sessao.eventos == ['connect', 'close']
