@@ -29,7 +29,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CFG_USERNAME | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py | 4 | (sem nota) | (sem nota) |
 | ODT_CICLO_PRESO | `1` | engine/ops/ciclo_preso.py, scripts/aceite_1_live_demo.py +1 | 2 | (sem nota) | (sem nota) |
 | ODT_CICLO_PRESO_LIMITE_S | - | engine/ops/ciclo_preso.py | 1 | (sem nota) | (sem nota) |
-| ODT_CI_DEMO_TOKEN | - | scripts/evidencia_harness/segmento_demo_windows.py | 0 | (sem nota) | (sem nota) |
+| ODT_CI_DEMO_TOKEN | - | scripts/evidencia_harness/segmento_demo_windows.py | 1 | (sem nota) | (sem nota) |
 | ODT_COBERTURA_JANELA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_COLETA_ROOT | - | engine/ops/coleta_publica_deriv.py, engine/ops/coleta_universo.py | 0 | (sem nota) | (sem nota) |
 | ODT_COLETA_UNIVERSO | - | engine/ops/coleta_universo.py, scripts/coletor_universo_launch.py | 1 | (sem nota) | (sem nota) |

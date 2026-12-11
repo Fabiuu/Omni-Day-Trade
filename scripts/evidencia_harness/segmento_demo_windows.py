@@ -54,10 +54,16 @@ def le_totais(db):
         return totais
 
 
+class ContaNaoVirtual(ValueError):
+    pass
+
+
 async def verifica_demo_virtual(session):
     """Reusa a sessao sem BUY: valida o tipo na API, OTP e socket DEMO."""
     try:
         auth = await session.connect_and_verify()
+        if auth.get('account_type') == 'real':
+            raise ContaNaoVirtual('sessao_virtual_nao_verificada')
         if (auth.get('environment') != 'demo' or auth.get('account_type') != 'demo'
                 or auth.get('verified') is not True or auth.get('can_buy') is not False):
             raise ValueError('sessao_virtual_nao_verificada')
@@ -94,7 +100,6 @@ def run(args):
     )))
     # Nao chama o launcher com possibilidade de BUY nem publica checkpoint
     # de segmento. O caminho de credencial para ordens exige outra decisao.
-    print('DEMO_READONLY_PREFLIGHT_OK')
 
 
 def main():
@@ -107,10 +112,15 @@ def main():
     args = p.parse_args()
     try:
         run(args)
-    except Exception as exc:
-        # Nunca ecoa mensagens de excecao, que podem conter dados da conta.
-        print(f'SEGMENTO_DEMO_FALHOU: {type(exc).__name__}', file=sys.stderr)
+    except ContaNaoVirtual:
+        print('tipo_conta=nao_virtual decisao_guarda=abortar', file=sys.stderr)
         return 1
+    except Exception:
+        # Sem classificacao conclusiva, nao inferir tipo a partir de erro,
+        # prefixo, identificador da conta ou mensagem do provedor.
+        print('tipo_conta=nao_confirmado decisao_guarda=abortar', file=sys.stderr)
+        return 1
+    print('tipo_conta=virtual decisao_guarda=permitir_preflight_sem_ordens')
     return 0
 
 
