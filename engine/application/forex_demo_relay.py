@@ -472,7 +472,9 @@ _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
                                 'limite_perda_diaria_usd_pendente',
                                 'limite_perda_sessao_usd',
                                 'limite_perda_sessao_usd_pendente',
-                                'real_ativo', 'rede', 'rede_desde', 'halt_details')
+                                'real_ativo', 'rede', 'rede_desde', 'halt_details',
+                                'cerebro_versao', 'cerebro_prova',
+                                'cerebro_troca')
 
 
 def _exposicao_moeda(db_path):
@@ -621,6 +623,53 @@ def _desempenho_cache(work_root, agora):
         out = None
     _DESEMP_CACHE[chave] = (agora, out)
     return out
+
+
+# Ciclo noturno (#342 motor / #349 painel): versao, prova e troca do
+# cerebro no status do relay. Fonte: cerebro_nocturno.json no work_root,
+# com os objetos internos do contrato (active/proof/switch); validado por
+# memory_runtime.build_nightly_contract, a MESMA validacao estrita da
+# #342 (datas UTC inteiras, ultima_troca omitida sem historico, metricas
+# pareadas). Decisao do dono: enquanto NAO houver registro valido
+# de versao (arquivo ausente, deformado, leitura falha ou sem active
+# valido), as tres chaves sao OMITIDAS do odt_status - sem null solto e
+# sem sem_dados - e o painel fica oculto (fail-closed; arquivo deformado
+# conta fallback em /saude). A partir do primeiro registro valido,
+# cerebro_troca e obrigatorio e nunca null, no contrato da #342
+# (ultima_troca omitida sem historico). Nunca inventa versao nem prova.
+# Cache de 60 s como os demais.
+_CEREBRO_CACHE = {}
+
+
+def _cerebro_nocturno_cache(work_root, agora):
+    chave = str(work_root)
+    ant = _CEREBRO_CACHE.get(chave)
+    if ant is not None and 0 <= agora - ant[0] < 60:
+        return ant[1]
+    pub = {}
+    try:
+        from engine.agents.memory_runtime import build_nightly_contract
+        arq = Path(work_root) / 'cerebro_nocturno.json'
+        if arq.is_file():
+            estado = json.loads(arq.read_text(encoding='utf-8'))
+            if (type(estado) is not dict
+                    or not set(estado) <= {'active', 'proof', 'switch'}):
+                raise ValueError('invalid_cerebro_estado_fields')
+            out = build_nightly_contract(environment='demo',
+                                         active=estado.get('active'),
+                                         proof=estado.get('proof'),
+                                         switch=estado.get('switch'))
+            # Sem registro valido de versao: omite as tres chaves
+            # (painel oculto ate o primeiro registro, decisao do dono).
+            if 'cerebro_versao' in out:
+                pub = {k: out[k] for k in ('cerebro_versao',
+                                           'cerebro_prova',
+                                           'cerebro_troca') if k in out}
+    except Exception as _e:
+        _conta_fallback('cerebro_nocturno', _e)
+        pub = {}
+    _CEREBRO_CACHE[chave] = (agora, pub)
+    return pub
 
 
 def _calibracao_estabilidade_cache(work_root, agora):
@@ -948,6 +997,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
         _rl = False
     _demo_halt = not (_rl or _conta_launcher == 'REAL')
     halt_code, halt_details = halt_diagnostics(root, demo_details=_demo_halt)
+    _cerebro = _cerebro_nocturno_cache(work_root, int(utc()))
     _status = {'ts_epoch': int(utc()),
             'real_somente_leitura': _rl,
             'aprendizado': aprendizado,
@@ -1014,6 +1064,12 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             # banner sozinho quando a chave chega).
             'rede': _rede_estado(arq)[0],
             'rede_desde': _rede_estado(arq)[1]}
+    # Ciclo noturno (#342/#349): chaves ADITIVAS versao/prova/troca do
+    # cerebro, OMITIDAS ate o primeiro registro valido de versao (painel
+    # oculto, decisao do dono); depois seguem o contrato da #342
+    # (ultima_troca omitida sem historico, troca nunca null). Nunca
+    # inventa numero.
+    _status.update(_cerebro)
     if warming_up:
         _status['warming_up'] = warming_up
     if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:

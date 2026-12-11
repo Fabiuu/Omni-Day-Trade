@@ -1,6 +1,6 @@
 # Ciclo noturno de evolução — spec do painel + contrato de dados
 
-**Status:** contrato do motor DEMO reconciliado; painel e automação não mudam nesta etapa.
+**Status:** contrato do motor DEMO reconciliado; painel da PR 2 implementado (#349); o motor publica versão/prova/troca pelo relay (chaves aditivas em odt_status) a partir de `cerebro_nocturno.json` no work_root, validado por `build_nightly_contract`; enquanto não houver registro válido de versão o relay omite as três chaves (sem null, sem `sem_dados`) e a seção do painel fica oculta. Automação (agenda, prova e troca reais) não muda nesta etapa.
 **Ordem:** 14:08 BRT 10/12/2026. **Divisão:** motor = Instinct; analysis/web (painel) = Muse. Sem cruzar trabalho.
 **Base:** main `6f35c5d` (merge da #338, item 14).
 
@@ -35,9 +35,16 @@ Regras de exibição: sem dado publicado, a seção fica oculta/vazia (fail-clos
 ## 3. Contrato de dados do motor DEMO
 
 Contrato reconciliado com a #339. Esta etapa treina apenas um candidato local em
-sombra. Não publica peso ativo, não decide entrada e não muda o painel ou o
-transporte atual. Prova, troca e agenda são etapas separadas. O motor fornece um
-objeto interno com este formato, preparado para o relay quando houver dados reais.
+sombra. Não publica peso ativo, não decide entrada e não muda o painel. Prova,
+troca e agenda são etapas separadas. O motor fornece um objeto interno com este
+formato e o relay o publica nas chaves aditivas `cerebro_versao`, `cerebro_prova`
+e `cerebro_troca` de odt_status (migration `20261211000000_odt_status_cerebro.sql`),
+lido de `cerebro_nocturno.json` no work_root quando houver dados reais; `licoes`
+segue fora do relay até a PR 3 do painel. Enquanto não houver registro válido de
+versão (arquivo ausente, deformado ou sem `active` válido), o relay omite as três
+chaves — nunca publica `null` solto nem `sem_dados` — e a seção fica oculta;
+a partir do primeiro registro válido, `cerebro_troca` é obrigatório e nunca null,
+com `ultima_troca` omitida sem histórico.
 
 O treino em sombra pode ler os arquivos de memória por papel e a outbox de
 liquidações já vinculada à conta DEMO, à decisão e ao contrato. É uma chamada

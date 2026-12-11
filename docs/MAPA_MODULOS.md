@@ -89,7 +89,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/application/forex_demo_monitor_collectors.py` [sem-import]: Coletores do monitor aceite 5 (DEMO): backend /proc (Linux) e backend ctypes (Windows); stdlib puro, sem rede; mesma interface; sem segredos {bloco2 classe E, proposta 28/11: coletores do monitor aceite 5; ferramenta}
 - `engine/application/forex_demo_owner_stop.py`: Opt-in owner-loop STOP command for a future dedicated DEMO UI/session.
 - `engine/application/forex_demo_refusal_log.py`: offline DEMO refusal log; OFF by default; fixed reason codes only; per-reason summary; no IO unless persist_directory opt-in, no secrets, no
-- `engine/application/forex_demo_relay.py`: v22x4 (dono aprovado (a); projeto Supabase NOVO,
+- `engine/application/forex_demo_relay.py`: v22x4 (dono aprovado (a); projeto Supabase NOVO, relay do status DEMO. Ciclo noturno (#342 motor / #349 painel): publica as chaves aditivas cerebro_versao/cerebro_prova/cerebro_troca lidas de cerebro_nocturno.json no work_root e validadas por memory_runtime.build_nightly_contract; sem registro valido de versao as tres chaves sao omitidas (painel oculto, decisao do dono); depois troca nunca null, ultima_troca omitida sem historico).
 - `engine/application/forex_demo_reservation.py`: Default-OFF local intent reservation rehearsal, not an execution bridge.
 - `engine/application/forex_demo_stake_spin.py`: Contador persistido de recusas consecutivas de stake do DEMO; a 3a grava HALT_SISTEMA no formato do launcher; zera so em ciclo bom; fora do REAL.
 - `engine/application/forex_demo_stop_bridge.py`: Ponte dedicada UI v7 -> DemoOwnerStop; OFF por padrao; sem servidor HTTP/IPC proprio; autenticacao UI->dono NAO resolvida (loopback apenas);
