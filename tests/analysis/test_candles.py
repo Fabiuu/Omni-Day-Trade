@@ -6,6 +6,7 @@ rede. Nada aqui toca na Deriv de verdade.
 import asyncio
 import datetime
 import json
+import random
 
 import pytest
 from websockets.exceptions import InvalidStatus
@@ -338,38 +339,58 @@ def _conectar_ws(ws):
 
 
 def test_retry_por_pagina_e_decisao():
-    # 3 tentativas por pagina, backoff 20s/40s (decisao: janela de 429).
-    assert dl.TENTATIVAS_PAGINA == 3
-    assert dl.ESPERA_RETRY_S == (20.0, 40.0)
+    # 5 tentativas por pagina, backoff exponencial com jitter (decisao:
+    # janela de 429), base 20s, teto 300s, pausa de 2s entre pares.
+    assert dl.TENTATIVAS_PAGINA == 5
+    assert dl.ESPERA_BASE_S == 20.0
+    assert dl.ESPERA_MAX_S == 300.0
+    assert dl.ESPACO_ENTRE_PARES_S == 2.0
+
+
+def _dormir_fake(registro):
+    """Sleep falso que registra as esperas sem dormir de verdade."""
+
+    async def dormir(segundos):
+        registro.append(segundos)
+
+    return dormir
 
 
 def test_retry_429_na_pagina_e_sucesso(tmp_path, monkeypatch):
     # 429 no handshake da 1a tentativa; retry conecta e baixa (o caso do
     # nightly 09/12: a primeira conexao foi rejeitada com HTTP 429).
-    monkeypatch.setattr(dl, 'ESPERA_RETRY_S', (0, 0))
+    # Jitter fixo em 1.0: a espera antes do retry 1 e a base (20s).
+    monkeypatch.setattr(random, 'uniform', lambda a, b: 1.0)
+    esperas = []
     ws = FakeWSFalhaEnter([_pagina(BASE, 5)], [_resposta_429()])
     conectar = _conectar_ws(ws)
     rows = asyncio.run(dl.baixa_par('frxEURUSD', tmp_path, dias=1,
                                     count=10, conectar=conectar,
-                                    agora=BASE + 86400))
+                                    agora=BASE + 86400,
+                                    dormir=_dormir_fake(esperas)))
     assert len(rows) == 4  # 5 - 1 descartado (incompleto)
     assert ws.enters == 2
     assert len(conectar.estado['urls']) == 2
+    assert esperas == [20.0]
     assert (tmp_path / 'frxEURUSD.json').exists()
 
 
 def test_retry_429_esgotado_aborta(tmp_path, monkeypatch):
     # 429 em todas as tentativas: fail-closed, sem arquivo, e o numero
-    # de tentativas e exatamente TENTATIVAS_PAGINA.
-    monkeypatch.setattr(dl, 'ESPERA_RETRY_S', (0, 0))
+    # de tentativas e exatamente TENTATIVAS_PAGINA (5). Quatro esperas
+    # (20/40/80/160s, jitter 1.0); nenhuma espera apos a ultima.
+    monkeypatch.setattr(random, 'uniform', lambda a, b: 1.0)
+    esperas = []
     ws = FakeWSFalhaEnter([], [_resposta_429()] * dl.TENTATIVAS_PAGINA)
     conectar = _conectar_ws(ws)
     with pytest.raises(InvalidStatus):
         asyncio.run(dl.baixa_par('frxEURUSD', tmp_path, dias=1, count=10,
                                  conectar=conectar,
-                                 agora=BASE + 86400))
+                                 agora=BASE + 86400,
+                                 dormir=_dormir_fake(esperas)))
     assert ws.enters == dl.TENTATIVAS_PAGINA
     assert len(conectar.estado['urls']) == dl.TENTATIVAS_PAGINA
+    assert esperas == [20.0, 40.0, 80.0, 160.0]
     assert not (tmp_path / 'frxEURUSD.json').exists()
 
 
@@ -393,12 +414,114 @@ def test_erro_de_dados_nao_e_retentado(tmp_path):
 
 def test_retry_oserror_de_rede_e_sucesso(tmp_path, monkeypatch):
     # OSError na conexao tambem e transitorio e vale retry.
-    monkeypatch.setattr(dl, 'ESPERA_RETRY_S', (0, 0))
+    monkeypatch.setattr(random, 'uniform', lambda a, b: 1.0)
+    esperas = []
     ws = FakeWSFalhaEnter([_pagina(BASE, 5)], [OSError('sem rota')])
     conectar = _conectar_ws(ws)
     rows = asyncio.run(dl.baixa_par('frxEURUSD', tmp_path, dias=1,
                                     count=10, conectar=conectar,
-                                    agora=BASE + 86400))
+                                    agora=BASE + 86400,
+                                    dormir=_dormir_fake(esperas)))
     assert len(rows) == 4
     assert ws.enters == 2
+    assert esperas == [20.0]
     assert (tmp_path / 'frxEURUSD.json').exists()
+
+
+def _resposta_429_retry_after(segundos):
+    """InvalidStatus 429 com header Retry-After em segundos."""
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+    return InvalidStatus(Response(
+        429, 'Too Many Requests',
+        Headers([('Retry-After', str(segundos))])))
+
+
+def test_retry_after_segundos():
+    assert dl._retry_after_segundos(_resposta_429_retry_after(120)) == 120.0
+    assert dl._retry_after_segundos(_resposta_429_retry_after(0)) == 0.0
+    assert dl._retry_after_segundos(_resposta_429()) is None
+    assert dl._retry_after_segundos(OSError('sem rota')) is None
+    assert dl._retry_after_segundos(_resposta_429_retry_after('abc')) is None
+    assert dl._retry_after_segundos(_resposta_429_retry_after(-5)) is None
+
+
+def test_espera_retry_backoff_exponencial(monkeypatch):
+    # Backoff dobra a cada tentativa, com teto; jitter fixo em 1.0.
+    monkeypatch.setattr(random, 'uniform', lambda a, b: 1.0)
+    assert dl._espera_retry(0) == 20.0
+    assert dl._espera_retry(1) == 40.0
+    assert dl._espera_retry(2) == 80.0
+    assert dl._espera_retry(3) == 160.0
+    assert dl._espera_retry(4) == 300.0  # teto (320 -> 300)
+    assert dl._espera_retry(10) == 300.0
+
+
+def test_espera_retry_jitter(monkeypatch):
+    # Jitter multiplica a base por um fator em [0.5, 1.0].
+    monkeypatch.setattr(random, 'uniform', lambda a, b: 0.5)
+    assert dl._espera_retry(0) == 10.0
+    assert dl._espera_retry(1) == 20.0
+    monkeypatch.setattr(random, 'uniform', lambda a, b: 0.75)
+    assert dl._espera_retry(0) == 15.0
+
+
+def test_espera_retry_retry_after_e_piso(monkeypatch):
+    # Retry-After valido e piso: a espera nunca e menor que ele, mesmo
+    # com backoff pequeno; sem Retry-After, vale so o backoff.
+    monkeypatch.setattr(random, 'uniform', lambda a, b: 1.0)
+    assert dl._espera_retry(0, _resposta_429_retry_after(120)) == 120.0
+    assert dl._espera_retry(3, _resposta_429_retry_after(60)) == 160.0
+    assert dl._espera_retry(0, _resposta_429()) == 20.0
+    assert dl._espera_retry(0, OSError('x')) == 20.0
+
+
+def test_retry_429_respeita_retry_after(tmp_path, monkeypatch):
+    # 429 com Retry-After: 120: a espera e 120s (piso), nao o backoff
+    # de 20s; depois conecta e baixa.
+    monkeypatch.setattr(random, 'uniform', lambda a, b: 1.0)
+    esperas = []
+    ws = FakeWSFalhaEnter([_pagina(BASE, 5)],
+                          [_resposta_429_retry_after(120)])
+    conectar = _conectar_ws(ws)
+    rows = asyncio.run(dl.baixa_par('frxEURUSD', tmp_path, dias=1,
+                                    count=10, conectar=conectar,
+                                    agora=BASE + 86400,
+                                    dormir=_dormir_fake(esperas)))
+    assert len(rows) == 4
+    assert ws.enters == 2
+    assert esperas == [120.0]
+    assert (tmp_path / 'frxEURUSD.json').exists()
+
+
+def test_espacamento_entre_pares(tmp_path, monkeypatch):
+    # baixa_pares pausa ESPACO_ENTRE_PARES_S entre pares (nao antes do
+    # primeiro nem depois do ultimo).
+    baixados = []
+    esperas = []
+
+    async def baixa_par_fake(symbol, diretorio, **kw):
+        baixados.append(symbol)
+        return [[BASE, 1.0, 1.0, 1.0, 1.0]]
+
+    monkeypatch.setattr(dl, 'baixa_par', baixa_par_fake)
+    out = asyncio.run(dl.baixa_pares(
+        ['frxEURUSD', 'frxGBPUSD', 'frxUSDJPY'], tmp_path,
+        dormir=_dormir_fake(esperas)))
+    assert baixados == ['frxEURUSD', 'frxGBPUSD', 'frxUSDJPY']
+    assert esperas == [dl.ESPACO_ENTRE_PARES_S, dl.ESPACO_ENTRE_PARES_S]
+    assert out == {'frxEURUSD': 1, 'frxGBPUSD': 1, 'frxUSDJPY': 1}
+
+
+def test_espacamento_um_par_so_nao_pausa(tmp_path, monkeypatch):
+    # Um par so: nenhuma pausa (o espacamento e entre pares).
+    esperas = []
+
+    async def baixa_par_fake(symbol, diretorio, **kw):
+        return [[BASE, 1.0, 1.0, 1.0, 1.0]]
+
+    monkeypatch.setattr(dl, 'baixa_par', baixa_par_fake)
+    out = asyncio.run(dl.baixa_pares(['frxEURUSD'], tmp_path,
+                                     dormir=_dormir_fake(esperas)))
+    assert esperas == []
+    assert out == {'frxEURUSD': 1}
