@@ -169,7 +169,11 @@ def pytest_sessionfinish(session, exitstatus):
         return
     novos = sorted(_lista_arvore(_HIGIENE_ANTES['raiz']) - _HIGIENE_ANTES['lista'])
     if novos:
-        print('\nHIGIENE: teste criou arquivo na arvore do repo: %s' % novos[:20])
+        import sys
+        print('\nHIGIENE: regra=arquivo_novo_no_checkout '
+              f'total={len(novos)} exit_antes={session.exitstatus}', file=sys.stderr)
+        for caminho in novos:
+            print(f'HIGIENE: arquivo={caminho!r}', file=sys.stderr)
         if session.exitstatus == 0:
             session.exitstatus = 1
 
