@@ -60,6 +60,40 @@ def _le_commit(install_dir: Path) -> str:
     return commit
 
 
+class PayloadIncompleto(RuntimeError):
+    """app instalado sem modulo(s) da lista PACOTES_ESPERADOS.txt:
+    o payload saiu incompleto do build_payload (#347)."""
+
+
+def _modulos_esperados(install_dir: Path):
+    arq = install_dir / 'app' / 'PACOTES_ESPERADOS.txt'
+    try:
+        linhas = arq.read_text(encoding='utf-8').splitlines()
+    except OSError:
+        # Sem lista: nada a conferir. Instalacoes ANTIGAS (anteriores
+        # a lista, ex.: 356cad03 no PC) tem COMMIT e nao tem
+        # PACOTES_ESPERADOS.txt — bloquear essas quebraria update
+        # por cima. O build novo sempre grava a lista (guarda do
+        # build_payload compara fonte x appDir); sem ela o preflight
+        # simplesmente nao tem o que verificar.
+        return []
+    return [l.strip() for l in linhas
+            if l.strip() and not l.startswith('#')]
+
+
+def _confere_modulos_payload(install_dir: Path):
+    """Preflight fail-closed do app instalado (#347): cada pacote da
+    lista gerada pelo build_payload precisa estar no appDir. Faltar
+    qualquer um = PayloadIncompleto com os NOMES dos modulos, em vez
+    de o app subir quebrado e so falhar na rota que importa tarde
+    (o 500 do medidor no dry)."""
+    app = install_dir / 'app'
+    faltando = sorted(m for m in _modulos_esperados(install_dir)
+                      if not (app / m).is_dir())
+    if faltando:
+        raise PayloadIncompleto(','.join(faltando))
+
+
 SERVICO_LLM_FIXO = 'OmniDayTrade/LLM'
 USUARIO_LLM_FIXO = 'nvidia-1'
 # usernames do pool LLM gravados pela Configuracao Inicial no servico
@@ -121,6 +155,7 @@ def montar_plano(install_dir, *, ler=None, validar=None,
     DRY ausente -> RuntimeError (o gate do launcher a exige; fail-
     closed de proposito, decisão registrada: a evidencia atual serve).
     """
+    _confere_modulos_payload(Path(install_dir))
     if ler is None:
         ler = _ler_token
     if validar is None:
@@ -185,6 +220,12 @@ def main(argv=None) -> int:
     except SemConfigLLM:
         print(json.dumps({'sem_config_llm': True}, sort_keys=True))
         return 0
+    except PayloadIncompleto as exc:
+        print(json.dumps({'payload_incompleto': sorted(str(exc).split(',')),
+                          'como_corrigir': 'baixe e reinstale o pacote '
+                          'completo do Omni Day Trade'},
+                         sort_keys=True))
+        return 1
     except Exception as exc:
         # NUNCA str(exc) crua: uma falha de validacao pode carregar
         # dado de conta; so a CLASSE sai.

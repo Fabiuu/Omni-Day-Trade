@@ -23,6 +23,13 @@
 #define MyAppPublisher "Omni Day Trade"
 #define MyAppId "{{CFD3CE67-81A8-4DC1-9042-0186C17C20F5}"
 
+; Recusa na compilacao (#347): o build_payload.ps1 gera
+; payload\pacotes-check.isi com um #ifnexist por pacote do payload.
+; Pacote faltando => #error cita o pacote e o ISCC falha antes de
+; gerar o instalador. Sem o .isi (compilar sem build) o include
+; falha do mesmo jeito: fail-closed.
+#include "payload\pacotes-check.isi"
+
 [Setup]
 AppId={#MyAppId}
 AppName={#MyAppName}

@@ -60,13 +60,74 @@ New-Item -ItemType Directory -Path (Join-Path $payload 'work') | Out-Null
 # 1. App (motor + painel estatico FastAPI + launcher)
 $appDir=Join-Path $payload 'app'
 New-Item -ItemType Directory -Path $appDir | Out-Null
-# analysis/ entra no app instalado: engine/api/continuo_readonly.py e
-# engine/application/forex_demo_relay.py importam analysis.medicao em
-# runtime (medidor de acerto, #347). Sem a pasta no payload, a rota
-# /continuo/medidor-acerto responde 500 (ModuleNotFoundError) no alvo.
-foreach($p in @('engine','scripts','ops','vendor','vendored','references','analysis')){
+# Pacotes python do app: sementes fixas + DERIVADOS dos imports do
+# proprio codigo empacotado (#347: analysis faltando fez a rota do
+# medidor responder 500 no instalado). Regra: todo diretorio da raiz
+# com __init__.py importado (from X / import X em qualquer ponto do
+# arquivo) por engine/scripts/ops, ou por outro pacote derivado, entra
+# no payload em fixpoint. Pacote novo importado pelas rotas entra
+# junto no instalador em vez de quebrar so no PC.
+$sementes=@('engine','scripts','ops')
+$fixos=@('vendor','vendored','references')
+$pacotesRaiz=@(Get-ChildItem $RepoDir -Directory | Where-Object { Test-Path (Join-Path $_.FullName '__init__.py') } | ForEach-Object { $_.Name })
+$derivados=@{}
+$fila=@($sementes)
+while($fila.Count -gt 0){
+ $novos=@()
+ foreach($p in $fila){
+  $hits=@(Get-ChildItem (Join-Path $RepoDir $p) -Recurse -Filter *.py -File |
+   Select-String -Pattern '^\s*(?:from|import)\s+([A-Za-z_]\w*)' -AllMatches |
+   ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+  foreach($h in $hits){
+   if($pacotesRaiz -contains $h -and -not $derivados.ContainsKey($h) -and $sementes -notcontains $h){
+    $derivados[$h]=$true; $novos+=$h
+   }
+  }
+ }
+ $fila=$novos
+}
+$copiar=@($sementes)+@($fixos)+@($derivados.Keys | Sort-Object)
+Write-Output ('PAYLOAD_PACOTES: ' + ($copiar -join ', '))
+foreach($p in $copiar){
  robocopy (Join-Path $RepoDir $p) (Join-Path $appDir $p) /E /NFL /NDL /NJH /NJS /XD __pycache__ .git | Out-Null
 }
+# Verificacao POS-copia por CONJUNTO de arquivos: robocopy tolera
+# falha silenciosa e um dir PARCIAL passaria num Test-Path simples.
+# Compara os arquivos relativos fonte x appDir por pacote (fora os
+# caches que o proprio robocopy exclui). Faltando qualquer arquivo,
+# o BUILD falha aqui com os NOMES, muito antes de o payload virar
+# instalador e chegar quebrado ao alvo.
+$naoCopiados=@()
+foreach($p in $copiar){
+ $src=Join-Path $RepoDir $p; $dst=Join-Path $appDir $p
+ $esperados=@(Get-ChildItem $src -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__|\.pytest_cache|\.git[\\/]' } | ForEach-Object { $_.FullName.Substring($src.Length + 1) } | Sort-Object)
+ $copiados=@(Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '__pycache__|\.pytest_cache|\.git[\\/]' } | ForEach-Object { $_.FullName.Substring($dst.Length + 1) } | Sort-Object)
+ $faltam=@($esperados | Where-Object { $copiados -notcontains $_ })
+ if($faltam.Count -gt 0){ $naoCopiados+=($p + ': ' + ($faltam -join ', ')) }
+}
+if($naoCopiados.Count -gt 0){ throw ('PAYLOAD_INCOMPLETO: nao copiados: ' + ($naoCopiados -join '; ')) }
+# Lista VERIFICADA no disco: o bootstrap do app instalado confere
+# (preflight fail-closed, #347). Faltando qualquer pacote, o app
+# NAO sobe e reporta os nomes, em vez de instalar quebrado.
+[IO.File]::WriteAllText((Join-Path $appDir 'PACOTES_ESPERADOS.txt'),((@($sementes)+@($derivados.Keys) | Sort-Object) -join "`n") + "`n",(New-Object Text.UTF8Encoding($false)))
+
+# Camada de COMPILACAO (#347): payload\pacotes-check.isi com um
+# #ifnexist por pacote sobre um arquivo REAL ja verificado acima. O
+# .iss inclui esse arquivo: faltando pacote, o ISCC falha com #error
+# citando o pacote - instalador quebrado nao e mais geravel. Sem o
+# .isi (compilar sem rodar este script) o #include falha igual.
+# Cobertura: exclusao de pacote INTEIRO; completude por arquivo fica
+# na verificacao de build acima e no MANIFEST.sha256 em runtime.
+$linhasChk=New-Object System.Collections.Generic.List[string]
+foreach($p in ($copiar | Sort-Object)){
+ $primeiro=@(Get-ChildItem (Join-Path $appDir $p) -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__|\.pytest_cache|\.git[\\/]' } | Sort-Object FullName | Select-Object -First 1)
+ if($primeiro.Count -eq 0){ throw ('PAYLOAD_INCOMPLETO: pacote vazio: ' + $p) }
+ $rel='payload\' + $primeiro[0].FullName.Substring($payload.Length + 1).Replace('/','\')
+ $linhasChk.Add('#ifnexist "' + $rel + '"')
+ $linhasChk.Add('#error "PAYLOAD_INCOMPLETO: pacote ausente: ' + $p + '"')
+ $linhasChk.Add('#endif')
+}
+[IO.File]::WriteAllText((Join-Path $payload 'pacotes-check.isi'),($linhasChk -join "`r`n") + "`r`n",(New-Object Text.UTF8Encoding($false)))
 Copy-Item (Join-Path $RepoDir 'requirements.txt') $appDir
 Copy-Item (Join-Path $RepoDir 'conftest.py') $appDir -ErrorAction SilentlyContinue
 

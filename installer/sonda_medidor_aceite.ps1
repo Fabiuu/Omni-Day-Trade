@@ -135,13 +135,23 @@ try {
     $restante = ($fim - (Get-Date)).TotalSeconds
     if ($restante -le 0) { break }
     Start-Sleep -Seconds ([Math]::Min($espera, $restante))
-    try {
-      $resp = Invoke-WebRequest -Uri "$base/health" -UseBasicParsing -TimeoutSec 5
-      if ($resp.StatusCode -eq 200) { $ok = $true }
-    } catch { }
+    # /health pode responder antes de o launcher escrever a identidade.
+    # Nao conclui a sonda sem conseguir provar de quem e a porta.
+    if (Test-Path -LiteralPath $pidFile) {
+      try {
+        $ident = Get-Content -LiteralPath $pidFile -Raw | ConvertFrom-Json
+        $escuta = @(Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue)
+        if ([int]$ident.launcher_pid -eq $proc.Id -and [int]$ident.api_pid -gt 0 -and
+            $escuta.Count -gt 0 -and
+            @($escuta | Where-Object { $_.OwningProcess -ne [int]$ident.api_pid }).Count -eq 0) {
+          $resp = Invoke-WebRequest -Uri "$base/health" -UseBasicParsing -TimeoutSec 5
+          if ($resp.StatusCode -eq 200) { $ok = $true }
+        }
+      } catch { }
+    }
     $espera = [Math]::Min($espera * 2, 30)
   }
-  if (-not $ok) { throw "API nao respondeu /health em $TimeoutSec s pela porta $Port" }
+  if (-not $ok) { throw "API da sonda sem identidade confirmada e /health 200 em $TimeoutSec s pela porta $Port" }
 
   $r = Invoke-WebRequest -Uri "$base/continuo/medidor-acerto" -UseBasicParsing -TimeoutSec 15
   if ($r.StatusCode -ne 200) { throw "medidor-acerto status=$($r.StatusCode)" }
@@ -149,22 +159,22 @@ try {
   if ($ctype -notmatch 'application/json') { throw "medidor-acerto Content-Type inesperado (exigido application/json): $ctype" }
   $json = $r.Content | ConvertFrom-Json
   if ($null -eq $json.recortes) { throw "medidor-acerto sem a chave 'recortes': $($r.Content.Substring(0, [Math]::Min(200, $r.Content.Length)))" }
-  Write-Output ("MEDIDOR_ACEITE_OK: GET /continuo/medidor-acerto -> 200 JSON via launcher do instalador (porta $Port, " + $ctype + ')')
 } finally {
-  # Encerra SOMENTE os PIDs da propria cadeia: a API pythonw (api_pid
-  # do JSON de identidade do launcher, filha do launcher) primeiro —
-  # parar o launcher com -Force nao roda o finally dele e deixaria a
-  # API orfa na porta — e depois o launcher. Se sobrar escuta na
-  # porta, reporta o PID dono sem matar (regra do dono).
-  $apiPid = 0
-  if (Test-Path $pidFile) {
-    try { $apiPid = [int]((Get-Content $pidFile -Raw | ConvertFrom-Json).api_pid) } catch { }
+  # Se a identidade ainda nao foi escrita, busca somente filhas diretas
+  # do launcher que iniciamos e confirma o exe instalado. Nao usa a porta
+  # como autorizacao para matar processo, nem encerra por nome.
+  try {
+    if (-not $proc.HasExited) {
+      $filhas = @(Get-CimInstance Win32_Process -Filter "ParentProcessId = $($proc.Id)" -ErrorAction Stop |
+        Where-Object { $_.ExecutablePath -eq $pyw })
+      foreach ($filha in $filhas) {
+        Stop-Process -Id ([int]$filha.ProcessId) -Force -ErrorAction SilentlyContinue
+      }
+    }
+  } finally {
+    if (-not $proc.HasExited) { $proc.Kill() }
+    Start-Sleep -Seconds 3
   }
-  if ($apiPid -gt 0) {
-    try { Stop-Process -Id $apiPid -Force -ErrorAction SilentlyContinue } catch { }
-  }
-  try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch { }
-  Start-Sleep -Seconds 3
   # Logs da sonda para o artefato do dry (upload usa sonda347-*.log).
   $logPainelSrc = Join-Path $work 'painel-api.log'
   foreach ($par in @(@($launchOut, 'sonda347-launcher-out.log'),
@@ -177,10 +187,12 @@ try {
   if (-not (Test-PortaLivre $Port)) {
     $resto = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
       Select-Object -First 1
-    Write-Output "AVISO: porta $Port segue ocupada apos a sonda (OwningProcess=$($resto.OwningProcess)); nenhum processo alheio foi encerrado"
+    throw "porta $Port segue ocupada apos a sonda (OwningProcess=$($resto.OwningProcess)); nenhum processo alheio foi encerrado"
   }
   if (-not $ok) {
     $logPainel = Join-Path $work 'painel-api.log'
     if (Test-Path $logPainel) { Write-Output '--- painel-api.log (ultimas 60 linhas) ---'; Get-Content $logPainel -Tail 60 }
   }
 }
+
+Write-Output ("MEDIDOR_ACEITE_OK: GET /continuo/medidor-acerto -> 200 JSON via launcher do instalador (porta $Port, " + $ctype + ')')
