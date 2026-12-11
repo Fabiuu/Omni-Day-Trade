@@ -13,6 +13,13 @@ from websockets.client import ClientProtocol
 from websockets.protocol import Protocol,OPEN
 
 
+WEBSOCKETS_REQUIRED_VERSION = '17.4'
+
+
+def websocket_version_supported():
+    return websockets.__version__ == WEBSOCKETS_REQUIRED_VERSION
+
+
 class WriteBoundaryError(RuntimeError):
     pass
 
@@ -53,7 +60,7 @@ class StopWriteBoundary:
 
     def _ready(self,ws):
         if self._stopped:raise WriteBoundaryError('stopped')
-        if (websockets.__version__!='17.4' or type(ws) is not ClientConnection
+        if (not websocket_version_supported() or type(ws) is not ClientConnection
                 or type(ws.protocol) is not ClientProtocol):
             raise WriteBoundaryError('unsupported_transport')
         if (ws.protocol.state is not OPEN or ws.transport.is_closing()
