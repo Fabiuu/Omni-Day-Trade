@@ -16611,6 +16611,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     _lado_forcado_demo96(
                                         collected.get('records'), agents))
                         if _quorum_forcado_lado is None:
+                            if (_desempate_motivo == 'sem_voto'
+                                    and not _pares_rankeados
+                                    and _par_eurusd(_ordem_borda) is None):
+                                log_cycle(symbol=symbol, approved=False,
+                                          gate_reason='sem_voto_eurusd_inelegivel')
                             # v22x37zz25: saida que era silenciosa agora deixa linha.
                             log_cycle(symbol=symbol, approved=False,
                                       gate_reason='forcado_sem_lado')

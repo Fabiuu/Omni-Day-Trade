@@ -91,3 +91,15 @@ def test_candle_sem_voto_respeita_ranking_e_eurusd_sem_ranking():
     assert _lado(demo, ordem=(), ranking=(), symbol='frxEURUSD') is None
     assert _lado(demo, toggle=True) is None
     assert _lado(demo, perfil=False) is None
+
+
+@pytest.mark.asyncio
+async def test_sem_voto_sem_ranking_e_eurusd_inelegivel_registra_sem_ordem(
+        tmp_path, monkeypatch, capsys):
+    _, out, linhas = await tmr._run_cenario_saida(
+        tmp_path, monkeypatch, capsys, 'no_quorum', par_validado='frxGBPUSD')
+    razoes = {l.get('gate_reason') for l in linhas}
+    assert 'no_quorum_sem_voto' in razoes, linhas
+    assert 'sem_voto_eurusd_inelegivel' in razoes, linhas
+    assert not {'dispatch_validated', 'pipeline_excecao'} & razoes, linhas
+    assert out.get('orders_sent', 0) == 0, out

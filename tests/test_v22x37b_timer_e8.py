@@ -442,7 +442,8 @@ async def test_fallback_respeita_tokei(tmp_path, monkeypatch, capsys):
                    for l in linhas)
 
 
-async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario):
+async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario, *,
+                              par_validado=None):
     ws_holder = {}
     clock = {'t': E - 8.5 if cenario == 'orcamento' else E - 30}
     stop_flag = {'stop': False}
@@ -472,6 +473,16 @@ async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario):
                  travar=False, monotonic=fake_monotonic,
                  llm_factory=(lambda args: dry.FakeLlm()) if rapido
                  else (lambda args: LlmFalho()))
+    if par_validado is not None:
+        kw['argv'][kw['argv'].index('--par-validado-dry') + 1] = par_validado
+        sleep = kw['sleep']
+
+        async def uma_borda(d):
+            await sleep(d)
+            if clock['t'] >= E + 15:
+                (tmp_path / 'work' / 'STOP').write_text('', encoding='utf-8')
+
+        kw['sleep'] = uma_borda
     monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
     if cenario == 'candle_rolled':
         # O gate pos-coleta (v21) vendo o candle virado: a DETECCAO
