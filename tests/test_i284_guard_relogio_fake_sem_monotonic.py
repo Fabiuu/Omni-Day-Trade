@@ -8,11 +8,8 @@ REAL — guardas da borda mediam segundos reais no meio do cenario fake
 e o dispatch morria sob carga do CI. O pino passou a ser obrigatorio
 no _run_opcao_b; este lint impede a regressao em cenarios novos.
 
-Legado (allowlist documentada): test_item8_e2e_pesado.py e
-test_update1_item16_hook_runner.py rodam o mesmo pacote SEM o pino —
-o _run_opcao_c depende de monotonic REAL por desenho (deadline de
---max-minutes, ver comentario no proprio arquivo). Pinnar esses dois e
-trabalho separado; aqui eles ficam apenas registrados.
+O harness do item 16 agora pina o monotonic e nao pode voltar para
+a allowlist. O item 8 fica separado ate sua propria mudanca.
 """
 import ast
 from pathlib import Path
@@ -20,10 +17,11 @@ from pathlib import Path
 TESTS_DIR = Path(__file__).resolve().parent
 
 # Harnesses legados com o pacote fake SEM pino de monotonic (ver docstring).
-LEGADO_SEM_PINO = {
-    'test_item8_e2e_pesado.py',
-    'test_update1_item16_hook_runner.py',
-}
+LEGADO_SEM_PINO = {'test_item8_e2e_pesado.py'}
+
+
+def test_harness_item16_nao_volta_para_allowlist():
+    assert 'test_update1_item16_hook_runner.py' not in LEGADO_SEM_PINO
 
 
 def _bundles_relogio_fake_sem_monotonic(path):
