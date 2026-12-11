@@ -15,6 +15,8 @@
 import asyncio
 import importlib.util
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -342,11 +344,12 @@ async def test_timer_e8_nao_cancela_compra_em_voo(
 @pytest.mark.asyncio
 async def test_fila_esgotada_fallback_imediato_sem_esperar_e8(
         tmp_path, monkeypatch, capsys):
-    # Clock em E-30 SEM trava: LLM fora -> o par sem quorum e a fila
-    # (1 par validado) esgota LONGE do E-8 - o fallback despacha na
-    # hora (prova forte: a direcao do candle e lida com utc << E-8).
-    # Sem a trava o clock mal avanca (falhas rapidas) e a evidencia
-    # da reserva segue fresca (coleta x bind no mesmo instante fake).
+    # Fila de EURUSD sem ranking, LLM indisponivel e candle de alta.
+    # A decisao pode ser preparada antes da borda, o BUY nao.
+    from websockets.frames import Opcode
+    from websockets.protocol import OPEN
+    from websockets.server import ServerProtocol
+
     ws_holder = {}
     clock = {'t': E - 30}
     stop_flag = {'stop': False}
@@ -366,11 +369,35 @@ async def test_fila_esgotada_fallback_imediato_sem_esperar_e8(
     kw = _kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
                  travar=False, llm_factory=lambda args: LlmFalho())
     monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
-    utcs = []
+    buys = []
+    wire_socket = dry._wire_socket
+
+    def socket_com_relogio():
+        ws = wire_socket()
+        wire = ws.transport
+        write = wire.write
+        parser = ServerProtocol(state=OPEN)
+
+        def write_com_relogio(data):
+            envio = clock['t']
+            parser.receive_data(data)
+            for ev in parser.events_received():
+                if getattr(ev, 'opcode', None) == Opcode.TEXT:
+                    req = json.loads(ev.data)
+                    if 'buy' in req:
+                        buys.append((envio, req))
+            return write(data)
+
+        wire.write = write_com_relogio
+        return ws
+
+    monkeypatch.setattr(dry, '_wire_socket', socket_com_relogio)
+    lados = []
     orig_lado = runner._lado_ultimo_candle_fechado
 
     def espia_lado(snapshot):
-        utcs.append(kw['utc']())
+        ultimo = snapshot['candle_batch'].closed[-1]
+        lados.append((ultimo.open, ultimo.close))
         return orig_lado(snapshot)
 
     monkeypatch.setattr(runner, '_lado_ultimo_candle_fechado', espia_lado)
@@ -390,9 +417,47 @@ async def test_fila_esgotada_fallback_imediato_sem_esperar_e8(
     # Fila varrida de verdade (1 par validado, coletado na pre-fase).
     assert chamadas and all(s == 'frxEURUSD' for s in chamadas)
     linhas = _le_ciclo_log(tmp_path)
-    # Regra nova (decisão registrada): sem voto da borda nao ha fallback.
-    assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
-                   for l in linhas), linhas
+    assert (1.0, 1.1) in lados
+    assert buys, linhas
+    janelas = [int((envio - E) // 900) for envio, _ in buys]
+    assert janelas.count(0) == 1 and len(janelas) == len(set(janelas)), buys
+    for (envio, requisicao), janela in zip(buys, janelas):
+        borda = E + janela * 900
+        assert janela >= 0 and borda <= envio <= borda + 5, buys
+        assert requisicao['price'] == 1, requisicao
+
+    decisoes = [l for l in linhas if l.get('approved') and l.get('signal')
+                and l.get('desempate') == 'sem_voto']
+    assert len(decisoes) == 1, linhas
+    decisao = decisoes[0]
+    assert decisao['symbol'] == 'frxEURUSD' and decisao['direction'] == 'CALL'
+    assert decisao['quorum'] == 0 and decisao['quorum_forcado'] == 'sim'
+    assert any(l.get('gate_reason') == 'FALLBACK_FORCADO' and l.get('approved')
+               and l.get('fallback_gatilho') == 'fila_esgotada'
+               and l.get('symbol') == decisao['symbol']
+               and l.get('ts_epoch') == decisao['signal']['epoch']
+               and l.get('candle_ancora_utc') == decisao['candle_ancora_utc']
+               and l.get('cycle_id', '').endswith(f':{E}') for l in linhas)
+    registros = [l for l in linhas if l.get('gate_reason') == 'no_quorum_sem_voto'
+                 and l.get('symbol') == 'frxEURUSD' and l.get('votes')]
+    assert registros, linhas
+    votos = registros[0]['votes']
+    assert set(votos) == {
+        'analyst_context_score', 'analyst_news', 'analyst_technical',
+        'analyst_volatility', 'contra', 'entry_timer', 'favor',
+        'multiround_debate', 'risk_debate', 'synthesis', 'timemachine',
+    }, votos
+    assert all(v['status'] == 'unavailable' and v['action'] is None
+               for v in votos.values()), votos
+    with closing(sqlite3.connect((tmp_path / 'a.sqlite').as_uri() + '?mode=ro',
+                                 uri=True)) as conn:
+        rows = conn.execute(
+            'SELECT reasons, stake, conta FROM decisions WHERE signal_id=?',
+            (decisao['signal']['id'],)).fetchall()
+    assert len(rows) == 1
+    reasons, stake, conta = rows[0]
+    assert {'quorum=nao', 'desempate=sem_voto'} <= set(json.loads(reasons))
+    assert stake == 1 and conta == 'DEMO'
 
 
 @pytest.mark.asyncio
