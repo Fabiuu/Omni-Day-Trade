@@ -484,9 +484,9 @@ async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario):
             return estado['roladas'] == 1
         monkeypatch.setattr(runner, '_cycle_candle_rolled', rola_uma)
     if cenario == 'excecao':
-        def explode(records, agents):
+        def explode(*args, **kwargs):
             raise RuntimeError('decisao explodiu')
-        monkeypatch.setattr(runner, '_lado_forcado_demo96', explode)
+        monkeypatch.setattr(runner, '_lado_demo96_sem_voto', explode)
     responder = asyncio.ensure_future(
         _responder_buy_lento(ws_holder, stop_flag, clock, atraso=0,
                              estado=estado))
@@ -518,11 +518,8 @@ async def test_saida_sem_dispatch_cai_no_fallback(
     # fila_esgotada (NAO timer_e8), respeitando Tokei e gates.
     code, out, linhas = await _run_cenario_saida(
         tmp_path, monkeypatch, capsys, cenario)
-    # Regra nova (decisão registrada): sem voto da borda nao ha fallback nem
-    # compra pelo fallback. A saida do pipeline sem dispatch loga
-    # fallback_sem_voto (fila_esgotada) e o run encerra no deadline.
-    # Fora da excecao, o par da fila compra pelo caminho normal de
-    # quorum forcado (v22x4, nao e o fallback): settled, 1 ordem.
+    # A tentativa sem voto comprovada pode despachar pelo fallback
+    # DEMO; excecao antes de formar candidato ainda nao compra.
     if cenario == 'excecao':
         assert out.get('orders_sent', 0) == 0, (cenario, out)
         sv = [l for l in linhas
@@ -532,8 +529,13 @@ async def test_saida_sem_dispatch_cai_no_fallback(
     else:
         assert code == 0 and out['status'] == 'settled', (cenario, out)
         assert out['orders_sent'] == 1, (cenario, out)
-    assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
-                   for l in linhas), cenario
+    forcadas = [l for l in linhas if l.get('gate_reason') == 'FALLBACK_FORCADO'
+                and l.get('approved')]
+    if cenario in ('orcamento', 'no_quorum'):
+        assert len(forcadas) == 1 and forcadas[0]['desempate'] == 'sem_voto', cenario
+        assert forcadas[0]['quorum_forcado'] == 'sim'
+    else:
+        assert not forcadas, cenario
     assert not [l for l in linhas
                 if l.get('gate_reason') == 'dispatch_validated'
                 and l.get('symbol') != 'frxEURUSD'], cenario
