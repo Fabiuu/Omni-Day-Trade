@@ -89,3 +89,37 @@ def resumir(envios):
     }
     return {'versao': VERSAO, 'amostras': len(medidas),
             'aquecimentos_excluidos': len(medidas), **p50_p95}
+
+
+def main(argv=None):
+    """Resume os JSON e JUnits dos 10 episodios; zero so no criterio aprovado."""
+    import argparse
+    import json
+    from pathlib import Path
+    from xml.etree import ElementTree
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('saida', type=Path)
+    pasta = parser.parse_args(argv).saida
+    envios = []
+    for indice in range(EPISODIOS):
+        base = pasta / f'episodio-{indice:02}'
+        casos = list(ElementTree.parse(base.with_suffix('.xml')).iter('testcase'))
+        if len(casos) != 1 or any(
+                casos[0].find(tag) is not None for tag in ('failure', 'error', 'skipped')):
+            raise ValueError(f'JUnit invalido ou vermelho: episodio {indice}')
+        dados = json.loads(base.with_suffix('.json').read_text(encoding='utf-8'))
+        if dados['versao'] != VERSAO:
+            raise ValueError(f'versao diferente: episodio {indice}')
+        for row in dados['envios']:
+            if row['episodio'] != indice:
+                raise ValueError('JSON nao corresponde ao episodio')
+            esperas = tuple(Espera(**e) for e in row['esperas'])
+            envios.append(Envio(**{**row, 'esperas': esperas}))
+    resultado = resumir(envios)
+    print(json.dumps(resultado, indent=2))
+    return int(resultado['residual']['p95_ms'] > LIMITE_P95_RESIDUAL_MS) * 3
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

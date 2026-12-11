@@ -1,0 +1,40 @@
+# Sonda DEMO offline do item 13, v1.0.0
+
+Reconstruída a partir de `5fd9116`, que preserva a sonda bruta da [#336](https://github.com/Fabiuu/Omni-Day-Trade/issues/336). Esta versão não é uma cópia dos scripts históricos do Quadro. Não usa PC, conta, corretora ou dados reais. O teste roda o runner com transporte e respostas simulados.
+
+## Critério
+
+- 10 episódios, em processos separados, com três envios de aquecimento seguidos de três envios medidos por episódio. Exclui os 30 aquecimentos. Não aceita série parcial.
+- Usa o relógio monotônico do processo na janela da borda; fora dela, o tempo do cenário é virtual. Do início da persistência da decisão até o início da escrita no transporte simulado, deduz a união das esperas programadas A0/A1/B, identificadas e recortadas à mesma janela. Não deduz ACK nem espera por turno de outro contrato.
+- Reporta mediana e p95 inclusivo residuais. O limite do p95 é 300 ms. O p50 é descritivo, não um segundo gate. A fixture verifica três envios distintos dentro da janela esperada e ausência de recusas por atraso.
+- Série normal 0→9 e série inversa 9→0. Se o p95 de uma variar mais de 20% em relação à normal, investigar ordem e aquecimento antes de aceitar. A ordem varia a execução dos episódios; não muda a prioridade dos pares dentro do cenário.
+
+## Executar
+
+Em clone limpo, com Python 3.13 e as dependências de teste do repositório, em Linux com Bubblewrap. Os diretórios de saída devem ficar fora do checkout. Cada chamada escreve o JSON e o JUnit de um episódio; não sobrescreva evidência existente.
+
+```bash
+root=$(pwd -P)
+py="$root/.venv/bin/python"
+base=$(mktemp -d)
+mkdir "$base/normal" "$base/inversa"
+for ordem in normal inversa; do
+  out="$base/$ordem"
+  if [ "$ordem" = normal ]; then ids=$(seq 0 9); else ids=$(seq 9 -1 0); fi
+  for n in $ids; do
+    ep=$(printf '%02d' "$n")
+    bwrap --unshare-net --die-with-parent --ro-bind / / --bind "$out" "$out" \
+      --proc /proc --dev /dev --clearenv --setenv PATH /usr/bin:/bin \
+      --setenv HOME "$out" --setenv TMPDIR "$out" \
+      --setenv PYTHONDONTWRITEBYTECODE 1 --setenv PYTEST_BLOCK_EXTERNAL_SOCKET 1 \
+      --setenv ODT_SONDA_ITEM13_SAIDA "$out" --chdir "$root" \
+      "$py" -m pytest -q -p no:randomly -p no:cacheprovider \
+      --basetemp "$out/pytest-$ep" --junitxml "$out/episodio-$ep.xml" \
+      "scripts/rodar_sonda_item13_v1.py::test_serie_item13_v1[$n]" \
+      > "$out/episodio-$ep.log" 2>&1 || exit $?
+  done
+  "$py" -m scripts.sonda_item13_v1 "$out" || exit $?
+done
+```
+
+O smoke da suíte fica em `tests/test_sonda_item13_v1.py`; ele roda um episódio simulado e testa união de esperas, recorte, descarte de aquecimento e rejeição de séries incompletas. Uma amostra de `painel_ok` do Windows dry é prova de boot, não parte desta medição de latência.
