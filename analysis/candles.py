@@ -235,6 +235,7 @@ async def _pagina_com_retry(conectar, symbol, fim, count):
 def _loga_lacunas_recusadas(symbol, rows):
     """Diagnostico apos recusa: nao modifica, preenche ou revalida candles."""
     logger = logging.getLogger(__name__)
+    total = 0
     for anterior, proximo in zip(rows, rows[1:]):
         a, b = anterior[0], proximo[0]
         if (type(a) is not int or type(b) is not int
@@ -242,6 +243,7 @@ def _loga_lacunas_recusadas(symbol, rows):
                 or b - a <= GRANULARIDADE_S):
             continue
         if not _buraco_fim_de_semana(a, b):
+            total += 1
             inicio = a + GRANULARIDADE_S
             tamanho = b - inicio
             logger.warning(
@@ -249,6 +251,8 @@ def _loga_lacunas_recusadas(symbol, rows):
                 'epoch_fim_exclusivo=%d tamanho_s=%d velas_esperadas=%d velas_recebidas=0',
                 symbol, inicio, b, tamanho, tamanho // GRANULARIDADE_S)
 
+    logger.warning('resumo_lacunas_candles par=%s total_lacunas_recusadas=%d',
+                   symbol, total)
 
 async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
                     count=COUNT_MAX, conectar=None, agora=None):

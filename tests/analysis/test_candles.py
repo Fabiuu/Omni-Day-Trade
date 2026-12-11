@@ -298,6 +298,8 @@ def test_coleta_registra_lacunas_recusadas_sem_gravar(tmp_path, caplog):
         f'buraco_fora_de_fim_de_semana par=frxEURUSD epoch_inicio={inicio + 2700} '
         f'epoch_fim_exclusivo={inicio + 4500} tamanho_s=1800 velas_esperadas=2 velas_recebidas=0',
     ]
+    assert caplog.records[-1].getMessage() == (
+        'resumo_lacunas_candles par=frxEURUSD total_lacunas_recusadas=2')
     assert list(tmp_path.iterdir()) == []
 
 
