@@ -1,4 +1,4 @@
-# sonda_medidor_aceite.ps1 - aceite da issue 347 no Windows dry da CI.
+﻿# sonda_medidor_aceite.ps1 - aceite da issue 347 no Windows dry da CI.
 #
 # Sobe a API do pacote INSTALADO pelo LAUNCHER REAL, do mesmo jeito que
 # o tray chama (ops/painel/iniciar-painel.ps1 com -EstaticoDir,
