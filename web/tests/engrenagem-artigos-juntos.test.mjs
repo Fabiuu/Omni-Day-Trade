@@ -65,6 +65,20 @@ test('fonte: os artigos dos dois itens estao juntos na engrenagem', () => {
   assert.match(src, /data\?\.saude_fontes/, 'render da saude sumiu');
 });
 
+test('fonte: artigo do ciclo noturno (PR 2) junto, atras da engrenagem, nada na tela principal', () => {
+  const src = ler('../app/config/config-extras.tsx');
+  assert.match(src, /CICLO NOTURNO · CÉREBRO/, 'artigo do ciclo noturno sumiu da engrenagem');
+  assert.match(src, /v7-ciclo-noturno v7-glass/, 'classe do artigo do ciclo noturno sumiu');
+  assert.match(src, /data\?\.cerebro_versao/, 'render da versao do cerebro sumiu');
+  assert.match(src, /data\?\.cerebro_prova/, 'render da prova do cerebro sumiu');
+  assert.match(src, /data\?\.cerebro_troca/, 'render da troca do cerebro sumiu');
+  // fail-closed: sem os tres, o artigo some (nunca mostra numero inventado)
+  assert.match(src, /data\?\.(cerebro_versao \|\| data\?\.cerebro_prova \|\| data\?\.cerebro_troca)/, 'condicao de ocultar o artigo sem dados sumiu');
+  const painel = ler('../app/ForexStatusPanel.tsx');
+  assert.doesNotMatch(painel, /CICLO NOTURNO/, 'ciclo noturno nao pode estar na tela principal');
+  assert.doesNotMatch(painel, /cerebro_versao/, 'cerebro_versao nao pode estar na tela principal');
+});
+
 test('fonte: switch da volatilidade extrema (item 21) junto, nasce OFF, nada na tela principal', () => {
   const src = ler('../app/config/config-extras.tsx');
   assert.match(src, /aria-label="Volatilidade extrema na sombra"/, 'switch da vol extrema sumiu da engrenagem');
