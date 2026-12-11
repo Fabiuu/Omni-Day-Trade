@@ -289,3 +289,34 @@ test('adapter: licao deformada descartada so ela; as validas seguem intactas', (
   assert.equal(out.licoes[0].agente, 'favor');
   assert.equal(out.licoes[1].agente, 'contra');
 });
+
+test('primeiro load com licoes: null (#355): tela abre sem erro e secao de licoes fica oculta', () => {
+  // #354: o relay envia null para limpar o valor quando nao ha licao
+  // valida. O primeiro load recebe um status valido do relay com
+  // licoes: null explicito (nao so ausente): o adapter nao pode
+  // lancar erro, os demais campos validos passam intactos e a
+  // condicao de render da secao (data?.licoes) fica falsa.
+  const status = {
+    ...statusBase,
+    cerebro_versao: versaoValida(),
+    cerebro_prova: provaValida(),
+    cerebro_troca: trocaValida(),
+    licoes: null,
+  };
+  let com;
+  assert.doesNotThrow(() => { com = lib.adaptRelayStatus(status, trades, 'frxEURUSD', 1510); });
+  assert.notEqual(com, null, 'status valido do relay nao pode virar null no primeiro load');
+  assert.deepEqual(com.cerebro_versao, versaoValida());
+  assert.deepEqual(com.cerebro_prova, provaValida());
+  assert.deepEqual(com.cerebro_troca, trocaValida());
+  assert.equal(com.licoes, null);
+  // condicao de render do artigo em config-extras.tsx:
+  // `data?.licoes ? ... : null` — null = artigo some.
+  assert.equal(Boolean(com.licoes), false);
+  // limpar: lista valida num ciclo e null no seguinte nao deixa
+  // valor velho (o adapter e puro; o null da #354 limpa o odt_status).
+  const comLista = lib.adaptRelayStatus({ ...status, licoes: licoesValidas() }, trades, 'frxEURUSD', 1510);
+  assert.deepEqual(comLista.licoes, licoesValidas());
+  const comNulo = lib.adaptRelayStatus({ ...status, licoes: null }, trades, 'frxEURUSD', 1510);
+  assert.equal(comNulo.licoes, null);
+});
