@@ -71,6 +71,42 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppBuild=ci" installer\omni_day_trade.iss
           if($LASTEXITCODE -ne 0){ throw "ISCC failed: $LASTEXITCODE" }
 
+      - name: 'negativo #358: pacote sem analysis nao compila'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          # Etapa negativa #358, copia DESCARTAVEL so na CI: nunca vira
+          # artefato publicado nem instalador. Prova que o pacote sem o
+          # modulo analysis falha na compilacao com o nome exato do
+          # modulo e nao gera instalador (a guarda da #347).
+          $disp=Join-Path $env:TEMP 'odt-negativo-347'
+          if(Test-Path $disp){ Remove-Item -Recurse -Force $disp }
+          New-Item -ItemType Directory -Force $disp | Out-Null
+          Copy-Item -Recurse installer $disp
+          $instDisp=Join-Path $disp 'installer'
+          # A copia trouxe a saida positiva; limpa para provar que o
+          # negativo nao gera instalador nenhum.
+          Remove-Item -Recurse -Force (Join-Path $instDisp 'saida') -ErrorAction SilentlyContinue
+          # O modulo sob teste precisa estar no payload COMPLETO; se
+          # nao estiver, a derivacao falhou antes do negativo.
+          $alvoAnalise=Join-Path $instDisp 'payload\app\analysis'
+          if(-not (Test-Path $alvoAnalise)){ throw 'negativo #358: analysis ausente do payload COMPLETO; a derivacao falhou antes do negativo' }
+          Remove-Item -Recurse -Force $alvoAnalise
+          $logNeg=Join-Path $env:GITHUB_WORKSPACE 'dry-negativo-347.log'
+          $iscc="${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          Push-Location $instDisp
+          try {
+            & $iscc "/DMyAppBuild=ci" omni_day_trade.iss *> $logNeg
+            $rc=$LASTEXITCODE
+          } finally { Pop-Location }
+          $txt=Get-Content -Raw $logNeg -ErrorAction SilentlyContinue
+          if($rc -eq 0){ throw 'negativo #358: ISCC passou com analysis ausente (rc=0); esperado falha' }
+          if($txt -notmatch 'analysis'){ throw 'negativo #358: diagnostico sem o nome exato do modulo analysis' }
+          if($txt -notmatch 'PAYLOAD_INCOMPLETO'){ throw 'negativo #358: diagnostico sem PAYLOAD_INCOMPLETO' }
+          $gerados=@(Get-ChildItem (Join-Path $instDisp 'saida') -Filter *.exe -ErrorAction SilentlyContinue)
+          if($gerados.Count -gt 0){ throw ('negativo #358: instalador gerado na copia descartavel: ' + $gerados[0].Name) }
+          Write-Output "NEGATIVO_347_OK: ISCC rc=$rc, diagnostico cita analysis, nenhum instalador gerado"
+
       - name: install into path WITH SPACES AND ACCENTS + file checks
         shell: pwsh
         run: |
