@@ -12,6 +12,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+          fetch-depth: 3
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
@@ -21,7 +22,10 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p prova-290
-          git rev-parse HEAD HEAD^ > prova-290/commits.txt
+          codigo=7421569016644ad9d28deb64cc67835b793798e6
+          git rev-parse HEAD "$codigo" > prova-290/commits.txt
+          git diff --exit-code "$codigo" HEAD -- . ':(exclude).github/workflows/prova-290-temporaria.yml'
+          export PYTEST_BLOCK_EXTERNAL_SOCKET=1
           f=tests/test_update1_item16_hook_runner.py
           opts=(-v -p no:cacheprovider -o addopts=)
           python -m pytest --collect-only -q -p no:randomly -o addopts= "$f" > prova-290/coleta.txt
