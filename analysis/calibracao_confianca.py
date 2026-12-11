@@ -1,0 +1,223 @@
+"""Relatorio de calibracao da confianca (item 12).
+
+Confianca prevista vs acerto real, por faixa de confianca e por
+agente, com n e intervalo de Wilson. Analise pura, so leitura: le o
+journal SQLite do motor (read-only, nunca escreve).
+
+    python3 -m analysis.calibracao_confianca --journal <journal.db> --saida <dir>
+
+Escreve `relatorio.json` + `relatorio.md` em `--saida`. Saida 0 = ok,
+1 = erro de dados, 2 = argumentos invalidos.
+
+Reuso (nunca duplicado):
+- engine/data/confidence_calibration.mapa_isotonic (mapa isotonico)
+- engine/data/calibracao_estabilidade.valida_calibracao (veredito de
+  estabilidade: split-half + medidor)
+- engine/reporting_desempenho.calibracao (confianca prevista vs acerto
+  real por faixa)
+- engine/storage/medidor_estatistica.wilson (IC de Wilson 95%)
+
+Confianca da decisao = media das confiancas dos votos approve=1 do
+sinal (a mesma do motor); sem voto approve, a op fica sem confianca
+e sai da calibracao por decisao (contada em ignoradas). Por agente,
+cada voto (approve 0 ou 1) e uma observacao (confianca do agente,
+resultado liquidado da decisao). Mapa isotonico e veredito exigem
+n >= 100 (split-half exige 200); abaixo disso saem None e o relatorio
+marca amostra_insuficiente (nunca inventa).
+
+Deterministico: mesma entrada => mesma saida (chaves ordenadas, sem
+relogio no relatorio).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import sys
+from pathlib import Path
+
+from analysis import journal_leitura as jl
+from engine.agents.directional_contract import AGENT_IDS
+from engine.data.calibracao_estabilidade import valida_calibracao
+from engine.data.confidence_calibration import mapa_isotonic
+from engine.reporting_desempenho import calibracao as calibracao_motor
+from engine.storage.medidor_estatistica import wilson as wilson_motor
+
+FAIXAS = ((0.0, 0.5), (0.5, 0.6), (0.6, 0.7), (0.7, 0.8), (0.8, 1.01))
+
+
+def carrega_ops(conn):
+    """Ops de calibracao do journal. Retorna (ops_decisao, ops_agente,
+    ignoradas): ops_decisao = [{'confidence','result','symbol',
+    'decided_at'}]; ops_agente = [{'agent','confidence','result'}];
+    ignoradas = n de liquidadas sem confianca de decisao."""
+    decisoes = {d['decision_id']: d for d in jl.le_decisoes(conn)}
+    votos = jl.le_votos(conn)
+    liquidadas = jl.le_decisoes_liquidadas(conn)
+    votos_por_sinal = {}
+    for v in votos:
+        votos_por_sinal.setdefault(v['signal_id'], []).append(v)
+    ops_decisao = []
+    ops_agente = []
+    ignoradas = 0
+    for liq in liquidadas:
+        d = decisoes.get(liq['decision_id'])
+        if d is None:
+            ignoradas += 1
+            continue
+        vs = votos_por_sinal.get(d['signal_id'], [])
+        # por agente: cada voto e uma observacao
+        for v in vs:
+            try:
+                c = float(v.get('confidence'))
+            except (TypeError, ValueError):
+                continue
+            if not math.isfinite(c) or not (0.0 <= c <= 1.0):
+                continue
+            ops_agente.append({'agent': v['agent_name'], 'confidence': c,
+                               'result': liq['result'],
+                               'symbol': liq['symbol']})
+        # por decisao: media dos votos approve=1
+        confs = []
+        for v in vs:
+            if v.get('approve') != 1:
+                continue
+            try:
+                c = float(v.get('confidence'))
+            except (TypeError, ValueError):
+                continue
+            if math.isfinite(c) and 0.0 <= c <= 1.0:
+                confs.append(c)
+        if not confs:
+            ignoradas += 1
+            continue
+        ops_decisao.append({
+            'confidence': sum(confs) / len(confs),
+            'result': liq['result'], 'symbol': liq['symbol'],
+            'decided_at': liq['decided_at']})
+    return ops_decisao, ops_agente, ignoradas
+
+
+def _faixas_com_wilson(ops):
+    """Por faixa: n, confianca media, acerto e IC de Wilson. Usa o
+    medidor do motor (reporting_desempenho.calibracao) e acrescenta
+    o Wilson (wins = round(acerto*n), exato pois acerto = h/n)."""
+    base = calibracao_motor(ops)
+    out = []
+    for faixa in base:
+        n = faixa['n']
+        acerto = faixa['acerto']
+        if n and acerto is not None:
+            wins = int(round(acerto * n))
+            lo, hi = wilson_motor(wins, n)
+        else:
+            wins, lo, hi = 0, None, None
+        out.append({'faixa': [faixa['faixa'][0], faixa['faixa'][1]],
+                    'n': n, 'wins': wins,
+                    'conf_media': faixa['conf_media'],
+                    'acerto': acerto, 'ic_inf': lo, 'ic_sup': hi})
+    return out
+
+
+def _por_agente(ops_agente):
+    por_agente = {}
+    for o in ops_agente:
+        por_agente.setdefault(o['agent'], []).append(o)
+    out = {}
+    for agent in sorted(por_agente):
+        g = por_agente[agent]
+        wins = sum(1 for o in g if o['result'] == 'win')
+        lo, hi = wilson_motor(wins, len(g))
+        confs = [o['confidence'] for o in g]
+        out[agent] = {
+            'n': len(g), 'wins': wins,
+            'acerto': (wins / len(g)) if g else None,
+            'ic_inf': lo, 'ic_sup': hi,
+            'conf_media': (sum(confs) / len(confs)) if confs else None,
+            'por_faixa': _faixas_com_wilson(
+                [{'confidence': o['confidence'], 'result': o['result']}
+                 for o in g]),
+        }
+    return out
+
+
+def relatorio_calibracao(ops_decisao, ops_agente, ignoradas):
+    """Relatorio a partir das ops carregadas (puro, testavel)."""
+    n = len(ops_decisao)
+    mapa = mapa_isotonic(ops_decisao)
+    veredito = valida_calibracao(ops_decisao)
+    por_agente = _por_agente(ops_agente)
+    return {
+        'item': 12,
+        'n_decisoes': n,
+        'ignoradas_sem_confianca': ignoradas,
+        'amostra_insuficiente': n < 100,
+        'mapa_isotonico': mapa,
+        'estabilidade': veredito,
+        'por_faixa': _faixas_com_wilson(ops_decisao),
+        'por_agente': por_agente,
+        'agentes_sem_dados': [a for a in AGENT_IDS if a not in por_agente],
+    }
+
+
+def _md(rel):
+    def fmt(x):
+        return 'None' if x is None else ('%.4f' % x if isinstance(x, float)
+                                          else str(x))
+    linhas = ['# Calibracao da confianca (item 12)', '',
+               'Fonte: journal SQLite (somente leitura).',
+               '| Medida | Valor |', '| --- | --- |',
+               '| decisoes liquidadas com confianca | %d |'
+               % rel['n_decisoes'],
+               '| ignoradas sem confianca | %d |'
+               % rel['ignoradas_sem_confianca'],
+               '| amostra insuficiente (<100) | %s |'
+               % rel['amostra_insuficiente'],
+               '| mapa isotonico | %s |'
+               % ('presente' if rel['mapa_isotonico'] else 'None'),
+               '| estabilidade | %s |' % (rel['estabilidade'] or 'None'),
+               '', '## Por faixa de confianca', '',
+               '| faixa | n | conf_media | acerto | IC Wilson |',
+               '| --- | --- | --- | --- | --- |']
+    for f in rel['por_faixa']:
+        linhas.append('| %s-%s | %d | %s | %s | [%s, %s] |'
+                     % (fmt(f['faixa'][0]), fmt(f['faixa'][1]), f['n'],
+                        fmt(f['conf_media']), fmt(f['acerto']),
+                        fmt(f['ic_inf']), fmt(f['ic_sup'])))
+    linhas += ['', '## Por agente', '',
+               '| agente | n | conf_media | acerto | IC Wilson |',
+               '| --- | --- | --- | --- | --- |']
+    for agent in sorted(rel['por_agente']):
+        g = rel['por_agente'][agent]
+        linhas.append('| %s | %d | %s | %s | [%s, %s] |'
+                     % (agent, g['n'], fmt(g['conf_media']),
+                        fmt(g['acerto']), fmt(g['ic_inf']), fmt(g['ic_sup'])))
+    return '\n'.join(linhas) + '\n'
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument('--journal', required=True, help='journal SQLite')
+    ap.add_argument('--saida', required=True, help='diretorio de saida')
+    args = ap.parse_args(argv)
+    try:
+        conn = jl.abre_journal(args.journal)
+    except ValueError as e:
+        print('erro: %s' % e, file=sys.stderr)
+        return 1
+    try:
+        ops_decisao, ops_agente, ignoradas = carrega_ops(conn)
+    finally:
+        conn.close()
+    rel = relatorio_calibracao(ops_decisao, ops_agente, ignoradas)
+    saida = Path(args.saida)
+    saida.mkdir(parents=True, exist_ok=True)
+    (saida / 'relatorio.json').write_text(
+        json.dumps(rel, indent=2, sort_keys=True, ensure_ascii=False)
+        + '\n', encoding='utf-8')
+    (saida / 'relatorio.md').write_text(_md(rel), encoding='utf-8')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
