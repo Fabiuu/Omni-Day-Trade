@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # v22x36g (decisão registrada): recria o ambiente de dev local NUM comando:
 # clone da branch task/, CPython 3.13 (via uv), venv com as deps do
 # repo + pytest-timeout, e o binario do gitleaks.
@@ -41,6 +41,10 @@ if [ ! -x "$UV_DIR/uv" ]; then
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$UV_DIR" sh
 fi
 "$UV_DIR/uv" python install 3.13
+if [ -x "$VENV/bin/python" ] && ! "$VENV/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))'; then
+  echo 'VENV_DIR aponta para ambiente que nao usa Python 3.13. Escolha um diretorio novo.' >&2
+  exit 1
+fi
 if [ ! -x "$VENV/bin/python" ]; then
   "$UV_DIR/uv" venv "$VENV" --python 3.13 --seed
 fi
@@ -71,10 +75,14 @@ echo "bootstrap OK: dir=$DIR branch=$BRANCH venv=$VENV gitleaks=$GLEAKS"
 #    com o python3 do sistema (>= 3.12) e instala as deps de dev nele.
 #    Idempotente: pula se o venv ja tem pytest.
 VENV_CS="${VENV_CS_DIR:-$HOME/venv312}"
-if [ ! -x "$VENV_CS/bin/pytest" ]; then
-  python3 -m venv "$VENV_CS"
-  "$VENV_CS/bin/pip" install -q -r requirements-dev.txt
+if [ -x "$VENV_CS/bin/python" ] && ! "$VENV_CS/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))'; then
+  echo 'VENV_CS_DIR aponta para ambiente que nao usa Python 3.13. Escolha um diretorio novo.' >&2
+  exit 1
 fi
+if [ ! -x "$VENV_CS/bin/python" ]; then
+  "$UV_DIR/uv" venv "$VENV_CS" --python 3.13 --seed
+fi
+"$VENV_CS/bin/python" -m pip install -q -r requirements-dev.txt
 
 
 # 6) pre-commit (01/12): regenera docs/INVENTARIO_MODULOS.md a cada commit

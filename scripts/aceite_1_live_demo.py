@@ -85,7 +85,9 @@ from engine.application.forex_demo_owner_stop import create_demo_stop_command
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
 from engine.application.forex_decision_evidence import SourceStamp
 from engine.application.forex_demo_stake_spin import SpinStakeDemo, MOTIVO_PARADA_STAKE, grava_halt_stake
-from engine.data.deriv_demo_write_boundary import StopWriteBoundary
+from engine.data.deriv_demo_write_boundary import (
+    StopWriteBoundary, WEBSOCKETS_REQUIRED_VERSION, websocket_version_supported,
+)
 from engine.data.deriv_demo_reconciliation import DemoSettlementEvidence, achado_unico_na_janela, parse_demo_profit_table, parse_demo_poc_settlement
 from engine.application.forex_demo_dispatch_ledger import stake_kw
 from engine.risk.manager import RiskManager, RiskLimits
@@ -11876,6 +11878,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     parser.add_argument('--tokei-fixture-json', default=None)
     parser.add_argument('--llm-model', default='nvidia/nemotron-3-ultra-550b-a55b')
     args = parser.parse_args(argv)
+    if args.aceite1_live_demo and not websocket_version_supported():
+        return _emit('config_invalid', fields=['websockets'], orders_sent=0,
+                     error_diag=f'Versao do websockets incompativel; exigida {WEBSOCKETS_REQUIRED_VERSION}. Reinstale requirements-dev.txt com Python 3.13.')
     if type(args.feed_ready_wait_s) is not float or args.feed_ready_wait_s < 0:
         raise ValueError('feed_ready_wait_s')
     if getattr(args, 'validate_config_only', False):
