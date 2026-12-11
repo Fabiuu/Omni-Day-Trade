@@ -101,11 +101,13 @@ jobs:
           } finally { Pop-Location }
           $txt=Get-Content -Raw $logNeg -ErrorAction SilentlyContinue
           if($rc -eq 0){ throw 'negativo #358: ISCC passou com analysis ausente (rc=0); esperado falha' }
+          if($rc -ne 2){ throw "negativo #358: ISCC rc inesperado: $rc (esperado 2)" }
           if($txt -notmatch 'analysis'){ throw 'negativo #358: diagnostico sem o nome exato do modulo analysis' }
           if($txt -notmatch 'PAYLOAD_INCOMPLETO'){ throw 'negativo #358: diagnostico sem PAYLOAD_INCOMPLETO' }
           $gerados=@(Get-ChildItem (Join-Path $instDisp 'saida') -Filter *.exe -ErrorAction SilentlyContinue)
           if($gerados.Count -gt 0){ throw ('negativo #358: instalador gerado na copia descartavel: ' + $gerados[0].Name) }
           Write-Output "NEGATIVO_347_OK: ISCC rc=$rc, diagnostico cita analysis, nenhum instalador gerado"
+          exit 0
 
       - name: install into path WITH SPACES AND ACCENTS + file checks
         shell: pwsh

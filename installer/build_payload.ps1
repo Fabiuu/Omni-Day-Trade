@@ -114,7 +114,7 @@ if($naoCopiados.Count -gt 0){ throw ('PAYLOAD_INCOMPLETO: nao copiados: ' + ($na
 # Camada de COMPILACAO (#347): payload\pacotes-check.isi com um
 # #ifnexist por pacote sobre um arquivo REAL ja verificado acima. O
 # .iss inclui esse arquivo: faltando pacote, o ISCC falha com #error
-# citando o pacote — instalador quebrado nao e mais geravel. Sem o
+# citando o pacote - instalador quebrado nao e mais geravel. Sem o
 # .isi (compilar sem rodar este script) o #include falha igual.
 # Cobertura: exclusao de pacote INTEIRO; completude por arquivo fica
 # na verificacao de build acima e no MANIFEST.sha256 em runtime.
