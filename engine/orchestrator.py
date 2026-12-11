@@ -359,6 +359,7 @@ class Orchestrator:
         from engine.agents.base import DirectionalAgent, NumericDirectionalAgent
         from engine.agents.directional_contract import AGENT_IDS, build_directional_vote
         from engine.agents.synthesis import _FOREX_SPECIALISTS, build_forex_specialist_packet
+        from engine.agents.llm import OPENROUTER_TRADE_CONTEXT
         if type(context_roles_enabled) is not bool:raise ValueError('invalid_context_roles_enabled')
         clock = monotonic or time.monotonic
         records, receipts, rationales = {}, {}, {}
@@ -427,6 +428,21 @@ class Orchestrator:
                         ctx['memory_package']=self.memory_context.package(role=name,scope=memory_scope,
                             decision_id=trusted_scope['decision_id'],as_of=int(self._utc_now().timestamp()))
                     except Exception:memory_ok=False
+            async def _analyze():
+                # No settlement exists for this decision yet. No borrowed
+                # result, free text, or project identifiers enter this path.
+                context = None
+                if name == 'synthesis':
+                    context = dict(papel=name, par=trusted_scope['symbol'],
+                                   hora=int(self._utc_now().timestamp() * 1000),
+                                   direcao='ESPERAR', resultado=None,
+                                   votos=ctx.get('specialist_votes', ()))
+                token = OPENROUTER_TRADE_CONTEXT.set(context)
+                try:
+                    return await agent.analyze_direction(candidate, ctx)
+                finally:
+                    OPENROUTER_TRADE_CONTEXT.reset(token)
+
             if memory_ok:
                 from engine.agents.prompts import memory_summary_audit
                 audit = memory_summary_audit(ctx)
@@ -446,7 +462,7 @@ class Orchestrator:
                 if _prazo is not None:
                     try:
                         view=await asyncio.wait_for(
-                            agent.analyze_direction(candidate,ctx),
+                            _analyze(),
                             _prazo)
                     except asyncio.TimeoutError:
                         # v22u (assistente item 1): estouro vira abstencao
@@ -469,7 +485,7 @@ class Orchestrator:
                         agent_error_stacks[name]=_pilha_sem_texto(exc)
                 else:
                     try:
-                        view=await agent.analyze_direction(candidate,ctx)
+                        view=await _analyze()
                     except Exception as exc:
                         # v22x36zi: idem no caminho sem timeout.
                         view=dict(status='unavailable',direction=None,
