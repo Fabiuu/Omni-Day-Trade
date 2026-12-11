@@ -154,3 +154,47 @@ async def test_a1_so_comeca_depois_de_todas_as_a0_mesmo_com_a0_lenta():
     # do contrato 0 sairia antes do fim da A0 do ultimo.
     ev, pend, out = await _rodar(3, [(0.05, 0.01), (0.05, 0.01), (0.20, 0.01)])
     assert min(_t(ev, 'a1', i) for i in range(3)) >= _t(ev, 'a0_fim', 2)
+
+
+@pytest.mark.asyncio
+async def test_recusa_exposicao_em_a1_nao_vira_buy_nem_prende_par_seguinte():
+    eventos = []
+    fechadas = []
+    pares = ['AUDJPY', 'EURUSD', 'GBPCAD']
+
+    async def aplica(par, ctx):
+        fases, idx = ctx['fases'], ctx['idx']
+
+        async def cotar():
+            eventos.append(('cota', par))
+            return {'handle': par}
+
+        def exposicao():
+            eventos.append(('exposicao', par))
+            return (False, 'exposicao_simulada') if par == 'EURUSD' else (True, None)
+
+        def reserva(_):
+            eventos.append(('reserva', par))
+            fases.registra(idx, did=100 + idx)
+            return {'ok': True}
+
+        status, motivo, *_ = await reservar_em_fases(
+            fases, idx, quote=cotar, gate=lambda: None, exposicao=exposicao, reserva=reserva)
+        if par == 'EURUSD':
+            assert (status, motivo) == ('exposicao', 'exposicao_simulada')
+            assert not fases.info(idx)
+            return
+        assert status == 'ok'
+        await fases.b_inicio(idx)
+        eventos.append(('despacho', par))
+        fases.marca_despachada(idx)
+        fases.b_fim(idx)
+
+    await executar_em_fases(pares, gate=lambda: None, aplicar=aplica,
+                            utc=lambda: 1000.0, sleep=asyncio.sleep, entry_s=1000.0,
+                            fechar_pendentes=lambda f: fechadas.extend(f.pendentes()))
+    assert [p for fase, p in eventos if fase == 'cota'] == pares
+    assert [p for fase, p in eventos if fase == 'exposicao'] == pares
+    assert [p for fase, p in eventos if fase == 'reserva'] == ['AUDJPY', 'GBPCAD']
+    assert [p for fase, p in eventos if fase == 'despacho'] == ['AUDJPY', 'GBPCAD']
+    assert fechadas == []
