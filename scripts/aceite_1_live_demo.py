@@ -85,7 +85,9 @@ from engine.application.forex_demo_owner_stop import create_demo_stop_command
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
 from engine.application.forex_decision_evidence import SourceStamp
 from engine.application.forex_demo_stake_spin import SpinStakeDemo, MOTIVO_PARADA_STAKE, grava_halt_stake
-from engine.data.deriv_demo_write_boundary import StopWriteBoundary
+from engine.data.deriv_demo_write_boundary import (
+    StopWriteBoundary, WEBSOCKETS_REQUIRED_VERSION, websocket_version_supported,
+)
 from engine.data.deriv_demo_reconciliation import DemoSettlementEvidence, achado_unico_na_janela, parse_demo_profit_table, parse_demo_poc_settlement
 from engine.application.forex_demo_dispatch_ledger import stake_kw
 from engine.risk.manager import RiskManager, RiskLimits
@@ -98,6 +100,7 @@ from engine.orchestrator import Orchestrator
 from engine.agents.team import build_team
 from engine.agents.directional_contract import AGENT_IDS
 from engine.agents.llm import (HttpLlmClient, BudgetedLlmClient,
+                                OpenRouterContextUnavailable,
                                 multiround_cadeia_on as
                                 _multiround_cadeia_on)
 from engine.data.ff_calendar import FFCalendarRuntime, high_impact_window
@@ -1344,6 +1347,7 @@ class _FailoverLlmClient:
                             provider=self.provider, model=model)
                     if _resv_est is not None:
                         _rid = _med.reserva(m, _resv_est)
+                    _redigida = getattr(client, '_openrouter_trade_fallback', False) is True
                     try:
                         # v22x4 (Driver 02:19): rota REAL da tentativa
                         # registrada ANTES da chamada - o sink de
@@ -1377,7 +1381,8 @@ class _FailoverLlmClient:
                         self.calls_t.append((started, time.monotonic()))
                         self._marca_rl(client)
                         self.calls_meta.append(
-                            (agent, len(system) + len(user), ki, m, 'ok'))
+                            (agent, (client.last_uso['prompt_chars'] if _redigida
+                                     else len(system) + len(user)), ki, m, 'ok'))
                         self.route_models.append(
                             (ki, m, getattr(client, '_last_response_model',
                                             None)))
@@ -1385,8 +1390,9 @@ class _FailoverLlmClient:
                         # v22x37zz27: uso da chamada (so numeros/hash).
                         try:
                             from engine.agents.prompts import secoes_chars
-                            self.secoes_por_idx[len(self.calls_log) - 1] = (
-                                secoes_chars(system, user))
+                            if not _redigida:
+                                self.secoes_por_idx[len(self.calls_log) - 1] = (
+                                    secoes_chars(system, user))
                         except Exception:
                             pass  # medicao nunca derruba a chamada
                         self.last_uso = getattr(client, 'last_uso', None)
@@ -1423,6 +1429,15 @@ class _FailoverLlmClient:
                             self.medidor.sincroniza(
                                 m, getattr(client, 'last_ratelimit', None))
                         return result
+                    except OpenRouterContextUnavailable:
+                        # Não gera tráfego, não gasta cota e não mascara falha
+                        # como abstenção com presença no quorum.
+                        last_type = 'OpenRouterContextUnavailable'
+                        last_status = None
+                        self.calls_log.append((ki, m, 0.0, 'skip', last_type, None))
+                        self.calls_t.append((started, time.monotonic()))
+                        self.calls_meta.append((agent, 0, ki, m, 'skip'))
+                        break
                     except Exception as exc:
                         if _rid is not None:
                             _med.libera(_rid)
@@ -1569,6 +1584,8 @@ def _sink_invalid_response(work_root, llm):
 
     def _sink(role, model, raw):
         try:
+            if str(model).startswith('openrouter/'):
+                raw = '[resposta OpenRouter omitida]'
             texto = raw if type(raw) is str else repr(raw)
             for s in segredos:
                 texto = texto.replace(s, '***')
@@ -11239,6 +11256,8 @@ def contagem_por_provedor(rotas):
     So nomes de provedor e numeros; nunca chave, prompt ou texto."""
     out = {}
     for e in rotas:
+        if e.get('outcome') == 'skip' and e.get('error') == 'OpenRouterContextUnavailable':
+            continue
         d = out.setdefault(str(e.get('provider')), dict(
             chamadas=0, ok=0, n429=0, rem_req_min=None, rem_tok_min=None,
             papeis={}))
@@ -11908,6 +11927,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     parser.add_argument('--tokei-fixture-json', default=None)
     parser.add_argument('--llm-model', default='nvidia/nemotron-3-ultra-550b-a55b')
     args = parser.parse_args(argv)
+    if args.aceite1_live_demo and not websocket_version_supported():
+        return _emit('config_invalid', fields=['websockets'], orders_sent=0,
+                     error_diag=f'Versao do websockets incompativel; exigida {WEBSOCKETS_REQUIRED_VERSION}. Reinstale requirements-dev.txt com Python 3.13.')
     if type(args.feed_ready_wait_s) is not float or args.feed_ready_wait_s < 0:
         raise ValueError('feed_ready_wait_s')
     if getattr(args, 'validate_config_only', False):
@@ -12332,6 +12354,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             entrada = dict(provider=prov, model=m, latency_s=lat,
                            outcome=outc, error=et, status=st,
                            key_idx=ki)
+            if prov == 'openrouter' and outc != 'skip':
+                entrada['contexto_redigido'] = True
             mi = llm_rotas_state['n'] + idx
             if mi < len(meta):
                 _agent, _pchars, _ki_m, _m_m, _o_m = meta[mi]
@@ -12375,8 +12399,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                    {}).setdefault(
                     str(e.get('provider')),
                     dict(chamadas=0, ok=0, n429=0, lat_s=0.0))
-                if (os.environ.get('ODT_MEDIDOR_SKIP_SEM_HTTP') == '1'
-                        and str(e.get('error')).startswith('MedidorCota:')):
+                if ((e.get('outcome') == 'skip'
+                     and e.get('error') == 'OpenRouterContextUnavailable')
+                        or (os.environ.get('ODT_MEDIDOR_SKIP_SEM_HTTP') == '1'
+                            and str(e.get('error')).startswith('MedidorCota:'))):
                     d['sem_http'] = d.get('sem_http', 0) + 1
                     continue
                 d['chamadas'] += 1
@@ -18499,6 +18525,7 @@ def _real_llm_factory(args):
                 # COMPARTILHADOS na conta — o limiter do engine (40)
                 # estouraria; 429 NUNCA se contorna.
                 extra['rpm_limit'] = 20
+                extra['openrouter_trade_fallback'] = True
             if prov == 'groq':
                 # v22x4 (decisão registrada): JSON mode na Groq - a
                 # resposta dos gpt-oss chega como JSON puro (sem
