@@ -40,7 +40,11 @@ troca e agenda são etapas separadas. O motor fornece um objeto interno com este
 formato e o relay o publica nas chaves aditivas `cerebro_versao`, `cerebro_prova`
 e `cerebro_troca` de odt_status (migration `20261211000000_odt_status_cerebro.sql`),
 lido de `cerebro_nocturno.json` no work_root quando houver dados reais; `licoes`
-segue fora do relay até a PR 3 do painel. Enquanto não houver registro válido de
+é lido da tabela `nightly_lessons` do ledger na operação mais recente, ordenado
+por data de criação desc, deduplicado por agente+data+texto e cortado em 20 no
+próprio relay (migration `20261211013000_odt_status_licoes.sql`), reescrito
+inteiro a cada ciclo e publicado como `null` enquanto não houver lição válida —
+o `null` apaga o bloco do ciclo anterior no upsert merge e o painel fica oculto. Enquanto não houver registro válido de
 versão (arquivo ausente, deformado ou sem `active` válido), o relay omite as três
 chaves — nunca publica `null` solto nem `sem_dados` — e a seção fica oculta;
 a partir do primeiro registro válido, `cerebro_troca` é obrigatório e nunca null,
