@@ -34,12 +34,12 @@ def test_sem_lista_nao_confere_nada(tmp_path):
     boot._confere_modulos_payload(tmp_path)  # nao levanta
 
 
-def test_empacotado_sem_lista_falha_claro(tmp_path):
-    # payload INSTALADO sem a lista e por si so payload incompleto:
-    # falha clara no boot, nao no-op de dev.
+def test_empacotado_antigo_sem_lista_nao_bloqueia(tmp_path):
+    # instalacao ANTERIOR a lista (COMMIT sem PACOTES_ESPERADOS.txt,
+    # como o 356cad03 do PC): update por cima nao pode ser bloqueado
+    # pelo preflight — sem lista nao ha o que conferir.
     _install(tmp_path, None, presentes=['engine'], empacotado=True)
-    with pytest.raises(boot.PayloadIncompleto, match='PACOTES_ESPERADOS'):
-        boot._confere_modulos_payload(tmp_path)
+    boot._confere_modulos_payload(tmp_path)  # nao levanta
 
 
 def test_payload_completo_passa(tmp_path):

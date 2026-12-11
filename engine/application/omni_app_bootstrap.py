@@ -70,12 +70,13 @@ def _modulos_esperados(install_dir: Path):
     try:
         linhas = arq.read_text(encoding='utf-8').splitlines()
     except OSError:
-        # Sem lista: so aceito em checkout de DEV. No payload
-        # INSTALADO (COMMIT na raiz do install_dir) a lista ausente
-        # e payload incompleto por si so — falha clara, nao no-op.
-        if (install_dir / 'COMMIT').exists():
-            raise PayloadIncompleto('PACOTES_ESPERADOS.txt')
-        return []  # checkout de dev / sem payload: nada a conferir
+        # Sem lista: nada a conferir. Instalacoes ANTIGAS (anteriores
+        # a lista, ex.: 356cad03 no PC) tem COMMIT e nao tem
+        # PACOTES_ESPERADOS.txt — bloquear essas quebraria update
+        # por cima. O build novo sempre grava a lista (guarda do
+        # build_payload compara fonte x appDir); sem ela o preflight
+        # simplesmente nao tem o que verificar.
+        return []
     return [l.strip() for l in linhas
             if l.strip() and not l.startswith('#')]
 
