@@ -110,6 +110,24 @@ if($naoCopiados.Count -gt 0){ throw ('PAYLOAD_INCOMPLETO: nao copiados: ' + ($na
 # (preflight fail-closed, #347). Faltando qualquer pacote, o app
 # NAO sobe e reporta os nomes, em vez de instalar quebrado.
 [IO.File]::WriteAllText((Join-Path $appDir 'PACOTES_ESPERADOS.txt'),((@($sementes)+@($derivados.Keys) | Sort-Object) -join "`n") + "`n",(New-Object Text.UTF8Encoding($false)))
+
+# Camada de COMPILACAO (#347): payload\pacotes-check.isi com um
+# #ifnexist por pacote sobre um arquivo REAL ja verificado acima. O
+# .iss inclui esse arquivo: faltando pacote, o ISCC falha com #error
+# citando o pacote — instalador quebrado nao e mais geravel. Sem o
+# .isi (compilar sem rodar este script) o #include falha igual.
+# Cobertura: exclusao de pacote INTEIRO; completude por arquivo fica
+# na verificacao de build acima e no MANIFEST.sha256 em runtime.
+$linhasChk=New-Object System.Collections.Generic.List[string]
+foreach($p in ($copiar | Sort-Object)){
+ $primeiro=@(Get-ChildItem (Join-Path $appDir $p) -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__|\.pytest_cache|\.git[\\/]' } | Sort-Object FullName | Select-Object -First 1)
+ if($primeiro.Count -eq 0){ throw ('PAYLOAD_INCOMPLETO: pacote vazio: ' + $p) }
+ $rel='payload\' + $primeiro[0].FullName.Substring($payload.Length + 1).Replace('/','\')
+ $linhasChk.Add('#ifnexist "' + $rel + '"')
+ $linhasChk.Add('#error "PAYLOAD_INCOMPLETO: pacote ausente: ' + $p + '"')
+ $linhasChk.Add('#endif')
+}
+[IO.File]::WriteAllText((Join-Path $payload 'pacotes-check.isi'),($linhasChk -join "`r`n") + "`r`n",(New-Object Text.UTF8Encoding($false)))
 Copy-Item (Join-Path $RepoDir 'requirements.txt') $appDir
 Copy-Item (Join-Path $RepoDir 'conftest.py') $appDir -ErrorAction SilentlyContinue
 

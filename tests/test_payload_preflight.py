@@ -62,7 +62,9 @@ def test_negativo_main_reporta_json_claro_e_rc1(tmp_path, capsys):
     rc = boot.main(['--install-dir', str(tmp_path)])
     assert rc == 1
     saida = json.loads(capsys.readouterr().out)
-    assert saida == {'payload_incompleto': ['analysis', 'scripts']}
+    assert saida == {'payload_incompleto': ['analysis', 'scripts'],
+                     'como_corrigir': 'baixe e reinstale o pacote '
+                     'completo do Omni Day Trade'}
 
 
 def test_montar_plano_falha_antes_de_pedir_token(tmp_path):

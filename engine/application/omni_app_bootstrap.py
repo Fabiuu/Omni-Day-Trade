@@ -220,7 +220,9 @@ def main(argv=None) -> int:
         print(json.dumps({'sem_config_llm': True}, sort_keys=True))
         return 0
     except PayloadIncompleto as exc:
-        print(json.dumps({'payload_incompleto': sorted(str(exc).split(','))},
+        print(json.dumps({'payload_incompleto': sorted(str(exc).split(',')),
+                          'como_corrigir': 'baixe e reinstale o pacote '
+                          'completo do Omni Day Trade'},
                          sort_keys=True))
         return 1
     except Exception as exc:
