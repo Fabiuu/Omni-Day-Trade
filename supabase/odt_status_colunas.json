@@ -47,7 +47,8 @@
     "id",
     "cerebro_versao",
     "cerebro_prova",
-    "cerebro_troca"
+    "cerebro_troca",
+    "licoes"
   ],
   "condicionais_sem_coluna": {
     "saldo_demo_ts": "so existe com ODT_SALDO_ULTIMO=1 (OFF). Nao ligue a flag sem aplicar supabase/migrations/20261130050000_odt_status_saldo_ts.sql (NAO APLICADA).",
