@@ -56,6 +56,12 @@ foreach ($f in @($py, $pyw, $launcher, $estatico)) {
   if (-not (Test-Path $f)) { throw "pacote instalado incompleto: $f ausente" }
 }
 
+# Prova de execucao real no log do dry: versao do Python do PACOTE e o
+# caminho do runner (nunca variaveis de ambiente ou credenciais).
+$pyVer = (& $py --version 2>&1 | Out-String).Trim()
+Write-Output ("SONDA_AMBIENTE: python_instalado=" + $py + " versao='" + $pyVer + "'")
+Write-Output ("SONDA_AMBIENTE: runner_workspace=" + $env:GITHUB_WORKSPACE + " install_dir=" + $InstallDir)
+
 # Fixture trial em %TEMP%: DB com o DDL VIVO do omni.db (fixture do
 # repo, guardada pelo teste de drift) + tabela do medidor; work\ vazio
 # (recebe o painel-api.log). O DDL vem do checkout (tests/ nao vai no
