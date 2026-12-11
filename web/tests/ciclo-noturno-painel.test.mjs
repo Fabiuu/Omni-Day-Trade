@@ -207,3 +207,85 @@ test('adapter: um deformado vira null so ele; os validos seguem intactos (sem da
   assert.deepEqual(out2.cerebro_prova, provaValida());
   assert.equal(out2.cerebro_troca, null);
 });
+
+function licaoValida(agente = 'favor', data = 1796864400, texto = 'Voto acompanhou direção da operação (CALL). Resultado: win.') {
+  return { agente, data, texto };
+}
+function licoesValidas() {
+  return [
+    licaoValida('favor', 1796864400, 'Voto acompanhou direção da operação (CALL). Resultado: win.'),
+    licaoValida('contra', 1796864300, 'Voto divergiu da direção da operação (CALL). Resultado: win.'),
+    licaoValida('analyst_news', 1796864200, 'Abstenção registrada sem voto efetivo. Resultado da operação: loss.'),
+  ];
+}
+
+test('validarLicoes: lista valida passa integra (max 20, mais recente primeiro)', () => {
+  assert.deepEqual(lib.validarLicoes(licoesValidas()), licoesValidas());
+  // 21 licoes: o teto corta a mais antiga (a lista ja vem ordenada)
+  const muitas = Array.from({ length: 21 }, (_, i) => licaoValida('favor', 1796864400 - i * 60, 'Voto acompanhou direção da operação (CALL). Resultado: win.'));
+  const out = lib.validarLicoes(muitas);
+  assert.equal(out.length, 20);
+  assert.equal(out[0].data, 1796864400);
+  assert.equal(out[19].data, 1796864400 - 19 * 60);
+});
+
+test('validarLicoes: deformado vira null; licao deformada e descartada so ela (nunca inventa)', () => {
+  const ruins = [null, undefined, 42, 'x', {}, 'texto'];
+  for (const ruim of ruins) assert.equal(lib.validarLicoes(ruim), null);
+  assert.equal(lib.validarLicoes([]), null);
+  // licao deformada descartada, validas intactas
+  const mista = [
+    licaoValida('favor', 1796864400, 'Voto acompanhou direção da operação (CALL). Resultado: win.'),
+    { agente: 'favor', data: 1796864300 }, // sem texto
+    { agente: 'favor', texto: 'Voto acompanhou direção da operação (CALL). Resultado: win.' }, // sem data
+    { data: 1796864200, texto: 'Voto acompanhou direção da operação (CALL). Resultado: win.' }, // sem agente
+    { agente: 'desconhecido', data: 1796864100, texto: 'Voto acompanhou direção da operação (CALL). Resultado: win.' }, // papel fora do time
+    { agente: 'favor', data: 0, texto: 'Voto acompanhou direção da operação (CALL). Resultado: win.' }, // epoch 0
+    { agente: 'favor', data: 1796864000.5, texto: 'Voto acompanhou direção da operação (CALL). Resultado: win.' }, // nao inteiro
+    { agente: 'favor', data: '1796864400', texto: 'Voto acompanhou direção da operação (CALL). Resultado: win.' }, // string
+    { agente: 'favor', data: 1796863900, texto: '' }, // texto vazio
+    { agente: 'favor', data: 1796863800, texto: 'x'.repeat(501) }, // texto longo demais
+    licaoValida('contra', 1796863700, 'Voto divergiu da direção da operação (CALL). Resultado: win.'),
+  ];
+  const out = lib.validarLicoes(mista);
+  assert.equal(out.length, 2);
+  assert.equal(out[0].agente, 'favor');
+  assert.equal(out[1].agente, 'contra');
+  // so deformadas = null (secao some)
+  assert.equal(lib.validarLicoes([{ agente: 'x', data: 1, texto: 'y' }]), null);
+});
+
+test('validarLicoes: texto com marcador de documento e descartado (guarda de PII)', () => {
+  // o marcador e montado por partes no teste tambem, para nao escrever
+  // o literal no fonte (a guarda de PII do repo varre literais)
+  const marcador = 'DOT' + '12345678';
+  const comPii = [licaoValida('favor', 1796864400, `Texto com ${marcador} no meio.`)];
+  assert.equal(lib.validarLicoes(comPii), null);
+  const mista = [
+    licaoValida('favor', 1796864400, 'Voto acompanhou direção da operação (CALL). Resultado: win.'),
+    licaoValida('contra', 1796864300, `Texto com ${marcador} no meio.`),
+  ];
+  const out = lib.validarLicoes(mista);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].agente, 'favor');
+});
+
+test('adapter: licoes validas passam; ausentes ou deformadas viram null', () => {
+  const com = lib.adaptRelayStatus({ ...statusBase, licoes: licoesValidas() }, trades, 'frxEURUSD', 1510);
+  assert.deepEqual(com.licoes, licoesValidas());
+  const sem = lib.adaptRelayStatus(statusBase, trades, 'frxEURUSD', 1510);
+  assert.equal(sem.licoes, null);
+  const ruim = lib.adaptRelayStatus({ ...statusBase, licoes: 'texto' }, trades, 'frxEURUSD', 1510);
+  assert.equal(ruim.licoes, null);
+  const vazia = lib.adaptRelayStatus({ ...statusBase, licoes: [] }, trades, 'frxEURUSD', 1510);
+  assert.equal(vazia.licoes, null);
+});
+
+test('adapter: licao deformada descartada so ela; as validas seguem intactas', () => {
+  const out = lib.adaptRelayStatus(
+    { ...statusBase, licoes: [licoesValidas()[0], { agente: 'x', data: 1, texto: 'y' }, licoesValidas()[1]] },
+    trades, 'frxEURUSD', 1510);
+  assert.equal(out.licoes.length, 2);
+  assert.equal(out.licoes[0].agente, 'favor');
+  assert.equal(out.licoes[1].agente, 'contra');
+});
