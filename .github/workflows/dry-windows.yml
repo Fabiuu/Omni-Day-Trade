@@ -168,6 +168,15 @@ jobs:
             Remove-Item -LiteralPath (Join-Path $d 'app\painel-api.log') -Force -ErrorAction SilentlyContinue
           }
 
+      - name: medidor probe via launcher do instalador (#347)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d='C:\Omni Teste Com Espaço AcentoÇÃO'
+          # aceite da #347: API do pacote INSTALADO subida pelo launcher REAL;
+          # timeout curto na espera da 3100; logs sonda347-*.log viram artefato.
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\sonda_medidor_aceite.ps1 -InstallDir $d -RepoDir . -TimeoutSec 30
+
       - name: measure panel boot (RAM/CPU) + boot-metricas.json
         shell: pwsh
         run: |
@@ -229,6 +238,7 @@ jobs:
           path: |
             dry-install.log
             boot-metricas.json
+            sonda347-*.log
           retention-days: 3
 
   dry-3b:
