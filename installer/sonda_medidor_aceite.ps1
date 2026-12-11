@@ -163,7 +163,7 @@ try {
   $apiLogSrc = Join-Path $work 'painel-api.log'
   foreach ($par in @(@($launchOut, 'sonda347-launcher-out.log'),
                      @($launchErr, 'sonda347-launcher-err.log'),
-                     @($apiLogSrc, 'sonda347-painel-api.log'))) {
+                     @($apiLogSrc, 'sonda347-painel.log'))) {
     if (Test-Path $par[0]) {
       Copy-Item $par[0] (Join-Path $RepoDir $par[1]) -Force -ErrorAction SilentlyContinue
     }
