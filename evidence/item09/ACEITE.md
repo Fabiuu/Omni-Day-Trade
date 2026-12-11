@@ -15,7 +15,7 @@ Na main `cf01965e63aedb7c64d0567c2b91033bcf3f9b71`, três execuções dirigidas 
 
 ## Regra vigente no runner
 
-Por decisão do Fábio, o runner mantém a stake fixa definida manualmente por ele. A borda 3B usa o plano para separar sombra de entrada, mas o cálculo do tier e a base Kelly não mudam o valor da compra. `scripts/aceite_1_live_demo.py` chama `executar_borda_async` sem habilitar Kelly ou passar saldo, e a decisão é persistida com `risk.forex_cfg.stake_usd`. Isso é intencional: os testes de tiers e Kelly comprovam o cálculo e o plano, e os testes do runner comprovam o limite diário e a preservação da stake manual após perdas.
+Por decisão do titular, o runner mantém a stake fixa definida manualmente por ele. A borda 3B usa o plano para separar sombra de entrada, mas o cálculo do tier e a base Kelly não mudam o valor da compra. `scripts/aceite_1_live_demo.py` chama `executar_borda_async` sem habilitar Kelly ou passar saldo, e a decisão é persistida com `risk.forex_cfg.stake_usd`. Isso é intencional: os testes de tiers e Kelly comprovam o cálculo e o plano, e os testes do runner comprovam o limite diário e a preservação da stake manual após perdas.
 
 ## Provas locais
 
