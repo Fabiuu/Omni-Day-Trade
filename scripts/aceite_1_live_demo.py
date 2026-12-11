@@ -3417,7 +3417,8 @@ def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
     payout do CONTRATO COMPRADO (poc['payout']/buy_price do frame POC),
     1 linha por contrato (INSERT OR IGNORE = idempotente; o poll de
     settlement repete o mesmo frame). Medicao pura: NUNCA bloqueia nem
-    altera o settlement; lado ausente ou invalido = sem registro
+    altera o settlement; o aviso so sai para a primeira linha do contrato.
+    Lado ausente ou invalido = sem registro
     (None-esconde); qualquer falha vira registra_falha e o ciclo segue.
     """
     try:
@@ -3441,7 +3442,7 @@ def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
         try:
             with _tx(conn):
                 conn.execute(_PAYOUT_COMPRADO_DDL)
-                conn.execute(
+                insercao = conn.execute(
                     'INSERT OR IGNORE INTO payout_comprado_journal'
                     '(contract_id,decision_id,cotado,comprado,divergente,'
                     'recorded_epoch) VALUES(?,?,?,?,?,?)',
@@ -3452,7 +3453,8 @@ def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
         except Exception as _exc_j:
             from engine.data.falha_memoria import registra_falha
             registra_falha('payout_comprado_journal', _exc_j)
-        if m['divergente']:
+            return
+        if insercao.rowcount == 1 and m['divergente']:
             log_event(m)
     except Exception as _exc11:
         from engine.data.falha_memoria import registra_falha
