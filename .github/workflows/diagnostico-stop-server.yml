@@ -1,0 +1,28 @@
+name: diagnostico-stop-server
+
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stop-server:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          # T3 ci/cache: todo job com `pip install` tem cache pip ligado,
+          # com cache-dependency-path cobrindo os arquivos -r instalados.
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - name: Repro diagnostico (seed fixa, separado do full)
+        run: |
+          set -euo pipefail
+          seed=318
+          echo "pytest-randomly seed: ${seed}"
+          python -m pytest -o addopts= -p randomly --randomly-seed="${seed}" \
+            -n 8 -v --tb=short tests/test_forex_demo_stop_server.py
