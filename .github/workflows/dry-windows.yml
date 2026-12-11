@@ -268,6 +268,33 @@ jobs:
           if($v.ExitCode -ne 0){ throw "uninstall failed rc=$($v.ExitCode)" }
           Write-Output 'UNINSTALL_OK'
 
+      - name: porta 3100 livre apos uninstall (sem orfao)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          # A consulta e fatal: se Get-NetTCPConnection falhar, o erro e
+          # terminante e derruba o passo. Erro de consulta nunca vira
+          # "porta livre". Retry curto so para listener encontrado: o
+          # socket do painel pode demorar um instante para fechar apos o
+          # uninstall. So falha se o listener persistir nas 5 tentativas;
+          # um socket ainda fechando nao da falso vermelho.
+          $achado=@()
+          for($i=1; $i -le 5; $i++){
+            $todos=Get-NetTCPConnection -State Listen -ErrorAction Stop
+            $achado=@($todos | Where-Object LocalPort -eq 3100)
+            if($achado.Count -eq 0){ break }
+            if($i -lt 5){ Start-Sleep -Seconds 1 }
+          }
+          if($achado.Count -gt 0){
+            foreach($c in $achado){
+              $proc=Get-Process -Id $c.OwningProcess -ErrorAction SilentlyContinue
+              $nome=if($proc){ $proc.ProcessName } else { 'desconhecido' }
+              Write-Output ("3100 OCUPADA: PID=" + $c.OwningProcess + " processo=" + $nome)
+            }
+            throw 'porta 3100 ainda com listener apos uninstall (processo orfao?)'
+          }
+          Write-Output 'PORTA_3100_LIVRE: nenhum listener na 3100 apos uninstall'
+
       - name: upload dry logs (3-day retention)
         if: always()
         uses: actions/upload-artifact@v6
