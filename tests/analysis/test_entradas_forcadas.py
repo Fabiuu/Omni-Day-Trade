@@ -4,8 +4,6 @@ Fixture SINTETICA (tests/analysis/fixtures/journal_sintetico_1_11_12.py):
 4 forcadas aprovadas (D1, D2, D4, D7), 1 forcada nao aprovada (D5),
 2 normais (D3, D6). D4 tem stake 2.0 (borda); D7 liquidou sem lucro.
 """
-from pathlib import Path
-
 import pytest
 
 from analysis import entradas_forcadas as ef
