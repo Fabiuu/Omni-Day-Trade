@@ -8,6 +8,9 @@ from pathlib import Path
 
 import pytest
 import tests.test_aceite1_live_dry_run as dry
+from tests.relogio_fixture_290 import (  # noqa: F401
+    _sem_monotonic_real, estado_relogio_limpo, relogio_fake,
+)
 
 import scripts.aceite_1_live_demo as runner
 
@@ -17,7 +20,7 @@ fx = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(fx)
 
 
-async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
+async def _run_opcao_c(tmp_path, monkeypatch, capsys, relogio, *, feeds, rx_schedule=(),
                        bar_schedule=(), extra_argv=(), poc_overrides=None,
                        stop_at_clock=None, clock_start=1000500.0, on_buy=None,
                        on_buy_erros=None, atraso_broker_s=0):
@@ -25,7 +28,8 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     from websockets.server import ServerProtocol
     from websockets.protocol import OPEN
     ws_holder = {}
-    clock = {'t': clock_start}
+    clock = relogio.clock
+    clock['t'] = clock_start
     stop_flag = {'stop': False}
     buy_at = []
     delivered = set()
@@ -153,8 +157,10 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                                    http_factory=dry.FakeHttp,
                                    socket_factory=socket_factory,
                                    forex_extra=frozenset({'frxAUDJPY'}))
-    kwargs=dict(session_factory=session_factory,llm_factory=lambda args: dry.FakeLlm(),calendar_factory=lambda:None,sleep=fake_sleep,sleep_e8=fake_sleep_e8,feed_pump=fake_pump,utc=lambda:clock['t'],now_ms=lambda:int(clock['t']*1000),feeds_factory=lambda:feeds,argv=['--aceite1-live-demo','--service','svc','--username','usr','--pin','DOT_TEST','--llm-service','lsvc','--llm-username','lusr','--db-path',str(tmp_path/'a.sqlite'),'--work-root',str(tmp_path/'work'),'--max-minutes','5',*extra_argv])
+    kwargs=dict(session_factory=session_factory,llm_factory=lambda args: dry.FakeLlm(),calendar_factory=lambda:None,sleep=fake_sleep,sleep_e8=fake_sleep_e8,feed_pump=fake_pump,utc=lambda:clock['t'],monotonic=relogio.mono,now_ms=lambda:int(clock['t']*1000),feeds_factory=lambda:feeds,argv=['--aceite1-live-demo','--service','svc','--username','usr','--pin','DOT_TEST','--llm-service','lsvc','--llm-username','lusr','--db-path',str(tmp_path/'a.sqlite'),'--work-root',str(tmp_path/'work'),'--max-minutes','5',*extra_argv])
     tasks=[asyncio.ensure_future(selective()),asyncio.ensure_future(broker())]
+    from engine.data import deriv_demo_readonly as readonly
+    fx._assert_mesmo_relogio(readonly, kwargs, relogio.mono)
     try: code=await runner.run(**kwargs)
     finally:
         stop_flag['stop']=True
@@ -405,7 +411,7 @@ async def test_runner_flag_off_comportamento_inalterado(tmp_path, monkeypatch, c
     assert chamadas == []
 
 @pytest.mark.asyncio
-async def test_runner_controle_positivo_sem_moeda_compartilhada(tmp_path, monkeypatch, capsys):
+async def test_runner_controle_positivo_sem_moeda_compartilhada(tmp_path, monkeypatch, capsys, relogio_fake):
     """AUDJPY compra no edge 1; EURUSD no edge 2, após recusa da fila no edge 1."""
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     from engine.storage import exposicao_moeda
@@ -447,7 +453,7 @@ async def test_runner_controle_positivo_sem_moeda_compartilhada(tmp_path, monkey
             'frxGBPUSD,frxNZDJPY,frxNZDUSD,frxUSDCAD,frxUSDCHF,'
             'frxUSDJPY,frxUSDMXN,frxUSDPLN')
     code, buy_at, out = await _run_opcao_c(
-        tmp_path, monkeypatch, capsys, feeds=feeds, rx_schedule=rx_schedule,
+        tmp_path, monkeypatch, capsys, relogio_fake, feeds=feeds, rx_schedule=rx_schedule,
         bar_schedule=bar_schedule,
         poc_overrides={804: dict(status='open', is_sold=0), 805: dict(status='open', is_sold=0)},
         extra_argv=('--perfil-demo-96', '--max-minutes', '25', '--universo-forex-25', '--excluir-symbols', excl),
@@ -484,7 +490,7 @@ async def test_runner_controle_positivo_sem_moeda_compartilhada(tmp_path, monkey
 
 @pytest.mark.asyncio
 async def test_runner_excecao_no_hook_vira_recusa_exposicao_moeda_erro(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, relogio_fake):
     """Falha fechada se a leitura de exposição lança exceção."""
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     from engine.storage import exposicao_moeda
@@ -502,7 +508,7 @@ async def test_runner_excecao_no_hook_vira_recusa_exposicao_moeda_erro(
             'frxGBPUSD,frxNZDJPY,frxNZDUSD,frxUSDCAD,frxUSDCHF,'
             'frxUSDJPY,frxUSDMXN,frxUSDPLN')
     _, buy_at, _ = await _run_opcao_c(
-        tmp_path, monkeypatch, capsys, feeds=feeds, rx_schedule=rx_schedule,
+        tmp_path, monkeypatch, capsys, relogio_fake, feeds=feeds, rx_schedule=rx_schedule,
         bar_schedule=bar_schedule,
         poc_overrides={804: dict(status='open', is_sold=0),
                        805: dict(status='open', is_sold=0)},
@@ -529,7 +535,7 @@ async def test_runner_excecao_no_hook_vira_recusa_exposicao_moeda_erro(
 
 
 @pytest.mark.asyncio
-async def test_runner_check_exposicao_antes_da_compra(tmp_path, monkeypatch, capsys):
+async def test_runner_check_exposicao_antes_da_compra(tmp_path, monkeypatch, capsys, relogio_fake):
     """A ordem observada deve ser exposição, reserva e então compra."""
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     from engine.storage import exposicao_moeda
@@ -567,7 +573,7 @@ async def test_runner_check_exposicao_antes_da_compra(tmp_path, monkeypatch, cap
         eventos.append(('compra', symbol))
 
     _, buy_at, _ = await _run_opcao_c(
-        tmp_path, monkeypatch, capsys, feeds=feeds, rx_schedule=rx_schedule,
+        tmp_path, monkeypatch, capsys, relogio_fake, feeds=feeds, rx_schedule=rx_schedule,
         bar_schedule=bar_schedule,
         poc_overrides={804: dict(status='open', is_sold=0),
                        805: dict(status='open', is_sold=0)},
@@ -599,7 +605,7 @@ def test_runner_conta_args_mapeia_demo_e_real():
 
 
 @pytest.mark.asyncio
-async def test_runner_hook_usa_conta_do_run(tmp_path, monkeypatch, capsys):
+async def test_runner_hook_usa_conta_do_run(tmp_path, monkeypatch, capsys, relogio_fake):
     """O hook usa a conta resolvida pelo runner no mesmo schedule positivo."""
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     monkeypatch.setattr(runner, '_conta_args', lambda args: 'REAL')
@@ -621,7 +627,7 @@ async def test_runner_hook_usa_conta_do_run(tmp_path, monkeypatch, capsys):
             'frxGBPUSD,frxNZDJPY,frxNZDUSD,frxUSDCAD,frxUSDCHF,'
             'frxUSDJPY,frxUSDMXN,frxUSDPLN')
     await _run_opcao_c(
-        tmp_path, monkeypatch, capsys, feeds=feeds, rx_schedule=rx_schedule,
+        tmp_path, monkeypatch, capsys, relogio_fake, feeds=feeds, rx_schedule=rx_schedule,
         bar_schedule=bar_schedule,
         poc_overrides={804: dict(status='open', is_sold=0),
                        805: dict(status='open', is_sold=0)},
