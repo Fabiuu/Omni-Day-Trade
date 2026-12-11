@@ -60,7 +60,11 @@ New-Item -ItemType Directory -Path (Join-Path $payload 'work') | Out-Null
 # 1. App (motor + painel estatico FastAPI + launcher)
 $appDir=Join-Path $payload 'app'
 New-Item -ItemType Directory -Path $appDir | Out-Null
-foreach($p in @('engine','scripts','ops','vendor','vendored','references')){
+# analysis/ entra no app instalado: engine/api/continuo_readonly.py e
+# engine/application/forex_demo_relay.py importam analysis.medicao em
+# runtime (medidor de acerto, #347). Sem a pasta no payload, a rota
+# /continuo/medidor-acerto responde 500 (ModuleNotFoundError) no alvo.
+foreach($p in @('engine','scripts','ops','vendor','vendored','references','analysis')){
  robocopy (Join-Path $RepoDir $p) (Join-Path $appDir $p) /E /NFL /NDL /NJH /NJS /XD __pycache__ .git | Out-Null
 }
 Copy-Item (Join-Path $RepoDir 'requirements.txt') $appDir
