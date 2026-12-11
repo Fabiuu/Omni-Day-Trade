@@ -5,6 +5,7 @@
 // Funcoes puras (sem fetch): o componente decide a ordem das fontes.
 import type { ReinicioStatus } from './modo-real';
 import { validarReinicio } from './modo-real';
+import { haltReasonCode, validarHaltDetails, type HaltDetails } from './halt-painel';
 
 export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null; reason_code: string | null };
 // item 2 (recortes par/hora/direcao/agente, #253): balde e relatorio
@@ -40,6 +41,7 @@ export type RelayStatusAdaptado = {
   // heartbeat; ausente = null (a UI rotula "sem dado do relay").
   estado_robo: string | null;
   halt_reason: string | null;
+  halt_details: HaltDetails | null;
   // Estado de rede do launcher (chave ADITIVA, publicada pelo relay
   // quando o launcher grava 'rede'/'rede_desde' no state.json);
   // ausente = null (a UI nao mostra o aviso, nunca inventa queda).
@@ -105,6 +107,20 @@ export type RelayStatusAdaptado = {
   // engine/data/saude_fontes.py::avalia + ultimo_ok_de); ausente ou
   // invalida = null (a UI nao mostra a secao, nunca inventa estado).
   saude_fontes: SaudeFontes | null;
+  // ciclo noturno (PR 2 do painel, docs/ciclo-noturno-painel.md §3):
+  // versao/prova/troca do cerebro, publicadas pelo relay (chaves
+  // ADITIVAS 'cerebro_versao'/'cerebro_prova'/'cerebro_troca', ainda
+  // nao publicadas); ausente ou invalida = null (a UI nao mostra a
+  // secao, nunca inventa numero). cerebro_troca e obrigatorio no
+  // contrato do motor (nunca null la); no painel, ausente = null ate
+  // o relay publicar.
+  cerebro_versao: CerebroVersao | null;
+  cerebro_prova: CerebroProva | null;
+  cerebro_troca: CerebroTroca | null;
+  // ciclo noturno (PR 3 do painel): licoes da reflexao, publicadas
+  // pelo relay (chave ADITIVA 'licoes', ainda nao publicada); ausente
+  // ou invalida = null (a UI nao mostra a secao, nunca inventa texto).
+  licoes: LicaoNoturna[] | null;
   // item 6: estado do backtest sob demanda; ausente = null.
   backtest: Record<string, unknown> | null;
   aprendizado: {
@@ -254,6 +270,138 @@ export function validarCalibracaoEstabilidade(v: unknown): CalibracaoEstabilidad
   return { estavel: v.estavel, desvio_split_half: split, desvio_medidor: medidor, n };
 }
 
+// ciclo noturno (PR 2 do painel, docs/ciclo-noturno-painel.md §3):
+// versao/prova/troca do cerebro, publicadas pelo relay (chaves ADITIVAS
+// 'cerebro_versao'/'cerebro_prova'/'cerebro_troca', ainda nao publicadas).
+// Ausente ou deformado = null (a UI esconde a secao, nunca inventa
+// numero). Regras espelham
+// engine/agents/memory_runtime.py::build_nightly_contract (merge #342):
+// id 'cerebro-[a-z0-9-]{1,48}'; datas em segundos inteiros UTC
+// (0 < epoch <= 253402300799); treinado_desde <= treinado_ate <= dados_ate;
+// prova: bracos com o mesmo n, cobertura > 0 sse n > 0, n == 0 => metricas
+// null e estabilidade null; status != 'amostra_insuficiente' exige
+// retornos e estabilidade presentes e o status batendo com a comparacao
+// dos retornos (a troca decide SO por retorno; acuracia e informativa).
+// troca: status em trocou/sem_troca/rollback/sem_dados; ultima_troca
+// OMITIDA sem historico (nunca null solto); em 'trocou'/'rollback' o
+// historico e obrigatorio; 'sem_troca' nao se confunde com 'sem_dados'.
+export type CerebroVersao = { id: string; treinado_desde: number; treinado_ate: number; dados_ate: number };
+export type CerebroProvaBraco = { versao: string; acuracia: number | null; n: number; retorno_liquido_por_stake: number | null };
+export type CerebroProvaStatus = 'melhor' | 'pior' | 'empate' | 'amostra_insuficiente';
+export type CerebroProva = { data: number; status: CerebroProvaStatus; cobertura: number; estabilidade: number | null; nova: CerebroProvaBraco; atual: CerebroProvaBraco };
+export type CerebroTrocaStatus = 'trocou' | 'sem_troca' | 'rollback' | 'sem_dados';
+export type CerebroTroca = { status: CerebroTrocaStatus; ultima_troca?: { versao: string; data: number } };
+const CEREBRO_VERSAO_RE = /^cerebro-[a-z0-9-]{1,48}$/;
+const EPOCH_UTC_MAX = 253402300799;
+const CEREBRO_PROVA_STATUS: ReadonlySet<string> = new Set(['melhor', 'pior', 'empate', 'amostra_insuficiente']);
+const CEREBRO_TROCA_STATUS: ReadonlySet<string> = new Set(['trocou', 'sem_troca', 'rollback', 'sem_dados']);
+function cerebroEpochUtc(x: unknown): number | null {
+  return typeof x === 'number' && Number.isFinite(x) && Number.isInteger(x) && x > 0 && x <= EPOCH_UTC_MAX ? x : null;
+}
+function cerebroVersaoId(x: unknown): string | null {
+  return typeof x === 'string' && CEREBRO_VERSAO_RE.test(x) ? x : null;
+}
+function cerebroNumero(x: unknown, low: number | null, high: number | null): number | null | undefined {
+  if (x === null) return null;
+  if (typeof x !== 'number' || !Number.isFinite(x) || Math.abs(x) > 2 ** 53) return undefined;
+  if ((low !== null && x < low) || (high !== null && x > high)) return undefined;
+  return x;
+}
+export function validarCerebroVersao(v: unknown): CerebroVersao | null {
+  if (!isRecord(v)) return null;
+  const id = cerebroVersaoId(v.id);
+  const desde = cerebroEpochUtc(v.treinado_desde);
+  const ate = cerebroEpochUtc(v.treinado_ate);
+  const dados = cerebroEpochUtc(v.dados_ate);
+  if (id === null || desde === null || ate === null || dados === null) return null;
+  if (!(desde <= ate && ate <= dados)) return null;
+  return { id, treinado_desde: desde, treinado_ate: ate, dados_ate: dados };
+}
+export function validarCerebroProva(v: unknown): CerebroProva | null {
+  if (!isRecord(v)) return null;
+  const data = cerebroEpochUtc(v.data);
+  const status = typeof v.status === 'string' && CEREBRO_PROVA_STATUS.has(v.status) ? (v.status as CerebroProvaStatus) : null;
+  const cobertura = cerebroNumero(v.cobertura, 0, 1);
+  const estabilidade = cerebroNumero(v.estabilidade, 0, null);
+  if (data === null || status === null || cobertura === null || cobertura === undefined || estabilidade === undefined) return null;
+  const braco = (x: unknown): CerebroProvaBraco | null => {
+    if (!isRecord(x)) return null;
+    const versao = cerebroVersaoId(x.versao);
+    const n = typeof x.n === 'number' && Number.isFinite(x.n) && Number.isInteger(x.n) && x.n >= 0 && x.n <= 2 ** 53 ? x.n : null;
+    const acuracia = cerebroNumero(x.acuracia, 0, 1);
+    const retorno = cerebroNumero(x.retorno_liquido_por_stake, null, null);
+    if (versao === null || n === null || acuracia === undefined || retorno === undefined) return null;
+    if (n === 0 && (acuracia !== null || retorno !== null)) return null;
+    return { versao, acuracia, n, retorno_liquido_por_stake: retorno };
+  };
+  const nova = braco(v.nova);
+  const atual = braco(v.atual);
+  if (nova === null || atual === null) return null;
+  // casos pareados: mesmo n nos dois bracos; cobertura > 0 sse n > 0.
+  if (nova.n !== atual.n || (cobertura > 0) !== (nova.n > 0)) return null;
+  // sem observacao, estabilidade nao existe (nunca numero inventado).
+  if (nova.n === 0 && estabilidade !== null) return null;
+  if (status !== 'amostra_insuficiente') {
+    const rn = nova.retorno_liquido_por_stake;
+    const ra = atual.retorno_liquido_por_stake;
+    if (rn === null || ra === null || estabilidade === null) return null;
+    const esperado = rn > ra ? 'melhor' : rn < ra ? 'pior' : 'empate';
+    if (status !== esperado) return null;
+  }
+  return { data, status, cobertura, estabilidade, nova, atual };
+}
+export function validarCerebroTroca(v: unknown): CerebroTroca | null {
+  if (!isRecord(v)) return null;
+  const status = typeof v.status === 'string' && CEREBRO_TROCA_STATUS.has(v.status) ? (v.status as CerebroTrocaStatus) : null;
+  if (status === null) return null;
+  // ultima_troca: omitida sem historico (nunca null solto);
+  // null explicito = deformado (o contrato do motor rejeita).
+  if (v.ultima_troca === null) return null;
+  let ultima: { versao: string; data: number } | undefined;
+  if (v.ultima_troca !== undefined) {
+    if (!isRecord(v.ultima_troca)) return null;
+    const versao = cerebroVersaoId(v.ultima_troca.versao);
+    const data = cerebroEpochUtc(v.ultima_troca.data);
+    if (versao === null || data === null) return null;
+    ultima = { versao, data };
+  }
+  if ((status === 'trocou' || status === 'rollback') && ultima === undefined) return null;
+  return ultima === undefined ? { status } : { status, ultima_troca: ultima };
+}
+
+// ciclo noturno (PR 3 do painel, docs/ciclo-noturno-painel.md §3):
+// licoes da reflexao, publicadas pelo relay (chave ADITIVA 'licoes',
+// ainda nao publicada). Ausente ou deformado = null (a UI esconde a
+// secao, nunca inventa texto). Regras espelham
+// engine/agents/memory_runtime.py::_export_nightly_lessons (merge #340):
+// cada licao {agente, data, texto}; agente nos 11 papeis do ROSTER
+// (FOREX_V1_ROLE_NAMES); data em segundos inteiros UTC
+// (0 < epoch <= 253402300799); texto fixo de reflexao, sem PII
+// (a guarda do #193 vale aqui tambem); no maximo 20, da mais recente
+// para a mais antiga (o motor ja ordena e limita; o painel so reforca
+// o teto). Licao deformada = descartada so ela; lista vazia = null.
+export type LicaoNoturna = { agente: string; data: number; texto: string };
+const LICOES_MAX = 20;
+const LICAO_TEXTO_MAX = 500;
+const LICAO_PAPEIS: ReadonlySet<string> = new Set(ROSTER.map(([id]) => id));
+// PII: marcador de documento + 8 digitos (montado por partes para nao
+// escrever o literal no fonte; a guarda de PII do repo varre literais).
+const LICAO_PII_RE = new RegExp('DOT' + '[0-9]{8}');
+export function validarLicoes(v: unknown): LicaoNoturna[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: LicaoNoturna[] = [];
+  for (const item of v) {
+    if (out.length >= LICOES_MAX) break;
+    if (!isRecord(item)) continue;
+    const agente = typeof item.agente === 'string' && LICAO_PAPEIS.has(item.agente) ? item.agente : null;
+    const data = cerebroEpochUtc(item.data);
+    const texto = typeof item.texto === 'string' && item.texto.length > 0 && item.texto.length <= LICAO_TEXTO_MAX && !LICAO_PII_RE.test(item.texto) ? item.texto : null;
+    if (agente === null || data === null || texto === null) continue;
+    out.push({ agente, data, texto });
+  }
+  return out.length ? out : null;
+}
+
 // item 36 (registro): sanitiza a saude das fontes de dados/noticias
 // (engine/data/saude_fontes.py::avalia + ultimo_ok_de, publicada pelo
 // relay na chave ADITIVA 'saude_fontes'). Por fonte: estado em
@@ -393,7 +541,10 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     saldo_demo: typeof statusRow.saldo_demo === 'number' && Number.isFinite(statusRow.saldo_demo) ? statusRow.saldo_demo : null,
     saldo_demo_ts: typeof statusRow.saldo_demo_ts === 'number' && Number.isFinite(statusRow.saldo_demo_ts) ? statusRow.saldo_demo_ts : null,
     estado_robo: estadoRobo,
-    halt_reason: typeof statusRow.halt_reason === 'string' && /^[a-z_]{1,80}$/.test(statusRow.halt_reason) ? statusRow.halt_reason : null,
+    halt_reason: haltReasonCode(statusRow.halt_reason,
+      statusRow.real_somente_leitura !== true && statusRow.conta !== 'REAL'),
+    halt_details: estadoRobo === 'halt' && statusRow.real_somente_leitura !== true && statusRow.conta !== 'REAL'
+      ? validarHaltDetails(statusRow.halt_reason, statusRow.halt_details) : null,
     // Estado de rede do launcher: so a mensagem exata passa (qualquer
     // outra string = null); rede_desde = epoch numerico > 0 (floor, o
     // launcher grava float); ausente/invalido = null (sem aviso).
@@ -448,6 +599,15 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     // item 36 (registro): passthrough sanitizado da saude das fontes;
     // ausente/deformado = null (nunca inventa estado).
     saude_fontes: validarSaudeFontes(statusRow.saude_fontes),
+    // ciclo noturno (PR 2 do painel): passthrough sanitizado da
+    // versao/prova/troca do cerebro; ausente/deformado = null
+    // (nunca inventa).
+    cerebro_versao: validarCerebroVersao(statusRow.cerebro_versao),
+    cerebro_prova: validarCerebroProva(statusRow.cerebro_prova),
+    cerebro_troca: validarCerebroTroca(statusRow.cerebro_troca),
+    // ciclo noturno (PR 3 do painel): passthrough sanitizado das
+    // licoes da reflexao; ausente/deformado = null (nunca inventa).
+    licoes: validarLicoes(statusRow.licoes),
     backtest: isRecord(statusRow.backtest) ? statusRow.backtest : null,
     aprendizado: (() => {
       const ap = statusRow.aprendizado;

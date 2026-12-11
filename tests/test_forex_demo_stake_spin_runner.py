@@ -466,6 +466,11 @@ async def test_tres_recusas_em_dois_boots_param_com_halt_sistema(
     dados_halt = json.loads(halt.read_text(encoding='utf-8'))
     assert set(dados_halt) == {'motivo', 'ts'}
     assert dados_halt['motivo'] == MOTIVO_PARADA_STAKE
+    assert type(dados_halt['ts']) is float and dados_halt['ts'] > 0
+    from engine.storage.halt_status import halt_diagnostics
+    assert halt_diagnostics(halt.parent) == ('stake_divergente', {
+        'valor': 3, 'limite': 3, 'unidade': 'recusas_consecutivas',
+    })
     assert out2['status'] == 'halt_sistema'
     assert out2['status'] != 'stopped_by_owner'
     linhas = _ciclo_log(tmp_path / 'work')
@@ -648,7 +653,13 @@ async def test_persist_com_erro_inesperado_nao_crasha_e_segue_recusando(
 @pytest.mark.asyncio
 async def test_halt_nao_gravado_avisa_no_stderr(tmp_path, monkeypatch, capsys):
     _prepara_streak_para_divergir(monkeypatch)
-    monkeypatch.setattr(runner, 'grava_halt_stake', lambda work_root: False)
+    tentativas = []
+
+    def falha_gravacao(work_root, *, contagem):
+        tentativas.append((work_root, contagem))
+        return False
+
+    monkeypatch.setattr(runner, 'grava_halt_stake', falha_gravacao)
     erro = io.StringIO()
     monkeypatch.setattr(sys, 'stderr', erro)
     work = tmp_path / 'work'
@@ -673,6 +684,8 @@ async def test_halt_nao_gravado_avisa_no_stderr(tmp_path, monkeypatch, capsys):
 
     assert code is not None
     assert buy_at == []
+    assert tentativas and tentativas[0] == (work, 3)
+    assert all(pasta == work and count >= 3 for pasta, count in tentativas)
     assert not (work / 'HALT_SISTEMA').exists()
     assert 'stake_spin: HALT_SISTEMA nao gravado' in erro.getvalue()
 
@@ -692,9 +705,13 @@ async def test_halt_ja_existente_nao_gera_aviso_e_fica_intacto(
     halt = work / 'HALT_SISTEMA'
     original = json.dumps({'motivo': 'anterior', 'ts': 1.0})
 
-    def grava_ja_existente(work_root):
+    gravador = runner.grava_halt_stake
+    tentativas = []
+
+    def grava_ja_existente(work_root, *, contagem):
+        tentativas.append((work_root, contagem))
         (work_root / 'HALT_SISTEMA').write_text(original, encoding='utf-8')
-        return False
+        return gravador(work_root, contagem=contagem)
 
     monkeypatch.setattr(runner, 'grava_halt_stake', grava_ja_existente)
     borda = 1000800
@@ -714,6 +731,7 @@ async def test_halt_ja_existente_nao_gera_aviso_e_fica_intacto(
 
     assert code is not None
     assert buy_at == []
+    assert tentativas == [(work, 3)]
     assert halt.read_text(encoding='utf-8') == original
     assert 'stake_spin: HALT_SISTEMA nao gravado' not in erro.getvalue()
     assert json.loads(

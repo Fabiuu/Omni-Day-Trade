@@ -106,6 +106,14 @@ def pytest_configure(config):
         )
 
 
+def pytest_report_header(config):
+    """Seed do pytest-randomly no header (so quando o plugin esta ativo)."""
+    seed = getattr(config.option, "randomly_seed", None)
+    if seed is None or not config.pluginmanager.hasplugin("randomly"):
+        return None
+    return f"randomly seed: {seed}"
+
+
 def pytest_collection_modifyitems(config, items):
     for item in items:
         if "feed_smoke" in item.nodeid:

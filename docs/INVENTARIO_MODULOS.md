@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 352; alcancaveis das raizes: 207; sem import alcancavel: 145.
+- modulos engine: 355; alcancaveis das raizes: 210; sem import alcancavel: 145.
 
 ## Modulos sem import alcancavel
 
@@ -24,7 +24,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/agents/speech_balloons.py | 60 | incompleto | so testes importam | 0 | 1 | 1 |
 | engine/api/config_local.py | 444 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py, engine/application/omni_app_bootstrap.py | 2 | 6 | 3 |
-| engine/api/continuo_readonly.py | 125 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 3 | 2 |
+| engine/api/continuo_readonly.py | 125 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 3 | 3 |
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 1 |
 | engine/api/main.py | 563 | ativo via script | importado por scripts/preview_shadow.py | 3 | 15 | 14 |
 | engine/api/painel_estatico.py | 353 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 11 | 2 |
@@ -62,7 +62,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/bridge/snapshot_producer.py | 264 | faltando ligacao | so outros sem-import importam: engine/bridge/panel_snapshot.py | 1 | 2 | 1 |
 | engine/bridge/telemetry.py | 646 | incompleto | so outros sem-import importam: engine/bridge/panel_snapshot.py, engine/bridge/relay_ref.py | 3 | 5 | 3 |
 | engine/coletor.py | 52 | ferramenta | entrada propria | 0 | 4 | 3 |
-| engine/collector_work.py | 185 | incompleto | so outros sem-import importam: engine/coletor.py | 1 | 3 | 2 |
+| engine/collector_work.py | 185 | incompleto | so outros sem-import importam: engine/coletor.py | 1 | 4 | 2 |
 | engine/data/backfill.py | 58 | ferramenta | entrada propria | 0 | 0 | 1 |
 | engine/data/candle_import.py | 209 | ativo via script | importado por scripts/validate_capture.py | 1 | 2 | 2 |
 | engine/data/cftc_legacy_transform.py | 487 | faltando ligacao | so testes importam | 0 | 1 | 1 |
@@ -142,7 +142,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/signals/vwap.py | 177 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/signals/volume_profile.py | 1 | 4 | 2 |
 | engine/stats/history.py | 84 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/storage/carimbo_flags.py | 31 | faltando ligacao | so testes importam | 0 | 2 | 1 |
-| engine/storage/continuo_status.py | 384 | faltando ligacao | so outros sem-import importam: engine/api/continuo_readonly.py, engine/api/painel_estatico.py | 2 | 5 | 2 |
+| engine/storage/continuo_status.py | 385 | faltando ligacao | so outros sem-import importam: engine/api/continuo_readonly.py, engine/api/painel_estatico.py | 2 | 5 | 2 |
 | engine/storage/criterio_desligar.py | 159 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/storage/flags_episodio.py | 175 | faltando ligacao | so outros sem-import importam: engine/storage/carimbo_flags.py | 1 | 3 | 3 |
 | engine/storage/forex_demo_state.py | 63 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/api/forex_readonly.py, engine/api/main.py | 3 | 2 | 2 |
@@ -172,5 +172,5 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Modulos alcancaveis (resumo)
 
-207 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
+210 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
 

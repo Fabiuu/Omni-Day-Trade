@@ -7,3 +7,5 @@ pytest-xdist==3.8.0
 pytest-timeout==2.4.0
 # guarda dos workflows: yaml.safe_load em todo .github/workflows/*.yml (so dev, nunca runtime)
 PyYAML==6.0.3
+# ordem aleatoria OPT-IN (loops de flake com --randomly-seed explicito; pytest.ini desliga por default)
+pytest-randomly==5.1.0

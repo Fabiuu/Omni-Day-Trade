@@ -11,7 +11,7 @@ limite diario de cada candidato ja desconta o stake dos planos
 aprovados antes dele na MESMA borda (reservado em cascata).
 """
 from engine.data.multi_par_politica import seleciona
-from engine.risk.stake_cadeia import stake_final
+from engine.risk.stake_cadeia import e_sombra_lateral_fraca, stake_final
 
 
 def plano_borda(candidatos, ativos, *, calibrada, kelly_apto=False,
@@ -21,7 +21,11 @@ def plano_borda(candidatos, ativos, *, calibrada, kelly_apto=False,
     """Retorna {'planos': [...], 'recusados': [...]}.
     planos: [{'symbol','direction','stake','sombra','motivos',
     'confianca','confianca_rotulo'}] em ordem de prioridade."""
-    sel = seleciona(candidatos, ativos, max_pares=max_pares)
+    sel = seleciona(
+        candidatos, ativos, max_pares=max_pares,
+        sombra_sem_disputa=lambda c: e_sombra_lateral_fraca(
+            c['confianca'], c.get('regime'), forcada=c.get('forcada')),
+    )
     planos = []
     reservado_em_cascata = float(reservado_usd)
     for c in sel['aprovados']:

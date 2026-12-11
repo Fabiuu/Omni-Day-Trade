@@ -32,13 +32,22 @@ import secrets
 import sqlite3
 import time
 from contextlib import contextmanager
+from datetime import date
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 6
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS memory_schema_migrations(
   version INTEGER PRIMARY KEY,
   applied_ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS nightly_lessons(
+  lesson_id TEXT PRIMARY KEY NOT NULL,
+  trade_id TEXT NOT NULL,
+  agent TEXT NOT NULL,
+  lesson_date TEXT NOT NULL,
+  lesson_text TEXT NOT NULL,
+  created_ts INTEGER,
+  UNIQUE(trade_id, agent, lesson_date));
 CREATE TABLE IF NOT EXISTS memory_local_keys(
   name TEXT PRIMARY KEY,
   value TEXT NOT NULL);
@@ -272,6 +281,21 @@ class MemoryLedger:
                     self.conn.execute(
                         f"UPDATE {table} SET ingested_ts=captured_ts"
                         " WHERE ingested_ts IS NULL")
+            # v6: hora de criação real, independente da data da operação.
+            # Legado sem hora comprovada permanece NULL; sem backfill fictício.
+            lesson_cols = {r[1] for r in self.conn.execute(
+                "PRAGMA table_info(nightly_lessons)")}
+            if "created_ts" not in lesson_cols:
+                try:
+                    self.conn.execute(
+                        "ALTER TABLE nightly_lessons ADD COLUMN created_ts INTEGER")
+                except sqlite3.OperationalError:
+                    if "created_ts" not in {r[1] for r in self.conn.execute(
+                            "PRAGMA table_info(nightly_lessons)")}:
+                        raise
+            self.conn.execute(
+                "CREATE INDEX IF NOT EXISTS nightly_lessons_export_idx ON "
+                "nightly_lessons(trade_id, created_ts DESC, lesson_id)")
             if self.conn.execute(
                     "SELECT 1 FROM memory_cut_epoch WHERE id=1").fetchone() is None:
                 legacy = _legacy_max(self.conn)
@@ -362,6 +386,73 @@ class MemoryLedger:
                 "UPDATE memory_schema_migrations SET applied_ts=applied_ts"
                 " WHERE version=?", (SCHEMA_VERSION,))
             yield
+
+    def record_nightly_lesson(self, *, trade_id, agent, lesson_date, text, environment):
+        """Persiste uma reflexão DEMO; replay divergente não sobrescreve.
+
+        O chamador deve fornecer apenas IDs locais e texto de reflexão
+        sanitizado; este método não consulta conta, broker ou fontes externas.
+        """
+        if environment != "demo" or type(environment) is not str:
+            raise ValueError("Invalid environment")
+
+        fields = (("trade_id", trade_id, 128), ("agent", agent, 64),
+                  ("lesson_date", lesson_date, 10), ("text", text, 4096))
+        for name, val, limit in fields:
+            if type(val) is not str or not val.strip() or len(val) > limit:
+                raise ValueError(f"Invalid {name}")
+
+        try:
+            d = date.fromisoformat(lesson_date)
+            if d.isoformat() != lesson_date:
+                raise ValueError("Invalid ISO date format")
+        except (ValueError, TypeError) as e:
+            raise ValueError("Invalid lesson_date") from e
+
+        lesson_id = self.nightly_lesson_id(trade_id, agent, lesson_date)
+
+        try:
+            with self._atomic():
+                cursor = self.conn.cursor()
+                cursor.execute(
+                    """
+                    INSERT INTO nightly_lessons
+                      (lesson_id, trade_id, agent, lesson_date, lesson_text, created_ts)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(trade_id, agent, lesson_date) DO NOTHING
+                    """,
+                    (lesson_id, trade_id, agent, lesson_date, text, int(self.clock())),
+                )
+                cursor.execute(
+                    """
+                    SELECT lesson_id, lesson_text FROM nightly_lessons
+                    WHERE trade_id = ? AND agent = ? AND lesson_date = ?
+                    """,
+                    (trade_id, agent, lesson_date),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    raise self._unavailable("memory_write_failed")
+                existing_id, existing_text = row
+                if existing_id != lesson_id or existing_text != text:
+                    raise LedgerConflict()
+                return lesson_id
+        except sqlite3.OperationalError:
+            raise self._unavailable("memory_write_failed")
+
+    @staticmethod
+    def nightly_lesson_id(trade_id, agent, lesson_date):
+        identity = json.dumps([trade_id, agent, lesson_date],
+                              ensure_ascii=False, separators=(",", ":"))
+        return _sha("nightly_lesson:" + identity)
+
+    def read_nightly_lesson(self, *, trade_id, agent, lesson_date):
+        """Lê somente pela chave determinística, sem fallback ou scan."""
+        return self.conn.execute(
+            "SELECT agent, lesson_date, lesson_text FROM nightly_lessons"
+            " WHERE lesson_id = ?",
+            (self.nightly_lesson_id(trade_id, agent, lesson_date),),
+        ).fetchone()
 
     # --- captura atômica: snapshot + votos + outbox numa transação ---
 

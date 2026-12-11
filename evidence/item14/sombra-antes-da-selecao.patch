@@ -1,0 +1,94 @@
+--- a/engine/risk/stake_cadeia.py
++++ b/engine/risk/stake_cadeia.py
+@@ -61,6 +61,12 @@
+     return min(max(KELLY_FRACAO * s, KELLY_MIN_USD), KELLY_MAX_USD), 'kelly_limitado'
+ 
+ 
++def e_sombra_lateral_fraca(confianca, regime, *, forcada=False):
++    """Predicado do item 14, apos validar a entrada e calibrar a confianca."""
++    return (regime == 'sideways' and forcada is not True
++            and TIERS[1][0] <= confianca < TIERS[0][0])
++
++
+ def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
+                 saldo=None, mult_streak=1.0, limite_diario_usd=None,
+                 perda_acumulada_usd=0.0, reservado_usd=0.0, regime=None):
+@@ -102,7 +108,7 @@
+         if mult_tier == 0.0:
+             sombra = True
+             motivos.append('confianca_abaixo_0.55_sombra')
+-        elif mult_tier < 1.0 and regime == 'sideways':
++        elif e_sombra_lateral_fraca(conf, regime):
+             # Item 14: mercado lateral + sinal fraco (tier metade) =
+             # sombra (regra 20). O sinal segue registrado, nunca operado.
+             sombra = True
+--- a/engine/data/multi_par_politica.py
++++ b/engine/data/multi_par_politica.py
+@@ -16,6 +16,7 @@
+ compra (reserva/ledger cycle_id+symbol) e ligado no 3B com dry + soak.
+ """
+ import re
++from collections import Counter
+ 
+ from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
+ 
+@@ -73,12 +74,13 @@
+             and not isinstance(c.get('confianca'), bool))
+ 
+ 
+-def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA):
++def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *, sombra_sem_disputa=None):
+     """Escolhe quais candidatos podem abrir nesta borda.
+     candidatos: [{'symbol','direction','confianca'}] (qualquer ordem).
+     ativos: [{'symbol','direction'}] das operacoes ja abertas.
+     Retorna {'aprovados': [...], 'recusados': [{...,'motivo'}]}; aprovados
+-    em ordem de prioridade (confianca desc). Teto conta ativos+aprovados.
++    em ordem de prioridade (confianca desc). Teto conta ativos+aprovados,
++    exceto a sombra de auditoria indicada pelo chamador (item 14).
+     """
+     if type(max_pares) is not int or isinstance(max_pares, bool) \
+             or not 1 <= max_pares <= 25:
+@@ -86,6 +88,7 @@
+     cand = [c for c in (candidatos if type(candidatos) is list else [])
+             if _candidato_valido(c)]
+     cand.sort(key=lambda c: float(c['confianca']), reverse=True)
++    repeticoes = Counter(c['symbol'] for c in cand) if sombra_sem_disputa else {}
+     atv = [a for a in (ativos if type(ativos) is list else [])
+            if type(a) is dict and type(a.get('symbol')) is str]
+     ocupados = {a['symbol'] for a in atv}
+@@ -95,6 +98,11 @@
+         sim = c['symbol']
+         if sim in ocupados:
+             recusados.append({**c, 'motivo': 'par_ja_em_operacao'})
++            continue
++        # O runner traz um candidato por simbolo. Duplicatas de chamadores
++        # diretos mantem o caminho preexistente para evitar dois planos do par.
++        if sombra_sem_disputa and repeticoes[sim] == 1 and sombra_sem_disputa(c):
++            aprovados.append(c)
+             continue
+         if len(ocupados) >= max_pares:
+             recusados.append({**c, 'motivo': 'teto_pares_borda'})
+--- a/engine/data/plano_borda.py
++++ b/engine/data/plano_borda.py
+@@ -11,7 +11,7 @@
+ aprovados antes dele na MESMA borda (reservado em cascata).
+ """
+ from engine.data.multi_par_politica import seleciona
+-from engine.risk.stake_cadeia import stake_final
++from engine.risk.stake_cadeia import e_sombra_lateral_fraca, stake_final
+ 
+ 
+ def plano_borda(candidatos, ativos, *, calibrada, kelly_apto=False,
+@@ -21,7 +21,11 @@
+     """Retorna {'planos': [...], 'recusados': [...]}.
+     planos: [{'symbol','direction','stake','sombra','motivos',
+     'confianca','confianca_rotulo'}] em ordem de prioridade."""
+-    sel = seleciona(candidatos, ativos, max_pares=max_pares)
++    sel = seleciona(
++        candidatos, ativos, max_pares=max_pares,
++        sombra_sem_disputa=lambda c: e_sombra_lateral_fraca(
++            c['confianca'], c.get('regime'), forcada=c.get('forcada')),
++    )
+     planos = []
+     reservado_em_cascata = float(reservado_usd)
+     for c in sel['aprovados']:

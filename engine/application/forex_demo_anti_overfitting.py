@@ -240,3 +240,100 @@ def modula_pesos(pesos, recentes, *, min_recente=20, z_limiar=1.64, encolhe=0.5)
         return novos
     except Exception:
         return pesos
+
+
+def compare_nightly_demo_fold(cases, *, environment, trained_through, test_start,
+                              test_end, as_of, embargo_s, min_paired, min_coverage):
+    """Diagnostic only, from ledger-verified receipts and frozen decisions.
+
+    Each case requires proof for the side each policy picked. No model is
+    switched here; absence of a side never implies its result is opposite.
+    """
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_proof_demo_only')
+    if (any(type(t) is not int or t <= 0 for t in
+            (trained_through, test_start, test_end, as_of, embargo_s, min_paired))
+            or not trained_through + embargo_s <= test_start < test_end <= as_of
+            or type(min_coverage) not in (int, float) or not 0 < min_coverage <= 1
+            or type(cases) not in (list, tuple) or len(cases) > 4096):
+        raise ValueError('invalid_nightly_proof_window')
+    sides = ('CALL', 'PUT')
+    seen = set()
+    eligible = 0
+    measured = []
+    for row in cases:
+        if type(row) is not dict:
+            raise ValueError('invalid_nightly_proof_case')
+        case = row.get('case')
+        decided, expires, known = (row.get(f) for f in ('decided', 'expires', 'known'))
+        if (type(case) is not str or not case or len(case) > 128 or case in seen
+                or type(decided) is not int or type(expires) is not int
+                or not test_start <= decided < test_end or not decided < expires
+                or expires - decided > embargo_s
+                or (known is not None and (type(known) is not int or known < expires))):
+            raise ValueError('invalid_nightly_proof_case')
+        seen.add(case)
+        eligible += 1
+        if known is None or known > as_of:
+            continue
+        observed, stake = row.get('observed'), row.get('stake')
+        a, b = row.get('candidate'), row.get('current')
+        if (type(observed) is not dict or type(a) is not str or type(b) is not str
+                or a not in sides or b not in sides
+                or a not in observed or b not in observed):
+            continue
+        profit_a, profit_b = observed[a], observed[b]
+        if (any(type(v) not in (int, float) or abs(v) > 10**12 or not math.isfinite(v)
+                for v in (stake, profit_a, profit_b)) or not 0 < stake
+                or profit_a < -stake or profit_b < -stake):
+            continue
+        returns = (profit_a / stake, profit_b / stake)
+        if all(math.isfinite(v) and abs(v) <= 10**12 for v in returns):
+            measured.append(returns)
+    n = len(measured)
+    a = math.fsum(x for x, _ in measured) / n if n else None
+    b = math.fsum(y for _, y in measured) / n if n else None
+    coverage = n / eligible if eligible else 0.0
+    status = ('amostra_insuficiente' if n < min_paired or coverage < min_coverage else
+              'melhor' if a > b else 'pior' if a < b else 'empate')
+    return dict(status=status, n=n, eligible=eligible, cobertura=coverage, retorno_nova=a,
+                retorno_atual=b, authority='none')
+
+
+def compare_nightly_demo_walk_forward(windows, *, environment, embargo_s,
+                                       min_paired, min_coverage):
+    """Compare forward-only, disjoint windows. Any inadequate fold vetoes the proof."""
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_proof_demo_only')
+    if type(windows) not in (list, tuple) or not 2 <= len(windows) <= 16:
+        raise ValueError('invalid_nightly_proof_windows')
+    seen = set()
+    reports = []
+    prev = None
+    for window in windows:
+        if type(window) is not dict or set(window) != {
+                'cases', 'trained_through', 'test_start', 'test_end', 'as_of'}:
+            raise ValueError('invalid_nightly_proof_window')
+        report = compare_nightly_demo_fold(**window, environment=environment,
+            embargo_s=embargo_s, min_paired=min_paired, min_coverage=min_coverage)
+        if prev and (window['test_start'] < prev['test_end'] or
+                     window['trained_through'] <= prev['trained_through']):
+            raise ValueError('overlapping_nightly_proof_windows')
+        cases = {row['case'] for row in window['cases']}
+        if seen & cases:
+            raise ValueError('duplicate_nightly_case_across_windows')
+        prev = window
+        seen |= cases
+        reports.append(report)
+    n = sum(report['n'] for report in reports)
+    total = sum(report['eligible'] for report in reports)
+    usable = [report for report in reports if report['n']]
+    new, current = (math.fsum(r[key] * r['n'] for r in usable) / n if n else None
+                    for key in ('retorno_nova', 'retorno_atual'))
+    deltas = [r['retorno_nova'] - r['retorno_atual'] for r in usable]
+    spread = max(deltas) - min(deltas) if len(deltas) >= 2 else None
+    return dict(status=('amostra_insuficiente' if any(
+        r['status'] == 'amostra_insuficiente' for r in reports) else
+        'melhor' if new > current else 'pior' if new < current else 'empate'),
+        n=n, cobertura=n/total if total else 0.0, estabilidade=spread,
+        retorno_nova=new, retorno_atual=current, authority='none')

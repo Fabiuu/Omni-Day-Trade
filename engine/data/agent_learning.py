@@ -12,9 +12,8 @@ gravadas a cada liquidacao com provenance 'demo_verified') e deriva:
   ~10 operacoes do proprio agente + as passadas mais parecidas
   (mesmo par e direcao) com o resultado.
 
-NENHUMA escrita aqui: o aprendizado e derivado da loja (fonte de
-verdade, nunca podada). Nada e inventado: registro invalido ou
-ausente simplesmente nao conta.
+A loja de liquidações é a fonte de verdade e não é alterada pela
+reflexão noturna. Registro inválido ou ausente não conta.
 """
 from __future__ import annotations
 
@@ -717,6 +716,22 @@ def consolidado_diario(directory, agents, *, extra_symbols=None):
             rec['agent'], {}).setdefault(rec['symbol'], [0, 0])
         cel[0 if voto == lado else 1] += 1
     return out
+
+
+def texto_reflexao_demonstrada(record):
+    """Só fatos normalizados, sem rationale nem resultado contrafactual."""
+    result, direction = record['result'], record['direction']
+    if result not in _RESULTADOS or direction not in _DIRECOES:
+        return None
+    if record['agent_kind'] == 'control':
+        return f'Agente atuou em modo controle sem voto. Resultado da operação: {result}.'
+    vote = record['vote']
+    if vote.get('status') == 'abstain':
+        return f'Abstenção registrada sem voto efetivo. Resultado da operação: {result}.'
+    if vote.get('status') == 'unavailable' or vote.get('direction') not in _DIRECOES:
+        return None
+    relacao = 'acompanhou' if vote['direction'] == direction else 'divergiu da'
+    return f'Voto {relacao} direção da operação ({direction}). Resultado: {result}.'
 
 
 def grava_consolidado_diario(directory, consolidado):
