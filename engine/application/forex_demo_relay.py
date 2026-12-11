@@ -630,11 +630,14 @@ def _desempenho_cache(work_root, agora):
 # com os objetos internos do contrato (active/proof/switch); validado por
 # memory_runtime.build_nightly_contract, a MESMA validacao estrita da
 # #342 (datas UTC inteiras, ultima_troca omitida sem historico, metricas
-# pareadas). cerebro_troca e obrigatorio e NUNCA null: arquivo ausente,
-# deformado ou leitura falha = {'status': 'sem_dados'} (fail-closed,
-# fallback contado em /saude); nunca inventa versao nem prova.
-# cerebro_versao/cerebro_prova ficam ausentes enquanto nao houver dado
-# real (a UI nao mostra a secao). Cache de 60 s como os demais.
+# pareadas). Decisao do dono: enquanto NAO houver registro valido
+# de versao (arquivo ausente, deformado, leitura falha ou sem active
+# valido), as tres chaves sao OMITIDAS do odt_status - sem null solto e
+# sem sem_dados - e o painel fica oculto (fail-closed; arquivo deformado
+# conta fallback em /saude). A partir do primeiro registro valido,
+# cerebro_troca e obrigatorio e nunca null, no contrato da #342
+# (ultima_troca omitida sem historico). Nunca inventa versao nem prova.
+# Cache de 60 s como os demais.
 _CEREBRO_CACHE = {}
 
 
@@ -643,24 +646,28 @@ def _cerebro_nocturno_cache(work_root, agora):
     ant = _CEREBRO_CACHE.get(chave)
     if ant is not None and 0 <= agora - ant[0] < 60:
         return ant[1]
+    pub = {}
     try:
         from engine.agents.memory_runtime import build_nightly_contract
         arq = Path(work_root) / 'cerebro_nocturno.json'
-        estado = {}
         if arq.is_file():
             estado = json.loads(arq.read_text(encoding='utf-8'))
             if (type(estado) is not dict
                     or not set(estado) <= {'active', 'proof', 'switch'}):
                 raise ValueError('invalid_cerebro_estado_fields')
-        out = build_nightly_contract(environment='demo',
-                                     active=estado.get('active'),
-                                     proof=estado.get('proof'),
-                                     switch=estado.get('switch'))
-        pub = {k: out[k] for k in ('cerebro_versao', 'cerebro_prova',
-                                   'cerebro_troca') if k in out}
+            out = build_nightly_contract(environment='demo',
+                                         active=estado.get('active'),
+                                         proof=estado.get('proof'),
+                                         switch=estado.get('switch'))
+            # Sem registro valido de versao: omite as tres chaves
+            # (painel oculto ate o primeiro registro, decisao do dono).
+            if 'cerebro_versao' in out:
+                pub = {k: out[k] for k in ('cerebro_versao',
+                                           'cerebro_prova',
+                                           'cerebro_troca') if k in out}
     except Exception as _e:
         _conta_fallback('cerebro_nocturno', _e)
-        pub = {'cerebro_troca': {'status': 'sem_dados'}}
+        pub = {}
     _CEREBRO_CACHE[chave] = (agora, pub)
     return pub
 
@@ -1051,19 +1058,18 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             # nunca inventa numero. Telemetria: nao muda decisao.
             'calibracao_estabilidade': _calibracao_estabilidade_cache(
                 work_root, int(utc())),
-            # Ciclo noturno (#342/#349): chaves ADITIVAS versao/prova/
-            # troca do cerebro. cerebro_troca NUNCA null (sem dado =
-            # 'sem_dados'); versao/prova None enquanto nao houver dado
-            # real (a UI nao mostra a secao, nunca inventa numero).
-            'cerebro_versao': _cerebro.get('cerebro_versao'),
-            'cerebro_prova': _cerebro.get('cerebro_prova'),
-            'cerebro_troca': _cerebro['cerebro_troca'],
             # rede (follow-up da #295): estado de rede do launcher,
             # lido do state.json; string exata ou epoch > 0, ausente/
             # invalido = None, NUNCA inventado (o painel ativa o
             # banner sozinho quando a chave chega).
             'rede': _rede_estado(arq)[0],
             'rede_desde': _rede_estado(arq)[1]}
+    # Ciclo noturno (#342/#349): chaves ADITIVAS versao/prova/troca do
+    # cerebro, OMITIDAS ate o primeiro registro valido de versao (painel
+    # oculto, decisao do dono); depois seguem o contrato da #342
+    # (ultima_troca omitida sem historico, troca nunca null). Nunca
+    # inventa numero.
+    _status.update(_cerebro)
     if warming_up:
         _status['warming_up'] = warming_up
     if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:
