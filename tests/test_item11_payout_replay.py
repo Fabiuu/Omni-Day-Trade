@@ -8,7 +8,9 @@ import pytest
 from scripts import aceite_1_live_demo as runner
 
 
-def test_payout_replay_nao_duplica_nem_substitui_journal(tmp_path):
+@pytest.mark.parametrize('primeiro_diverge', [True, False],
+                         ids=['divergencia-inicial', 'divergencia-no-replay'])
+def test_payout_replay_nao_duplica_nem_substitui_journal(tmp_path, primeiro_diverge):
     caminho = tmp_path / 'demo.sqlite'
     eventos = []
 
@@ -31,12 +33,20 @@ def test_payout_replay_nao_duplica_nem_substitui_journal(tmp_path):
             INSERT INTO decisions VALUES (1, 1.90), (2, 1.90);
             INSERT INTO order_intents VALUES (804, 1), (805, 2);
         ''')
-        registrar(db, 123, 1.75, 804)
+        primeiro_payout = 1.75 if primeiro_diverge else 1.76
+        registrar(db, 123, primeiro_payout, 804)
         original, = linhas(db)
-        assert original == pytest.approx((804, 1, 1.9, 1.75/.95, 1, 123))
+        assert original == pytest.approx((
+            804, 1, 1.9, primeiro_payout / .95, int(primeiro_diverge), 123))
+        assert len(eventos) == int(primeiro_diverge)
 
     with closing(sqlite3.connect(caminho, isolation_level=None)) as db:
         registrar(db, 456, 1.75, 804)
+        assert len(eventos) == 1
+        assert eventos[0]['payout_comprado'] == pytest.approx(1.75 / .95)
+
+    with closing(sqlite3.connect(caminho, isolation_level=None)) as db:
+        registrar(db, 600, 1.75, 804)
         registrar(db, 789, 1.76, 804)
         assert linhas(db) == [original]
         assert len(eventos) == 1
@@ -44,4 +54,6 @@ def test_payout_replay_nao_duplica_nem_substitui_journal(tmp_path):
         original_depois, outro = linhas(db)
         assert original_depois == original
         assert outro == pytest.approx((805, 2, 1.9, 1.75/.95, 1, 789))
+        assert db.execute('SELECT contract_id FROM payout_comprado_aviso '
+                          'ORDER BY contract_id').fetchall() == [(804,), (805,)]
     assert len(eventos) == 2
