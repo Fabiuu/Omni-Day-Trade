@@ -3412,14 +3412,49 @@ _PAYOUT_COMPRADO_DDL = """CREATE TABLE IF NOT EXISTS payout_comprado_journal (
 )"""
 
 
-def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
-    """Item 11 (aprovacao do dono): payout COTADO na decisao vs
-    payout do CONTRATO COMPRADO (poc['payout']/buy_price do frame POC),
-    1 linha por contrato (INSERT OR IGNORE = idempotente; o poll de
-    settlement repete o mesmo frame). Medicao pura: NUNCA bloqueia nem
-    altera o settlement; lado ausente ou invalido = sem registro
-    (None-esconde); qualquer falha vira registra_falha e o ciclo segue.
-    """
+_PAYOUT_AVISO_DDL = """CREATE TABLE IF NOT EXISTS payout_comprado_aviso (
+    contract_id INTEGER PRIMARY KEY,
+    payload TEXT NOT NULL,
+    entregue INTEGER NOT NULL DEFAULT 0
+)"""
+
+
+def _entrega_aviso_payout_demo(conn, contrato, log_event):
+    # SQLite serializa a emissao do mesmo contrato. O destino recebe uma
+    # chave estavel, mas nao deduplica: queda apos append pode repetir.
+    with _tx(conn):
+        row = conn.execute(
+            'SELECT payload FROM payout_comprado_aviso WHERE contract_id=? AND entregue=0',
+            (contrato,)).fetchone()
+        if row is None:
+            return
+        log_event(json.loads(row[0]))
+        conn.execute('UPDATE payout_comprado_aviso SET entregue=1 WHERE contract_id=?',
+                     (contrato,))
+
+
+def _recupera_avisos_payout_demo(conn, log_event):
+    try:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                            "AND name='payout_comprado_aviso'").fetchone():
+            return
+        pendentes = conn.execute('SELECT contract_id FROM payout_comprado_aviso '
+                                 'WHERE entregue=0 ORDER BY contract_id').fetchall()
+        for contrato, in pendentes:
+            try:
+                _entrega_aviso_payout_demo(conn, contrato, log_event)
+            except Exception as exc:
+                from engine.data.falha_memoria import registra_falha
+                registra_falha('payout_comprado_recuperacao', exc)
+    except Exception as exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('payout_comprado_recuperacao', exc)
+
+
+def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event,
+                              conta='DEMO', dados_aviso=None):
+    """Uma medicao por contrato; para DEMO, persiste a primeira divergencia
+    antes do aviso e nao interfere na decisao ou no settlement."""
     try:
         poc = json.loads(raw2).get('proposal_open_contract')
         if type(poc) is not dict:
@@ -3438,6 +3473,7 @@ def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
                                  comprado=float(_pay) / float(_buy))
         if m is None:
             return
+        contrato = int(contract_id)
         try:
             with _tx(conn):
                 conn.execute(_PAYOUT_COMPRADO_DDL)
@@ -3449,11 +3485,22 @@ def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
                      None if row is None else int(row[0]),
                      m['payout_cotado'], m['payout_comprado'],
                      1 if m['divergente'] else 0, int(utc())))
+                if m['divergente'] and conta == 'DEMO':
+                    payload = dict(dados_aviso or {}, **m, contract_id=contrato,
+                                   payout_aviso_id=f'DEMO:payout:{contrato}')
+                    conn.execute(_PAYOUT_AVISO_DDL)
+                    conn.execute(
+                        'INSERT OR IGNORE INTO payout_comprado_aviso (contract_id,payload) VALUES (?,?)',
+                        (contrato, json.dumps(payload, allow_nan=False)))
         except Exception as _exc_j:
             from engine.data.falha_memoria import registra_falha
             registra_falha('payout_comprado_journal', _exc_j)
+            return
         if m['divergente']:
-            log_event(m)
+            if conta == 'DEMO':
+                _entrega_aviso_payout_demo(conn, contrato, log_event)
+            else:
+                log_event(m)
     except Exception as _exc11:
         from engine.data.falha_memoria import registra_falha
         registra_falha('payout_comprado_medicao', _exc11)
@@ -11252,7 +11299,7 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                                     winner_conf, cycle_id, symbol,
                                     direction, row, stop_flag, stopped,
                                     pump_state, drain_report, e4_mem_on,
-                                    e4_mem_ver):
+                                    e4_mem_ver, log_aviso_payout_demo):
     """v22x36zj (decisão registrada, aprovado 00:16): settlement de um
     contrato DEMO do perfil 96/dia em task PARALELA - o ciclo segue
     para a borda seguinte sem esperar a liquidacao (bug 98908c5: a
@@ -11446,10 +11493,9 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
             if _fonte == 'poc':
                 _registra_payout_comprado(
                     conn, utc, raw2, res.contract_id,
-                    log_event=lambda _m: log_cycle(
-                        symbol=symbol, direction=direction, approved=True,
-                        gate_reason='payout_comprado_divergente',
-                        contract_id=res.contract_id, **_m))
+                    conta=_conta_args(args),
+                    dados_aviso=dict(symbol=symbol, direction=direction),
+                    log_event=log_aviso_payout_demo)
 
             # Espelho com identidade DETERMINISTICA por
             # contrato (revisao Driver, v15): o mesmo op:<cid>
@@ -12146,7 +12192,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 'payout_comprado_divergente', 'item6_flag_invalida',
                 'item6_exigida_erro'):
             for _k6 in ('confianca_exigida', 'payout_cotado',
-                        'payout_comprado', 'divergente', 'contract_id'):
+                        'payout_comprado', 'divergente', 'contract_id', 'payout_aviso_id'):
                 if _k6 in fields:
                     safe[_k6] = fields[_k6]
         if (os.environ.get('ODT_RESUMO_FINAL') == '1'
@@ -12177,6 +12223,18 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         cycle_log.flush()
         if _vigia is not None:
             _vigia.beat_ciclo()
+
+    def _log_aviso_payout_demo(payload):
+        # Uma queda pode deixar uma linha parcial; nao colar o aviso novo nela.
+        with (work_root / 'cycle-log.jsonl').open('rb') as _log_leitura:
+            if _log_leitura.seek(0, os.SEEK_END) > 0:
+                _log_leitura.seek(-1, os.SEEK_END)
+                if _log_leitura.read(1) != b'\n':
+                    cycle_log.write('\n')
+        if payload.get('regime') is None:
+            payload = {k: v for k, v in payload.items() if k != 'regime'}
+        log_cycle(gate_reason='payout_comprado_divergente', approved=True, **payload)
+        os.fsync(cycle_log.fileno())
 
     llm_rotas_state = {'n': 0, 'nb': 0}
 
@@ -12332,6 +12390,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         # de binding unico por banco fica intacto.
         conn = _abre_conn_runner(_db_da_conta(
             args.db_path, getattr(args, 'expected_env', 'demo')))
+        if _conta_args(args) == 'DEMO':
+            _recupera_avisos_payout_demo(conn, _log_aviso_payout_demo)
         conn_real_leitura = None
         risk = RiskManager(RiskLimits(), journal_conn=conn, intent_conn=conn, scope=ref,
                            forex_cfg=_forex_cfg_boot())
@@ -12975,6 +13035,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # banco DEMO (o REAL fica aberto: o loop de candles o segura)
             conn_real_leitura = conn
             conn = _abre_conn_runner(args.db_path)
+            _recupera_avisos_payout_demo(conn, _log_aviso_payout_demo)
             # candles: o loop foi iniciado com o db REAL; reinicia no db DEMO
             # (a conta que segue rodando). Falha nunca derruba o run.
             try:
@@ -14636,7 +14697,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             cycle_id=cycle_id, symbol=symbol, direction=direction,
                             row=row, stop_flag=stop_flag, stopped=stopped,
                             pump_state=pump_state, drain_report=drain_report,
-                            e4_mem_on=e4_mem_on, e4_mem_ver=e4_mem_ver))
+                            e4_mem_on=e4_mem_on, e4_mem_ver=e4_mem_ver,
+                            log_aviso_payout_demo=_log_aviso_payout_demo))
                         def _fim_settle(t):
                             if t.cancelled():
                                 _settle_desfechos.append('stopped_by_owner')
@@ -14825,7 +14887,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 if _fonte == 'poc':
                                     _registra_payout_comprado(
                                         conn, utc, raw2, res.contract_id,
-                                        log_event=lambda _m: log_cycle(
+                                        conta=_conta_args(args),
+                                        dados_aviso=dict(symbol=symbol, direction=direction,
+                                            regime=_regime_do_ciclo(contexts)),
+                                        log_event=_log_aviso_payout_demo if _conta_args(args) == 'DEMO' else lambda _m: log_cycle(
                                             symbol=symbol, direction=direction,
                                             **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
                                             approved=True,
