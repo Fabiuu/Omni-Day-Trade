@@ -2,9 +2,11 @@
 
 Decisao por modulo, a partir de docs/INVENTARIO_MODULOS.md (codigo) e docs/MAPA_MODULOS.md. As decisoes sao PROPOSTA/HIPOTESE do Dev; a decisao final e do dono. Nada foi ligado as cegas.
 
-Totais: ATIVO fora das 3 raizes 9, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 40
+Totais: ATIVO fora das 3 raizes 8, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 40
 
 Saida da lista: engine/jobs/rss_recovery.py (09/12, issue #269): ligado ao servico de news de producao (scripts/news_runtime_service.py chama rss_recovery.unlatch_http_cooldown entre rodadas); virou alcancavel da raiz e saiu do inventario.
+
+Saida da lista: engine/api/config_local.py (validacao Windows DEMO): o ensaio segmentado reutiliza o validador da conta virtual antes de chamar o launcher instalado.
 
 Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o dono concordar. "LIGAR" so entra como opt-in com teste depois que o dono escolher o consumidor.
 
@@ -24,7 +26,6 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/agents/memory_consolidation.py | faltando ligacao | so testes importam | LIGAR (depende de decisao) | consolidacao diaria sem LLM da memoria dos agentes; candidato a opt-in ODT_MEMORIA_CONSOLIDA; precisa decisao de onde grava e quem le |
 | engine/agents/research_budget.py | faltando ligacao | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
 | engine/agents/speech_balloons.py | incompleto | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
-| engine/api/config_local.py | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | ATIVO fora das 3 raizes | CONFIRMADO por leitura: carregado por string em engine.api.painel_readonly:create_app, servido por python -m engine.api.painel_readonly_main (ops/painel/*.ps1, installer); nao e import de script |
 | engine/api/primeiro_uso.py | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | ATIVO fora das 3 raizes | CONFIRMADO por leitura: montado por engine.api.config_local.add_rotas (import lazy) no mesmo app local da Configuracao Inicial; teste tests/test_primeiro_uso_rotas.py |
 | engine/api/continuo_readonly.py | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | ATIVO fora das 3 raizes | CONFIRMADO por leitura: carregado por string em engine.api.painel_readonly:create_app, servido por python -m engine.api.painel_readonly_main (ops/painel/*.ps1, installer); nao e import de script |
 | engine/api/forex_readonly.py | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | MANTER PREPARADO | frente nuvem/UI/Windows; ligar e decisao do dono e teste so no Windows pelo Driver |
