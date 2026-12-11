@@ -103,3 +103,40 @@ async def test_sem_voto_sem_ranking_e_eurusd_inelegivel_registra_sem_ordem(
     assert 'sem_voto_eurusd_inelegivel' in razoes, linhas
     assert not {'dispatch_validated', 'pipeline_excecao'} & razoes, linhas
     assert out.get('orders_sent', 0) == 0, out
+
+
+@pytest.mark.asyncio
+async def test_runner_rejeita_tipo_real_da_api_antes_de_usar_rota_demo(
+        tmp_path, monkeypatch, capsys):
+    from engine.data import deriv_demo_common as common
+
+    http = tmr.dry.FakeHttp()
+    stream = http.stream
+
+    def conta_real(method, url, headers):
+        res = stream(method, url, headers)
+        if method == 'GET' and url == common.HOST + common.ACCOUNTS:
+            dados = res.aiter_bytes
+
+            async def aiter_real():
+                async for chunk in dados():
+                    payload = json.loads(chunk)
+                    payload['data'][0]['account_type'] = 'real'
+                    yield json.dumps(payload).encode()
+
+            res.aiter_bytes = aiter_real
+        return res
+
+    http.stream = conta_real
+    monkeypatch.setattr(tmr.dry, 'FakeHttp', lambda: http)
+    # A fixture oferece OTP válido para rota DEMO e socket falso OPEN se
+    # o runner chegar lá. A API de conta REAL deve rejeitar antes disso.
+    ws_holder = {}
+    kw = tmr._kwargs(tmp_path, monkeypatch, ws_holder, {'t': tmr.E - 30},
+                     travar=False)
+    code = await runner.run(**kw)
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code != 0 and out['status'] == 'session_failed', out
+    assert out['orders_sent'] == 0
+    assert http.calls == [('GET', common.HOST + common.ACCOUNTS)]
+    assert not ws_holder, 'conta real nao pode abrir nem o socket simulado'
