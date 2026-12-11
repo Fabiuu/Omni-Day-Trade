@@ -91,6 +91,10 @@ Write-Output ('PAYLOAD_PACOTES: ' + ($copiar -join ', '))
 foreach($p in $copiar){
  robocopy (Join-Path $RepoDir $p) (Join-Path $appDir $p) /E /NFL /NDL /NJH /NJS /XD __pycache__ .git | Out-Null
 }
+# Lista do que FOI copiado: o bootstrap do app instalado confere
+# (preflight fail-closed, #347). Faltando qualquer pacote, o app
+# NAO sobe e reporta os nomes, em vez de instalar quebrado.
+[IO.File]::WriteAllText((Join-Path $appDir 'PACOTES_ESPERADOS.txt'),((@($sementes)+@($derivados.Keys) | Sort-Object) -join "`n") + "`n",(New-Object Text.UTF8Encoding($false)))
 Copy-Item (Join-Path $RepoDir 'requirements.txt') $appDir
 Copy-Item (Join-Path $RepoDir 'conftest.py') $appDir -ErrorAction SilentlyContinue
 
