@@ -91,10 +91,12 @@ def run(args):
             cred.gravar_credencial(alvo, usuario, segredo)
             gravadas.append(alvo)
         plano = boot.montar_plano(raiz, validar=lambda _: {'loginid': pin})
-        pausa = inicio - time.time()
+        # Inicia dentro da borda anterior, para a primeira borda alvo
+        # ser exatamente a selecionada (inclusive no ensaio de 15 min).
+        pausa = inicio - 120 - time.time()
         if pausa > 0:
             time.sleep(pausa)
-        if time.time() > inicio + 5:
+        if time.time() > inicio - 60:
             raise ValueError('janela_perdida')
         limite = datetime.fromtimestamp(fim, timezone.utc).isoformat()
         status = launcher.main(plano['motor'][2:] + ['--deadline-abs', limite])
