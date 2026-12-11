@@ -21,9 +21,13 @@ Confianca da decisao = media das confiancas dos votos approve=1 do
 sinal (a mesma do motor); sem voto approve, a op fica sem confianca
 e sai da calibracao por decisao (contada em ignoradas). Por agente,
 cada voto (approve 0 ou 1) e uma observacao (confianca do agente,
-resultado liquidado da decisao). Mapa isotonico e veredito exigem
-n >= 100 (split-half exige 200); abaixo disso saem None e o relatorio
-marca amostra_insuficiente (nunca inventa).
+resultado liquidado da decisao). Por faixa, n < 30 marca
+amostra_insuficiente_faixa (a faixa continua exibida com n,
+ECE/Brier, sem esconder); o minimo por faixa (30) nao muda os
+limites globais (mapa/veredito 100, split-half 200). Mapa
+isotonico e veredito exigem n >= 100 (split-half exige 200); abaixo
+disso saem None e o relatorio marca amostra_insuficiente (nunca
+inventa).
 
 ECE e Brier por faixa: ECE da faixa = |confianca media prevista -
 taxa real de acerto| ponderado pela fracao de amostras da faixa
@@ -51,6 +55,13 @@ from engine.reporting_desempenho import calibracao as calibracao_motor
 from engine.storage.medidor_estatistica import wilson as wilson_motor
 
 FAIXAS = ((0.0, 0.5), (0.5, 0.6), (0.6, 0.7), (0.7, 0.8), (0.8, 1.01))
+
+# Minimo por faixa para ler ECE/Brier da faixa: n >= 30. Faixa com
+# n < 30 sai marcada amostra_insuficiente_faixa, mas continua
+# exibida (n, ECE/Brier). Nao mexe nos limites globais: mapa/
+# veredito exigem MIN_OPS (100), split-half exige MIN_OPS_SPLIT
+# (200), definidos no motor.
+MIN_OPS_FAIXA = 30
 
 
 def carrega_ops(conn):
@@ -194,7 +205,8 @@ def _faixas_com_wilson(ops):
                     'n': n, 'wins': wins,
                     'conf_media': faixa['conf_media'],
                     'acerto': acerto, 'ic_inf': lo, 'ic_sup': hi,
-                    'ece': eb['ece'], 'brier': eb['brier']})
+                    'ece': eb['ece'], 'brier': eb['brier'],
+                    'amostra_insuficiente_faixa': n < MIN_OPS_FAIXA})
     return out
 
 
@@ -273,14 +285,16 @@ def _md(rel):
                        '(mapa/veredito >= %d, split-half >= %d).'
                        % (rel['n_decisoes'], MIN_OPS, MIN_OPS_SPLIT))
     linhas += ['', '## Por faixa de confianca', '',
-               '| faixa | n | conf_media | acerto | IC Wilson | ECE | Brier |',
-               '| --- | --- | --- | --- | --- | --- | --- |']
+               '| faixa | n | conf_media | acerto | IC Wilson | ECE | Brier | amostra |',
+               '| --- | --- | --- | --- | --- | --- | --- | --- |']
     for f in rel['por_faixa']:
-        linhas.append('| %s-%s | %d | %s | %s | [%s, %s] | %s | %s |'
+        linhas.append('| %s-%s | %d | %s | %s | [%s, %s] | %s | %s | %s |'
                      % (fmt(f['faixa'][0]), fmt(f['faixa'][1]), f['n'],
                         fmt(f['conf_media']), fmt(f['acerto']),
                         fmt(f['ic_inf']), fmt(f['ic_sup']),
-                        fmt(f['ece']), fmt(f['brier'])))
+                        fmt(f['ece']), fmt(f['brier']),
+                        'insuficiente' if f['amostra_insuficiente_faixa']
+                        else 'ok'))
     linhas += ['', '## Por agente', '',
                '| agente | n | conf_media | acerto | IC Wilson |',
                '| --- | --- | --- | --- | --- |']
