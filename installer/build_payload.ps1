@@ -60,7 +60,35 @@ New-Item -ItemType Directory -Path (Join-Path $payload 'work') | Out-Null
 # 1. App (motor + painel estatico FastAPI + launcher)
 $appDir=Join-Path $payload 'app'
 New-Item -ItemType Directory -Path $appDir | Out-Null
-foreach($p in @('engine','scripts','ops','vendor','vendored','references')){
+# Pacotes python do app: sementes fixas + DERIVADOS dos imports do
+# proprio codigo empacotado (#347: analysis faltando fez a rota do
+# medidor responder 500 no instalado). Regra: todo diretorio da raiz
+# com __init__.py importado (from X / import X em qualquer ponto do
+# arquivo) por engine/scripts/ops, ou por outro pacote derivado, entra
+# no payload em fixpoint. Pacote novo importado pelas rotas entra
+# junto no instalador em vez de quebrar so no PC.
+$sementes=@('engine','scripts','ops')
+$fixos=@('vendor','vendored','references')
+$pacotesRaiz=@(Get-ChildItem $RepoDir -Directory | Where-Object { Test-Path (Join-Path $_.FullName '__init__.py') } | ForEach-Object { $_.Name })
+$derivados=@{}
+$fila=@($sementes)
+while($fila.Count -gt 0){
+ $novos=@()
+ foreach($p in $fila){
+  $hits=@(Get-ChildItem (Join-Path $RepoDir $p) -Recurse -Filter *.py -File |
+   Select-String -Pattern '^\s*(?:from|import)\s+([A-Za-z_]\w*)' -AllMatches |
+   ForEach-Object { $_.Matches } | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique)
+  foreach($h in $hits){
+   if($pacotesRaiz -contains $h -and -not $derivados.ContainsKey($h) -and $sementes -notcontains $h){
+    $derivados[$h]=$true; $novos+=$h
+   }
+  }
+ }
+ $fila=$novos
+}
+$copiar=@($sementes)+@($fixos)+@($derivados.Keys | Sort-Object)
+Write-Output ('PAYLOAD_PACOTES: ' + ($copiar -join ', '))
+foreach($p in $copiar){
  robocopy (Join-Path $RepoDir $p) (Join-Path $appDir $p) /E /NFL /NDL /NJH /NJS /XD __pycache__ .git | Out-Null
 }
 Copy-Item (Join-Path $RepoDir 'requirements.txt') $appDir
