@@ -7243,15 +7243,16 @@ def _fetch_stooq_respeita_stop(stop_flag):
     return fetch
 
 
-def flush_saude_final(work_root):
+def flush_saude_final(work_root, mono=None):
     """Descarrega FINAL das marcas de saude em memoria no shutdown limpo
     (sem o intervalo de 60 s por fonte), para nao perder o ultimo estado
-    (inclui agente_<nome>). Sem work_root = nada. NUNCA levanta."""
+    (inclui agente_<nome>). Sem work_root = nada. NUNCA levanta. #290:
+    mono injetado (None = relogio real, comportamento inalterado)."""
     if not work_root:
         return []
     try:
         from engine.data import saude_fontes as _sf
-        return _sf.descarrega(work_root, intervalo_s=0)
+        return _sf.descarrega(work_root, mono=mono, intervalo_s=0)
     except Exception:
         return []
 
@@ -7279,7 +7280,8 @@ async def _saude_runner_loop(work_root, feeds, stop_flag, *, monotonic,
                           default=None)
                 if ult is not None and agora_m - ult <= idade_feed_s:
                     _sf.marca('feed', True)
-                await asyncio.to_thread(_sf.descarrega, work_root)
+                await asyncio.to_thread(_sf.descarrega, work_root,
+                                        mono=agora_m)
                 from engine.ops import erros_log as _el
                 await asyncio.to_thread(_el.drena_pendentes, work_root)
                 await asyncio.to_thread(_el.verifica_sistema, work_root)
@@ -17941,7 +17943,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                   if _t is not None], return_exceptions=True)
             # Ultimo estado de saude (marcas em memoria) vai ao arquivo no
             # shutdown limpo; o loop de 60 s ja foi cancelado acima.
-            flush_saude_final(work_root)
+            flush_saude_final(work_root, mono=monotonic())
             sentinel_task.cancel()
             ram_task.cancel()
             if limit_task is not None:
