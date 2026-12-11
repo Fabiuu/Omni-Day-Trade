@@ -5747,7 +5747,7 @@ def forca_pares_dry(environ, dry_dispatch, conta, symbols, entry_s):
 
 
 def _ordem_borda_ciclo(args, symbols, feeds, *, utc, monotonic,
-                       work_root=None, log_cycle=None, conn=None):
+                       work_root=None, log_cycle=None, conn=None, ranking_borda=None):
     """Ordem da borda do ciclo. Prioridade: par validado do DRY
     (--par-validado-dry, v22x2 Driver 00:30 - fail-closed: so o par
     validado, ausente = sem despacho) > fallback de par (v22w) >
@@ -5762,14 +5762,15 @@ def _ordem_borda_ciclo(args, symbols, feeds, *, utc, monotonic,
         return _ordem_pares_com_fallback(
             symbols, feeds, utc=utc, monotonic=monotonic,
             demo_relax_piso=bool(getattr(args, 'perfil_demo_96', False)),
-            work_root=work_root, log_cycle=log_cycle, conn=conn)
+            work_root=work_root, log_cycle=log_cycle, conn=conn,
+            ranking_borda=ranking_borda)
     return list(symbols)
 
 
 def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                               min_payout=MIN_PAYOUT_TOTAL,
                               demo_relax_piso=False, work_root=None,
-                              log_cycle=None, conn=None):
+                              log_cycle=None, conn=None, ranking_borda=None):
     """v22w (decisão registrada): fallback simples de par (DEMO).
     Se o feed do par operado morrer, a borda tenta os demais pares
     candidatos com snapshot FRESCO e gross_payout comprovado >=
@@ -5916,8 +5917,11 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                         **_diag_a,
                         **(_ranking_payout_dir(candidatos, ranked)
                            if _payout_direcao_on() else {}))
-                return aplica_top_n_real(
+                ordem = aplica_top_n_real(
                     [r['symbol'] for r in ranked], os.environ)
+                if ranking_borda is not None:
+                    ranking_borda.extend(ordem)
+                return ordem
         except Exception as _rank_exc:
             # v22x36k (Driver 17:48): o except externo (fail-closed para a
             # ordem legada) NAO engole o erro em silencio - loga.
@@ -11671,6 +11675,30 @@ def _lado_ultimo_candle_fechado(snapshot):
         return None
 
 
+def _alvo_demo96_sem_voto(ordem_borda, ranking_borda):
+    if ranking_borda:
+        return next((par for par in ranking_borda if par in ordem_borda), None)
+    alvo = _par_eurusd(ordem_borda)
+    if alvo not in ordem_borda or str(alvo).upper() not in ('EURUSD', 'FRXEURUSD'):
+        return None
+    return alvo
+
+
+def _lado_demo96_sem_voto(args, auth, toggles, records, *, symbol,
+                           ordem_borda, ranking_borda, snapshot):
+    """Usa o ultimo candle apenas no par elegivel do DEMO verificado."""
+    if (auth.get('environment') != 'demo' or auth.get('verified') is not True
+            or auth.get('account_type') != 'demo'
+            or not _perfil_demo96_ativo(args, 'DEMO')
+            or toggles['demo96_sem_entradas_forcadas']
+            or _votos_disponiveis_demo96(records) != 0):
+        return None
+    alvo = _alvo_demo96_sem_voto(ordem_borda, ranking_borda)
+    if alvo is None or symbol != alvo:
+        return None
+    return _lado_ultimo_candle_fechado(snapshot)
+
+
 def _db_da_conta(db_path, env):
     """v22x37zh: caminho do sqlite por conta. demo (ou :memory:) devolve o
     caminho inalterado; real devolve <stem>-real<sufixo> no mesmo dir."""
@@ -16282,8 +16310,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # v21 (registro:35): GATE pos-coleta — se o
                     # candle do ciclo VIROU durante a coleta, os votos
                     # deste ciclo EXPIRAM: sem selecao nem reserva.
-                    _cur_pc = _candle_close_epoch(feeds[symbol].snapshot(
-                        utc(), monotonic()))
+                    _snapshot_pos_coleta = feeds[symbol].snapshot(utc(), monotonic())
+                    _cur_pc = _candle_close_epoch(_snapshot_pos_coleta)
                     _rolou_pc = _cycle_candle_rolled(anchor_candle, _cur_pc)
                     _tol_pc = (_candle_roll_tolerado(
                         anchor_candle, _cur_pc, utc_borda(), entry_s)
@@ -16413,6 +16441,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _quorum_forcado_lado = _ap.get('quorum_forcado')
                         _desempate_motivo = _ap.get('desempate')
                     if getattr(selection, 'result', None) not in ('CALL', 'PUT'):
+                        _lado_sem_voto = None if _fallback_este else (
+                            _lado_demo96_sem_voto(
+                                args, auth, _toggles96, collected.get('records'),
+                                symbol=symbol, ordem_borda=_ordem_borda,
+                                ranking_borda=_pares_rankeados,
+                                snapshot=_snapshot_pos_coleta))
                         refusals.record(reason='no_quorum')
                         log_cycle(symbol=symbol, approved=False, gate_reason='no_quorum',
                                   **_decision_details(collected, selection, memory_used=mem_used))
@@ -16464,9 +16498,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # candidato e o forcado morria em
                             # fallback_sem_orcamento/sem_voto (evidencia:
                             # trial_20261209-080400, 2 bordas seguidas).
-                            # Zero votos validos: sem candidato (regra
-                            # geral: sem voto nao compra). Painel e a
-                            # persistencia acima seguem intocados.
+                            # Sem voto valido, candidato somente com candle
+                            # DEMO elegivel. O painel nao despacha diretamente.
                             _conta_nq_fb = (
                                 'DEMO'
                                 if (auth.get('environment') == 'demo'
@@ -16478,11 +16511,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         args, _conta_nq_fb)
                                     and not _toggles96[
                                         'demo96_sem_entradas_forcadas']
-                                    and _votos_disponiveis_demo96(
-                                        collected.get('records')) > 0):
-                                (_lado_fb,
-                                 _desempate_fb) = _lado_forcado_demo96(
-                                    collected.get('records'), agents)
+                                    and (_lado_sem_voto is not None
+                                         or _votos_disponiveis_demo96(
+                                             collected.get('records')) > 0)):
+                                if _lado_sem_voto is not None:
+                                    _lado_fb = _lado_sem_voto
+                                    _desempate_fb = 'sem_voto'
+                                else:
+                                    (_lado_fb,
+                                     _desempate_fb) = _lado_forcado_demo96(
+                                        collected.get('records'), agents)
                                 if _lado_fb is not None:
                                     _registra_candidato_forcado(
                                         _aprovados_borda, symbol,
@@ -16564,23 +16602,27 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # decisão registrada: entrada SEMPRE - maioria,
                             # soma de confianca no empate, TimeMachine
                             # no empate total.
-                            # decisão registrada (regra geral: sem voto nao
-                            # compra): com ZERO votos disponiveis nao ha
-                            # entrada (TimeMachine so desempata quando
-                            # ha votos).
                             if _votos_disponiveis_demo96(
                                     collected.get('records')) == 0:
                                 log_cycle(symbol=symbol, approved=False,
-                                          gate_reason=(
-                                              'no_quorum_sem_voto'))
-                                _quorum_forcado_lado = None
-                                _desempate_motivo = 'sem_voto'
+                                          gate_reason='no_quorum_sem_voto',
+                                          **_decision_details(collected, selection,
+                                                              memory_used=mem_used))
+                                if not _fallback_este:
+                                    _quorum_forcado_lado = _lado_sem_voto
+                                    _desempate_motivo = 'sem_voto'
                             else:
                                 (_quorum_forcado_lado,
                                  _desempate_motivo) = (
                                     _lado_forcado_demo96(
                                         collected.get('records'), agents))
                         if _quorum_forcado_lado is None:
+                            if (_desempate_motivo == 'sem_voto'
+                                    and not _pares_rankeados
+                                    and _alvo_demo96_sem_voto(
+                                        _ordem_borda, _pares_rankeados) is None):
+                                log_cycle(symbol=symbol, approved=False,
+                                          gate_reason='sem_voto_eurusd_inelegivel')
                             # v22x37zz25: saida que era silenciosa agora deixa linha.
                             log_cycle(symbol=symbol, approved=False,
                                       gate_reason='forcado_sem_lado')
@@ -17162,9 +17204,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # a borda itera operado-primeiro + alternativos com
                 # snapshot fresco e payout>=1.75; sem a flag, `symbols`
                 # segue byte-identico.
+                _pares_rankeados = []
                 _ordem_borda = _ordem_borda_ciclo(
                     args, symbols, feeds, utc=utc, monotonic=monotonic,
-                    work_root=work_root, log_cycle=log_cycle, conn=conn)
+                    work_root=work_root, log_cycle=log_cycle, conn=conn,
+                    ranking_borda=_pares_rankeados)
                 _forca = forca_pares_dry(
                     os.environ, bool(getattr(args, 'dry_dispatch', False)),
                     _conta_par, symbols, entry_s)

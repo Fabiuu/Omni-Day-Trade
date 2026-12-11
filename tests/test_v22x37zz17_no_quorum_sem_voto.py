@@ -1,9 +1,10 @@
-"""v22x37zz17 (decisão registrada): no_quorum do DEMO 96 com ZERO votos nao
-compra (no_quorum_sem_voto). Fluxo real do runner, com controle
-positivo: o MESMO cenario COMPRA quando o guard enxerga 1 voto, entao o
-zero de ordens vem do guard e nao do acaso do cenario."""
+"""Prova da entrada sem voto do perfil DEMO e suas guardas."""
 import importlib.util
+import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -27,20 +28,28 @@ def test_votos_disponiveis_conta_so_call_put_available():
 @pytest.mark.asyncio
 async def test_no_quorum_zero_votos_nao_compra_fluxo_real(
         tmp_path, monkeypatch, capsys):
-    code, out, linhas = await tmr._run_cenario_saida(
+    _, out, linhas = await tmr._run_cenario_saida(
         tmp_path, monkeypatch, capsys, 'orcamento')
-    razoes = [l.get('gate_reason') for l in linhas]
-    assert 'no_quorum' in razoes, razoes
-    assert 'no_quorum_sem_voto' in razoes, razoes
-    # Na 1a borda (zero votos) nao ha compra. Uma compra posterior so
-    # vem de borda seguinte com quorum real (>= 1 voto), nunca com 0.
-    i_sv = razoes.index('no_quorum_sem_voto')
-    assert 'dispatch_validated' not in razoes[:i_sv], razoes
-    assert not any(l.get('approved') and l.get('quorum') == 0
-                   for l in linhas), linhas
-    assert not any(l.get('quorum_forcado') for l in linhas), linhas
-    assert all((l.get('quorum') or 0) >= 1 for l in linhas
-               if l.get('approved') and 'quorum' in l), linhas
+    sem_voto = [l for l in linhas if l.get('gate_reason') == 'no_quorum_sem_voto']
+    assert sem_voto and sem_voto[0]['votes'], linhas
+    for voto in sem_voto[0]['votes'].values():
+        assert voto['status'] != 'available' or voto['action'] not in ('CALL', 'PUT')
+    decisao = [l for l in linhas if l.get('approved') and l.get('signal')
+               and l.get('desempate') == 'sem_voto']
+    assert len(decisao) == 1 and out.get('orders_sent') == 1, linhas
+    assert decisao[0]['quorum_forcado'] == 'sim'
+    assert decisao[0]['quorum'] == 0
+    assert decisao[0]['direction'] == 'CALL'
+    assert decisao[0]['symbol'] == 'frxEURUSD'
+    with closing(sqlite3.connect((tmp_path / 'a.sqlite').as_uri() + '?mode=ro',
+                                 uri=True)) as conn:
+        rows = conn.execute(
+            'SELECT reasons, stake, conta FROM decisions WHERE signal_id=?',
+            (decisao[0]['signal']['id'],)).fetchall()
+    assert len(rows) == 1
+    reasons, stake, conta = rows[0]
+    assert {'quorum=nao', 'desempate=sem_voto'} <= set(json.loads(reasons))
+    assert stake == 1 and conta == 'DEMO'
 
 
 @pytest.mark.asyncio
@@ -54,3 +63,80 @@ async def test_controle_positivo_com_voto_o_mesmo_cenario_compra(
     assert 'no_quorum_sem_voto' not in razoes, razoes
     assert out.get('orders_sent') == 1, out
     assert 'dispatch_validated' in razoes, razoes
+
+
+def _lado(auth, *, symbol='frxAUDJPY', ranking=('frxAUDJPY', 'frxEURUSD'),
+          ordem=('frxAUDJPY', 'frxEURUSD'), close=0.9, toggle=False, perfil=True):
+    fechado = SimpleNamespace(open=1, close=close)
+    return runner._lado_demo96_sem_voto(
+        SimpleNamespace(perfil_demo_96=perfil), auth,
+        {'demo96_sem_entradas_forcadas': toggle},
+        {'synthesis': {'status': 'unavailable', 'action': None}},
+        symbol=symbol, ordem_borda=ordem, ranking_borda=ranking,
+        snapshot={'candle_batch': SimpleNamespace(closed=[fechado])})
+
+
+def test_candle_sem_voto_nunca_escolhe_lado_para_real():
+    assert _lado({'environment': 'real', 'verified': True, 'account_type': 'real'}) is None
+    assert _lado({'environment': 'demo', 'verified': False, 'account_type': 'demo'}) is None
+    assert _lado({'environment': 'demo', 'verified': True, 'account_type': 'real'}) is None
+
+
+def test_candle_sem_voto_respeita_ranking_e_eurusd_sem_ranking():
+    demo = {'environment': 'demo', 'verified': True, 'account_type': 'demo'}
+    assert _lado(demo) == 'PUT'
+    assert _lado(demo, symbol='frxEURUSD') is None
+    assert _lado(demo, ranking=()) is None
+    assert _lado(demo, ranking=(), symbol='frxEURUSD', close=1.1) == 'CALL'
+    assert _lado(demo, ordem=(), ranking=(), symbol='frxEURUSD') is None
+    assert _lado(demo, toggle=True) is None
+    assert _lado(demo, perfil=False) is None
+
+
+@pytest.mark.asyncio
+async def test_sem_voto_sem_ranking_e_eurusd_inelegivel_registra_sem_ordem(
+        tmp_path, monkeypatch, capsys):
+    _, out, linhas = await tmr._run_cenario_saida(
+        tmp_path, monkeypatch, capsys, 'no_quorum', par_validado='frxGBPUSD')
+    razoes = {l.get('gate_reason') for l in linhas}
+    assert 'no_quorum_sem_voto' in razoes, linhas
+    assert 'sem_voto_eurusd_inelegivel' in razoes, linhas
+    assert not {'dispatch_validated', 'pipeline_excecao'} & razoes, linhas
+    assert out.get('orders_sent', 0) == 0, out
+
+
+@pytest.mark.asyncio
+async def test_runner_rejeita_tipo_real_da_api_antes_de_usar_rota_demo(
+        tmp_path, monkeypatch, capsys):
+    from engine.data import deriv_demo_common as common
+
+    http = tmr.dry.FakeHttp()
+    stream = http.stream
+
+    def conta_real(method, url, headers):
+        res = stream(method, url, headers)
+        if method == 'GET' and url == common.HOST + common.ACCOUNTS:
+            dados = res.aiter_bytes
+
+            async def aiter_real():
+                async for chunk in dados():
+                    payload = json.loads(chunk)
+                    payload['data'][0]['account_type'] = 'real'
+                    yield json.dumps(payload).encode()
+
+            res.aiter_bytes = aiter_real
+        return res
+
+    http.stream = conta_real
+    monkeypatch.setattr(tmr.dry, 'FakeHttp', lambda: http)
+    # A fixture oferece OTP válido para rota DEMO e socket falso OPEN se
+    # o runner chegar lá. A API de conta REAL deve rejeitar antes disso.
+    ws_holder = {}
+    kw = tmr._kwargs(tmp_path, monkeypatch, ws_holder, {'t': tmr.E - 30},
+                     travar=False)
+    code = await runner.run(**kw)
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code != 0 and out['status'] == 'session_failed', out
+    assert out['orders_sent'] == 0
+    assert http.calls == [('GET', common.HOST + common.ACCOUNTS)]
+    assert not ws_holder, 'conta real nao pode abrir nem o socket simulado'

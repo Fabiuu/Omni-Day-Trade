@@ -133,6 +133,83 @@ def test_avisos_amostra_minima_distinguem_limiares(db):
     assert rel['estabilidade'] is None
 
 
+def test_faixa_insuficiente_menor_que_30_e_exibida(db):
+    """n=3 e n=1: faixa marcada insuficiente, mas continua exibida
+    com n, ECE/Brier (nada escondido nem descartado)."""
+    ops_decisao, ops_agente, ignoradas = _carrega(db)
+    rel = cc.relatorio_calibracao(ops_decisao, ops_agente, ignoradas)
+    faixas = {tuple(f['faixa']): f for f in rel['por_faixa']}
+    assert len(rel['por_faixa']) == 5
+    f70 = faixas[(0.7, 0.8)]
+    assert f70['n'] == 3
+    assert f70['amostra_insuficiente_faixa'] is True
+    assert f70['ece'] is not None and f70['brier'] is not None
+    f60 = faixas[(0.6, 0.7)]
+    assert f60['n'] == 1
+    assert f60['amostra_insuficiente_faixa'] is True
+    assert f60['ece'] is not None and f60['brier'] is not None
+    # md mostra a faixa e a marca
+    md = cc._md(rel)
+    assert '| 0.7000-0.8000 | 3 |' in md
+    assert 'insuficiente' in md
+
+
+def test_faixa_n30_limite_nao_marcada():
+    """n=30 (limite): faixa NAO marcada insuficiente."""
+    ops = [{'confidence': 0.65,
+            'result': 'win' if i % 2 == 0 else 'loss'}
+           for i in range(30)]
+    rel = cc.relatorio_calibracao(ops, [], 0)
+    faixas = {tuple(f['faixa']): f for f in rel['por_faixa']}
+    f60 = faixas[(0.6, 0.7)]
+    assert f60['n'] == 30
+    assert f60['amostra_insuficiente_faixa'] is False
+    assert f60['ece'] is not None and f60['brier'] is not None
+    # as demais faixas (n=0) seguem marcadas
+    assert faixas[(0.0, 0.5)]['amostra_insuficiente_faixa'] is True
+    assert faixas[(0.8, 1.0)]['amostra_insuficiente_faixa'] is True
+
+
+def test_faixa_n0_marcada_e_exibida(db):
+    """n=0: faixa vazia marcada insuficiente e exibida (ECE/Brier
+    None, como antes)."""
+    ops_decisao, ops_agente, ignoradas = _carrega(db)
+    rel = cc.relatorio_calibracao(ops_decisao, ops_agente, ignoradas)
+    faixas = {tuple(f['faixa']): f for f in rel['por_faixa']}
+    f00 = faixas[(0.0, 0.5)]
+    assert f00['n'] == 0
+    assert f00['amostra_insuficiente_faixa'] is True
+    assert f00['ece'] is None and f00['brier'] is None
+    assert len(rel['por_faixa']) == 5
+
+
+def test_limites_globais_100_200_intactos():
+    """O flag por faixa (30) nao muda os limites globais: mapa/
+    veredito exigem 100, split-half exige 200. Com n=120 total e
+    faixas de n=24, o global nao marca insuficiente, mas as faixas
+    de n<30 sao marcadas."""
+    from engine.data.calibracao_estabilidade import MIN_OPS_SPLIT
+    from engine.data.confidence_calibration import MIN_OPS
+    assert MIN_OPS == 100
+    assert MIN_OPS_SPLIT == 200
+    assert cc.MIN_OPS == 100
+    assert cc.MIN_OPS_SPLIT == 200
+    ops = _ops_grandes(120)
+    rel = cc.relatorio_calibracao(ops, [], 0)
+    assert rel['amostra_insuficiente'] is False
+    assert rel['split_half_insuficiente'] is True
+    assert [a['codigo'] for a in rel['avisos_amostra']] == [
+        'amostra_insuficiente_split_half']
+    assert rel['mapa_isotonico'] is not None
+    faixas = {tuple(f['faixa']): f for f in rel['por_faixa']}
+    assert faixas[(0.5, 0.6)]['n'] == 24
+    assert faixas[(0.5, 0.6)]['amostra_insuficiente_faixa'] is True
+    assert faixas[(0.8, 1.0)]['n'] == 48
+    assert faixas[(0.8, 1.0)]['amostra_insuficiente_faixa'] is False
+    assert faixas[(0.0, 0.5)]['n'] == 0
+    assert faixas[(0.0, 0.5)]['amostra_insuficiente_faixa'] is True
+
+
 def test_aviso_so_split_half_entre_100_e_200():
     """n=120: mapa/veredicto existem, mas so o aviso de split-half."""
     ops = _ops_grandes(120)
