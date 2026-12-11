@@ -1,0 +1,165 @@
+# sonda_medidor_aceite.ps1 - aceite da issue 347 no Windows dry da CI.
+#
+# Sobe a API do pacote INSTALADO pelo LAUNCHER REAL, do mesmo jeito que
+# o tray chama (ops/painel/iniciar-painel.ps1 com -EstaticoDir,
+# -ApiPorta 3100, -ApiLeituraDb, -ApiLeituraRoot, -ApiRepoDir,
+# -PythonExe pythonw, -SemNavegador), espera a porta 3100 responder e
+# exige GET /continuo/medidor-acerto = HTTP 200 com JSON (nunca o 404
+# HTML do painel). Fixture trial propria em %TEMP% (DDL vivo do
+# omni.db + tabela do medidor), NADA no layout instalado alem de
+# processos. Read-only sobre o app: so 127.0.0.1, sem rede externa.
+# Encerra somente os PIDs que ele mesmo abriu (o launcher encerra os
+# filhos dele ao sair) e confere a porta 3100 livre antes e depois.
+#
+# Uso (step do dry-windows.yml, apos a sonda do painel):
+#   powershell -NoProfile -ExecutionPolicy Bypass -File installer\sonda_medidor_aceite.ps1 -InstallDir 'C:\Omni Day Trade' -RepoDir . -TimeoutSec 120
+# Em qualquer desfecho copia sonda347-*.log para o RepoDir (o step de
+# upload do dry anexa como artefato).
+
+param(
+  [string]$InstallDir = 'C:\Omni Day Trade',
+  [string]$RepoDir = '.',
+  [int]$Port = 3100,
+  [int]$TimeoutSec = 240
+)
+
+$ErrorActionPreference = 'Stop'
+
+function ConvertTo-SondaArgLine([string[]]$Itens) {
+  # Start-Process -ArgumentList JUNTA string[] com espacos: cada item
+  # com espaco precisa de aspas (mesmo motivo do ConvertTo-OmniArgLine
+  # do tray; caminho do dry tem espacos e acentos).
+  ($Itens | ForEach-Object {
+    if ($_ -match '\s') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ }
+  }) -join ' '
+}
+
+function Test-PortaLivre([int]$P) {
+  $escuta = Get-NetTCPConnection -LocalPort $P -State Listen -ErrorAction SilentlyContinue
+  return ($null -eq $escuta)
+}
+
+if (-not (Test-PortaLivre $Port)) {
+  $dono = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+    Select-Object -First 1
+  throw "porta $Port ocupada antes da sonda (OwningProcess=$($dono.OwningProcess)); a sonda nao toca em processo alheio"
+}
+
+$app = Join-Path $InstallDir 'app'
+$py = Join-Path $InstallDir 'python\python.exe'
+$pyw = Join-Path $InstallDir 'python\pythonw.exe'
+$launcher = Join-Path $app 'ops\painel\iniciar-painel.ps1'
+$estatico = Join-Path $InstallDir 'painel'
+foreach ($f in @($py, $pyw, $launcher, $estatico)) {
+  if (-not (Test-Path $f)) { throw "pacote instalado incompleto: $f ausente" }
+}
+
+# Fixture trial em %TEMP%: DB com o DDL VIVO do omni.db (fixture do
+# repo, guardada pelo teste de drift) + tabela do medidor; work\ vazio
+# (recebe o painel-api.log). O DDL vem do checkout (tests/ nao vai no
+# pacote instalado; migracoes sozinhas nao bastam: o app cria as
+# tabelas-base em runtime fora delas).
+$trial = Join-Path $env:TEMP ('sonda347-' + [guid]::NewGuid().ToString('N'))
+$work = Join-Path $trial 'work'
+$db = Join-Path $trial 'omni.db'
+New-Item -ItemType Directory -Path $work -Force | Out-Null
+
+$criaDb = Join-Path $trial 'cria_db.py'
+$ddlVivo = Join-Path $RepoDir 'tests\fixtures\omni_live_schema.sql'
+if (-not (Test-Path $ddlVivo)) { throw "DDL vivo ausente no checkout: $ddlVivo" }
+@'
+import sqlite3
+import sys
+from pathlib import Path
+from engine.storage.medidor_acerto import MEDIDOR_ACERTOS_DDL
+db, ddl = sys.argv[1], sys.argv[2]
+conn = sqlite3.connect(db)
+conn.executescript(Path(ddl).read_text(encoding='utf-8'))
+conn.execute(MEDIDOR_ACERTOS_DDL)
+conn.commit()
+conn.close()
+print('fixture pronta:', db)
+'@ | Set-Content $criaDb -Encoding UTF8
+
+# o python embed importa engine.* do app instalado: roda com cwd la
+Push-Location $app
+try {
+  & $py $criaDb $db $ddlVivo
+  if ($LASTEXITCODE -ne 0) { throw "fixture trial falhou rc=$LASTEXITCODE" }
+} finally {
+  Pop-Location
+}
+
+$pidFile = Join-Path $trial 'pids.json'
+$launcherArgs = ConvertTo-SondaArgLine @(
+  '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $launcher,
+  '-StandaloneDir', $app,
+  '-EstaticoDir', $estatico,
+  '-ApiPorta', [string]$Port,
+  '-ApiLeituraDb', $db,
+  '-ApiLeituraRoot', $work,
+  '-ApiRepoDir', $app,
+  '-PythonExe', $pyw,
+  '-SemNavegador',
+  '-DuracaoSegundos', [string]$TimeoutSec,
+  '-PidFile', $pidFile
+)
+$launchOut = Join-Path $trial 'launcher-out.log'
+$launchErr = Join-Path $trial 'launcher-err.log'
+$proc = Start-Process -FilePath 'powershell.exe' -ArgumentList $launcherArgs -PassThru -WindowStyle Hidden -RedirectStandardOutput $launchOut -RedirectStandardError $launchErr
+
+$ok = $false
+try {
+  $fim = (Get-Date).AddSeconds($TimeoutSec)
+  $base = "http://127.0.0.1:$Port"
+  while ((Get-Date) -lt $fim -and -not $ok) {
+    if ($proc.HasExited) { throw "launcher saiu rc=$($proc.ExitCode) antes de responder (log em $work\painel-api.log)" }
+    Start-Sleep -Seconds 2
+    try {
+      $resp = Invoke-WebRequest -Uri "$base/health" -UseBasicParsing -TimeoutSec 5
+      if ($resp.StatusCode -eq 200) { $ok = $true }
+    } catch { }
+  }
+  if (-not $ok) { throw "API nao respondeu /health em $TimeoutSec s pela porta $Port" }
+
+  $r = Invoke-WebRequest -Uri "$base/continuo/medidor-acerto" -UseBasicParsing -TimeoutSec 15
+  if ($r.StatusCode -ne 200) { throw "medidor-acerto status=$($r.StatusCode)" }
+  $ctype = [string]$r.Headers['Content-Type']
+  if ($ctype -match 'text/html') { throw "medidor-acerto devolveu HTML (sintoma do 404 do painel): $ctype" }
+  $json = $r.Content | ConvertFrom-Json
+  if ($null -eq $json.recortes) { throw "medidor-acerto sem a chave 'recortes': $($r.Content.Substring(0, [Math]::Min(200, $r.Content.Length)))" }
+  Write-Output ("MEDIDOR_ACEITE_OK: GET /continuo/medidor-acerto -> 200 JSON via launcher do instalador (porta $Port, " + $ctype + ')')
+} finally {
+  # Encerra SOMENTE os PIDs da propria cadeia: a API pythonw (api_pid
+  # do JSON de identidade do launcher, filha do launcher) primeiro —
+  # parar o launcher com -Force nao roda o finally dele e deixaria a
+  # API orfa na porta — e depois o launcher. Se sobrar escuta na
+  # porta, reporta o PID dono sem matar (regra do dono).
+  $apiPid = 0
+  if (Test-Path $pidFile) {
+    try { $apiPid = [int]((Get-Content $pidFile -Raw | ConvertFrom-Json).api_pid) } catch { }
+  }
+  if ($apiPid -gt 0) {
+    try { Stop-Process -Id $apiPid -Force -ErrorAction SilentlyContinue } catch { }
+  }
+  try { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue } catch { }
+  Start-Sleep -Seconds 3
+  # Logs da sonda para o artefato do dry (upload usa sonda347-*.log).
+  $apiLogSrc = Join-Path $work 'painel-api.log'
+  foreach ($par in @(@($launchOut, 'sonda347-launcher-out.log'),
+                     @($launchErr, 'sonda347-launcher-err.log'),
+                     @($apiLogSrc, 'sonda347-painel-api.log'))) {
+    if (Test-Path $par[0]) {
+      Copy-Item $par[0] (Join-Path $RepoDir $par[1]) -Force -ErrorAction SilentlyContinue
+    }
+  }
+  if (-not (Test-PortaLivre $Port)) {
+    $resto = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue |
+      Select-Object -First 1
+    Write-Output "AVISO: porta $Port segue ocupada apos a sonda (OwningProcess=$($resto.OwningProcess)); nenhum processo alheio foi encerrado"
+  }
+  if (-not $ok) {
+    $apiLog = Join-Path $work 'painel-api.log'
+    if (Test-Path $apiLog) { Write-Output '--- painel-api.log (ultimas 60 linhas) ---'; Get-Content $apiLog -Tail 60 }
+  }
+}

@@ -1,14 +1,16 @@
-"""Aceite da issue 347: GET /continuo/medidor-acerto responde HTTP 200
-com a API subida do MESMO jeito que o instalador chama (ops/painel/
-iniciar-painel.ps1 via tray: python(w) -m engine.api.painel_readonly_main
---host 127.0.0.1 --port <ApiPorta>, com OMNIDAYT_DB e OMNIDAYT_FOREX_ROOT
-apontando para o sqlite e o work da instalacao).
+"""Cobertura de apoio da issue 347 (NAO e o aceite do launcher): GET
+/continuo/medidor-acerto responde HTTP 200 com a API subida pelo mesmo
+entrypoint/argv e envs que o launcher do painel prepara
+(engine.api.painel_readonly_main --host 127.0.0.1 --port <ApiPorta>,
+OMNIDAYT_DB + OMNIDAYT_FOREX_ROOT de trial).
 
-Na coleta somente leitura da issue, a rota respondeu o 404 HTML do
-painel na porta 3100 do PC (build/processo legado). Este teste trava o
-comportamento esperado no pacote atual: processo real (nao TestClient),
-mesmo entrypoint, mesmas envs; a rota existe, responde 200 e devolve
-JSON (nunca o 404 HTML do painel). Roda na CI, nunca no PC de operacao.
+O aceite oficial da issue e a sonda do Windows dry
+(installer/sonda_medidor_aceite.ps1), que sobe a API pelo LAUNCHER real
+(ops/painel/iniciar-painel.ps1) no pacote instalado. Este pytest e a
+regressao rapida multi-plataforma do mesmo contrato: processo real (nao
+TestClient), a rota existe, responde 200 e devolve JSON (nunca o 404
+HTML do painel visto na coleta da issue). Roda na CI, nunca no PC de
+operacao.
 """
 import json
 import os
