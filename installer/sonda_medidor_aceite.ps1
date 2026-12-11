@@ -112,20 +112,22 @@ $ok = $false
 try {
   $fim = (Get-Date).AddSeconds($TimeoutSec)
   $base = "http://127.0.0.1:$Port"
+  $espera = 2  # retry com backoff curto: 2,4,8,16,30,... (teto 30s)
   while ((Get-Date) -lt $fim -and -not $ok) {
     if ($proc.HasExited) { throw "launcher saiu rc=$($proc.ExitCode) antes de responder (log em $work\painel-api.log)" }
-    Start-Sleep -Seconds 2
+    Start-Sleep -Seconds $espera
     try {
       $resp = Invoke-WebRequest -Uri "$base/health" -UseBasicParsing -TimeoutSec 5
       if ($resp.StatusCode -eq 200) { $ok = $true }
     } catch { }
+    $espera = [Math]::Min($espera * 2, 30)
   }
   if (-not $ok) { throw "API nao respondeu /health em $TimeoutSec s pela porta $Port" }
 
   $r = Invoke-WebRequest -Uri "$base/continuo/medidor-acerto" -UseBasicParsing -TimeoutSec 15
   if ($r.StatusCode -ne 200) { throw "medidor-acerto status=$($r.StatusCode)" }
   $ctype = [string]$r.Headers['Content-Type']
-  if ($ctype -match 'text/html') { throw "medidor-acerto devolveu HTML (sintoma do 404 do painel): $ctype" }
+  if ($ctype -notmatch 'application/json') { throw "medidor-acerto Content-Type inesperado (exigido application/json): $ctype" }
   $json = $r.Content | ConvertFrom-Json
   if ($null -eq $json.recortes) { throw "medidor-acerto sem a chave 'recortes': $($r.Content.Substring(0, [Math]::Min(200, $r.Content.Length)))" }
   Write-Output ("MEDIDOR_ACEITE_OK: GET /continuo/medidor-acerto -> 200 JSON via launcher do instalador (porta $Port, " + $ctype + ')')
