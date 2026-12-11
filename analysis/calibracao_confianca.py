@@ -25,6 +25,12 @@ resultado liquidado da decisao). Mapa isotonico e veredito exigem
 n >= 100 (split-half exige 200); abaixo disso saem None e o relatorio
 marca amostra_insuficiente (nunca inventa).
 
+ECE e Brier por faixa: ECE da faixa = |confianca media prevista -
+taxa real de acerto| ponderado pela fracao de amostras da faixa
+(soma = ECE global); Brier da faixa = media de (p - y)^2 na faixa
+(media sobre todas as ops = Brier global). Aviso de amostra minima
+distingue os dois limiares (mapa/veredito: 100; split-half: 200).
+
 Deterministico: mesma entrada => mesma saida (chaves ordenadas, sem
 relogio no relatorio).
 """
@@ -38,8 +44,9 @@ from pathlib import Path
 
 from analysis import journal_leitura as jl
 from engine.agents.directional_contract import AGENT_IDS
-from engine.data.calibracao_estabilidade import valida_calibracao
-from engine.data.confidence_calibration import mapa_isotonic
+from engine.data.calibracao_estabilidade import (
+    MIN_OPS_SPLIT, valida_calibracao)
+from engine.data.confidence_calibration import MIN_OPS, mapa_isotonic
 from engine.reporting_desempenho import calibracao as calibracao_motor
 from engine.storage.medidor_estatistica import wilson as wilson_motor
 
@@ -98,13 +105,84 @@ def carrega_ops(conn):
     return ops_decisao, ops_agente, ignoradas
 
 
+def _ops_validas(ops):
+    """Ops com confianca numerica finita em [0,1] e resultado win/loss."""
+    out = []
+    for o in ops:
+        c = o.get('confidence')
+        if (type(c) not in (int, float) or isinstance(c, bool)
+                or not math.isfinite(c) or not (0.0 <= c <= 1.0)):
+            continue
+        if o.get('result') not in ('win', 'loss'):
+            continue
+        out.append(o)
+    return out
+
+
+def _ece_brier_por_faixa(ops):
+    """ECE e Brier por faixa. ece = |conf_media - acerto| *
+    (n_faixa / n_total); brier = media de (p - y)^2 na faixa.
+    Retorna (por_faixa, ece_global, brier_global): faixa vazia tem
+    None nos dois; sem ops, os globais sao None."""
+    validas = _ops_validas(ops)
+    n_total = len(validas)
+    out = []
+    ece_global = 0.0
+    brier_soma = 0.0
+    for lo, hi in FAIXAS:
+        g = [o for o in validas if lo <= o['confidence'] < hi]
+        if not g:
+            out.append({'faixa': [lo, min(hi, 1.0)], 'n': 0,
+                        'ece': None, 'brier': None})
+            continue
+        conf_media = sum(o['confidence'] for o in g) / len(g)
+        acerto = sum(1 for o in g if o['result'] == 'win') / len(g)
+        ece = abs(conf_media - acerto) * (len(g) / n_total)
+        brier = sum(
+            (o['confidence']
+             - (1.0 if o['result'] == 'win' else 0.0)) ** 2
+            for o in g) / len(g)
+        out.append({'faixa': [lo, min(hi, 1.0)], 'n': len(g),
+                    'ece': ece, 'brier': brier})
+        ece_global += ece
+        brier_soma += brier * len(g)
+    return out, (ece_global if n_total else None), (
+        brier_soma / n_total if n_total else None)
+
+
+def _avisos_amostra(n):
+    """Avisos de amostra minima, um por limiar: mapa/veredito exige
+    n >= MIN_OPS (100); comparar as duas metades (split-half) exige
+    n >= MIN_OPS_SPLIT (200). Lista vazia quando n cobre os dois."""
+    avisos = []
+    if n < MIN_OPS:
+        avisos.append({
+            'codigo': 'amostra_insuficiente_mapa',
+            'limite': MIN_OPS, 'n': n,
+            'mensagem': 'amostra insuficiente para o mapa isotonico e '
+            'o veredito de estabilidade (n=%d < %d): mapa/veredicto '
+            'nao emitidos; a calibracao nao pode ser lida com N '
+            'pequeno' % (n, MIN_OPS)})
+    if n < MIN_OPS_SPLIT:
+        avisos.append({
+            'codigo': 'amostra_insuficiente_split_half',
+            'limite': MIN_OPS_SPLIT, 'n': n,
+            'mensagem': 'amostra insuficiente para comparar as duas '
+            'metades (split-half) (n=%d < %d): a estabilidade entre '
+            'metades nao pode ser lida com N pequeno'
+            % (n, MIN_OPS_SPLIT)})
+    return avisos
+
+
 def _faixas_com_wilson(ops):
     """Por faixa: n, confianca media, acerto e IC de Wilson. Usa o
     medidor do motor (reporting_desempenho.calibracao) e acrescenta
-    o Wilson (wins = round(acerto*n), exato pois acerto = h/n)."""
+    o Wilson (wins = round(acerto*n), exato pois acerto = h/n) e o
+    ECE/Brier da faixa."""
     base = calibracao_motor(ops)
+    ece_brier, _, _ = _ece_brier_por_faixa(ops)
     out = []
-    for faixa in base:
+    for faixa, eb in zip(base, ece_brier):
         n = faixa['n']
         acerto = faixa['acerto']
         if n and acerto is not None:
@@ -115,7 +193,8 @@ def _faixas_com_wilson(ops):
         out.append({'faixa': [faixa['faixa'][0], faixa['faixa'][1]],
                     'n': n, 'wins': wins,
                     'conf_media': faixa['conf_media'],
-                    'acerto': acerto, 'ic_inf': lo, 'ic_sup': hi})
+                    'acerto': acerto, 'ic_inf': lo, 'ic_sup': hi,
+                    'ece': eb['ece'], 'brier': eb['brier']})
     return out
 
 
@@ -147,11 +226,16 @@ def relatorio_calibracao(ops_decisao, ops_agente, ignoradas):
     mapa = mapa_isotonic(ops_decisao)
     veredito = valida_calibracao(ops_decisao)
     por_agente = _por_agente(ops_agente)
+    _, ece_global, brier_global = _ece_brier_por_faixa(ops_decisao)
     return {
         'item': 12,
         'n_decisoes': n,
         'ignoradas_sem_confianca': ignoradas,
-        'amostra_insuficiente': n < 100,
+        'amostra_insuficiente': n < MIN_OPS,
+        'split_half_insuficiente': n < MIN_OPS_SPLIT,
+        'avisos_amostra': _avisos_amostra(n),
+        'ece_global': ece_global,
+        'brier_global': brier_global,
         'mapa_isotonico': mapa,
         'estabilidade': veredito,
         'por_faixa': _faixas_com_wilson(ops_decisao),
@@ -173,17 +257,30 @@ def _md(rel):
                % rel['ignoradas_sem_confianca'],
                '| amostra insuficiente (<100) | %s |'
                % rel['amostra_insuficiente'],
+               '| split-half insuficiente (<200) | %s |'
+               % rel['split_half_insuficiente'],
+               '| ECE global | %s |' % fmt(rel['ece_global']),
+               '| Brier global | %s |' % fmt(rel['brier_global']),
                '| mapa isotonico | %s |'
                % ('presente' if rel['mapa_isotonico'] else 'None'),
                '| estabilidade | %s |' % (rel['estabilidade'] or 'None'),
-               '', '## Por faixa de confianca', '',
-               '| faixa | n | conf_media | acerto | IC Wilson |',
-               '| --- | --- | --- | --- | --- |']
+               '', '## Avisos de amostra minima', '']
+    if rel['avisos_amostra']:
+        for a in rel['avisos_amostra']:
+            linhas.append('- AVISO [%s]: %s' % (a['codigo'], a['mensagem']))
+    else:
+        linhas.append('Nenhum aviso: n=%d cobre os dois minimos '
+                       '(mapa/veredito >= %d, split-half >= %d).'
+                       % (rel['n_decisoes'], MIN_OPS, MIN_OPS_SPLIT))
+    linhas += ['', '## Por faixa de confianca', '',
+               '| faixa | n | conf_media | acerto | IC Wilson | ECE | Brier |',
+               '| --- | --- | --- | --- | --- | --- | --- |']
     for f in rel['por_faixa']:
-        linhas.append('| %s-%s | %d | %s | %s | [%s, %s] |'
+        linhas.append('| %s-%s | %d | %s | %s | [%s, %s] | %s | %s |'
                      % (fmt(f['faixa'][0]), fmt(f['faixa'][1]), f['n'],
                         fmt(f['conf_media']), fmt(f['acerto']),
-                        fmt(f['ic_inf']), fmt(f['ic_sup'])))
+                        fmt(f['ic_inf']), fmt(f['ic_sup']),
+                        fmt(f['ece']), fmt(f['brier'])))
     linhas += ['', '## Por agente', '',
                '| agente | n | conf_media | acerto | IC Wilson |',
                '| --- | --- | --- | --- | --- |']
