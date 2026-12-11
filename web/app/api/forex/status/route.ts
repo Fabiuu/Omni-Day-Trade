@@ -46,6 +46,10 @@ export async function GET(request: NextRequest) {
     if (!response.ok) throw new Error('unavailable');
     return NextResponse.json(await response.json(), {headers:{'Cache-Control':'no-store'}});
   } catch {
-    return NextResponse.json({detail:'Status Forex indisponível'}, {status:503});
+    // #323: PC/relay inalcançável não é erro do painel — o painel já
+    // mostra "SEM CONEXÃO COM O PC" lendo o relay e trata corpo sem
+    // schema_version como sem dado. Devolver 200 {pc:'offline'} em
+    // vez de 503 evita registrar erro falso; o caso online não muda.
+    return NextResponse.json({pc:'offline'}, {status:200});
   } finally { clearTimeout(timer); }
 }

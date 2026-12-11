@@ -34,10 +34,15 @@ def _json(corpo, status, headers=None):
                         headers=headers or {})
 
 
-async def _busca_json(cliente, caminho, detalhe_503, *, metodo='GET'):
+async def _busca_json(cliente, caminho, detalhe_503, *, metodo='GET',
+                      corpo_offline=None):
     """Espelha o fetch dos route.ts: QUALQUER resposta nao-ok (4xx/5xx),
     timeout, erro de rede ou corpo nao-JSON cai no MESMO 503 com o
-    detail do route; 200 JSON repassa com no-store."""
+    detail do route; 200 JSON repassa com no-store.
+    Excecao (#323, so /api/forex/status): com corpo_offline, a falha
+    devolve 200 com esse corpo em vez de 503 — PC offline nao e erro
+    do painel; o painel ja mostra 'SEM CONEXAO COM O PC' e trata
+    corpo sem schema_version como sem dado."""
     try:
         if metodo == 'POST':
             resp = await cliente.post(caminho)
@@ -47,6 +52,8 @@ async def _busca_json(cliente, caminho, detalhe_503, *, metodo='GET'):
             raise httpx.HTTPError('unavailable')
         dados = resp.json()
     except (httpx.HTTPError, ValueError):
+        if corpo_offline is not None:
+            return _json(corpo_offline, 200)
         return _json({'detail': detalhe_503}, 503)
     return _json(dados, 200, NO_STORE)
 
@@ -105,9 +112,13 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
         if symbol not in _SIMBOLOS:
             return _json({'detail': 'Ativo inválido'}, 422)
         async with await _cliente(api_base) as c:
+            # #323: PC/relay inalcancavel -> 200 {pc:'offline'} em
+            # vez de 503, igual ao route.ts; o painel nao registra
+            # erro falso.
             return await _busca_json(
                 c, '/forex/status?symbol=' + urllib.parse.quote(symbol),
-                'Status Forex indisponível')
+                'Status Forex indisponível',
+                corpo_offline={'pc': 'offline'})
 
     async def continuo_status(request: Request):
         # v22x12 (decisão registrada): paridade com
