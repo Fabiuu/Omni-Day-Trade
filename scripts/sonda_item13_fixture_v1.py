@@ -8,6 +8,7 @@ fixture avanca virtualmente. O tempo de ACK nao e descontado como espera.
 import asyncio
 import inspect
 import json
+import sys
 from collections import defaultdict
 from time import monotonic, monotonic_ns, time
 from types import SimpleNamespace
@@ -65,12 +66,33 @@ def _harness_janela_real(fixture, real_windows):
     return namespace['_run_multi'], RelogioBorda, pinado
 
 
+def _prepara_cache_numba(runner):
+    """Fixa NUMBA_CACHE_DIR antes do 1o import do numba no processo.
+
+    Diagnóstico (item 13, 2026-12-11): o fechamento do loop travou com a
+    thread de pré-aquecimento ainda compilando o JIT dos indicadores. O
+    cache em disco do numba só é usado se NUMBA_CACHE_DIR estiver definido
+    antes do 1o import do numba; sem ele, o cache cai no __pycache__ do
+    pacote (só leitura no sandbox) e cada episódio recompila do zero. O
+    runner já tem o helper (_fixa_numba_cache_dir), mas ele só roda dentro
+    da task de pré-aquecimento — tarde demais se o loop já importou o
+    numba por outro caminho. Chamar aqui, antes do caso rodar, garante o
+    diretório gravável para todo o processo. Não corta o pré-aquecimento,
+    não toca a janela de medição nem o critério p95.
+    """
+    diretorio = runner._fixa_numba_cache_dir()
+    # stderr, nunca stdout: o harness parseia o stdout capturado como JSON.
+    print(f'[sonda] cache numba: {diretorio}', file=sys.stderr, flush=True)
+    return diretorio
+
+
 async def medir_episodio(fixture, tmp_path, monkeypatch, capsys,
                          episodio, aquecimento):
     from websockets.protocol import OPEN
     from websockets.server import ServerProtocol
 
     runner = fixture.runner
+    _prepara_cache_numba(runner)
     persistir = runner._persist_decision
     executar = runner.run
     a0a1 = BordaFases._espera_relogio
