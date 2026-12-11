@@ -472,7 +472,9 @@ _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
                                 'limite_perda_diaria_usd_pendente',
                                 'limite_perda_sessao_usd',
                                 'limite_perda_sessao_usd_pendente',
-                                'real_ativo', 'rede', 'rede_desde', 'halt_details')
+                                'real_ativo', 'rede', 'rede_desde', 'halt_details',
+                                'cerebro_versao', 'cerebro_prova',
+                                'cerebro_troca')
 
 
 def _exposicao_moeda(db_path):
@@ -621,6 +623,46 @@ def _desempenho_cache(work_root, agora):
         out = None
     _DESEMP_CACHE[chave] = (agora, out)
     return out
+
+
+# Ciclo noturno (#342 motor / #349 painel): versao, prova e troca do
+# cerebro no status do relay. Fonte: cerebro_nocturno.json no work_root,
+# com os objetos internos do contrato (active/proof/switch); validado por
+# memory_runtime.build_nightly_contract, a MESMA validacao estrita da
+# #342 (datas UTC inteiras, ultima_troca omitida sem historico, metricas
+# pareadas). cerebro_troca e obrigatorio e NUNCA null: arquivo ausente,
+# deformado ou leitura falha = {'status': 'sem_dados'} (fail-closed,
+# fallback contado em /saude); nunca inventa versao nem prova.
+# cerebro_versao/cerebro_prova ficam ausentes enquanto nao houver dado
+# real (a UI nao mostra a secao). Cache de 60 s como os demais.
+_CEREBRO_CACHE = {}
+
+
+def _cerebro_nocturno_cache(work_root, agora):
+    chave = str(work_root)
+    ant = _CEREBRO_CACHE.get(chave)
+    if ant is not None and 0 <= agora - ant[0] < 60:
+        return ant[1]
+    try:
+        from engine.agents.memory_runtime import build_nightly_contract
+        arq = Path(work_root) / 'cerebro_nocturno.json'
+        estado = {}
+        if arq.is_file():
+            estado = json.loads(arq.read_text(encoding='utf-8'))
+            if (type(estado) is not dict
+                    or not set(estado) <= {'active', 'proof', 'switch'}):
+                raise ValueError('invalid_cerebro_estado_fields')
+        out = build_nightly_contract(environment='demo',
+                                     active=estado.get('active'),
+                                     proof=estado.get('proof'),
+                                     switch=estado.get('switch'))
+        pub = {k: out[k] for k in ('cerebro_versao', 'cerebro_prova',
+                                   'cerebro_troca') if k in out}
+    except Exception as _e:
+        _conta_fallback('cerebro_nocturno', _e)
+        pub = {'cerebro_troca': {'status': 'sem_dados'}}
+    _CEREBRO_CACHE[chave] = (agora, pub)
+    return pub
 
 
 def _calibracao_estabilidade_cache(work_root, agora):
@@ -948,6 +990,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
         _rl = False
     _demo_halt = not (_rl or _conta_launcher == 'REAL')
     halt_code, halt_details = halt_diagnostics(root, demo_details=_demo_halt)
+    _cerebro = _cerebro_nocturno_cache(work_root, int(utc()))
     _status = {'ts_epoch': int(utc()),
             'real_somente_leitura': _rl,
             'aprendizado': aprendizado,
@@ -1008,6 +1051,13 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             # nunca inventa numero. Telemetria: nao muda decisao.
             'calibracao_estabilidade': _calibracao_estabilidade_cache(
                 work_root, int(utc())),
+            # Ciclo noturno (#342/#349): chaves ADITIVAS versao/prova/
+            # troca do cerebro. cerebro_troca NUNCA null (sem dado =
+            # 'sem_dados'); versao/prova None enquanto nao houver dado
+            # real (a UI nao mostra a secao, nunca inventa numero).
+            'cerebro_versao': _cerebro.get('cerebro_versao'),
+            'cerebro_prova': _cerebro.get('cerebro_prova'),
+            'cerebro_troca': _cerebro['cerebro_troca'],
             # rede (follow-up da #295): estado de rede do launcher,
             # lido do state.json; string exata ou epoch > 0, ausente/
             # invalido = None, NUNCA inventado (o painel ativa o
