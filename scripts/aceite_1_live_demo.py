@@ -3450,10 +3450,9 @@ def _recupera_avisos_payout_demo(conn, log_event, ja_emitido):
 
 
 def _aviso_payout_demo_existe(caminho, chave):
-    with Path(caminho).open('rb') as arquivo:
+    with Path(caminho).open('a+b') as arquivo:
+        arquivo.seek(0)
         for linha in arquivo:
-            if not linha.endswith(b'\n'):
-                continue
             try:
                 evento = json.loads(linha)
             except (ValueError, UnicodeError):
@@ -3461,6 +3460,9 @@ def _aviso_payout_demo_existe(caminho, chave):
             if (isinstance(evento, dict)
                     and evento.get('gate_reason') == 'payout_comprado_divergente'
                     and evento.get('payout_aviso_id') == chave):
+                if not linha.endswith(b'\n'):
+                    arquivo.write(b'\n')
+                    arquivo.flush()
                 os.fsync(arquivo.fileno())
                 return True
     return False

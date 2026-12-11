@@ -112,3 +112,13 @@ def test_boot_recupera_aviso_pendente_sem_duplicar(tmp_path, janela):
             assert db.execute('SELECT recorded_epoch FROM payout_comprado_journal').fetchone() == (123,)
     assert checagens == [chave]
     assert [linha['payout_aviso_id'] for linha in linhas()] == [chave]
+
+
+def test_replay_detecta_json_inteiro_sem_newline(tmp_path):
+    destino = tmp_path / 'cycle-log.jsonl'
+    chave = 'DEMO:payout:804'
+    evento = {'gate_reason': 'payout_comprado_divergente', 'payout_aviso_id': chave}
+    destino.write_text(json.dumps(evento), encoding='utf-8')
+    assert runner._aviso_payout_demo_existe(destino, chave)
+    assert destino.read_text(encoding='utf-8').endswith('\n')
+    assert [json.loads(linha) for linha in destino.read_text().splitlines()] == [evento]
