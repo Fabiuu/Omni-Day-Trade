@@ -66,14 +66,16 @@ async def test_controle_positivo_com_voto_o_mesmo_cenario_compra(
 
 
 def _lado(auth, *, symbol='frxAUDJPY', ranking=('frxAUDJPY', 'frxEURUSD'),
-          ordem=('frxAUDJPY', 'frxEURUSD'), close=0.9, toggle=False, perfil=True):
+          ordem=('frxAUDJPY', 'frxEURUSD'), close=0.9, toggle=False, perfil=True,
+          ocupados=()):
     fechado = SimpleNamespace(open=1, close=close)
     return runner._lado_demo96_sem_voto(
         SimpleNamespace(perfil_demo_96=perfil), auth,
         {'demo96_sem_entradas_forcadas': toggle},
         {'synthesis': {'status': 'unavailable', 'action': None}},
         symbol=symbol, ordem_borda=ordem, ranking_borda=ranking,
-        snapshot={'candle_batch': SimpleNamespace(closed=[fechado])})
+        snapshot={'candle_batch': SimpleNamespace(closed=[fechado])},
+        pares_ocupados=ocupados)
 
 
 def test_candle_sem_voto_nunca_escolhe_lado_para_real():
@@ -91,6 +93,14 @@ def test_candle_sem_voto_respeita_ranking_e_eurusd_sem_ranking():
     assert _lado(demo, ordem=(), ranking=(), symbol='frxEURUSD') is None
     assert _lado(demo, toggle=True) is None
     assert _lado(demo, perfil=False) is None
+
+
+def test_sem_voto_escolhe_proximo_par_ranqueado_livre():
+    demo = {'environment': 'demo', 'verified': True, 'account_type': 'demo'}
+    assert _lado(demo, ocupados={'frxAUDJPY'}) is None
+    assert _lado(demo, symbol='frxEURUSD', ocupados={'frxAUDJPY'}) == 'PUT'
+    assert _lado(demo, symbol='frxEURUSD', ocupados={'frxAUDJPY', 'frxEURUSD'}) is None
+    assert _lado(demo, symbol='frxEURUSD', ranking=(), ocupados={'frxEURUSD'}) is None
 
 
 @pytest.mark.asyncio
@@ -140,3 +150,31 @@ async def test_runner_rejeita_tipo_real_da_api_antes_de_usar_rota_demo(
     assert out['orders_sent'] == 0
     assert http.calls == [('GET', common.HOST + common.ACCOUNTS)]
     assert not ws_holder, 'conta real nao pode abrir nem o socket simulado'
+
+
+@pytest.mark.asyncio
+async def test_reavalia_vaga_no_tick_mas_nao_reserva_depois_de_e():
+    agora = 90.0
+    leituras = []
+
+    async def sleep(passo):
+        nonlocal agora
+        agora += passo
+
+    def consultar():
+        leituras.append(agora)
+        return ((2, set(), 'exposicao_maxima_2') if agora < libera
+                else (1, {'frxGBPUSD'}, None))
+
+    libera = 90.5
+    assert await runner._reavalia_vaga_demo96(
+        consultar, utc=lambda: agora, sleep=sleep, limite=92,
+        parou=lambda: False) == (1, {'frxGBPUSD'}, None)
+    assert leituras == [90, 90.25, 90.5]
+    agora = 91.5
+    leituras.clear()
+    libera = 100.5
+    assert await runner._reavalia_vaga_demo96(
+        consultar, utc=lambda: agora, sleep=sleep, limite=92,
+        parou=lambda: False) == (2, set(), 'exposicao_maxima_2')
+    assert leituras == [91.5, 91.75] and agora == 92
