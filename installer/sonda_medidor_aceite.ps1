@@ -27,6 +27,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# RepoDir chega relativo do dry ('.'): resolve pra absoluto ANTES de qualquer
+# Push-Location, senao caminhos derivados (DDL vivo, destino dos logs) quebram
+# quando o cwd muda (FileNotFoundError tests\fixtures\omni_live_schema.sql).
+$RepoDir = (Resolve-Path -LiteralPath $RepoDir).Path
+
 function ConvertTo-SondaArgLine([string[]]$Itens) {
   # Start-Process -ArgumentList JUNTA string[] com espacos: cada item
   # com espaco precisa de aspas (mesmo motivo do ConvertTo-OmniArgLine
@@ -75,6 +80,7 @@ New-Item -ItemType Directory -Path $work -Force | Out-Null
 $criaDb = Join-Path $trial 'cria_db.py'
 $ddlVivo = Join-Path $RepoDir 'tests\fixtures\omni_live_schema.sql'
 if (-not (Test-Path $ddlVivo)) { throw "DDL vivo ausente no checkout: $ddlVivo" }
+$ddlVivo = (Resolve-Path -LiteralPath $ddlVivo).Path
 @'
 import sqlite3
 import sys
