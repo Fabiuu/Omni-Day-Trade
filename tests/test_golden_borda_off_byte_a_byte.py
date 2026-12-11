@@ -106,8 +106,14 @@ T0 = float(BORDA - 960)
 # mesma ordem, mesmos valores; unica diferenca = a chave aditiva
 # (valor 0 com relogio fake; posicao na linha pela ordenacao
 # alfabetica). Digest 2da143d1... -> 44fbbd06....
-DIGEST_ESPERADO = ('44fbbd06a7f875dfd46b03e793c7a26813c2564064fd2ed9d6'
-                   'fce8edb6b3ad64')
+# Re-pin item 343 (ordem expressa do dono): coluna aditiva settled_at
+# na forex_demo_terminal_outbox (chegada UTC da liquidacao DEMO na 1a
+# persistencia). Diff completo main x branch via _explica_diff: UNICA
+# divergencia = /db/forex_demo_terminal_outbox/cols: len 4 vs 5.
+# Deterministico: digest_a == digest_b entre runs. Digest
+# 44fbbd06... -> 65135846....
+DIGEST_ESPERADO = ('6513584615fd56f1ae0fbfeee85d593c4d24c9b7e05a053aa71'
+                   '64997b29ade30')
 
 
 class FeedFixture:
