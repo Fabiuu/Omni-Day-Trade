@@ -158,6 +158,15 @@ jobs:
               Get-Process python* -ErrorAction SilentlyContinue | Format-Table Id,ProcessName,Path -AutoSize
               throw 'panel /saude did not answer 200 on 127.0.0.1:3100'
             }
+
+      - name: medidor probe via launcher do instalador (#347)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $d='C:\Omni Teste Com Espaço AcentoÇÃO'
+          # aceite da #347: API do pacote INSTALADO subida pelo launcher REAL;
+          # timeout curto na espera da 3100; logs sonda347-*.log viram artefato.
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\sonda_medidor_aceite.ps1 -InstallDir $d -RepoDir . -TimeoutSec 30
             Write-Output 'PANEL_OK: /saude 200 on 127.0.0.1:3100'
           } finally {
             Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
@@ -229,6 +238,7 @@ jobs:
           path: |
             dry-install.log
             boot-metricas.json
+            sonda347-*.log
           retention-days: 3
 
   dry-3b:
