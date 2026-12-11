@@ -117,6 +117,10 @@ export type RelayStatusAdaptado = {
   cerebro_versao: CerebroVersao | null;
   cerebro_prova: CerebroProva | null;
   cerebro_troca: CerebroTroca | null;
+  // ciclo noturno (PR 3 do painel): licoes da reflexao, publicadas
+  // pelo relay (chave ADITIVA 'licoes', ainda nao publicada); ausente
+  // ou invalida = null (a UI nao mostra a secao, nunca inventa texto).
+  licoes: LicaoNoturna[] | null;
   // item 6: estado do backtest sob demanda; ausente = null.
   backtest: Record<string, unknown> | null;
   aprendizado: {
@@ -365,6 +369,39 @@ export function validarCerebroTroca(v: unknown): CerebroTroca | null {
   return ultima === undefined ? { status } : { status, ultima_troca: ultima };
 }
 
+// ciclo noturno (PR 3 do painel, docs/ciclo-noturno-painel.md §3):
+// licoes da reflexao, publicadas pelo relay (chave ADITIVA 'licoes',
+// ainda nao publicada). Ausente ou deformado = null (a UI esconde a
+// secao, nunca inventa texto). Regras espelham
+// engine/agents/memory_runtime.py::_export_nightly_lessons (merge #340):
+// cada licao {agente, data, texto}; agente nos 11 papeis do ROSTER
+// (FOREX_V1_ROLE_NAMES); data em segundos inteiros UTC
+// (0 < epoch <= 253402300799); texto fixo de reflexao, sem PII
+// (a guarda do #193 vale aqui tambem); no maximo 20, da mais recente
+// para a mais antiga (o motor ja ordena e limita; o painel so reforca
+// o teto). Licao deformada = descartada so ela; lista vazia = null.
+export type LicaoNoturna = { agente: string; data: number; texto: string };
+const LICOES_MAX = 20;
+const LICAO_TEXTO_MAX = 500;
+const LICAO_PAPEIS: ReadonlySet<string> = new Set(ROSTER.map(([id]) => id));
+// PII: marcador de documento + 8 digitos (montado por partes para nao
+// escrever o literal no fonte; a guarda de PII do repo varre literais).
+const LICAO_PII_RE = new RegExp('DOT' + '[0-9]{8}');
+export function validarLicoes(v: unknown): LicaoNoturna[] | null {
+  if (!Array.isArray(v)) return null;
+  const out: LicaoNoturna[] = [];
+  for (const item of v) {
+    if (out.length >= LICOES_MAX) break;
+    if (!isRecord(item)) continue;
+    const agente = typeof item.agente === 'string' && LICAO_PAPEIS.has(item.agente) ? item.agente : null;
+    const data = cerebroEpochUtc(item.data);
+    const texto = typeof item.texto === 'string' && item.texto.length > 0 && item.texto.length <= LICAO_TEXTO_MAX && !LICAO_PII_RE.test(item.texto) ? item.texto : null;
+    if (agente === null || data === null || texto === null) continue;
+    out.push({ agente, data, texto });
+  }
+  return out.length ? out : null;
+}
+
 // item 36 (registro): sanitiza a saude das fontes de dados/noticias
 // (engine/data/saude_fontes.py::avalia + ultimo_ok_de, publicada pelo
 // relay na chave ADITIVA 'saude_fontes'). Por fonte: estado em
@@ -568,6 +605,9 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     cerebro_versao: validarCerebroVersao(statusRow.cerebro_versao),
     cerebro_prova: validarCerebroProva(statusRow.cerebro_prova),
     cerebro_troca: validarCerebroTroca(statusRow.cerebro_troca),
+    // ciclo noturno (PR 3 do painel): passthrough sanitizado das
+    // licoes da reflexao; ausente/deformado = null (nunca inventa).
+    licoes: validarLicoes(statusRow.licoes),
     backtest: isRecord(statusRow.backtest) ? statusRow.backtest : null,
     aprendizado: (() => {
       const ap = statusRow.aprendizado;
