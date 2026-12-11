@@ -11675,6 +11675,12 @@ def _lado_ultimo_candle_fechado(snapshot):
         return None
 
 
+def _alvo_demo96_sem_voto(ordem_borda, ranking_borda):
+    if ranking_borda:
+        return next((par for par in ranking_borda if par in ordem_borda), None)
+    return _par_eurusd(ordem_borda)
+
+
 def _lado_demo96_sem_voto(args, auth, toggles, records, *, symbol,
                            ordem_borda, ranking_borda, snapshot):
     """Usa o ultimo candle apenas no par elegivel do DEMO verificado."""
@@ -11684,10 +11690,7 @@ def _lado_demo96_sem_voto(args, auth, toggles, records, *, symbol,
             or toggles['demo96_sem_entradas_forcadas']
             or _votos_disponiveis_demo96(records) != 0):
         return None
-    if ranking_borda:
-        alvo = next((par for par in ranking_borda if par in ordem_borda), None)
-    else:
-        alvo = _par_eurusd(ordem_borda)
+    alvo = _alvo_demo96_sem_voto(ordem_borda, ranking_borda)
     if alvo is None or symbol != alvo:
         return None
     return _lado_ultimo_candle_fechado(snapshot)
@@ -16613,7 +16616,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         if _quorum_forcado_lado is None:
                             if (_desempate_motivo == 'sem_voto'
                                     and not _pares_rankeados
-                                    and _par_eurusd(_ordem_borda) is None):
+                                    and _alvo_demo96_sem_voto(
+                                        _ordem_borda, _pares_rankeados) is None):
                                 log_cycle(symbol=symbol, approved=False,
                                           gate_reason='sem_voto_eurusd_inelegivel')
                             # v22x37zz25: saida que era silenciosa agora deixa linha.
