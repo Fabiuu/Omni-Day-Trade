@@ -57,3 +57,58 @@ def test_payout_replay_nao_duplica_nem_substitui_journal(tmp_path, primeiro_dive
         assert db.execute('SELECT contract_id FROM payout_comprado_aviso '
                           'ORDER BY contract_id').fetchall() == [(804,), (805,)]
     assert len(eventos) == 2
+
+
+@pytest.mark.parametrize('janela', ['antes-do-append', 'depois-do-append'])
+def test_boot_recupera_aviso_pendente_sem_duplicar(tmp_path, janela):
+    import os
+
+    caminho = tmp_path / 'demo.sqlite'
+    destino = tmp_path / 'cycle-log.jsonl'
+    destino.touch()
+    chave = 'DEMO:payout:804'
+    checagens = []
+
+    def ja_emitido(evento):
+        checagens.append(evento)
+        return runner._aviso_payout_demo_existe(destino, evento)
+
+    def emite(payload):
+        with destino.open('a', encoding='utf-8') as f:
+            f.write(json.dumps(dict(payload, gate_reason='payout_comprado_divergente')) + '\n')
+            f.flush()
+            os.fsync(f.fileno())
+
+    class Queda(BaseException):
+        pass
+
+    def cai(payload):
+        if janela == 'depois-do-append':
+            emite(payload)
+        raise Queda()
+
+    def linhas():
+        return [json.loads(linha) for linha in destino.read_text().splitlines()]
+
+    with closing(sqlite3.connect(caminho, isolation_level=None)) as db:
+        db.executescript('''
+            CREATE TABLE decisions (id INTEGER PRIMARY KEY, payout REAL);
+            CREATE TABLE order_intents (contract_id INTEGER PRIMARY KEY, decision_id INTEGER);
+            INSERT INTO decisions VALUES (1, 1.90);
+            INSERT INTO order_intents VALUES (804, 1);
+        ''')
+        raw = json.dumps({'proposal_open_contract': {'buy_price': .95, 'payout': 1.75}})
+        with pytest.raises(Queda):
+            runner._registra_payout_comprado(db, lambda: 123, raw, 804,
+                                             log_event=cai, ja_emitido=ja_emitido)
+        assert db.execute('SELECT entregue FROM payout_comprado_aviso').fetchone() == (0,)
+        assert checagens == []  # Primeira liquidacao nao varre o JSONL.
+        assert len(linhas()) == int(janela == 'depois-do-append')
+
+    for _ in range(2):
+        with closing(sqlite3.connect(caminho, isolation_level=None)) as db:
+            runner._recupera_avisos_payout_demo(db, emite, ja_emitido)
+            assert db.execute('SELECT entregue FROM payout_comprado_aviso').fetchone() == (1,)
+            assert db.execute('SELECT recorded_epoch FROM payout_comprado_journal').fetchone() == (123,)
+    assert checagens == [chave]
+    assert [linha['payout_aviso_id'] for linha in linhas()] == [chave]
