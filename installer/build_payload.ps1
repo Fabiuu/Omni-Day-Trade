@@ -91,12 +91,21 @@ Write-Output ('PAYLOAD_PACOTES: ' + ($copiar -join ', '))
 foreach($p in $copiar){
  robocopy (Join-Path $RepoDir $p) (Join-Path $appDir $p) /E /NFL /NDL /NJH /NJS /XD __pycache__ .git | Out-Null
 }
-# Verificacao POS-copia: robocopy tolera falha silenciosa, entao o
-# manifesto NAO pode confiar na lista planejada — confere no disco.
-# Faltando qualquer pacote, o BUILD falha aqui com os NOMES, muito
-# antes de o payload virar instalador e chegar quebrado ao alvo.
-$naoCopiados=@($copiar | Where-Object { -not (Test-Path (Join-Path $appDir $_)) })
-if($naoCopiados.Count -gt 0){ throw ('PAYLOAD_INCOMPLETO: nao copiados: ' + ($naoCopiados -join ', ')) }
+# Verificacao POS-copia por CONJUNTO de arquivos: robocopy tolera
+# falha silenciosa e um dir PARCIAL passaria num Test-Path simples.
+# Compara os arquivos relativos fonte x appDir por pacote (fora os
+# caches que o proprio robocopy exclui). Faltando qualquer arquivo,
+# o BUILD falha aqui com os NOMES, muito antes de o payload virar
+# instalador e chegar quebrado ao alvo.
+$naoCopiados=@()
+foreach($p in $copiar){
+ $src=Join-Path $RepoDir $p; $dst=Join-Path $appDir $p
+ $esperados=@(Get-ChildItem $src -Recurse -File | Where-Object { $_.FullName -notmatch '__pycache__|\.pytest_cache|\.git[\\/]' } | ForEach-Object { $_.FullName.Substring($src.Length + 1) } | Sort-Object)
+ $copiados=@(Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '__pycache__|\.pytest_cache|\.git[\\/]' } | ForEach-Object { $_.FullName.Substring($dst.Length + 1) } | Sort-Object)
+ $faltam=@($esperados | Where-Object { $copiados -notcontains $_ })
+ if($faltam.Count -gt 0){ $naoCopiados+=($p + ': ' + ($faltam -join ', ')) }
+}
+if($naoCopiados.Count -gt 0){ throw ('PAYLOAD_INCOMPLETO: nao copiados: ' + ($naoCopiados -join '; ')) }
 # Lista VERIFICADA no disco: o bootstrap do app instalado confere
 # (preflight fail-closed, #347). Faltando qualquer pacote, o app
 # NAO sobe e reporta os nomes, em vez de instalar quebrado.
