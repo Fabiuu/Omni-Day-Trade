@@ -128,7 +128,7 @@ fatia não liga scheduler, launcher, promoção ou painel.
 | PR | Escopo | Arquivos |
 |---|---|---|
 | **PR 2** — painel versão/prova/troca ✅ implementada (esta PR; o relay ainda não publica as chaves — o painel lê quando publicar e fica oculto enquanto ausente) | Seções (a), (b), (c) atrás da engrenagem | `web/lib/` + gear + `web/tests/` (fixtures, como latência/estabilidade) |
-| **PR 3** — painel lições | Seção (d) atrás da engrenagem | `web/` + `web/tests/` |
+| **PR 3** — painel lições ✅ implementada (esta PR; o relay ainda não publica a chave `licoes` — o painel lê quando publicar e fica oculto enquanto ausente) | Seção (d) atrás da engrenagem | `web/` + `web/tests/` |
 | **PR 4** — relatório offline do ciclo | Relatório em `analysis/` (lições, versões, provas e trocas ao longo do tempo, com recortes) | `analysis/` + `tests/analysis/` + relatório `.md`/`.json` |
 
 Ordem: PR 1 (este spec) → PR 2 e PR 3 depois do contrato fechado com o motor (uma PR por vez) → PR 4 só depois de noites acumuladas (precisa de histórico). Cada PR com testes e o mesmo gate.
