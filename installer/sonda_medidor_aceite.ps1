@@ -12,7 +12,7 @@
 # filhos dele ao sair) e confere a porta 3100 livre antes e depois.
 #
 # Uso (step do dry-windows.yml, apos a sonda do painel):
-#   powershell -NoProfile -ExecutionPolicy Bypass -File installer\sonda_medidor_aceite.ps1 -InstallDir 'C:\Omni Day Trade' -RepoDir . -TimeoutSec 120
+#   powershell -NoProfile -ExecutionPolicy Bypass -File installer\sonda_medidor_aceite.ps1 -InstallDir 'C:\Omni Day Trade' -RepoDir . -TimeoutSec 30
 # Em qualquer desfecho copia sonda347-*.log para o RepoDir (o step de
 # upload do dry anexa como artefato).
 
@@ -20,7 +20,9 @@ param(
   [string]$InstallDir = 'C:\Omni Day Trade',
   [string]$RepoDir = '.',
   [int]$Port = 3100,
-  [int]$TimeoutSec = 240
+  # Budget TOTAL da espera da porta (curto por desenho: o dry ja abriu a
+  # API uma vez na sonda do painel, entao first-run/Defender ja passou).
+  [int]$TimeoutSec = 30
 )
 
 $ErrorActionPreference = 'Stop'
@@ -101,7 +103,8 @@ $launcherArgs = ConvertTo-SondaArgLine @(
   '-ApiRepoDir', $app,
   '-PythonExe', $pyw,
   '-SemNavegador',
-  '-DuracaoSegundos', [string]$TimeoutSec,
+  # o launcher vive o budget da espera + margem para o GET e o cleanup
+  '-DuracaoSegundos', [string]($TimeoutSec + 60),
   '-PidFile', $pidFile
 )
 $launchOut = Join-Path $trial 'launcher-out.log'
@@ -112,10 +115,14 @@ $ok = $false
 try {
   $fim = (Get-Date).AddSeconds($TimeoutSec)
   $base = "http://127.0.0.1:$Port"
-  $espera = 2  # retry com backoff curto: 2,4,8,16,30,... (teto 30s)
+  # Retry com backoff curto (2,4,8,16,30,...) limitado pelo tempo
+  # restante do budget TOTAL da espera ($TimeoutSec).
+  $espera = 2
   while ((Get-Date) -lt $fim -and -not $ok) {
     if ($proc.HasExited) { throw "launcher saiu rc=$($proc.ExitCode) antes de responder (log em $work\painel-api.log)" }
-    Start-Sleep -Seconds $espera
+    $restante = ($fim - (Get-Date)).TotalSeconds
+    if ($restante -le 0) { break }
+    Start-Sleep -Seconds ([Math]::Min($espera, $restante))
     try {
       $resp = Invoke-WebRequest -Uri "$base/health" -UseBasicParsing -TimeoutSec 5
       if ($resp.StatusCode -eq 200) { $ok = $true }
