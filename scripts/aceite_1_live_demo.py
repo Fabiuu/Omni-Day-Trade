@@ -11678,7 +11678,10 @@ def _lado_ultimo_candle_fechado(snapshot):
 def _alvo_demo96_sem_voto(ordem_borda, ranking_borda):
     if ranking_borda:
         return next((par for par in ranking_borda if par in ordem_borda), None)
-    return _par_eurusd(ordem_borda)
+    alvo = _par_eurusd(ordem_borda)
+    if alvo not in ordem_borda or str(alvo).upper() not in ('EURUSD', 'FRXEURUSD'):
+        return None
+    return alvo
 
 
 def _lado_demo96_sem_voto(args, auth, toggles, records, *, symbol,
