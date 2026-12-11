@@ -1,0 +1,132 @@
+name: validacao-demo-windows
+
+# Somente manual. A rodada longa nao esta habilitada neste workflow.
+on:
+  workflow_dispatch:
+    inputs:
+      modo:
+        description: 'Plano sem instalacao, ou smoke do .exe candidato no runner'
+        type: choice
+        options: [plano, smoke]
+        default: plano
+      instalador_run_id:
+        description: 'Run do workflow instalador.yml em main'
+        type: string
+        required: false
+      commit_instalador:
+        description: 'SHA completo do commit do candidato'
+        type: string
+        required: false
+      sha256_exe:
+        description: 'SHA-256 esperado do candidato, conferido fora do artefato'
+        type: string
+        required: false
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: validacao-demo-windows
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact_id: ${{ steps.verificar.outputs.artifact_id }}
+    steps:
+      - name: describe the proposed layout
+        if: inputs.modo == 'plano'
+        run: |
+          {
+            echo '### Validacao DEMO: somente plano'
+            echo '- Smoke Windows: 10 a 15 min, sem credenciais.'
+            echo '- Duas etapas DEMO sequenciais propostas: 210 min de sessao cada; teto de 350 min por job.'
+            echo '- Total estimado: 460 a 485 min no Windows e 7 a 14 min no Ubuntu.'
+            echo '- No privado a 2x: 927 a 984 min equivalentes. Sem rodada longa neste workflow.'
+            echo '- Item 2 pendente; nenhuma validacao no PC.'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: validate source of the exact installer artifact
+        id: verificar
+        if: inputs.modo == 'smoke'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.instalador_run_id }}
+          COMMIT: ${{ inputs.commit_instalador }}
+          EXE_SHA: ${{ inputs.sha256_exe }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == 'refs/heads/main' ]]
+          [[ "$RUN_ID" =~ ^[1-9][0-9]+$ && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$EXE_SHA" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY" | jq -e '.visibility == "public"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$COMMIT" '.path == ".github/workflows/instalador.yml" and .event == "push" and .head_branch == "main" and .head_sha == $sha and .status == "completed" and .conclusion == "success"' >/dev/null
+          artifact_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" |
+            jq -er --arg name "instalador-$COMMIT" '[.artifacts[] | select(.name == $name and .expired == false)] | if length == 1 then .[0].id else error("expected exactly one artifact") end')
+          [[ "$artifact_id" =~ ^[1-9][0-9]+$ ]]
+          printf 'artifact_id=%s\n' "$artifact_id" >> "$GITHUB_OUTPUT"
+
+  installer-smoke:
+    if: inputs.modo == 'smoke'
+    needs: preflight
+    runs-on: windows-latest
+    timeout-minutes: 350
+    steps:
+      - name: download and verify the installer identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.preflight.outputs.artifact_id }}
+          EXE_SHA: ${{ inputs.sha256_exe }}
+          COMMIT: ${{ inputs.commit_instalador }}
+          RUN_ID: ${{ inputs.instalador_run_id }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:ARTIFACT_ID -cnotmatch '^[1-9][0-9]+$' -or $env:EXE_SHA -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid artifact identity' }
+          if ($env:RUN_ID -cnotmatch '^[1-9][0-9]+$' -or $env:COMMIT -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid installer source' }
+          $pasta = Join-Path $env:RUNNER_TEMP 'odt-candidate'
+          $payload = Join-Path $pasta 'payload'
+          gh run download $env:RUN_ID --repo $env:GITHUB_REPOSITORY --name "instalador-$env:COMMIT" --dir $payload
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
+          $exes = @(Get-ChildItem -LiteralPath $payload -File -Filter '*.exe')
+          if ($exes.Count -ne 1) { throw 'Expected exactly one installer' }
+          $sums = Get-Content -LiteralPath (Join-Path $payload 'SHA256SUMS.txt') -Raw
+          $hash = (Get-FileHash -LiteralPath $exes[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -cne $env:EXE_SHA -or $sums.Trim() -cne "$hash  $($exes[0].Name)") { throw 'Installer SHA-256 mismatch' }
+          'INSTALLER_HASH_OK' >> $env:GITHUB_STEP_SUMMARY
+
+      - name: install and check safe bootstrap without credentials
+        env:
+          EXPECTED_COMMIT: ${{ inputs.commit_instalador }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = 'C:\Omni Teste Com Espaço AcentoÇÃO'
+          $pasta = Join-Path $env:RUNNER_TEMP 'odt-candidate\payload'
+          $exe = @(Get-ChildItem -LiteralPath $pasta -File -Filter '*.exe')[0].FullName
+          $p = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$d`"",'/TASKS=') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
+          $python = Join-Path $d 'python\python.exe'
+          $app = Join-Path $d 'app'
+          foreach ($file in @($python, (Join-Path $app 'ops\painel\omni-tray.ps1'))) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Required installed file absent' }
+          }
+          Push-Location $app
+          try {
+            & $python -m engine.application.omni_app_bootstrap --install-dir $d | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Bootstrap failed: $LASTEXITCODE" }
+          } finally { Pop-Location }
+          $out = Join-Path $env:GITHUB_WORKSPACE 'evidence\installer-smoke'
+          New-Item -ItemType Directory -Path $out -Force | Out-Null
+          @{ schema = 1; modo = 'smoke_sem_credenciais'; commit = $env:EXPECTED_COMMIT; install = 'pass'; bootstrap = 'pass' } |
+            ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'resumo.json') -Encoding utf8
+
+      - name: upload structured smoke evidence only
+        uses: actions/upload-artifact@v6
+        with:
+          name: demo-installer-smoke
+          path: evidence/installer-smoke/resumo.json
+          if-no-files-found: error
+          retention-days: 3
