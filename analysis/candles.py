@@ -21,10 +21,13 @@ qualquer outro buraco e erro.
 Fail-closed: qualquer falha de rede ou resposta invalida e erro claro;
 NUNCA se inventa candle. Erro transitorio de conexao (handshake
 rejeitado com HTTP 429, rede, timeout) e retentado por pagina com
-backoff (o nightly morre em ~1 min se a primeira conexao for
-rejeitada); erro de dados nunca e retentado. Arquivo local invalido
-tambem e erro, nunca ignorado em silencio. O ultimo candle da pagina
-mais recente e descartado (incompleto, como o motor faz com `rows[:-1]`).
+backoff exponencial + jitter respeitando o header Retry-After (ate 5
+tentativas; o nightly morre em ~1 min se a primeira conexao for
+rejeitada); erro de dados nunca e retentado. As chamadas por par sao
+espacadas (ESPACO_ENTRE_PARES_S) para nao bater no rate limit.
+Arquivo local invalido tambem e erro, nunca ignorado em silencio.
+O ultimo candle da pagina mais recente e descartado (incompleto,
+como o motor faz com `rows[:-1]`).
 
 FORA por desenho: agentes LLM, Atlas e TimeMachine. Nunca escreve em
 agents-memory, nunca alimenta aprendizado, nunca toca no motor.
@@ -35,8 +38,10 @@ import argparse
 import asyncio
 import datetime
 import json
+import logging
 import math
 import os
+import random
 import sys
 import time
 from pathlib import Path
@@ -200,9 +205,49 @@ async def _pagina(ws, symbol, end, count):
 
 
 # Retry de conexao por pagina: o handshake do WebSocket publico e
-# rejeitado com HTTP 429 quando o IP de saida do Actions esta saturado.
-TENTATIVAS_PAGINA = 3  # 1 tentativa + 2 retries
-ESPERA_RETRY_S = (20.0, 40.0)  # espera antes do retry 1 e do retry 2
+# rejeitado com HTTP 429 quando o IP de saida do Actions esta saturado
+# (nightly 09/12). Backoff exponencial com jitter, respeitando o header
+# Retry-After do 429; esgotadas as tentativas, fail-closed.
+TENTATIVAS_PAGINA = 5  # 1 tentativa + 4 retries
+ESPERA_BASE_S = 20.0  # base do backoff (tentativa 1: 20s, 2: 40s, ...)
+ESPERA_MAX_S = 300.0  # teto do backoff exponencial
+ESPACO_ENTRE_PARES_S = 2.0  # pausa entre pares em baixa_pares
+
+
+def _retry_after_segundos(exc):
+    """Segundos do header Retry-After do 429, ou None.
+
+    So a forma em segundos e honrada; data HTTP ou valor invalido
+    devolve None (cai no backoff)."""
+    resp = getattr(exc, 'response', None)
+    headers = getattr(resp, 'headers', None)
+    if headers is None:
+        return None
+    get = getattr(headers, 'get', None)
+    if get is None:
+        return None
+    valor = get('Retry-After')
+    try:
+        segundos = float(valor)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(segundos) or segundos < 0:
+        return None
+    return segundos
+
+
+def _espera_retry(tentativa, exc=None):
+    """Espera antes do retry da tentativa `tentativa` (0-based).
+
+    Backoff exponencial com jitter (base * 2**tentativa, teto
+    ESPERA_MAX_S, jitter uniforme 0.5-1.0). O Retry-After, se presente
+    e valido, e piso: a espera nunca e menor que ele."""
+    base = min(ESPERA_BASE_S * (2 ** tentativa), ESPERA_MAX_S)
+    espera = base * random.uniform(0.5, 1.0)
+    retry_after = _retry_after_segundos(exc) if exc is not None else None
+    if retry_after is not None:
+        espera = max(espera, retry_after)
+    return espera
 
 
 def _erro_transitorio(exc):
@@ -211,11 +256,13 @@ def _erro_transitorio(exc):
     return isinstance(exc, (InvalidStatus, OSError, asyncio.TimeoutError))
 
 
-async def _pagina_com_retry(conectar, symbol, fim, count):
+async def _pagina_com_retry(conectar, symbol, fim, count, dormir=None):
     """Uma pagina do ticks_history com retry de erro transitorio.
 
     Cada tentativa abre uma conexao nova (o handshake pode ser rejeitado
-    com 429). Esgotadas as tentativas, a excecao sobe (fail-closed)."""
+    com 429). Esgotadas as tentativas, a excecao sobe (fail-closed).
+    `dormir` e o sleep injetavel (testes); padrao asyncio.sleep."""
+    dormir = asyncio.sleep if dormir is None else dormir
     ultimo = None
     for tentativa in range(TENTATIVAS_PAGINA):
         try:
@@ -227,12 +274,34 @@ async def _pagina_com_retry(conectar, symbol, fim, count):
                 raise
             ultimo = exc
             if tentativa < TENTATIVAS_PAGINA - 1:
-                await asyncio.sleep(ESPERA_RETRY_S[tentativa])
+                await dormir(_espera_retry(tentativa, exc))
     raise ultimo
 
 
+def _loga_lacunas_recusadas(symbol, rows):
+    """Diagnostico apos recusa: nao modifica, preenche ou revalida candles."""
+    logger = logging.getLogger(__name__)
+    total = 0
+    for anterior, proximo in zip(rows, rows[1:]):
+        a, b = anterior[0], proximo[0]
+        if (type(a) is not int or type(b) is not int
+                or a % GRANULARIDADE_S or b % GRANULARIDADE_S
+                or b - a <= GRANULARIDADE_S):
+            continue
+        if not _buraco_fim_de_semana(a, b):
+            total += 1
+            inicio = a + GRANULARIDADE_S
+            tamanho = b - inicio
+            logger.warning(
+                'buraco_fora_de_fim_de_semana par=%s epoch_inicio=%d '
+                'epoch_fim_exclusivo=%d tamanho_s=%d velas_esperadas=%d velas_recebidas=0',
+                symbol, inicio, b, tamanho, tamanho // GRANULARIDADE_S)
+
+    logger.warning('resumo_lacunas_candles par=%s total_lacunas_recusadas=%d',
+                   symbol, total)
+
 async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
-                    count=COUNT_MAX, conectar=None, agora=None):
+                    count=COUNT_MAX, conectar=None, agora=None, dormir=None):
     """Baixa 6 meses de M15 de um par, pagina pra tras, e grava local.
 
     Paginas de ate `count` candles; cada pagina seguinte usa
@@ -240,7 +309,8 @@ async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
     continuidade e validada no conjunto final). Para quando o candle
     mais antigo cobre `dias`; pagina sem avanco e erro. `conectar` e o
     `connect` do websockets
-    (injetavel nos testes); `agora` e o epoch de referencia.
+    (injetavel nos testes); `agora` e o epoch de referencia; `dormir` e
+    o sleep do retry (injetavel nos testes; padrao asyncio.sleep).
     """
     if symbol not in PARES_25:
         raise ValueError('par_desconhecido: %s' % symbol)
@@ -255,7 +325,8 @@ async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
     limite = None
     max_paginas = (dias * 86400) // (GRANULARIDADE_S * 100) + 2
     for _ in range(max_paginas):
-        pagina = await _pagina_com_retry(conectar, symbol, fim, count)
+        pagina = await _pagina_com_retry(conectar, symbol, fim, count,
+                                         dormir=dormir)
         if primeira and fim == 'latest':
             pagina = pagina[:-1]  # ultimo candle incompleto, como o motor
         primeira = False
@@ -271,15 +342,30 @@ async def baixa_par(symbol, diretorio, *, end='latest', dias=DIAS_PADRAO,
         fim = mais_antigo - GRANULARIDADE_S
     else:
         raise ValueError('paginacao_sem_fim')
-    rows = valida_candles(sorted(todas))  # duplicata/buraco = erro
+    ordenadas = sorted(todas)
+    try:
+        rows = valida_candles(ordenadas)  # duplicata/buraco = erro
+    except ValueError as exc:
+        if str(exc) == 'buraco_fora_de_fim_de_semana':
+            _loga_lacunas_recusadas(symbol, ordenadas)
+        raise
     salva_candles(diretorio, symbol, rows)
     return rows
 
 
 async def baixa_pares(symbols, diretorio, **kw):
-    """Baixa cada par em sequencia; a primeira falha aborta (fail-closed)."""
-    return {s: len(await baixa_par(s, diretorio, **kw))
-            for s in symbols}
+    """Baixa cada par em sequencia; a primeira falha aborta (fail-closed).
+
+    Pausa ESPACO_ENTRE_PARES_S entre pares para nao bater no rate limit
+    do handshake (o 429 do nightly 09/12). `dormir` em `kw` e o sleep
+    injetavel (testes); padrao asyncio.sleep."""
+    dormir = kw.get('dormir') or asyncio.sleep
+    out = {}
+    for i, s in enumerate(symbols):
+        if i > 0:
+            await dormir(ESPACO_ENTRE_PARES_S)
+        out[s] = len(await baixa_par(s, diretorio, **kw))
+    return out
 
 
 def main(argv=None) -> int:
