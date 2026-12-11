@@ -47,6 +47,11 @@ jobs:
           python-version: '3.13'
           cache: 'pip'
           cache-dependency-path: requirements-dev.txt
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - name: Verify Node.js
+        run: node --version
       - name: install test dependencies
         run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
       - name: resolve shard file list
