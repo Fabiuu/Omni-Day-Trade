@@ -11314,6 +11314,36 @@ def _conta_contratos_abertos(conn):
         return 2
 
 
+def _disponibilidade_borda_demo96(conn, symbols):
+    abertos = _conta_contratos_abertos(conn)
+    if abertos >= 2:
+        return abertos, set(), 'exposicao_maxima_2'
+    ocupados = {
+        row[0].rsplit(':', 1)[-1]
+        for row in conn.execute("SELECT scope FROM order_intents"
+                               " WHERE state='bought_unrecorded'").fetchall()
+    }
+    motivo = ('nenhum_par_elegivel' if ocupados and
+              not any(s not in ocupados for s in symbols) else None)
+    return abertos, ocupados, motivo
+
+
+async def _reavalia_vaga_demo96(consultar, *, utc, sleep, limite, parou):
+    # A borda precisa de folga para a reserva pre-E. Sem vaga ate o
+    # limite do fallback, pula a borda sem criar uma intent tardia.
+    abertos, ocupados, motivo = consultar()
+    while motivo is not None and not parou():
+        restante = limite - utc()
+        if restante <= 0:
+            break
+        await sleep(min(0.25, restante))
+        if parou() or utc() >= limite:
+            break
+        abertos, ocupados, motivo = consultar()
+    return abertos, ocupados, motivo
+
+
+
 async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                                     args, session, kernel, conn, risk,
                                     work_root, ref, refusals, log_cycle,
@@ -11695,17 +11725,18 @@ def _lado_ultimo_candle_fechado(snapshot):
         return None
 
 
-def _alvo_demo96_sem_voto(ordem_borda, ranking_borda):
+def _alvo_demo96_sem_voto(ordem_borda, ranking_borda, *, pares_ocupados=()):
+    ordem_livre = tuple(par for par in ordem_borda if par not in pares_ocupados)
     if ranking_borda:
-        return next((par for par in ranking_borda if par in ordem_borda), None)
-    alvo = _par_eurusd(ordem_borda)
-    if alvo not in ordem_borda or str(alvo).upper() not in ('EURUSD', 'FRXEURUSD'):
+        return next((par for par in ranking_borda if par in ordem_livre), None)
+    alvo = _par_eurusd(ordem_livre)
+    if alvo not in ordem_livre or str(alvo).upper() not in ('EURUSD', 'FRXEURUSD'):
         return None
     return alvo
 
 
 def _lado_demo96_sem_voto(args, auth, toggles, records, *, symbol,
-                           ordem_borda, ranking_borda, snapshot):
+                           ordem_borda, ranking_borda, snapshot, pares_ocupados=()):
     """Usa o ultimo candle apenas no par elegivel do DEMO verificado."""
     if (auth.get('environment') != 'demo' or auth.get('verified') is not True
             or auth.get('account_type') != 'demo'
@@ -11713,7 +11744,8 @@ def _lado_demo96_sem_voto(args, auth, toggles, records, *, symbol,
             or toggles['demo96_sem_entradas_forcadas']
             or _votos_disponiveis_demo96(records) != 0):
         return None
-    alvo = _alvo_demo96_sem_voto(ordem_borda, ranking_borda)
+    alvo = _alvo_demo96_sem_voto(
+        ordem_borda, ranking_borda, pares_ocupados=pares_ocupados)
     if alvo is None or symbol != alvo:
         return None
     return _lado_ultimo_candle_fechado(snapshot)
@@ -12189,7 +12221,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'agentes_erro',
             # v22x36zj (decisão registrada): quantidade de contratos abertos
             # no gate exposicao_maxima_2 do perfil DEMO 96.
-            'contratos_abertos',
+            'contratos_abertos', 'motivo_vaga', 'reavaliando',
             # v22x37a (decisão registrada): origem do FALLBACK_FORCADO
             # (voto_borda / sem_par_aprovado_ultimo_candle).
             'fallback_origem',
@@ -16471,7 +16503,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 args, auth, _toggles96, collected.get('records'),
                                 symbol=symbol, ordem_borda=_ordem_borda,
                                 ranking_borda=_pares_rankeados,
-                                snapshot=_snapshot_pos_coleta))
+                                snapshot=_snapshot_pos_coleta,
+                                pares_ocupados=(_pares_ocupados
+                                                if _demo96_paralelo else ())))
                         refusals.record(reason='no_quorum')
                         log_cycle(symbol=symbol, approved=False, gate_reason='no_quorum',
                                   **_decision_details(collected, selection, memory_used=mem_used))
@@ -17054,6 +17088,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 type(_exc).__name__),
                                 allow_nan=False, sort_keys=True))
                     if _multi_par_ativo and not _fallback_este:
+                        # No DEMO 96, o candidato sem votos fica no fallback
+                        # da borda: nao disputa vaga por confianca inventada,
+                        # nem gera ordem extra se o pipeline votado operar.
+                        if _demo96_paralelo and _desempate_motivo == 'sem_voto':
+                            continue
                         # 3B etapa 3b-runner (Quadro 18:38): multi NAO compra inline -
                         # grava o pacote do tail por contrato e segue a fila; a
                         # orquestracao pos-pipeline executa ate 3 compras + sombras.
@@ -17160,46 +17199,27 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # espera a proxima. Fonte: order_intents
                     # bought_unrecorded (cobre restart; o tracker em
                     # memoria e subconjunto assim que o recibo grava).
-                    _abertos = _conta_contratos_abertos(conn)
-                    if _abertos >= 2:
-                        refusals.record(reason='exposicao_maxima_2')
-                        log_cycle(approved=False,
-                                  gate_reason='exposicao_maxima_2',
-                                  contratos_abertos=_abertos)
-                        _entries_puladas.add(entry_s)
-                        await sleep(min(max(
-                            0.001,
-                            entry_s + DURATION_S - _janela_entrada - utc()),
-                            10.0))
-                        continue
-                    # Pares com contrato aberto tem o escopo ocupado
-                    # (indice one_active_intent_per_scope): a borda
-                    # pula direto para o proximo par do ranking em
-                    # vez de gastar coleta numa reserva condenada.
-                    _pares_ocupados = {
-                        r[0].rsplit(':', 1)[-1]
-                        for r in conn.execute(
-                            "SELECT scope FROM order_intents"
-                            " WHERE state='bought_unrecorded'"
-                        ).fetchall()}
-                    # decisão registrada: sem NENHUM par elegivel o
-                    # edge e pulado com motivo explicito proprio
-                    # (o skip par a par segue valendo quando sobra
-                    # ao menos 1 par - a borda compra o proximo do
-                    # ranking).
-                    if _pares_ocupados and not any(
-                            s2 not in _pares_ocupados
-                            for s2 in symbols):
-                        refusals.record(reason='nenhum_par_elegivel')
-                        log_cycle(approved=False,
-                                  gate_reason='nenhum_par_elegivel',
-                                  contratos_abertos=_abertos)
-                        _entries_puladas.add(entry_s)
-                        await sleep(min(max(
-                            0.001,
-                            entry_s + DURATION_S - _janela_entrada - utc()),
-                            10.0))
-                        continue
+                    _consulta_vaga = lambda: _disponibilidade_borda_demo96(
+                        conn, symbols)
+                    _abertos, _pares_ocupados, _motivo_vaga = _consulta_vaga()
+                    if _motivo_vaga is not None:
+                        log_cycle(approved=False, gate_reason=_motivo_vaga,
+                                  contratos_abertos=_abertos,
+                                  borda_epoch=int(entry_s), reavaliando=True)
+                        _abertos, _pares_ocupados, _motivo_vaga = (
+                            await _reavalia_vaga_demo96(
+                                _consulta_vaga, utc=utc_borda, sleep=sleep,
+                                limite=entry_s - _teto_fallback_s(),
+                                parou=lambda: bool(stop_flag['stop'] or
+                                                    _parada_solicitada(work_root))))
+                        if _motivo_vaga is not None:
+                            refusals.record(reason=_motivo_vaga)
+                            log_cycle(approved=False, gate_reason='sem_reserva_valida_demo96',
+                                      motivo_vaga=_motivo_vaga,
+                                      contratos_abertos=_abertos,
+                                      borda_epoch=int(entry_s))
+                            _entries_puladas.add(entry_s)
+                            continue
                 # v22j (decisão registrada): esperar o feed pronto (timeout)
                 # ANTES de contar recusa — cobre o boot do pump (~15s).
                 if (feeds and args.feed_ready_wait_s
