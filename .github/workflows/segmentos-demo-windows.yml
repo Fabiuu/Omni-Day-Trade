@@ -1,0 +1,190 @@
+name: segmentos-demo-windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      parte:
+        type: choice
+        options: [A, B]
+        default: A
+      janela_utc:
+        description: 'Inicio da janela em UTC, com Z, na grade de 15 minutos'
+        type: string
+        required: true
+      ensaio_curto:
+        type: boolean
+        default: true
+      instalador_run_id:
+        type: string
+        required: true
+      commit_instalador:
+        type: string
+        required: true
+      sha256_exe:
+        type: string
+        required: true
+      checkpoint_a_run_id:
+        description: 'So B: run da parte A'
+        type: string
+      checkpoint_a_sha256:
+        description: 'So B: SHA-256 do checkpoint exibido no summary da parte A'
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  OMNI_VALIDACAO_AMBIENTE: demo
+
+concurrency:
+  group: validacao-demo-windows
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      artifact_id: ${{ steps.verificar.outputs.artifact_id }}
+      installer_run_id: ${{ steps.verificar.outputs.installer_run_id }}
+      installer_commit: ${{ steps.verificar.outputs.installer_commit }}
+      exe_sha: ${{ steps.verificar.outputs.exe_sha }}
+    steps:
+      - name: validate the manual dispatch
+        env:
+          PARTE: ${{ inputs.parte }}
+          JANELA: ${{ inputs.janela_utc }}
+          ENSAIO: ${{ inputs.ensaio_curto }}
+          CHECKPOINT_RUN: ${{ inputs.checkpoint_a_run_id }}
+          CHECKPOINT_SHA: ${{ inputs.checkpoint_a_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF" == refs/heads/main && "$OMNI_VALIDACAO_AMBIENTE" == demo ]]
+          [[ "$JANELA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:(00|15|30|45):00Z$ ]]
+          if [[ "$PARTE" == B ]]; then
+            [[ "$ENSAIO" == false && "$CHECKPOINT_RUN" =~ ^[1-9][0-9]+$ && "$CHECKPOINT_SHA" =~ ^[0-9a-f]{64}$ ]]
+          else
+            [[ "$PARTE" == A && -z "$CHECKPOINT_RUN" && -z "$CHECKPOINT_SHA" ]]
+          fi
+      - name: validate source of the exact installer artifact
+        id: verificar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.instalador_run_id }}
+          COMMIT: ${{ inputs.commit_instalador }}
+          EXE_SHA: ${{ inputs.sha256_exe }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_REF" == refs/heads/main ]]
+          [[ "$RUN_ID" =~ ^[1-9][0-9]+$ && "$COMMIT" =~ ^[0-9a-f]{40}$ && "$EXE_SHA" =~ ^[0-9a-f]{64}$ ]]
+          gh api "repos/$GITHUB_REPOSITORY" | jq -e '.visibility == "public"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" |
+            jq -e --arg sha "$COMMIT" '.path == ".github/workflows/instalador.yml" and .event == "push" and .head_branch == "main" and .head_sha == $sha and .status == "completed" and .conclusion == "success"' >/dev/null
+          artifact_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" |
+            jq -er --arg name "instalador-$COMMIT" '[.artifacts[] | select(.name == $name and .expired == false)] | if length == 1 then .[0].id else error("expected exactly one artifact") end')
+          [[ "$artifact_id" =~ ^[1-9][0-9]+$ ]]
+          printf 'artifact_id=%s\ninstaller_run_id=%s\ninstaller_commit=%s\nexe_sha=%s\n' "$artifact_id" "$RUN_ID" "$COMMIT" "$EXE_SHA" >> "$GITHUB_OUTPUT"
+
+
+  segmento:
+    needs: preflight
+    runs-on: windows-latest
+    timeout-minutes: ${{ inputs.ensaio_curto && 55 || 350 }}
+    environment: omni-demo-windows
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: download and verify the installer identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ needs.preflight.outputs.artifact_id }}
+          EXE_SHA: ${{ needs.preflight.outputs.exe_sha }}
+          COMMIT: ${{ needs.preflight.outputs.installer_commit }}
+          RUN_ID: ${{ needs.preflight.outputs.installer_run_id }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:ARTIFACT_ID -cnotmatch '^[1-9][0-9]+$' -or $env:EXE_SHA -cnotmatch '^[a-f0-9]{64}$') { throw 'Invalid artifact identity' }
+          if ($env:RUN_ID -cnotmatch '^[1-9][0-9]+$' -or $env:COMMIT -cnotmatch '^[a-f0-9]{40}$') { throw 'Invalid installer source' }
+          $pasta = Join-Path $env:RUNNER_TEMP 'odt-segment-candidate'
+          $payload = Join-Path $pasta 'payload'
+          gh run download $env:RUN_ID --repo $env:GITHUB_REPOSITORY --name "instalador-$env:COMMIT" --dir $payload
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
+          $exes = @(Get-ChildItem -LiteralPath $payload -File -Filter '*.exe')
+          if ($exes.Count -ne 1) { throw 'Expected exactly one installer' }
+          $sums = Get-Content -LiteralPath (Join-Path $payload 'SHA256SUMS.txt') -Raw
+          $hash = (Get-FileHash -LiteralPath $exes[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($hash -cne $env:EXE_SHA -or $sums.Trim() -cne "$hash  $($exes[0].Name)") { throw 'Installer SHA-256 mismatch' }
+          "INSTALLER_HASH_OK commit=$env:COMMIT SHA-256=$hash" >> $env:GITHUB_STEP_SUMMARY
+          "INSTALLER_HASH_OK commit=$env:COMMIT SHA-256=$hash"
+
+      - name: install and check safe bootstrap without credentials
+        env:
+          EXPECTED_COMMIT: ${{ needs.preflight.outputs.installer_commit }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:OMNI_VALIDACAO_AMBIENTE -cne 'demo') { throw 'Only DEMO is permitted' }
+          $d = 'C:\Omni Teste Com Espaço AcentoÇÃO'
+          $pasta = Join-Path $env:RUNNER_TEMP 'odt-segment-candidate\payload'
+          $exe = @(Get-ChildItem -LiteralPath $pasta -File -Filter '*.exe')[0].FullName
+          $p = Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$d`"",'/TASKS=') -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Install failed: $($p.ExitCode)" }
+          $python = Join-Path $d 'python\python.exe'
+          $app = Join-Path $d 'app'
+          foreach ($file in @($python, (Join-Path $app 'ops\painel\omni-tray.ps1'))) {
+            if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { throw 'Required installed file absent' }
+          }
+          Push-Location $app
+          try {
+            & $python -m engine.application.omni_app_bootstrap --install-dir $d | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "Bootstrap failed: $LASTEXITCODE" }
+          } finally { Pop-Location }
+          'INSTALL_OK bootstrap=OK modo=smoke_sem_credenciais' >> $env:GITHUB_STEP_SUMMARY
+
+      - name: retrieve the sanitized checkpoint for B
+        if: inputs.parte == 'B'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHECKPOINT_RUN: ${{ inputs.checkpoint_a_run_id }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:CHECKPOINT_RUN -cnotmatch '^[1-9][0-9]+$') { throw 'ID invalido' }
+          $run = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:CHECKPOINT_RUN" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or $run.path -cne '.github/workflows/segmentos-demo-windows.yml' -or $run.event -cne 'workflow_dispatch' -or $run.head_branch -cne 'main' -or $run.head_sha -cne $env:GITHUB_SHA -or $run.conclusion -cne 'success') { throw 'Origem do checkpoint invalida' }
+          gh run download $env:CHECKPOINT_RUN --repo $env:GITHUB_REPOSITORY --name demo-checkpoint-A --dir "$env:RUNNER_TEMP\odt-checkpoint-a"
+          if ($LASTEXITCODE -ne 0) { throw 'Checkpoint indisponivel' }
+
+      - name: run installed DEMO launcher and emit sanitized checkpoint
+        env:
+          ODT_CI_DEMO_TOKEN: ${{ secrets.OMNI_DEMO_ONLY_TOKEN }}
+          ODT_CI_LLM_FREE: ${{ secrets.OMNI_NVIDIA_FREE_KEY }}
+          BUILD: ${{ needs.preflight.outputs.installer_commit }}
+          EXE_SHA: ${{ needs.preflight.outputs.exe_sha }}
+          JANELA: ${{ inputs.janela_utc }}
+          PARTE: ${{ inputs.parte }}
+          ENSAIO: ${{ inputs.ensaio_curto }}
+          CHECKPOINT_SHA: ${{ inputs.checkpoint_a_sha256 }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $d = 'C:\Omni Teste Com Espaço AcentoÇÃO'
+          $out = Join-Path $env:GITHUB_WORKSPACE "evidence\checkpoint-$env:PARTE"
+          $params = @('--install', $d, '--out', $out, '--build', $env:BUILD, '--exe-sha', $env:EXE_SHA, '--janela', $env:JANELA, '--parte', $env:PARTE)
+          if ($env:ENSAIO -ceq 'true') { $params += '--ensaio' }
+          if ($env:PARTE -ceq 'B') { $params += @('--anterior', "$env:RUNNER_TEMP\odt-checkpoint-a\checkpoint.json", '--hash-anterior', $env:CHECKPOINT_SHA) }
+          # Logs do launcher podem incluir identificadores: nao ecoar nem subir.
+          & "$d\python\python.exe" scripts/evidencia_harness/segmento_demo_windows.py @params *> "$env:RUNNER_TEMP\segmento-local.log"
+          if ($LASTEXITCODE -ne 0) { throw 'Segmento DEMO nao concluiu; nenhum estado publicado' }
+          $hash = (Get-FileHash -LiteralPath (Join-Path $out 'checkpoint.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+          "CHECKPOINT_SHA256=$hash" >> $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: demo-checkpoint-${{ inputs.parte }}
+          path: evidence/checkpoint-${{ inputs.parte }}/checkpoint.json
+          if-no-files-found: error
+          retention-days: 7
