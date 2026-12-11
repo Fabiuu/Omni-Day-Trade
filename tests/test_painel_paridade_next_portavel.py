@@ -43,7 +43,11 @@ ROTAS = {
 DESTS = {nome: origem.split('/web/', 1)[1] for nome, origem in ROTAS.items()}
 
 node = shutil.which('node')
-pytestmark = pytest.mark.skipif(node is None, reason='node ausente')
+# fail-loud (ordem do dono): a paridade Next vs FastAPI executa os
+# route.ts REAIS em node; skip silencioso escondia ambiente quebrado
+# (16 skips no diagnostico v1 da #376). Sem node, a coleta falha
+# explicita em vez de pular.
+assert node, 'node ausente (fail-loud: a paridade Next vs FastAPI exige node; instale Node 24 conforme .nvmrc)'
 
 
 @pytest.fixture(scope='module')

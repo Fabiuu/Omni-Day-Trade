@@ -32,4 +32,10 @@ O relatório da #257 registra que o critério vigente da prova era o primeiro do
 ## Pendente
 
 - Primeiro download real a partir do PC da recepção ou do Cloud Shell, com backtest sobre esses dados no mesmo formato (n, acerto, breakeven, pnl, por par), quando houver janela de acesso ao PC.
-- Resultado do nightly de 09/12 (discriminador transitório vs. persistente no Actions), se ainda não registrado.
+
+## Diagnóstico dos nightlies seguintes
+
+- [Agendado de 09/12](https://github.com/Fabiuu/Omni-Day-Trade/actions/runs/48354501462), `bf4799f`: o JSON do artefato registrou `sem_sinal`, `InvalidStatus` e HTTP 429 na abertura do WebSocket. O [disparo manual posterior, no mesmo SHA](https://github.com/Fabiuu/Omni-Day-Trade/actions/runs/48358048428), passou nos 25 pares (nenhum sem dados): 135.936 sinais históricos, 49,21% de acerto e 57,14% de breakeven. O 429 não se repetiu nessa comparação; isso não demonstra estabilidade do agendamento.
+- [Agendado de 10/12](https://github.com/Fabiuu/Omni-Day-Trade/actions/runs/48615616864), `a6b21b2`: falhou por outro motivo, `buraco_fora_de_fim_de_semana`, conforme JSON do artefato. O resultado não identifica o par, a janela nem a origem da lacuna. A regra de validação não foi alterada.
+
+Essas verificações não substituem o backtest acima, não são operações DEMO ao vivo e não envolvem o PC.
