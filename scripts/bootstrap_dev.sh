@@ -15,6 +15,10 @@ VENV="${VENV_DIR:-/tmp/venv313}"
 GLEAKS="${GITLEAKS_BIN:-/tmp/gitleaks}"
 UV_DIR="${UV_DIR:-$HOME/.local/bin}"
 
+if command -v python3 >/dev/null 2>&1 && ! python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))'; then
+  echo 'Aviso: o Python 3 do sistema nao e 3.13; o bootstrap nao vai usa-lo. Use a venv criada com uv.' >&2
+fi
+
 # 1) clone + branch (idempotente)
 if [ ! -d "$DIR/.git" ]; then
   git clone "https://github.com/Fabiuu/Omni-Day-Trade.git" "$DIR"
@@ -42,7 +46,7 @@ if [ ! -x "$UV_DIR/uv" ]; then
 fi
 "$UV_DIR/uv" python install 3.13
 if [ -x "$VENV/bin/python" ] && ! "$VENV/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))'; then
-  echo 'VENV_DIR aponta para ambiente que nao usa Python 3.13. Escolha um diretorio novo.' >&2
+  echo 'Venv antiga em VENV_DIR: esperado Python 3.13. Preserve-a e selecione um diretorio novo.' >&2
   exit 1
 fi
 if [ ! -x "$VENV/bin/python" ]; then
@@ -71,12 +75,12 @@ echo "bootstrap OK: dir=$DIR branch=$BRANCH venv=$VENV gitleaks=$GLEAKS"
 "$GLEAKS" version
 
 # 5) venv persistente do codespace (01/12): o python3 do codespace BLOQUEIA
-#    "pip install --user" (user site-packages desabilitado). Cria ~/venv312
-#    com o python3 do sistema (>= 3.12) e instala as deps de dev nele.
-#    Idempotente: pula se o venv ja tem pytest.
+#    "pip install --user" (user site-packages desabilitado). Mantem o
+#    caminho historico por compatibilidade, mas exige CPython 3.13 e
+#    reinstala os requisitos pinados mesmo se pytest ja existir.
 VENV_CS="${VENV_CS_DIR:-$HOME/venv312}"
 if [ -x "$VENV_CS/bin/python" ] && ! "$VENV_CS/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))'; then
-  echo 'VENV_CS_DIR aponta para ambiente que nao usa Python 3.13. Escolha um diretorio novo.' >&2
+  echo 'Venv antiga em VENV_CS_DIR: esperado Python 3.13. Preserve-a e selecione um diretorio novo.' >&2
   exit 1
 fi
 if [ ! -x "$VENV_CS/bin/python" ]; then
