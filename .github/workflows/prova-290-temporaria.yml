@@ -1,0 +1,57 @@
+name: prova-290-temporaria
+"on":
+  push:
+    branches: [ci/290-item16-monotonic]
+permissions:
+  contents: read
+jobs:
+  tres-passagens:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements-dev.txt
+      - name: roda arquivo completo tres vezes, em serie
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p prova-290
+          git rev-parse HEAD HEAD^ > prova-290/commits.txt
+          f=tests/test_update1_item16_hook_runner.py
+          opts=(-v -p no:cacheprovider -o addopts=)
+          python -m pytest --collect-only -q -p no:randomly -o addopts= "$f" > prova-290/coleta.txt
+          mapfile -t invertida < <(grep '^tests/test_update1_item16_hook_runner.py::' prova-290/coleta.txt | tac)
+          test "${#invertida[@]}" -eq 10
+          rc=0
+          python -m pytest "${opts[@]}" -p no:randomly --junitxml=prova-290/normal.xml "$f" 2>&1 | tee prova-290/normal.log || rc=1
+          python -m pytest "${opts[@]}" -p no:randomly --junitxml=prova-290/invertida.xml "${invertida[@]}" 2>&1 | tee prova-290/invertida.log || rc=1
+          python -m pytest "${opts[@]}" -p randomly --randomly-seed=290 --junitxml=prova-290/randomly.xml "$f" 2>&1 | tee prova-290/randomly.log || rc=1
+          python - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as E
+          nomes = ('normal', 'invertida', 'randomly')
+          ordens = []
+          for nome in nomes:
+              p = Path('prova-290') / f'{nome}.xml'
+              ts = E.parse(p).getroot().find('testsuite')
+              counts = tuple(int(ts.attrib[k]) for k in ('tests','failures','errors','skipped'))
+              print(nome, counts)
+              assert counts == (10,0,0,0), counts
+              ordens.append([tc.attrib['name'] for tc in ts.findall('testcase')])
+          assert ordens[1] == ordens[0][::-1], ordens
+          assert ordens[2] != ordens[0] and ordens[2] != ordens[1], ordens
+          assert len(set(ordens[0])) == 10 and set(ordens[0]) == set(ordens[2]), ordens
+          PY
+          exit "$rc"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: prova-item16-290
+          path: prova-290/
+          if-no-files-found: error
+          retention-days: 7
