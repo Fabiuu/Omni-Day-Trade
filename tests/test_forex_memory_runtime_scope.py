@@ -288,7 +288,9 @@ def test_treino_noturno_runner_outbox_vinculada_sem_backdate(tmp_path):
             conn.execute('INSERT INTO order_intents VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
                          (key, f'{owner}:forex:{sym}', cid, key, 1.0, dt * 1000, 'settled', cid,
                           None, profit, {'WIN': 'won', 'LOSS': 'lost'}[status], st['sell_time'], digest))
-            conn.execute('INSERT INTO forex_demo_terminal_outbox VALUES (?,?,?,?)', (key,cid,digest,json.dumps(body)))
+            conn.execute('INSERT INTO forex_demo_terminal_outbox '
+                         '(intent_key,contract_id,settlement_digest,payload) VALUES (?,?,?,?)', (key,cid,digest,json.dumps(body)))
+            # registro antigo (sem settled_at, item 343): NULL de proposito
             rec = _rec(cid, 'favor', 'CALL', 'CALL', outcome, settled=dt+901)
             rec.update(decided_at=dt, profit=float(profit), cycle_id=f'{sym}:{dt-900}:{dt}',
                        indicators={'rsi_14': 40 + cid})
