@@ -60,19 +60,13 @@ def test_payout_replay_nao_duplica_nem_substitui_journal(tmp_path, primeiro_dive
 
 
 @pytest.mark.parametrize('janela', ['antes-do-append', 'depois-do-append'])
-def test_boot_recupera_aviso_pendente_sem_duplicar(tmp_path, janela):
+def test_boot_recupera_aviso_pendente_pelo_menos_uma_vez(tmp_path, janela):
     import os
 
     caminho = tmp_path / 'demo.sqlite'
     destino = tmp_path / 'cycle-log.jsonl'
     destino.touch()
     chave = 'DEMO:payout:804'
-    checagens = []
-
-    def ja_emitido(evento):
-        checagens.append(evento)
-        return runner._aviso_payout_demo_existe(destino, evento)
-
     def emite(payload):
         with destino.open('a', encoding='utf-8') as f:
             f.write(json.dumps(dict(payload, gate_reason='payout_comprado_divergente')) + '\n')
@@ -100,25 +94,15 @@ def test_boot_recupera_aviso_pendente_sem_duplicar(tmp_path, janela):
         raw = json.dumps({'proposal_open_contract': {'buy_price': .95, 'payout': 1.75}})
         with pytest.raises(Queda):
             runner._registra_payout_comprado(db, lambda: 123, raw, 804,
-                                             log_event=cai, ja_emitido=ja_emitido)
+                                             log_event=cai)
         assert db.execute('SELECT entregue FROM payout_comprado_aviso').fetchone() == (0,)
-        assert checagens == []  # Primeira liquidacao nao varre o JSONL.
         assert len(linhas()) == int(janela == 'depois-do-append')
 
     for _ in range(2):
         with closing(sqlite3.connect(caminho, isolation_level=None)) as db:
-            runner._recupera_avisos_payout_demo(db, emite, ja_emitido)
+            runner._recupera_avisos_payout_demo(db, emite)
             assert db.execute('SELECT entregue FROM payout_comprado_aviso').fetchone() == (1,)
             assert db.execute('SELECT recorded_epoch FROM payout_comprado_journal').fetchone() == (123,)
-    assert checagens == [chave]
-    assert [linha['payout_aviso_id'] for linha in linhas()] == [chave]
-
-
-def test_replay_detecta_json_inteiro_sem_newline(tmp_path):
-    destino = tmp_path / 'cycle-log.jsonl'
-    chave = 'DEMO:payout:804'
-    evento = {'gate_reason': 'payout_comprado_divergente', 'payout_aviso_id': chave}
-    destino.write_text(json.dumps(evento), encoding='utf-8')
-    assert runner._aviso_payout_demo_existe(destino, chave)
-    assert destino.read_text(encoding='utf-8').endswith('\n')
-    assert [json.loads(linha) for linha in destino.read_text().splitlines()] == [evento]
+    total = 2 if janela == 'depois-do-append' else 1
+    assert [(linha['contract_id'], linha['payout_aviso_id']) for linha in linhas()] == [
+        (804, chave)] * total

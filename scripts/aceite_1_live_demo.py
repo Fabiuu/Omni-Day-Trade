@@ -3419,23 +3419,21 @@ _PAYOUT_AVISO_DDL = """CREATE TABLE IF NOT EXISTS payout_comprado_aviso (
 )"""
 
 
-def _entrega_aviso_payout_demo(conn, contrato, log_event, *, ja_emitido=None):
-    # O writer SQLite serializa a verificacao/append deste contrato. Na
-    # recuperacao, a chave no destino distingue append feito de append ausente.
+def _entrega_aviso_payout_demo(conn, contrato, log_event):
+    # SQLite serializa a emissao do mesmo contrato. O destino recebe uma
+    # chave estavel, mas nao deduplica: queda apos append pode repetir.
     with _tx(conn):
         row = conn.execute(
             'SELECT payload FROM payout_comprado_aviso WHERE contract_id=? AND entregue=0',
             (contrato,)).fetchone()
         if row is None:
             return
-        payload = json.loads(row[0])
-        if ja_emitido is None or not ja_emitido(payload['payout_aviso_id']):
-            log_event(payload)
+        log_event(json.loads(row[0]))
         conn.execute('UPDATE payout_comprado_aviso SET entregue=1 WHERE contract_id=?',
                      (contrato,))
 
 
-def _recupera_avisos_payout_demo(conn, log_event, ja_emitido):
+def _recupera_avisos_payout_demo(conn, log_event):
     try:
         if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
                             "AND name='payout_comprado_aviso'").fetchone():
@@ -3443,33 +3441,18 @@ def _recupera_avisos_payout_demo(conn, log_event, ja_emitido):
         pendentes = conn.execute('SELECT contract_id FROM payout_comprado_aviso '
                                  'WHERE entregue=0 ORDER BY contract_id').fetchall()
         for contrato, in pendentes:
-            _entrega_aviso_payout_demo(conn, contrato, log_event, ja_emitido=ja_emitido)
+            try:
+                _entrega_aviso_payout_demo(conn, contrato, log_event)
+            except Exception as exc:
+                from engine.data.falha_memoria import registra_falha
+                registra_falha('payout_comprado_recuperacao', exc)
     except Exception as exc:
         from engine.data.falha_memoria import registra_falha
         registra_falha('payout_comprado_recuperacao', exc)
 
 
-def _aviso_payout_demo_existe(caminho, chave):
-    with Path(caminho).open('a+b') as arquivo:
-        arquivo.seek(0)
-        for linha in arquivo:
-            try:
-                evento = json.loads(linha)
-            except (ValueError, UnicodeError):
-                continue
-            if (isinstance(evento, dict)
-                    and evento.get('gate_reason') == 'payout_comprado_divergente'
-                    and evento.get('payout_aviso_id') == chave):
-                if not linha.endswith(b'\n'):
-                    arquivo.write(b'\n')
-                    arquivo.flush()
-                os.fsync(arquivo.fileno())
-                return True
-    return False
-
-
 def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event,
-                              conta='DEMO', ja_emitido=None, dados_aviso=None):
+                              conta='DEMO', dados_aviso=None):
     """Uma medicao por contrato; para DEMO, persiste a primeira divergencia
     antes do aviso e nao interfere na decisao ou no settlement."""
     try:
@@ -3490,7 +3473,6 @@ def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event,
                                  comprado=float(_pay) / float(_buy))
         if m is None:
             return
-        novo = False
         contrato = int(contract_id)
         try:
             with _tx(conn):
@@ -3507,17 +3489,16 @@ def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event,
                     payload = dict(dados_aviso or {}, **m, contract_id=contrato,
                                    payout_aviso_id=f'DEMO:payout:{contrato}')
                     conn.execute(_PAYOUT_AVISO_DDL)
-                    novo = conn.execute(
+                    conn.execute(
                         'INSERT OR IGNORE INTO payout_comprado_aviso (contract_id,payload) VALUES (?,?)',
-                        (contrato, json.dumps(payload, allow_nan=False))).rowcount == 1
+                        (contrato, json.dumps(payload, allow_nan=False)))
         except Exception as _exc_j:
             from engine.data.falha_memoria import registra_falha
             registra_falha('payout_comprado_journal', _exc_j)
             return
         if m['divergente']:
             if conta == 'DEMO':
-                _entrega_aviso_payout_demo(conn, contrato, log_event,
-                                          ja_emitido=None if novo else ja_emitido)
+                _entrega_aviso_payout_demo(conn, contrato, log_event)
             else:
                 log_event(m)
     except Exception as _exc11:
@@ -11513,8 +11494,6 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                 _registra_payout_comprado(
                     conn, utc, raw2, res.contract_id,
                     conta=_conta_args(args),
-                    ja_emitido=lambda chave: _aviso_payout_demo_existe(
-                        work_root / 'cycle-log.jsonl', chave),
                     dados_aviso=dict(symbol=symbol, direction=direction),
                     log_event=log_aviso_payout_demo)
 
@@ -12257,9 +12236,6 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         log_cycle(gate_reason='payout_comprado_divergente', approved=True, **payload)
         os.fsync(cycle_log.fileno())
 
-    def _aviso_payout_ja_emitido(chave):
-        return _aviso_payout_demo_existe(work_root / 'cycle-log.jsonl', chave)
-
     llm_rotas_state = {'n': 0, 'nb': 0}
 
     def _marca_gate_sombra(safe):
@@ -12415,7 +12391,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         conn = _abre_conn_runner(_db_da_conta(
             args.db_path, getattr(args, 'expected_env', 'demo')))
         if _conta_args(args) == 'DEMO':
-            _recupera_avisos_payout_demo(conn, _log_aviso_payout_demo, _aviso_payout_ja_emitido)
+            _recupera_avisos_payout_demo(conn, _log_aviso_payout_demo)
         conn_real_leitura = None
         risk = RiskManager(RiskLimits(), journal_conn=conn, intent_conn=conn, scope=ref,
                            forex_cfg=_forex_cfg_boot())
@@ -13059,7 +13035,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # banco DEMO (o REAL fica aberto: o loop de candles o segura)
             conn_real_leitura = conn
             conn = _abre_conn_runner(args.db_path)
-            _recupera_avisos_payout_demo(conn, _log_aviso_payout_demo, _aviso_payout_ja_emitido)
+            _recupera_avisos_payout_demo(conn, _log_aviso_payout_demo)
             # candles: o loop foi iniciado com o db REAL; reinicia no db DEMO
             # (a conta que segue rodando). Falha nunca derruba o run.
             try:
@@ -14911,7 +14887,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 if _fonte == 'poc':
                                     _registra_payout_comprado(
                                         conn, utc, raw2, res.contract_id,
-                                        conta=_conta_args(args), ja_emitido=_aviso_payout_ja_emitido,
+                                        conta=_conta_args(args),
                                         dados_aviso=dict(symbol=symbol, direction=direction,
                                             regime=_regime_do_ciclo(contexts)),
                                         log_event=_log_aviso_payout_demo if _conta_args(args) == 'DEMO' else lambda _m: log_cycle(
