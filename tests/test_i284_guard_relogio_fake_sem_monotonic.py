@@ -20,11 +20,12 @@ TESTS_DIR = Path(__file__).resolve().parent
 LEGADO_SEM_PINO = set()
 
 
-def test_harnesses_290_nao_voltam_para_allowlist():
-    assert not LEGADO_SEM_PINO.intersection({
-        'test_item8_e2e_pesado.py',
-        'test_update1_item16_hook_runner.py',
-    })
+def test_harness_item16_nao_volta_para_allowlist():
+    assert 'test_update1_item16_hook_runner.py' not in LEGADO_SEM_PINO
+
+
+def test_harness_item8_nao_volta_para_allowlist():
+    assert 'test_item8_e2e_pesado.py' not in LEGADO_SEM_PINO
 
 
 def _bundles_relogio_fake_sem_monotonic(path):
