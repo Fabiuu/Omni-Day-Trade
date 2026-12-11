@@ -36,6 +36,8 @@ def _openrouter_trade_context(raw: dict) -> dict:
     from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
     par, hora = raw.get('par'), raw.get('hora')
+    if callable(hora):
+        hora = hora()  # trusted decision clock; only evaluated on this route
     par = par if type(par) is str else ''
     frx = par if par.startswith('frx') else 'frx' + par
     if (frx not in FOREX_UNIVERSE_20261112 or type(hora) is not int

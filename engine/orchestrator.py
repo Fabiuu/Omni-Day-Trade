@@ -432,9 +432,11 @@ class Orchestrator:
                 # No settlement exists for this decision yet. No borrowed
                 # result, free text, or project identifiers enter this path.
                 context = None
-                if name == 'synthesis':
+                utc_now = getattr(self, '_utc_now', None)
+                if name == 'synthesis' and callable(utc_now):
+                    # Only the protected HTTP route evaluates this clock.
                     context = dict(papel=name, par=trusted_scope['symbol'],
-                                   hora=int(self._utc_now().timestamp() * 1000),
+                                   hora=lambda: int(utc_now().timestamp() * 1000),
                                    direcao='ESPERAR', resultado=None,
                                    votos=ctx.get('specialist_votes', ()))
                 token = OPENROUTER_TRADE_CONTEXT.set(context)
