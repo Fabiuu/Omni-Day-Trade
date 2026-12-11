@@ -8,7 +8,7 @@ unidos antes do desconto. Nenhum dado da corretora ou do ambiente REAL.
 from dataclasses import dataclass
 from statistics import median, quantiles
 
-VERSAO = '1.0.0'
+VERSAO = '1.1.0'
 EPISODIOS = 10
 ENVIOS_POR_EPISODIO = 3
 LIMITE_P95_RESIDUAL_MS = 300
