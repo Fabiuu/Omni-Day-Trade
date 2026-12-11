@@ -23,7 +23,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/pipeline_trace.py | 530 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 2 | 3 | 0 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/agents/speech_balloons.py | 60 | incompleto | so testes importam | 0 | 1 | 1 |
-| engine/api/config_local.py | 444 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py, engine/application/omni_app_bootstrap.py | 2 | 6 | 3 |
+| engine/api/config_local.py | 444 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 6 | 3 |
 | engine/api/continuo_readonly.py | 125 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 3 | 2 |
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 1 |
 | engine/api/main.py | 563 | ativo via script | importado por scripts/preview_shadow.py | 3 | 15 | 14 |
@@ -40,7 +40,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/forex_demo_buy_flag.py | 72 | ativo via script | importado por scripts/aceite_3_harness.py | 1 | 2 | 0 |
 | engine/application/forex_demo_monitor_collectors.py | 191 | ativo via script | importado por scripts/aceite_5_monitor.py | 1 | 1 | 1 |
 | engine/application/forex_observed_cycle.py | 108 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 1 | 2 |
-| engine/application/omni_app_bootstrap.py | 240 | ferramenta | entrada propria | 0 | 5 | 6 |
+| engine/application/omni_app_bootstrap.py | 240 | ferramenta | entrada propria | 0 | 5 | 7 |
 | engine/application/session_binding.py | 76 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 2 | 2 |
 | engine/application/sources_runner.py | 125 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/application/windows_credential.py | 120 | ativo via script | importado por installer/guarda_token_repo.py, installer/update_inplace.py | 9 | 7 | 0 |
@@ -165,10 +165,10 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Contagem por classe mecanica
 
-- ativo via script: 33
+- ativo via script: 34
 - faltando ligacao: 79
 - ferramenta: 18
-- incompleto: 15
+- incompleto: 14
 
 ## Modulos alcancaveis (resumo)
 
