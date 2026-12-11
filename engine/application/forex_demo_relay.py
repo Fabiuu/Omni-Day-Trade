@@ -639,7 +639,6 @@ def _desempenho_cache(work_root, agora):
 # (ultima_troca omitida sem historico). Nunca inventa versao nem prova.
 # Cache de 60 s como os demais.
 _CEREBRO_CACHE = {}
-_LICOES_CACHE = {}
 _LICOES_TETO = 20
 
 
@@ -674,7 +673,7 @@ def _cerebro_nocturno_cache(work_root, agora):
     return pub
 
 
-def _licoes_cache(db_path, agora):
+def _licoes(db_path):
     """Ciclo noturno (#340 motor / PR 3 do painel): licoes da reflexao
     noturna no status do relay. Fonte: tabela nightly_lessons do ledger
     (a MESMA base do motor), na operacao mais recente com licoes,
@@ -683,15 +682,13 @@ def _licoes_cache(db_path, agora):
     reflexao, data de criacao UTC inteira). O relay NAO confia no
     painel para cortar: re-ordena por data desc com desempate
     deterministico, deduplica por agente+data+texto e corta em 20 aqui.
-    O bloco e reescrito inteiro a cada ciclo (recomputado da base,
-    nunca mergeado com o ciclo anterior). Sem licao valida ou falha de
-    leitura = None (chave omitida; painel oculto, fail-closed como
-    cerebro_*), com fallback contado em /saude so na falha. Nunca
-    inventa licao. Cache de 60 s como _cerebro_nocturno_cache."""
-    chave = str(db_path)
-    ant = _LICOES_CACHE.get(chave)
-    if ant is not None and 0 <= agora - ant[0] < 60:
-        return ant[1]
+    O bloco e reescrito inteiro a cada ciclo: SEM cache — recomputado
+    da base em todo montar_status — e publicado como null quando vazio,
+    porque o upsert merge do PostgREST so atualiza as colunas enviadas:
+    chave omitida deixaria o bloco ANTERIOR persistido (stale); o null
+    apaga e o painel fica oculto (validarLicoes(null) = null).
+    Falha de leitura = None com fallback contado em /saude. Nunca
+    inventa licao."""
     out = None
     try:
         if db_path:
@@ -728,7 +725,6 @@ def _licoes_cache(db_path, agora):
     except Exception as _e:
         _conta_fallback('licoes_relay', _e)
         out = None
-    _LICOES_CACHE[chave] = (agora, out)
     return out
 
 
@@ -1130,14 +1126,14 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # (ultima_troca omitida sem historico, troca nunca null). Nunca
     # inventa numero.
     _status.update(_cerebro)
-    # Ciclo noturno (#340 motor / PR 3 do painel): chave ADITIVA licoes,
-    # OMITIDA enquanto nao houver licao valida (fail-closed como o
-    # cerebro; painel oculto). Bloco reescrito inteiro a cada ciclo,
-    # ordenado por data desc, dedupado por agente+data+texto e cortado
-    # em 20 AQUI no relay — nao confia no painel para cortar.
-    _licoes = _licoes_cache(db_path, int(utc()))
-    if _licoes:
-        _status['licoes'] = _licoes
+    # Ciclo noturno (#340 motor / PR 3 do painel): chave ADITIVA
+    # licoes, SEMPRE presente: lista valida ou null. O null apaga o
+    # bloco do ciclo anterior no upsert merge (chave omitida deixaria
+    # stale persistido) e o painel fica oculto — fail-closed sem
+    # inventar licao. Bloco reescrito inteiro a cada ciclo, ordenado
+    # por data desc, dedupado por agente+data+texto e cortado em 20
+    # AQUI no relay — nao confia no painel para cortar.
+    _status['licoes'] = _licoes(db_path)
     if warming_up:
         _status['warming_up'] = warming_up
     if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:

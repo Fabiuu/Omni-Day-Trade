@@ -14,10 +14,12 @@ fixa de reflexao — as MESMAS fixtures do validarLicoes da PR 3 do
 painel: licao valida, agente fora dos 11, data em ms, texto com
 marcador de documento); (2) ordenacao data desc com desempate
 deterministico, dedupe por agente+data+texto e teto de 20 no relay;
-(3) publica-remove-confirma: publicada com licoes, omitida depois da
-remocao, sem sobra do ciclo anterior (bloco reescrito inteiro);
-(4) falha de leitura omite a chave sem derrubar o status; (5) cache
-de 60 s; (6) chave aditiva em montar_status.
+(3) publica-remove-confirma: publicada com licoes, null depois da
+remocao, sem sobra do ciclo anterior (bloco reescrito inteiro; o null
+apaga o valor persistido no upsert merge — chave omitida deixaria o
+bloco anterior no PostgREST); (4) falha de leitura publica null sem
+derrubar o status; (5) SEM cache: recomputado da base a cada ciclo;
+(6) chave aditiva em montar_status.
 """
 import json
 import sqlite3
@@ -62,18 +64,17 @@ def _linha(lid, trade, agente, ts, texto, dia='2026-12-10'):
 
 
 def _status(tmp_path, db, agora=1797000000):
-    relay._LICOES_CACHE.clear()
     work = tmp_path / 'work'
     work.mkdir(exist_ok=True)
     return relay.montar_status(work, utc=lambda: float(agora),
                                db_path=str(db))
 
 
-def test_sem_tabela_ou_sem_db_omite_sem_derrubar(tmp_path):
+def test_sem_tabela_ou_sem_db_null_sem_derrubar(tmp_path):
     db = tmp_path / 'vazio.db'
     sqlite3.connect(str(db)).close()  # base sem nightly_lessons
     st = _status(tmp_path, db)
-    assert 'licoes' not in st
+    assert st['licoes'] is None
     assert st['ts_epoch'] == 1797000000  # status segue montado
 
 
@@ -147,8 +148,8 @@ def test_publica_remove_confirma_ausencia_e_bloco_reescrito(tmp_path):
     conn.execute("DELETE FROM nightly_lessons WHERE lesson_id = 'p2'")
     conn.commit()
     conn.close()
-    st = _status(tmp_path, db, agora=1797000061)  # alem do cache
-    assert 'licoes' not in st  # removido: chave ausente, sem sobra
+    st = _status(tmp_path, db, agora=1797000061)
+    assert st['licoes'] is None  # removido: null, sem sobra
 
     # novo ciclo com outro conteudo: o bloco e reescrito INTEIRO
     _insere(db, [_linha('q1', 'op:6', 'analyst_news', _TS + 60,
@@ -158,20 +159,43 @@ def test_publica_remove_confirma_ausencia_e_bloco_reescrito(tmp_path):
                              'texto': _TEXTO_ABS}]
 
 
-def test_cache_60s(tmp_path):
+def test_sem_cache_ciclo_seguinte_ja_ve_remocao(tmp_path):
     db = _db(tmp_path)
     _insere(db, [_linha('k1', 'op:7', 'favor', _TS, _TEXTO_WIN)])
-    relay._LICOES_CACHE.clear()
-    um = relay._licoes_cache(str(db), 1797000000)
+    um = relay._licoes(str(db))
     conn = sqlite3.connect(str(db))
     conn.execute("DELETE FROM nightly_lessons")
     conn.commit()
     conn.close()
-    dois = relay._licoes_cache(str(db), 1797000030)  # dentro do cache
-    tres = relay._licoes_cache(str(db), 1797000061)  # fora do cache
-    assert um == dois == [{'agente': 'favor', 'data': _TS,
-                           'texto': _TEXTO_WIN}]
-    assert tres is None
+    dois = relay._licoes(str(db))  # ciclo imediatamente seguinte
+    assert um == [{'agente': 'favor', 'data': _TS, 'texto': _TEXTO_WIN}]
+    assert dois is None
+
+
+def test_upsert_merge_nao_deixa_licoes_stale(tmp_path):
+    """Simula a semantica do upsert merge do PostgREST (so atualiza as
+    colunas enviadas) SEM rede nem escrita real: publica -> remove da
+    fonte -> publica de novo -> a linha persistida simulada nao pode
+    manter licoes antigas. Sem deletar/reinserir a linha de destino."""
+    db = _db(tmp_path)
+    _insere(db, [_linha('u1', 'op:7', 'favor', _TS, _TEXTO_WIN)])
+    linha = {}
+
+    def ciclo(agora):
+        st = _status(tmp_path, db, agora=agora)
+        payload = dict(st, id=1)  # o que o relay posta (merge-upsert)
+        for chave, valor in payload.items():
+            linha[chave] = valor  # merge: so as colunas enviadas
+
+    ciclo(1797000000)
+    assert linha['licoes'] == [{'agente': 'favor', 'data': _TS,
+                                'texto': _TEXTO_WIN}]
+    conn = sqlite3.connect(str(db))
+    conn.execute("DELETE FROM nightly_lessons")
+    conn.commit()
+    conn.close()
+    ciclo(1797000005)  # ciclo seguinte, mesma linha (sem delete/insert)
+    assert 'licoes' in linha and linha['licoes'] is None  # stale apagado
 
 
 def test_payload_serializa_json_estrito(tmp_path):
