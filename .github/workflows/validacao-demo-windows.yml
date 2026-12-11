@@ -77,9 +77,9 @@ jobs:
         if: github.event_name == 'pull_request' || inputs.modo == 'smoke'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ github.event_name == 'pull_request' && '48859430909' || inputs.instalador_run_id }}
-          COMMIT: ${{ github.event_name == 'pull_request' && 'cc404664401cb5f4cf1047cb2c7bd2cd322a74a1' || inputs.commit_instalador }}
-          EXE_SHA: ${{ github.event_name == 'pull_request' && '5590fe049a9599154649da1782e7e33637d8b932a2cc2d43d2b488d9880fcc8d' || inputs.sha256_exe }}
+          RUN_ID: ${{ github.event_name == 'pull_request' && '48865335360' || inputs.instalador_run_id }}
+          COMMIT: ${{ github.event_name == 'pull_request' && '28bb176810fab60cb2707493a6a37f5b8bd0a90b' || inputs.commit_instalador }}
+          EXE_SHA: ${{ github.event_name == 'pull_request' && 'e715b882273f8dcf0252cd5c38d4e1b3554cad94908ccd776259ea28f01fdeff' || inputs.sha256_exe }}
         run: |
           set -euo pipefail
           [[ "$GITHUB_EVENT_NAME" == pull_request || "$GITHUB_REF" == refs/heads/main ]]
@@ -119,7 +119,8 @@ jobs:
           $sums = Get-Content -LiteralPath (Join-Path $payload 'SHA256SUMS.txt') -Raw
           $hash = (Get-FileHash -LiteralPath $exes[0].FullName -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($hash -cne $env:EXE_SHA -or $sums.Trim() -cne "$hash  $($exes[0].Name)") { throw 'Installer SHA-256 mismatch' }
-          'INSTALLER_HASH_OK' >> $env:GITHUB_STEP_SUMMARY
+          "INSTALLER_HASH_OK commit=$env:COMMIT SHA-256=$hash" >> $env:GITHUB_STEP_SUMMARY
+          "INSTALLER_HASH_OK commit=$env:COMMIT SHA-256=$hash"
 
       - name: install and check safe bootstrap without credentials
         env:
@@ -147,6 +148,8 @@ jobs:
           New-Item -ItemType Directory -Path $out -Force | Out-Null
           @{ schema = 1; modo = 'smoke_sem_credenciais'; commit = $env:EXPECTED_COMMIT; install = 'pass'; bootstrap = 'pass' } |
             ConvertTo-Json | Set-Content -LiteralPath (Join-Path $out 'resumo.json') -Encoding utf8
+          'INSTALL_OK bootstrap=OK modo=smoke_sem_credenciais' >> $env:GITHUB_STEP_SUMMARY
+          'INSTALL_OK bootstrap=OK modo=smoke_sem_credenciais'
 
       - name: upload structured smoke evidence only
         uses: actions/upload-artifact@v6
