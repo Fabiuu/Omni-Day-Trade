@@ -258,8 +258,9 @@ async def test_poll_no_envio_nao_expira_intent_a_um_ms_do_limite(
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("par_unico", [False, True], ids=["dois-elegiveis", "unico-elegivel"])
 async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, par_unico):
     from contextlib import closing
     import sqlite3
 
@@ -267,7 +268,7 @@ async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
 
     e, proxima = base.E, base.E + 900
     alvo, alternativo = 'frxEURUSD', 'frxUSDJPY'
-    ordem = (alvo, alternativo)
+    ordem = (alvo,) if par_unico else (alvo, alternativo)
     ohlc = {'open': 1.0, 'close': 1.1}
     feeds = {s: base.fx._BatchFeed([], last_rx=e - 33) for s in ordem}
     for feed in feeds.values():
@@ -277,9 +278,20 @@ async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
         ranking_borda.extend(s for s in ordem if s in symbols)
         return list(ranking_borda)
 
-    def exposicao(_db, conta, symbol, _direcao, *_args):
+    exposicao_pre_retorno = []
+
+    def exposicao(db, conta, symbol, _direcao, *_args):
         assert conta == 'DEMO'
         recusado = symbol == alvo and feeds[symbol].last_candles_rx < proxima - 95
+        if symbol == alvo and not recusado:
+            with closing(sqlite3.connect(db)) as conn:
+                abertas = conn.execute(
+                    'SELECT s.symbol FROM order_intents oi '
+                    'JOIN decisions d ON d.id=oi.decision_id JOIN signals s ON s.id=d.signal_id '
+                    "WHERE oi.state IN ('intent', 'unknown', 'bought_unrecorded', 'bought') "
+                    'ORDER BY s.symbol').fetchall()
+                exposicao_pre_retorno.append((abertas, exposicao_moeda._mapa_exposicao(
+                    conn, conta, incluir_intent=True)))
         return not recusado, 'exposicao_moeda' if recusado else None
 
     reservas = []
@@ -306,15 +318,30 @@ async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
     work = tmp_path / 'work'
     path = work / 'cycle-log.jsonl'
     logs = [json.loads(line) for line in path.read_text().splitlines()]
-    diag = (code, buys, out, reservas, base._resumo_cycle_log(path.read_text()))
+    evidencia = [{k: r.get(k) for k in ('symbol', 'cycle_id', 'gate_reason')}
+                 for r in logs if r.get('gate_reason') in ('exposicao_moeda', 'dispatch_validated')]
+    diag = (code, buys, reservas, evidencia)
     recusas = [r for r in logs if r.get('gate_reason') == 'exposicao_moeda']
     assert len(recusas) == 1, diag
     recusa = recusas[0]
-    assert recusa['approved'] is False and recusa['symbol'] == alvo, diag
-    assert float(recusa['cycle_id'].rsplit(':', 1)[-1]) == e, diag
+    assert recusa['symbol'] == alvo, diag
+    assert not any(k.lower().replace('_', '') in ('contractid', 'loginid') for k in recusa), diag
+    primeiro_ciclo, = {r['cycle_id'] for r in logs if r.get('symbol') == alvo
+                        and r.get('gate_reason') == 'collect_window'
+                        and float(r['cycle_id'].rsplit(':', 1)[-1]) == e}
+    if not par_unico:
+        assert recusa['approved'] is False and recusa['cycle_id'] == primeiro_ciclo, diag
 
     disp = [r for r in logs if r.get('gate_reason') == 'dispatch_validated']
-    assert [r for r in reservas if r[1] == e * 1000] == [(alternativo, e * 1000)], diag
+    despacho_alvo, = [r for r in disp if r['symbol'] == alvo]
+    assert despacho_alvo['cycle_id'] != primeiro_ciclo, diag
+    assert float(despacho_alvo['cycle_id'].rsplit(':', 1)[-1]) == proxima, diag
+    assert [r for r in reservas if r[1] == e * 1000] == (
+        [] if par_unico else [(alternativo, e * 1000)]), diag
+    esperado_abertas = [] if par_unico else [(alternativo,)]
+    assert exposicao_pre_retorno, diag
+    assert all(abertas == esperado_abertas and 'EUR' not in mapa
+               for abertas, mapa in exposicao_pre_retorno), diag
     # A borda seguinte pode ter uma fila menor: o contrato e retomar a
     # compra, nao forcar o mesmo orquestrador quando so ha um candidato.
     with closing(sqlite3.connect(tmp_path / 'a.sqlite')) as conn:
@@ -322,13 +349,16 @@ async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
             'SELECT s.symbol, oi.created_ms, oi.contract_id FROM order_intents oi '
             'JOIN decisions d ON d.id=oi.decision_id JOIN signals s ON s.id=d.signal_id '
             'ORDER BY oi.created_ms').fetchall()
-    assert [s for s, _, _ in intents] == [alternativo, alvo], (intents, diag)
+    esperados = [alvo] if par_unico else [alternativo, alvo]
+    bordas = (proxima,) if par_unico else (e, proxima)
+    assert [s for s, _, _ in intents] == esperados, diag
     assert all((edge - 5) * 1000 <= ms < (edge + 5) * 1000 and cid is not None
-               for edge, (_, ms, cid) in zip((e, proxima), intents)), (intents, diag)
-    timing = [r for r in logs if r.get('gate_reason') == 'dispatch_timing']
-    assert any(r['symbol'] == alternativo and r['ordem_borda'] == 1 and r['n_borda'] == 2
-               for r in timing), diag
-    assert [r['symbol'] for r in disp] == [alternativo, alvo], diag
-    assert len(buys) == len(disp) == 2, diag
-    assert all(edge <= instante <= edge + 5 for edge, instante in zip((e, proxima), buys)), diag
+               for edge, (_, ms, cid) in zip(bordas, intents)), diag
+    if not par_unico:
+        timing = [r for r in logs if r.get('gate_reason') == 'dispatch_timing']
+        assert any(r['symbol'] == alternativo and r['ordem_borda'] == 1 and r['n_borda'] == 2
+                   for r in timing), diag
+    assert [r['symbol'] for r in disp] == esperados, diag
+    assert len(buys) == len(disp) == len(bordas) == out['orders_sent'], diag
+    assert all(edge <= instante <= edge + 5 for edge, instante in zip(bordas, buys)), diag
     assert not (work / 'HALT_SISTEMA').exists(), diag
