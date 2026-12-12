@@ -78,6 +78,10 @@ def monta_parser():
     p.add_argument('--max-minutes', type=int, required=True)
     p.add_argument('--stop-port', type=int, required=True)
     p.add_argument('--symbols', default=None)
+    p.add_argument('--prova-sem-ordens', action='store_true',
+                   help='prova read-only (API + OTP + socket DEMO, '
+                        'can_buy=false) e sai; NUNCA chama o runner '
+                        'de ordens')
     return p
 
 
@@ -110,9 +114,38 @@ def _run_padrao(cmd, work_root):
         sleep=asyncio.sleep, argv=cmd, market_probe=_market_hours_probe))
 
 
-def main(argv=None, *, run_func=None):
-    """Sobe a longa DEMO-only. Ordem das travas (todas fail-closed, antes
-    de qualquer sessao/ordem): REAL ativo no work_root -> runner_commit ->
+def _verifica_padrao(session):
+    from scripts.evidencia_harness.segmento_demo_windows import (
+        verifica_demo_virtual)
+    return verifica_demo_virtual(session)
+
+
+def _prova_sem_ordens(args, verifica):
+    """Prova read-only da entrada: MESMAS travas de init da longa (ja
+    aplicadas pelo main) + sessao DEMO-only verificada (API + OTP +
+    socket DEMO, can_buy=false). Sai SEM chamar o runner de ordens e SEM
+    criar DB. Retorna 0 ou categoria curta."""
+    import asyncio
+    from scripts.evidencia_harness.segmento_demo_windows import (
+        ContaNaoVirtual)
+    if verifica is None:
+        verifica = _verifica_padrao
+    session = session_factory_demo_only(args)
+    try:
+        asyncio.run(verifica(session))
+    except ContaNaoVirtual:
+        return 'nao_virtual'
+    except Exception:
+        # Sem classificacao conclusiva = abortar; NUNCA inferir tipo por
+        # mensagem do provedor.
+        return 'nao_confirmado'
+    return 0
+
+
+def main(argv=None, *, run_func=None, verifica=None):
+    """Sobe a longa DEMO-only (ou a prova read-only, com
+    --prova-sem-ordens). Ordem das travas (todas fail-closed, antes de
+    qualquer sessao/ordem): REAL ativo no work_root -> runner_commit ->
     porta de parada livre."""
     from scripts.launcher_demo_continuo import (
         _porta_livre, argv_runner, confere_runner_commit)
@@ -124,6 +157,8 @@ def main(argv=None, *, run_func=None):
         return 'runner_commit_divergente'
     if not _porta_livre(args.stop_port):
         return 'stop_port_ocupada'
+    if getattr(args, 'prova_sem_ordens', False):
+        return _prova_sem_ordens(args, verifica)
     cmd = argv_runner(cfg)[5:]
     if args.symbols:
         cmd = cmd + ['--symbols', args.symbols]

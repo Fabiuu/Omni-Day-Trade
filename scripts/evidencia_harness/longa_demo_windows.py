@@ -264,7 +264,8 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                  username, pin, llm_service, llm_username, stop_port,
                  python=sys.executable, agora=time.time,
                  dormir=time.sleep, popen=subprocess.Popen,
-                 mem_cpu=_mem_cpu):
+                 mem_cpu=_mem_cpu, minutos_parte=PARTE_MINUTOS,
+                 prova_sem_ordens=False):
     """Spawn CONCRETO de uma parte: ESPERA o inicio absoluto da janela
     (fim_epoch - 210 min), sobe a entrada DEMO-only como filho, amostra
     RAM/CPU pico a cada 30s e IMPOE o fim: filho vivo no limite e
@@ -273,11 +274,76 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
     estado = {'procs': []}
 
     def spawn(parte, fim_epoch):
-        inicio = fim_epoch - PARTE_MINUTOS * 60
+        inicio = fim_epoch - minutos_parte * 60
         espera = inicio - agora()
         if espera > 0:
             dormir(espera)
         met = {}
+        if prova_sem_ordens:
+            # Dry SEM ORDENS: um unico filho no modo prova (read-only,
+            # sem janela propria); a espera do inicio, a amostragem, o
+            # watchdog (com a MESMA sequencia terminate->wait->kill->wait
+            # no fim absoluto) e as pendencias sao os da longa.
+            cmd = [python, str(Path(runner_root) / 'scripts'
+                               / 'longa_demo_portatil.py'),
+                   '--runner-root', str(runner_root),
+                   '--runner-commit', commit,
+                   '--work-root', str(work_root),
+                   '--db-path', str(db_path),
+                   '--service', service, '--username', username,
+                   '--pin', pin,
+                   '--llm-service', llm_service,
+                   '--llm-username', llm_username,
+                   '--stop-port', str(stop_port),
+                   '--prova-sem-ordens']
+            try:
+                proc = popen(cmd, cwd=str(runner_root))
+            except OSError:
+                return 1, met
+            estado['procs'].append(proc)
+            cpu0 = parede0 = None
+            while proc.poll() is None:
+                if agora() >= fim_epoch:
+                    try:
+                        proc.terminate()
+                    except Exception:
+                        pass
+                    try:
+                        proc.wait(timeout=60)
+                    except Exception:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                        try:
+                            proc.wait(timeout=60)
+                        except Exception:
+                            pass
+                    return 1, met
+                try:
+                    ram, cpu = mem_cpu(proc.pid,
+                                       getattr(proc, '_handle', None))
+                except (OSError, ValueError):
+                    ram, cpu = None, None
+                if ram is not None:
+                    ant = met.get('ram_pico_mb')
+                    met['ram_pico_mb'] = round(
+                        ram if ant is None else max(ant, ram), 1)
+                marco = time.monotonic()
+                if cpu is not None:
+                    if cpu0 is not None and marco > parede0:
+                        uso = 100.0 * (cpu - cpu0) / (marco - parede0)
+                        ant = met.get('cpu_pico_pct')
+                        met['cpu_pico_pct'] = round(
+                            uso if ant is None else max(ant, uso), 1)
+                    cpu0, parede0 = cpu, marco
+                dormir(_AMOSTRA_S)
+            rc = proc.poll()
+            if rc != 0:
+                return (rc if type(rc) is int else 1), met
+            if pendencias_intents(Path(db_path)) > 0:
+                return 1, met
+            return 0, met
         subeps = 0
         # Pendencias ANTES do primeiro filho da parte (resto de sessao
         # anterior nunca e carregado para dentro da janela).
@@ -453,6 +519,10 @@ def monta_parser():
     p.add_argument('--llm-service', default='')
     p.add_argument('--llm-username', default='')
     p.add_argument('--stop-port', type=int, required=True)
+    p.add_argument('--ensaio-spawn-min', type=int, default=None,
+                   help='dry de spawn SEM ORDENS (1..60 min): prova '
+                        'a maquina de spawn com o filho em '
+                        '--prova-sem-ordens; NAO e sessao longa')
     return p
 
 
@@ -496,6 +566,35 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
             print('decisao=abortar motivo=runner_commit_divergente',
                   file=sys.stderr)
             return 1
+        if args.ensaio_spawn_min is not None:
+            if not 1 <= args.ensaio_spawn_min <= 60:
+                print('decisao=abortar motivo=ensaio_spawn_min_invalido',
+                      file=sys.stderr)
+                return 1
+            if spawn is None:
+                spawn = spawn_padrao(
+                    runner_root=args.runner_root, commit=args.runner_commit,
+                    work_root=args.work_root, db_path=args.db_path,
+                    service=args.service, username=args.username,
+                    pin=args.pin, llm_service=args.llm_service,
+                    llm_username=args.llm_username,
+                    stop_port=args.stop_port,
+                    minutos_parte=args.ensaio_spawn_min,
+                    prova_sem_ordens=True)
+            t0 = time.monotonic()
+            agora_fn = time.time if agora is None else (lambda: agora)
+            rc, met = spawn('DRY', agora_fn()
+                            + args.ensaio_spawn_min * 60)
+            # Evidencia HONESTA: duracao real medida, NUNCA rotulada como
+            # sessao de N min; zero ordens = capacidade read-only + DB
+            # NAO criado (provado), nao apenas "DB vazio".
+            db_criado = Path(args.db_path).exists()
+            enc = _encerramento_final(spawn, args)
+            print('decisao=ensaio_spawn resultado=%d duracao_real_s=%.1f'
+                  ' db_criado=%s encerramento=%s'
+                  % (rc, time.monotonic() - t0, db_criado, enc))
+            return (0 if rc == 0 and not db_criado and enc == 'ok'
+                    else 1)
         if spawn is None:
             spawn = spawn_padrao(
                 runner_root=args.runner_root, commit=args.runner_commit,
