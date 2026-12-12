@@ -20,6 +20,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            .github/workflows/item13-isolamento-windows.yml
       - name: Prova propriedades pontuais de isolamento
         shell: pwsh
         run: |
