@@ -112,7 +112,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/launcher/win_tray.py | 144 | faltando ligacao | so outros sem-import importam: engine/launcher/__main__.py | 1 | 1 | 1 |
 | engine/ops/backup.py | 372 | ativo via script | importado por scripts/backup_restaura_ultimo.py, scripts/backup_teste_restauracao.py | 8 | 13 | 6 |
 | engine/ops/backup_drive.py | 124 | faltando ligacao | so outros sem-import importam: engine/ops/backup.py | 1 | 3 | 1 |
-| engine/ops/backup_durable.py | 397 | ativo via script | importado por scripts/item2_snapshot_offline.py, scripts/run_backup_daily.py | 6 | 6 | 0 |
+| engine/ops/backup_durable.py | 397 | ativo via script | importado por scripts/item2_snapshot_offline.py, scripts/run_backup_daily.py | 6 | 7 | 0 |
 | engine/ops/backup_espaco.py | 85 | ativo via script | importado por scripts/run_backup_daily.py | 1 | 2 | 1 |
 | engine/ops/backup_fontes.py | 203 | ativo via script | importado por scripts/run_backup.py | 1 | 4 | 1 |
 | engine/ops/backup_retention.py | 223 | ativo via script | importado por scripts/run_backup_daily.py | 3 | 6 | 1 |

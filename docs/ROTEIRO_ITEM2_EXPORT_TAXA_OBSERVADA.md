@@ -43,3 +43,51 @@ Quando houver uma entrega aprovada, registre separadamente o vínculo com o ensa
 A verificação de integridade abre apenas um temporário privado SQLite com `mode=ro&immutable=1`. A cópia entregue é somente lida. Identidade, tamanho, mtime e SHA-256 são conferidos antes e depois; o gzip é verificado por expansão. O manifesto registra `sha256_origem` (SQLite bruto), `sha256` (gzip) e `ensaio_utc` (fechamento confirmado, normalizado para UTC; não é o horário de geração). Não registre loginid nem contract_id. Antes do export pela rota offline, confirme também que o SHA-256 do SQLite expandido corresponde a `sha256_origem` e que o horário corresponde à entrega autorizada. O manifesto é publicado por último. Não consuma arquivo único, par divergente ou qualquer saída após falha/estado incerto. Não repita por cima, apague ou recupere artefatos por conta própria. O manifesto do par descreve integridade, não substitui o vínculo operacional com o ensaio. Depois de validar o par e a proveniência, execute o export descrito acima. Não divulgue o backup nem a cópia SQLite.
 
 Para checar `sha256_par`, recalcule `sha256_par(meta)` do módulo gerador a partir do manifesto JSON carregado e compare com o campo gravado. Esse SHA-256 é do JSON canônico colocado em UTF-8 (chaves ordenadas, sem espaços, ASCII escapado), excluído o próprio campo `sha256_par`. O JSON inclui `sha256` do gzip: é preciso conferir os dois hashes. Isso vincula o manifesto lógico e o gzip sem tentar hashear um campo que conteria o próprio hash. Não é assinatura nem prova do ensaio.
+
+## Automacao pos-ensaio no PowerShell
+
+O script `scripts/item2_pos_ensaio.ps1` nao inicia nem para motor, nao usa
+credenciais, nao abre o journal original em SQLite e nao publica no Quadro.
+Use somente depois da longa autorizada, com a arvore de ferramentas revisada
+e o runtime portatil dentro da pasta unica. O checkout no Actions usa somente
+fixture sintetica; sucesso no Actions nao prova fechamento ou taxa no PC.
+
+O operador prepara `item2-fechamento.json` no `work-root` **exclusivo do
+ensaio**, depois de conferir localmente o fechamento gracioso de todos os
+escritores, zero pendencias, a conta virtual DEMO da propria longa e a
+independencia da instalacao. Ausencia de sidecars sozinha nao comprova isso.
+Nao crie o registro se houver duvida. Campos, sem IDs ou credenciais:
+
+- `schema` (1), `exit_code` (0), `filhos_ativos`, `outros_escritores` e
+  `intents_pendentes` (todos 0), `demonstrado_demo` (true).
+- `build` (commit de 40 hex), `pacote_sha256` (64 hex), `db_rel` (caminho
+  relativo do `omni.db` realmente usado pelo launcher dentro do work-root),
+  `journal_sha256` (SHA-256 binario de 64 hex desse journal ja fechado).
+- `fechamento_epoch` (segundos UTC do fechamento real), `ultima_linha`
+  (linha final `decisao=concluida partes=A,B resumo_sha256=... encerramento=ok`
+  do orquestrador). Preserve `checkpoint-A.json`, `checkpoint-B.json` e
+  `resumo-longa.json` no mesmo work-root. Nao substitua esses arquivos por
+  copias de outro ensaio. O script verifica formato e coerencia, mas nao
+  atesta a origem nem o isolamento em lugar do operador.
+
+Em Windows PowerShell, com `$pastaOmni`, `$workRel`, `$repoRel` e
+`$fechamentoComFuso` previamente conferidos (caminhos relativos ao root,
+exceto a propria pasta; horario ISO 8601 real, com segundos e fuso):
+
+```powershell
+& (Join-Path $pastaOmni "$repoRel\scripts\item2_pos_ensaio.ps1") `
+  -PastaOmni $pastaOmni -Ensaio $workRel `
+  -PythonRel 'runtime-win\python\python.exe' -RepoRel $repoRel `
+  -Fechamento $fechamentoComFuso
+```
+
+O diretorio `item2` nao deve existir no inicio. O script nao sobrescreve
+uma tentativa anterior. Se nao for seguro criar o diretorio, apenas informa
+`item 2 pendente`; se ja criou seu diretorio exclusivo, registra cada etapa
+em `item2/evidencia/gates.json` (UTC, resultado e hashes disponiveis).
+Use as evidencias apenas se a ultima etapa for `export` com `ok=true` e o
+processo sair com 0. Revise em texto os agregados e os manifestos antes de
+anexar ao Quadro. Nao publique a copia, o gzip, o banco, o atestado do
+operador ou logs brutos. A limpeza de arquivos de staging fica com o operador
+apos a revisao e somente onde houver autorizacao expressa; o script nao
+remove artefatos de uma tentativa, nem toca a base instalada ou sidecars.

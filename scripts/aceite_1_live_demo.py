@@ -13505,6 +13505,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         # fallback para leitura por borda no painel.
         _candle_fallback_bordas = set()
         orders_sent = 0
+        _run_contract_ids = set()
         # v22x36zj: total de compras do run (perfil paralelo compra
         # em toda borda; no serial equivale a orders_sent final).
         _compras_borda = 0
@@ -14574,6 +14575,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             orders_sent = 1
                             raw = await session._await_incoming_message(timeout_s=RECEIPT_TIMEOUT_S)
                         receipt = kernel.record_buy_receipt(raw)
+                        if _demo96_paralelo and kernel.contract_id is not None:
+                            _run_contract_ids.add(kernel.contract_id)
                         if _side_receipt_enabled(args) and symbol.startswith('frx'):
                             observe_demo_side(True, session_guard, ref,
                                 capture_forex_demo_buy_copy, conn=conn,
@@ -14754,6 +14757,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     _adop = kernel.adopt_reconciled(
                                         contract_id=_ach['contract_id'],
                                         buy_price=_ach['buy_price'])
+                                    if _demo96_paralelo and kernel.contract_id is not None:
+                                        _run_contract_ids.add(kernel.contract_id)
                                     log_cycle(
                                         symbol=symbol, direction=direction,
                                         **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
@@ -18217,9 +18222,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # SUCESSO tambem leva o feed_diag (reconnect_attempts,
             # last_frames, close_code/pong, resubscribe, gaps, dups) —
             # na (a) v22m2f4 esses campos so saiam no caminho de falha.
-            return _emit('stopped_by_owner', orders_sent=orders_sent,
-                         feed_diag=pump_state['diag'],
-                         startup_drain=drain_report)
+            return _emit('stopped_by_owner',
+                          orders_sent=len(_run_contract_ids) if _demo96_paralelo else orders_sent,
+                          feed_diag=pump_state['diag'],
+                          startup_drain=drain_report)
         if outcome == 'dry_dispatch_validated':
             # t1c: dry NUNCA tem ordem (orders_sent=0 estrutural).
             return _emit('dry_dispatch_validated', orders_sent=0,
