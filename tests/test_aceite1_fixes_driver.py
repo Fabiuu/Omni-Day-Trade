@@ -2972,16 +2972,27 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
 
     _principal = None
     relogio_avancou = asyncio.Event()
+    pedidos_de_avanco = asyncio.Queue()
 
-    async def fake_sleep(d):
-        # So a task do runner avanca o tempo. Um poll de settlement
-        # concorrente espera seu prazo nesse mesmo relogio, sem somar
-        # um segundo intervalo durante a espera da task principal.
-        if asyncio.current_task() is _principal:
-            clock['t'] += max(d, 0.001)
+    async def conduzir_relogio_do_cenario():
+        # O teste tem um unico escritor explicito. O relogio nao anda
+        # por passagem de tempo do host, tick, I/O, ou poll concorrente.
+        while True:
+            duracao, concluido = await pedidos_de_avanco.get()
+            if concluido.cancelled():
+                continue
+            clock['t'] += duracao
             _aplicar_instantes()
             relogio_avancou.set()
-            await asyncio.sleep(0)
+            concluido.set_result(None)
+
+    async def fake_sleep(d):
+        if asyncio.current_task() is _principal:
+            # O runner pede uma etapa do roteiro e espera a permissão
+            # do condutor; o sleep nao escreve no relogio.
+            concluido = asyncio.get_running_loop().create_future()
+            pedidos_de_avanco.put_nowait((max(d, 0.001), concluido))
+            await concluido
         elif d == 1:
             # O poll da sentinela apenas cede a vez, como antes.
             await asyncio.sleep(0)
@@ -3036,7 +3047,8 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
               + (['--max-minutes', _max_min] if _max_min is not None else [])
               + _argv_extra)
     _assert_mesmo_relogio(_readonly_mod, kwargs, _mono_fake)
-    tasks = [asyncio.ensure_future(selective()), asyncio.ensure_future(broker())]
+    tasks = [asyncio.create_task(conduzir_relogio_do_cenario()),
+             asyncio.ensure_future(selective()), asyncio.ensure_future(broker())]
     if stop_file_after_buy:
         # v22x36zj: STOP do dono DEPOIS da 1a compra (settlement em
         # voo) - o runner nao pode comprar de novo nem travar.
@@ -3097,6 +3109,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         stop_flag['stop'] = True
         for t in tasks:
             t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
     return code, buy_at, json.loads(capsys.readouterr().out)
 
 
