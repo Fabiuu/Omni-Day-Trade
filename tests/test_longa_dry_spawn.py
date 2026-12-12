@@ -333,10 +333,12 @@ def test_trava_real_primeiro_passo_do_orquestrador(tmp_path, capsys):
     err = capsys.readouterr().err
     assert rc == 1
     assert 'decisao=abortar motivo=real_recusado' in err.splitlines()
-    # aceite do dry (ordem do dono): a linha fica GRAVADA no spawn log
-    log = tmp_path / 'ensaio-spawn.log'
-    assert ('decisao=abortar motivo=real_recusado'
-            in log.read_text(encoding='utf-8').splitlines())
+    # aceite do dry (ordem do dono): a linha fica GRAVADA no spawn log,
+    # com o sha do pacote na 1a linha amarrando prova e build
+    linhas = (tmp_path / 'ensaio-spawn.log').read_text(
+        encoding='utf-8').splitlines()
+    assert linhas[0] == 'pacote_sha256=' + 'e' * 64
+    assert 'decisao=abortar motivo=real_recusado' in linhas
 
 
 def test_mem_cpu_windows_resolve_prefixo_k32(tmp_path):
@@ -470,3 +472,35 @@ def test_log_resumido_gravado_mesmo_em_aborto_do_pai(tmp_path):
             log_categorias=log)('DRY', 5000.0 + 300)
     assert ('decisao=abortar motivo=real_recusado'
             in log.read_text().splitlines())
+
+
+def test_filtro_aceita_pacote_sha256_hex64():
+    grava = roteiro._linha_permitida
+    assert grava('pacote_sha256=' + 'f' * 64)
+    assert not grava('pacote_sha256=curto')
+    assert not grava('pacote_sha256=' + 'f' * 63)
+    assert not grava('pacote_sha256=' + 'F' * 64)  # so hex minusculo
+
+
+def test_log_do_dry_amarrado_ao_pacote(tmp_path):
+    # Dica do dono: o sha do pacote vai para a 1a linha do MESMO log do
+    # spawn, amarrando prova e build — no caminho feliz e em aborto do pai.
+    agora, dormir = _relogio(5000.0)
+
+    def popen(cmd, cwd=None, **_saida):
+        return _FilhoLinha('prova_sem_ordens=virtual ordens=0 propostas=0',
+                           rc_final=0)
+
+    log = tmp_path / 'ensaio-spawn.log'
+    rc, met = roteiro.spawn_padrao(
+        runner_root='.', commit='c' * 40, work_root=str(tmp_path),
+        db_path=str(tmp_path / 'db.sqlite'), service='s', username='u',
+        pin='VRTC1', llm_service='l', llm_username='lu', stop_port=49999,
+        agora=agora, dormir=dormir, popen=popen,
+        minutos_parte=5, prova_sem_ordens=True,
+        log_categorias=log,
+        log_prefixo='pacote_sha256=' + 'a' * 64)('DRY', 5000.0 + 300)
+    assert rc == 0
+    linhas = log.read_text().splitlines()
+    assert linhas[0] == 'pacote_sha256=' + 'a' * 64
+    assert 'prova_sem_ordens=virtual ordens=0 propostas=0' in linhas
