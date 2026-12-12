@@ -61,11 +61,18 @@ def gera_manifesto(estagio: Path, commit: str) -> int:
 
 
 def confere_com_launcher(estagio: Path, commit: str) -> bool:
-    """Roda o _confere_manifesto do launcher DA ARVORE EMPACOTADA (fail-closed)."""
+    """Roda o _confere_manifesto do launcher DA ARVORE EMPACOTADA (fail-closed).
+    exec_module em processo NUNCA grava bytecode (revisao da Muse: um
+    __pycache__ no estagio ia para o tar fora do MANIFEST)."""
     launcher = estagio / 'scripts' / 'launcher_demo_continuo.py'
     spec = importlib.util.spec_from_file_location('launcher_pkg', launcher)
     mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    antes = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec.loader.exec_module(mod)
+    finally:
+        sys.dont_write_bytecode = antes
     return bool(mod._confere_manifesto(estagio, commit))
 
 
@@ -132,28 +139,65 @@ def epoch_do_commit(repo: Path, sha: str) -> int:
         capture_output=True, text=True, check=True).stdout.strip())
 
 
+def epoch_do_pacote(repo: Path, sha: str, env=None) -> int:
+    """Contrato SOURCE_DATE_EPOCH (revisao da Muse): se a env esta
+    definida, ela manda (epoch explicito); senao, o epoch do commit.
+    NUNCA a data da maquina. Valor invalido = falha (int())."""
+    if env is None:
+        env = os.environ
+    sde = str(env.get('SOURCE_DATE_EPOCH') or '').strip()
+    if sde:
+        return int(sde)
+    return epoch_do_commit(repo, sha)
+
+
 def _info_deterministico(epoch: int):
-    """Normaliza o TarInfo: uid/gid 0, uname/gname vazios, mtime fixo.
-    Sem isso o tar carrega dados da maquina do build."""
+    """Normaliza o TarInfo (revisao da Muse): uid/gid 0, uname/gname
+    vazios, mtime fixo e MODO EXPLICITO - 0755 para dir/executavel,
+    0644 para os demais (preserva a executabilidade; sem isso o tar
+    herda 0664/0775 da maquina do build)."""
     def filtro(info: tarfile.TarInfo) -> tarfile.TarInfo:
         info.uid = 0
         info.gid = 0
         info.uname = ''
         info.gname = ''
         info.mtime = epoch
+        if info.isdir() or (info.mode & 0o111):
+            info.mode = 0o755
+        else:
+            info.mode = 0o644
         return info
     return filtro
+
+
+def _membros_ordenados(estagio: Path, nome: str):
+    """(caminho, arcname) em ORDEM LEXICOGRAFICA pelo caminho completo
+    (revisao da Muse: o tf.add recursivo ordena por NIVEL, o que nao e
+    a ordem do caminho completo). Sem recursao implicita e SEM caches
+    (revisao da Muse: nenhum __pycache__/.pyc entra no tar - o tar tem
+    que bater com o MANIFEST, que tambem os exclui)."""
+    yield estagio, nome
+    todos = sorted(estagio.rglob('*'),
+                   key=lambda p: p.relative_to(estagio).as_posix())
+    for p in todos:
+        rel = p.relative_to(estagio).as_posix()
+        partes = rel.split('/')
+        if set(partes).intersection(CACHES) or p.suffix == '.pyc':
+            continue
+        yield p, nome + '/' + rel
 
 
 def tar_gz_deterministico(estagio: Path, nome: str, out: Path,
                           epoch: int) -> None:
     """tar.gz BYTE-REPRODUTIVEL (ordem do dono): mesma entrada -> mesmo
-    sha256 em qualquer build. Gzip com mtime=0 (sem timestamp no header)
-    e membros normalizados (ordem de arquivos ja e deterministica no
-    tarfile.add, que ordena os diretorios)."""
+    sha256 em qualquer build. Gzip com mtime=0 (sem timestamp no
+    header), membros adicionados JA ORDENADOS pelo caminho completo e
+    normalizados (modo, dono, mtime)."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode='w') as tf:
-        tf.add(estagio, arcname=nome, filter=_info_deterministico(epoch))
+        for caminho, arco in _membros_ordenados(estagio, nome):
+            tf.add(caminho, arcname=arco, recursive=False,
+                   filter=_info_deterministico(epoch))
     out.write_bytes(gzip.compress(buf.getvalue(), compresslevel=9,
                                   mtime=0))
 
@@ -184,7 +228,7 @@ def empacota(repo: Path, sha: str, out: Path) -> tuple:
         if not confere_com_launcher(estagio, sha):
             raise SystemExit('checker do launcher REPROVOU o pacote - NAO entregar')
         tar_gz_deterministico(estagio, nome, out,
-                              epoch_do_commit(repo, sha))
+                              epoch_do_pacote(repo, sha))
     return n, hashlib.sha256(out.read_bytes()).hexdigest()
 
 
