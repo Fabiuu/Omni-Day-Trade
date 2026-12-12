@@ -1,12 +1,10 @@
 """Janela absoluta do spawn, delta de reconexoes e coleta Windows real."""
 import json
-import os
 import sqlite3
 from ctypes import wintypes
 import ctypes
 from pathlib import Path
 
-import pytest
 
 from scripts.evidencia_harness import longa_demo_windows as roteiro
 
