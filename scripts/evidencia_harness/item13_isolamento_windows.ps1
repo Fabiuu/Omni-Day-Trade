@@ -1,4 +1,4 @@
-# Preparação de isolamento, NÃO é sonda de latência ou aceite no PC.
+# Preparacao de isolamento, NAO e sonda de latencia ou aceite no PC.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Python,
@@ -52,7 +52,7 @@ else:
         readonly = True
     else:
         readonly = False
-    # Demonstra a lacuna da técnica: leitura além do diretório mapeado.
+    # Demonstra a lacuna da tecnica: leitura alem do diretorio mapeado.
     external_read = bool(pathlib.Path(sys.argv[4]).read_text(encoding='utf-8').strip())
     pathlib.Path(sys.argv[5]).write_text('ok', encoding='utf-8')
     allowed = {'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'PATH', '__COMPAT_LAYER'}
@@ -65,7 +65,7 @@ else:
                       'python_version': platform.python_version()}))
 '@ | Set-Content -LiteralPath $probe -Encoding utf8NoBOM
 
-    # Controle negativo de escopo: filho com outra imagem executável.
+    # Controle negativo de escopo: filho com outra imagem executavel.
     $otherExe = Join-Path $PSHOME 'pwsh.exe'
     $otherProbe = Join-Path $root 'child-probe.ps1'
     @'
