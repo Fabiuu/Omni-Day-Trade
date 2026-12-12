@@ -153,3 +153,25 @@ async def test_t3_erro_pre_send_diferente_nao_resolve_no_buy(tmp_path, monkeypat
 
 if __name__ == '__main__':
     asyncio.run(test_t1_dispatch_tardio_resolve_no_buy_sem_halt(None))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('idade_ms', [1999, 2000], ids=['fresco', 'expirado'])
+async def test_ttl_respeita_clock_injetado_sem_tolerancia_extra(tmp_path, idade_ms):
+    con, ctx, binding, ref, ws, boundary, args, kernel = await _harness(
+        tmp_path, NOW + idade_ms)
+    try:
+        assert binding.created_ms == NOW
+        if idade_ms == 1999:
+            resultado = await kernel.dispatch_once()
+            assert resultado['status'] == 'written_unknown_awaiting_receipt'
+            assert _intent_row(con, binding) == ('unknown', None, None)
+            assert len(frames(ws)) == 1
+        else:
+            with pytest.raises(ValueError, match='unknown_requires_fresh_exact_intent'):
+                await kernel.dispatch_once()
+            assert _intent_row(con, binding) == ('resolved_no_buy', None, None)
+            assert kernel.dispatch_state == 'refused_pre_send'
+            assert ws.transport.sent == []
+    finally:
+        con.close()
