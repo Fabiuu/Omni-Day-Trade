@@ -15,6 +15,7 @@ username) (WinVaultKeyring / Credential Manager do usuario), nunca por
 arquivo, env ou log.
 """
 import argparse
+import sys
 from pathlib import Path
 
 from engine.ops import real_config
@@ -78,6 +79,10 @@ def monta_parser():
     p.add_argument('--max-minutes', type=int, required=True)
     p.add_argument('--stop-port', type=int, required=True)
     p.add_argument('--symbols', default=None)
+    p.add_argument('--prova-sem-ordens', action='store_true',
+                   help='prova read-only (API + OTP + socket DEMO, '
+                        'can_buy=false) e sai; NUNCA chama o runner '
+                        'de ordens')
     return p
 
 
@@ -110,20 +115,99 @@ def _run_padrao(cmd, work_root):
         sleep=asyncio.sleep, argv=cmd, market_probe=_market_hours_probe))
 
 
-def main(argv=None, *, run_func=None):
-    """Sobe a longa DEMO-only. Ordem das travas (todas fail-closed, antes
-    de qualquer sessao/ordem): REAL ativo no work_root -> runner_commit ->
+def _verifica_padrao(session):
+    from scripts.evidencia_harness.segmento_demo_windows import (
+        verifica_demo_virtual)
+    return verifica_demo_virtual(session)
+
+
+class OrdemEmProva(RuntimeError):
+    """Um metodo com cara de ordem foi chamado em modo prova."""
+
+
+class _GuardaSemOrdens:
+    """Envelope read-only da prova: connect/close passam; qualquer
+    metodo com 'buy', 'order' ou 'propos' no nome CONTA e falha."""
+    _ORDEM = ('buy', 'order')
+    _PROPOSTA = ('propos',)
+
+    def __init__(self, inner):
+        object.__setattr__(self, '_inner', inner)
+        object.__setattr__(self, 'ordens', 0)
+        object.__setattr__(self, 'propostas', 0)
+
+    def __getattr__(self, nome):
+        alvo = getattr(object.__getattribute__(self, '_inner'), nome)
+        baixo = nome.lower()
+        if any(t in baixo for t in self._ORDEM + self._PROPOSTA):
+            def bloqueado(*a, **kw):
+                campo = ('propostas'
+                         if any(t in baixo for t in self._PROPOSTA)
+                         else 'ordens')
+                object.__setattr__(
+                    self, campo, object.__getattribute__(self, campo) + 1)
+                raise OrdemEmProva('ordem_em_prova')
+            return bloqueado
+        return alvo
+
+
+def _prova_sem_ordens(args, verifica, session_cls=None):
+    """Prova read-only da entrada: MESMAS travas de init da longa (ja
+    aplicadas pelo main) + sessao DEMO-only verificada (API + OTP +
+    socket DEMO, can_buy=false). Sai SEM chamar o runner de ordens e SEM
+    criar DB. Retorna 0 ou categoria curta."""
+    import asyncio
+    from scripts.evidencia_harness.segmento_demo_windows import (
+        ContaNaoVirtual)
+    if verifica is None:
+        verifica = _verifica_padrao
+    session = session_factory_demo_only(args, session_cls=session_cls)
+    guarda = _GuardaSemOrdens(session)
+    try:
+        asyncio.run(verifica(guarda))
+    except ContaNaoVirtual:
+        print('decisao=abortar motivo=nao_virtual', file=sys.stderr)
+        return 'nao_virtual'
+    except OrdemEmProva:
+        print('prova_sem_ordens ordens=%d propostas=%d'
+              % (guarda.ordens, guarda.propostas))
+        return 'ordem_em_prova'
+    except Exception:
+        # Sem classificacao conclusiva = abortar; NUNCA inferir tipo por
+        # mensagem do provedor.
+        print('decisao=abortar motivo=nao_confirmado', file=sys.stderr)
+        return 'nao_confirmado'
+    # Assert explicito: ZERO ordens e ZERO propostas no modo prova -
+    # FALHA real (nunca so print), mesmo se o verificador suprimiu a
+    # excecao da guarda durante a verificacao.
+    print('prova_sem_ordens=virtual ordens=%d propostas=%d'
+          % (guarda.ordens, guarda.propostas))
+    if guarda.ordens != 0 or guarda.propostas != 0:
+        return 'ordem_em_prova'
+    return 0
+
+
+def main(argv=None, *, run_func=None, verifica=None, session_cls=None):
+    """Sobe a longa DEMO-only (ou a prova read-only, com
+    --prova-sem-ordens). Ordem das travas (todas fail-closed, antes de
+    qualquer sessao/ordem): REAL ativo no work_root -> runner_commit ->
     porta de parada livre."""
     from scripts.launcher_demo_continuo import (
         _porta_livre, argv_runner, confere_runner_commit)
     args = monta_parser().parse_args(argv)
     cfg = _cfg_perfil(args)
     if real_config.ativo_e_valido(real_config.carregar(args.work_root)):
+        print('decisao=abortar motivo=real_recusado', file=sys.stderr)
         return 'real_recusado'
     if not confere_runner_commit(cfg):
+        print('decisao=abortar motivo=runner_commit_divergente',
+              file=sys.stderr)
         return 'runner_commit_divergente'
     if not _porta_livre(args.stop_port):
+        print('decisao=abortar motivo=stop_port_ocupada', file=sys.stderr)
         return 'stop_port_ocupada'
+    if getattr(args, 'prova_sem_ordens', False):
+        return _prova_sem_ordens(args, verifica, session_cls=session_cls)
     cmd = argv_runner(cfg)[5:]
     if args.symbols:
         cmd = cmd + ['--symbols', args.symbols]
