@@ -107,7 +107,11 @@ param(
   # pacote 5: work_root canonico (o MESMO --work-root do launcher) para o
   # desligamento do REAL no boot. Vazio = usa ODT_WORK_ROOT do ambiente; sem
   # nenhum dos dois o real_config recusa (RaizRealAusente) e o boot aborta.
-  [string]$WorkRoot = ''
+  [string]$WorkRoot = '',
+  # Item 267 (ordem do dono): porta do stop-server do painel. -1 (padrao)
+  # = porta LIVRE escolhida em runtime (nunca 8137 fixa, que conflita
+  # com a producao instalada); 0 = sem stop-server; >0 = porta fixa.
+  [int]$StopServerPorta = -1
 )
 $ErrorActionPreference = 'Stop'
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
@@ -412,6 +416,15 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
     return 1
   }
   Log 'REAL boot: desativar_ao_reiniciar ok (REAL inicia DESLIGADO)'
+  # Item 267 (ordem do dono 00:04): o HALT_SISTEMA da falha fechada do
+  # stop-server vai TAMBEM para o work root PERSISTENTE (o mesmo que o
+  # painel le). Ele NAO barra o start e so se limpa no PROXIMO start com
+  # porta confirmada (guarda no bind, abaixo): nunca some sozinho antes,
+  # nunca fica travado para sempre.
+  $haltPersistente = $null
+  if (-not [string]::IsNullOrEmpty($realRoot)) {
+    $haltPersistente = Join-Path $realRoot 'HALT_SISTEMA'
+  }
   $trial = New-TrialDir $Cfg.OutDir
   # Semente OPCIONAL do cache do estudo base M15 (Cfg.SeedBaseStudyDir,
   # dry 3): copia para <work>\base-study ANTES de lancar o runner, sem
@@ -466,15 +479,92 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
   # pythonw filho nosso - encerrado no finally desta funcao (so o PID
   # que este supervisor abriu; nunca mata processo alheio).
   $stopSrvProc = $null
-  $stopSrvPort = 8137
-  if ($null -ne $Cfg.StopServerPorta) { $stopSrvPort = [int]$Cfg.StopServerPorta }
-  if ($stopSrvPort -gt 0) {
+  # Item 267 (ordem do dono): porta NUNCA fixa por padrao. Parametro
+  # StopServerPorta no cfg manda; ausente = porta LIVRE escolhida em
+  # runtime (registrada no diag); 0 = sem stop-server (a parada do
+  # ensaio ja e por arquivo HALT_SISTEMA). CORRIDA coberta: porta livre
+  # escolhida e ocupada antes do bind = NOVA tentativa com outra porta
+  # (ate 3, registrada no diag), NUNCA caindo em 8137; esgotadas, FALHA
+  # FECHADA: erro claro no diag e no painel (SUPERVISOR_ALERTA + HALT
+  # persistente), o ensaio NUNCA sobe sem stop-server, SEM filho vivo e
+  # SEM ordem enviada (return antes do loop do runner). 0 = sem
+  # stop-server por escolha EXPRESSA do operador, com AVISO no diag.
+  $portaFixa = ($null -ne $Cfg.StopServerPorta)
+  $stopSrvPort = 0
+  if ($portaFixa) { $stopSrvPort = [int]$Cfg.StopServerPorta }
+  $tentativaPorta = 0
+  while ($true) {
+    if (-not $portaFixa) {
+      $tentativaPorta += 1
+      if ($tentativaPorta -gt 3) {
+        Write-SupervisorAlert $trial ('stop server do painel: 3 tentativas de porta livre sem bind confirmado; FALHA FECHADA - o ensaio NUNCA sobe sem stop-server (item 267, ordem do dono)')
+        if ($haltPersistente) {
+          (@{ts=(Get-Date -Format o);motivo='stop_server_sem_porta';origem='supervisor_producao';codigo='stop_server_sem_porta'} | ConvertTo-Json -Compress) | Set-Content -Encoding UTF8 $haltPersistente
+        }
+        return 1
+      }
+      $ouvinteLivre = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0)
+      $ouvinteLivre.Start()
+      $stopSrvPort = $ouvinteLivre.LocalEndpoint.Port
+      $ouvinteLivre.Stop()
+      Log ("stop server do painel: porta LIVRE escolhida em runtime: {0} (tentativa {1})" -f $stopSrvPort, $tentativaPorta)
+    }
+    if ($stopSrvPort -le 0) {
+      Log 'stop server do painel: AVISO - StopServerPorta=0 (escolha EXPRESSA do operador): o ensaio sobe SEM stop-server; a parada fica so por STOP/STOP_DONO/HALT_SISTEMA (item 267)'
+      break
+    }
     $stopSrvArgv = @('-m', 'engine.application.forex_demo_stop_server',
                      '--work-root', $trial.WorkRoot,
                      '--port', [string]$stopSrvPort)
     $stopSrvErr = Join-Path $trial.TrialDir 'stop-server.err.log'
     $stopSrvProc = Start-RunnerProc $Cfg.Pythonw (($stopSrvArgv | ForEach-Object { Quote-Arg $_ }) -join ' ') $Cfg.RepoDir $stopSrvErr
     Log ("stop server do painel: pid {0} porta {1} work_root={2}" -f $stopSrvProc.Id, $stopSrvPort, $trial.WorkRoot)
+    # confirma o bind: o DONO da escuta tem que ser o nosso pid
+    Start-Sleep -Milliseconds 800
+    $donoBind = $null
+    try {
+      $donoBind = (Get-NetTCPConnection -LocalPort $stopSrvPort -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess
+    } catch { $donoBind = $null }
+    if (-not $stopSrvProc.HasExited -and [string]$donoBind -eq [string]$stopSrvProc.Id) {
+      # bind confirmado no nosso pid: so AGORA (proximo start com porta
+      # confirmada) o HALT persistente da falha fechada anterior sai -
+      # e so o NOSSO (origem+codigo), nunca o de outro incidente.
+      if ($haltPersistente -and (Test-Path $haltPersistente)) {
+        try { $haltAntigo = Get-Content -Raw -Encoding UTF8 $haltPersistente | ConvertFrom-Json } catch { $haltAntigo = $null }
+        if ($null -ne $haltAntigo -and $haltAntigo.origem -eq 'supervisor_producao' -and $haltAntigo.codigo -eq 'stop_server_sem_porta') {
+          Remove-Item $haltPersistente -Force
+          Log ("stop server do painel: HALT_SISTEMA persistente (stop_server_sem_porta) LIMPO no start com porta confirmada {0}" -f $stopSrvPort)
+        }
+      }
+      break
+    }
+    Log ("stop server do painel: bind NAO confirmado na porta {0} (dono={1}, nosso pid vivo={2}); tentativa descartada" -f $stopSrvPort, $donoBind, (-not $stopSrvProc.HasExited))
+    if (-not $stopSrvProc.HasExited) {
+      # filho NOSSO que nao confirmou bind: encerrado pelo PROPRIO pid
+      # (nunca processo alheio) - a falha fechada sai SEM filho vivo
+      Stop-Process -Id $stopSrvProc.Id -Force -ErrorAction SilentlyContinue
+      Log ("stop server do painel: filho sem bind (pid {0}) encerrado pelo proprio pid" -f $stopSrvProc.Id)
+      # ordem do dono 00:13: espera o PID SUMIR de fato (timeout curto)
+      # antes de tentar outra porta - sem briga por porta, sem zumbi.
+      # Nao sumiu: aborta com diag, SEM spawnar outro filho.
+      Wait-Process -Id $stopSrvProc.Id -Timeout 5 -ErrorAction SilentlyContinue
+      if (Get-Process -Id $stopSrvProc.Id -ErrorAction SilentlyContinue) {
+        Write-SupervisorAlert $trial ('stop server do painel: filho (pid ' + $stopSrvProc.Id + ', porta ' + $stopSrvPort + ') NAO sumiu em 5s apos o kill (esperou 5s); FALHA FECHADA - abortado SEM spawnar outro filho (item 267, ordem do dono)')
+        if ($haltPersistente) {
+          (@{ts=(Get-Date -Format o);motivo='stop_server_sem_porta';origem='supervisor_producao';codigo='stop_server_sem_porta'} | ConvertTo-Json -Compress) | Set-Content -Encoding UTF8 $haltPersistente
+        }
+        return 1
+      }
+      Log ("stop server do painel: pid {0} confirmado morto; proxima tentativa de porta liberada" -f $stopSrvProc.Id)
+    }
+    $stopSrvProc = $null
+    if ($portaFixa) {
+      Write-SupervisorAlert $trial ('stop server do painel: porta fixa do operador (' + $stopSrvPort + ') indisponivel; FALHA FECHADA - o ensaio NUNCA sobe sem stop-server (item 267, ordem do dono)')
+      if ($haltPersistente) {
+        (@{ts=(Get-Date -Format o);motivo='stop_server_sem_porta';origem='supervisor_producao';codigo='stop_server_sem_porta'} | ConvertTo-Json -Compress) | Set-Content -Encoding UTF8 $haltPersistente
+      }
+      return 1
+    }
   }
   try {
   while ($true) {
@@ -715,6 +805,18 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
       # (SEM Stop-Process em nenhuma forma, ordem 21:32): o servidor
       # derruba o proprio serve_forever e o processo sai. Falha do
       # endpoint ou timeout => alerta e deixa VIVO (nunca mata).
+      # Item 267 (ordem do dono): shutdown SO se o servidor for o NOSSO
+      # pid, vivo, e o dono da escuta na porta — nunca derrubar processo
+      # alheio (ex.: a producao instalada na mesma maquina).
+      $donoPorta = $null
+      try {
+        $donoPorta = (Get-NetTCPConnection -LocalPort $stopSrvPort -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1).OwningProcess
+      } catch { $donoPorta = $null }
+      if ($stopSrvProc.HasExited) {
+        Log ('stop server: pid ' + $stopSrvProc.Id + ' ja encerrado; NENHUM shutdown enviado (item 267)')
+      } elseif ([string]$donoPorta -ne [string]$stopSrvProc.Id) {
+        Log ('stop server: porta ' + $stopSrvPort + ' em escuta por pid ' + $donoPorta + ' (nao e o nosso pid ' + $stopSrvProc.Id + '); NENHUM shutdown enviado (item 267, ordem do dono)')
+      } else {
       try {
         Invoke-RestMethod -Method Post -Uri ('http://127.0.0.1:' + $stopSrvPort + '/forex/demo/shutdown') -TimeoutSec 5 | Out-Null
         if ($stopSrvProc.WaitForExit(10000)) {
@@ -724,6 +826,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
         }
       } catch {
         Log ('stop server: endpoint de shutdown falhou (' + $_.Exception.Message + '); processo ' + $stopSrvProc.Id + ' deixado VIVO (sem Stop-Process, ordem 21:32)')
+      }
       }
     }
   }
@@ -744,11 +847,12 @@ if ($MyInvocation.InvocationName -ne '.') {
     StopGraceSeconds = $StopGraceSeconds;
     OnBeforeRelaunch = $OnBeforeRelaunch; OnAttemptEnd = $OnAttemptEnd;
     OnAttemptRunning = $OnAttemptRunning;
-    StopServerPorta = 8137;
     MaxRelaunchesGlobal = $MaxRelaunchesGlobal;
     MaxRelaunchesPerWindow = $MaxRelaunchesPerWindow;
     RelaunchWindowSeconds = $RelaunchWindowSeconds;
     RunnerExtraArgs = $RunnerExtraArgs }
+  # Item 267 (ordem do dono): porta so quando informada (-1 = porta livre em runtime)
+  if ($StopServerPorta -ge 0) { $cfg['StopServerPorta'] = $StopServerPorta }
   $rc = Invoke-SupervisorProducao $cfg
   $pinPlain = $null
   exit $rc
