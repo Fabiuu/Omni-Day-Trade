@@ -121,7 +121,7 @@ jobs:
               print(f'{n:5d}  {arq}')
           raise SystemExit(1 if (falhas or erros) else 0)
           PY
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: suite-completa-shard-${{ matrix.shard }}
@@ -201,7 +201,7 @@ jobs:
               sys.exit(1)
           print('B=0: suite verde')
           PY
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: suite-completa-junit
