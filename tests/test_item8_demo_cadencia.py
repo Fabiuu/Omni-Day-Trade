@@ -326,9 +326,17 @@ async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
     recusa = recusas[0]
     assert recusa['symbol'] == alvo, diag
     assert not any(k.lower().replace('_', '') in ('contractid', 'loginid') for k in recusa), diag
-    primeiro_ciclo, = {r['cycle_id'] for r in logs if r.get('symbol') == alvo
-                        and r.get('gate_reason') == 'collect_window'
-                        and float(r['cycle_id'].rsplit(':', 1)[-1]) == e}
+    idx_recusa = logs.index(recusa)
+    coletas_alvo = [(i, r) for i, r in enumerate(logs)
+                    if r.get('symbol') == alvo and r.get('gate_reason') == 'collect_window']
+    indice_coleta, coleta = max(((i, r) for i, r in coletas_alvo if i < idx_recusa),
+                              key=lambda item: item[0], default=(-1, {}))
+    assert indice_coleta >= 0, diag
+    primeiro_ciclo = coleta['cycle_id']
+    assert float(primeiro_ciclo.rsplit(':', 1)[-1]) == e, diag
+    assert coleta['ts_epoch'] <= recusa['ts_epoch'] <= e + 5, diag
+    assert any(i > idx_recusa and float(r['cycle_id'].rsplit(':', 1)[-1]) == proxima
+               for i, r in coletas_alvo), diag
     if not par_unico:
         assert recusa['approved'] is False and recusa['cycle_id'] == primeiro_ciclo, diag
 
