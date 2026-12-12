@@ -1,16 +1,22 @@
 """Roteiro Windows da DEMO longa portatil (decisao registrada do dono):
 duas partes de 210 min na grade M15, em cadeia (B comeca onde A termina),
-checkpoint hash-encadeado por parte e RESUMO UNICO por parte (trades,
-acertos, RAM/CPU pico, reconexoes) em resumo-longa.json sob o work_root.
+checkpoint hash-encadeado (o de B so roda depois de validar os bytes/hash
+de A) e RESUMO UNICO por parte (trades, acertos, RAM/CPU pico, reconexoes)
+em resumo-longa.json sob o work_root, tudo em DELTA por parte.
 
 Sem BUY fora da entrada DEMO-only: o spawn concreto chama
-scripts/longa_demo_portatil.py (que recusa REAL na inicializacao); este
-roteiro orquestra janela, mercado aberto, checkpoint, resumo e aborto
-fail-closed. A janela inteira (420 min) precisa cair em mercado forex
-aberto (mesma regra GMT do ranking: seg-qui integral, sexta ate 20:55,
-sab/dom e feriados fechados); NUNCA se troca M15 forex por sintetico.
+scripts/longa_demo_portatil.py (que recusa REAL na inicializacao), ESPERA
+o inicio absoluto da janela e IMPOE o fim (encerra o filho no limite;
+estouro = parte falha). A janela inteira (420 min) precisa cair em
+mercado forex aberto (mesma regra GMT do ranking: seg-qui integral,
+sexta ate 20:55, sab/dom e feriados fechados); NUNCA se troca M15 forex
+por sintetico. O build/exe da evidencia e o commit/SHA do PACOTE PORTATIL
+verificado pelo manifesto, nunca o instalador.
 """
 import argparse
+import ctypes
+import ctypes.wintypes
+import hashlib
 import json
 import math
 import os
@@ -25,13 +31,22 @@ from pathlib import Path
 
 from engine.data.forex_pair_ranking import janela_bloqueada
 from scripts.evidencia_harness.segmento_demo_windows import (
-    checkpoint, janela, le_totais)
+    checkpoint, janela, le_totais, valida_checkpoint)
 
 PARTE_MINUTOS = 210
 PARTES = ('A', 'B')
 RESUMO_NOME = 'resumo-longa.json'
 CAMPOS_METRICA = ('ram_pico_mb', 'cpu_pico_pct', 'reconexoes')
 _AMOSTRA_S = 30
+# Categorias CURTAS permitidas no stderr da CLI (nunca str(exc) de erro
+# de IO/rede, que pode carregar caminho ou dado do provedor).
+_CATEGORIAS = frozenset({
+    'janela_mercado_fechado', 'janela_utc_obrigatoria',
+    'janela_fora_da_grade_ou_dos_limites', 'sqlite_inconsistente',
+    'intent_nao_terminal', 'profit_ilegivel', 'resumo_invalido',
+    'amostra_invalida', 'checkpoint_invalido',
+    'checkpoint_nao_corresponde_ao_segmento', 'runner_commit_divergente',
+    'real_config_ativo_no_work_root', 'erro_io', 'erro_interno'})
 
 
 class ParteFalhou(RuntimeError):
@@ -79,13 +94,16 @@ def trades_acertos(db):
 def _metricas_limpas(bruto):
     """Allowlist fechada de metricas numericas >= 0. Chaves fora da lista
     NUNCA entram no arquivo (nada de token/caminho vazando via amostrador);
-    valor invalido em chave conhecida = fail-closed."""
+    valor invalido em chave conhecida = fail-closed. 'reconexoes' aqui e
+    sempre descartada: quem mede e o roteiro (delta do token-probe)."""
     if bruto is None:
         return {}
     if type(bruto) is not dict:
         raise ValueError('amostra_invalida')
     out = {}
     for k in CAMPOS_METRICA:
+        if k == 'reconexoes':
+            continue
         v = bruto.get(k)
         if v is None:
             continue
@@ -126,14 +144,13 @@ def grava_resumo(path, entrada):
         except OSError:
             pass
         raise
-    import hashlib
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _reconexoes_token_probe(work_root):
-    """Reconexoes da sessao privada no episodio: linhas 'reconectado' do
-    token-probe.jsonl do work_root (mesma fonte que o runner grava por
-    reconexao). Arquivo ausente = 0."""
+    """Reconexoes ACUMULADAS da sessao privada no work_root: linhas
+    'reconectado' do token-probe.jsonl (mesma fonte que o runner grava por
+    reconexao). Arquivo ausente = 0. O roteiro transforma em delta."""
     p = Path(work_root) / 'token-probe.jsonl'
     if not p.is_file():
         return 0
@@ -159,19 +176,32 @@ def _mem_cpu_linux(pid):
     return ram_mb, cpu_s
 
 
-def _mem_cpu_windows(pid, handle):
-    import ctypes
-    from ctypes import wintypes
+class _PMC(ctypes.Structure):
+    """PROCESS_MEMORY_COUNTERS no layout REAL do Windows (64 bits): cb e
+    PageFaultCount (DWORD) antes de PeakWorkingSetSize (SIZE_T)."""
+    _fields_ = [('cb', ctypes.wintypes.DWORD),
+                ('PageFaultCount', ctypes.wintypes.DWORD),
+                ('PeakWorkingSetSize', ctypes.c_size_t),
+                ('WorkingSetSize', ctypes.c_size_t),
+                ('QuotaPeakPagedPoolUsage', ctypes.c_size_t),
+                ('QuotaPagedPoolUsage', ctypes.c_size_t),
+                ('QuotaPeakNonPagedPoolUsage', ctypes.c_size_t),
+                ('QuotaNonPagedPoolUsage', ctypes.c_size_t),
+                ('PagefileUsage', ctypes.c_size_t),
+                ('PeakPagefileUsage', ctypes.c_size_t)]
 
-    class _FT(ctypes.Structure):
-        _fields_ = [('a', wintypes.DWORD), ('b', wintypes.DWORD)]
 
-    class _PMC(ctypes.Structure):
-        _fields_ = [('cb', wintypes.DWORD), ('a', wintypes.DWORD) * 9,
-                    ('PeakWorkingSetSize', ctypes.c_size_t),
-                    ('resto', ctypes.c_size_t) * 5]
+class _FT(ctypes.Structure):
+    _fields_ = [('a', ctypes.wintypes.DWORD), ('b', ctypes.wintypes.DWORD)]
 
-    k32 = ctypes.windll.kernel32
+
+def _mem_cpu_windows(pid, handle, *, k32=None):
+    """RAM pico (PeakWorkingSetSize) e CPU acumulada do processo no
+    Windows, via ctypes puro. k32 injetavel para prova offline do layout.
+    Falha de leitura = (None, None) e o campo NAO entra no resumo."""
+    if k32 is None:
+        import ctypes as _ct
+        k32 = _ct.windll.kernel32
     pmc = _PMC()
     pmc.cb = ctypes.sizeof(_PMC)
     if not k32.GetProcessMemoryInfo(int(handle), ctypes.byref(pmc), pmc.cb):
@@ -193,11 +223,19 @@ def _mem_cpu(pid, handle=None):
 
 def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                  username, pin, llm_service, llm_username, stop_port,
-                 python=sys.executable, dormir=time.sleep):
-    """Spawn CONCRETO de uma parte: sobe a entrada DEMO-only como filho,
-    amostra RAM/CPU pico a cada 30s ate o fim e conta reconexoes pelo
-    token-probe.jsonl do work_root. Retorna (exit_code, metricas)."""
+                 python=sys.executable, agora=time.time,
+                 dormir=time.sleep, popen=subprocess.Popen,
+                 mem_cpu=_mem_cpu):
+    """Spawn CONCRETO de uma parte: ESPERA o inicio absoluto da janela
+    (fim_epoch - 210 min), sobe a entrada DEMO-only como filho, amostra
+    RAM/CPU pico a cada 30s e IMPOE o fim: filho vivo no limite e
+    encerrado e a parte conta como falha (exit != 0). Metricas so entram
+    no retorno quando MEDIDAS de fato (nunca zero inventado)."""
     def spawn(parte, fim_epoch):
+        inicio = fim_epoch - PARTE_MINUTOS * 60
+        espera = inicio - agora()
+        if espera > 0:
+            dormir(espera)
         cmd = [python, str(Path(runner_root) / 'scripts'
                            / 'longa_demo_portatil.py'),
                '--runner-root', str(runner_root), '--runner-commit', commit,
@@ -206,27 +244,46 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                '--llm-service', llm_service, '--llm-username', llm_username,
                '--max-minutes', str(PARTE_MINUTOS),
                '--stop-port', str(stop_port)]
-        proc = subprocess.Popen(cmd, cwd=str(runner_root))
-        ram_pico = 0.0
+        try:
+            proc = popen(cmd, cwd=str(runner_root))
+        except OSError:
+            return 1, {}
+        ram_pico = cpu_pico = None
         cpu0 = parede0 = None
-        cpu_pico = 0.0
+        estourou = False
         while proc.poll() is None:
+            if agora() >= fim_epoch:
+                estourou = True
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=60)
+                except Exception:
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                break
             try:
-                ram, cpu = _mem_cpu(proc.pid, getattr(proc, '_handle', None))
+                ram, cpu = mem_cpu(proc.pid, getattr(proc, '_handle', None))
             except (OSError, ValueError):
                 ram, cpu = None, None
             if ram is not None:
-                ram_pico = max(ram_pico, ram)
-            agora = time.monotonic()
+                ram_pico = ram if ram_pico is None else max(ram_pico, ram)
+            marco = time.monotonic()
             if cpu is not None:
-                if cpu0 is not None and agora > parede0:
-                    uso = 100.0 * (cpu - cpu0) / (agora - parede0)
-                    cpu_pico = max(cpu_pico, min(uso, 100.0 * os.cpu_count()))
-                cpu0, parede0 = cpu, agora
+                if cpu0 is not None and marco > parede0:
+                    uso = 100.0 * (cpu - cpu0) / (marco - parede0)
+                    cpu_pico = (uso if cpu_pico is None
+                                else max(cpu_pico, uso))
+                cpu0, parede0 = cpu, marco
             dormir(_AMOSTRA_S)
-        return proc.returncode, {'ram_pico_mb': round(ram_pico, 1),
-                                 'cpu_pico_pct': round(cpu_pico, 1),
-                                 'reconexoes': _reconexoes_token_probe(work_root)}
+        met = {}
+        if ram_pico is not None:
+            met['ram_pico_mb'] = round(ram_pico, 1)
+        if cpu_pico is not None:
+            met['cpu_pico_pct'] = round(cpu_pico, 1)
+        rc = proc.poll()
+        return (1 if estourou or rc is None else rc), met
     return spawn
 
 
@@ -237,10 +294,12 @@ def roda_longa(*, janela_inicio, spawn, agora, work_root, db_path, build,
     Fail-closed: janela fora da grade/limites (janela()), mercado fechado
     em qualquer M15 da janela (mercado_aberto_suficiente), saida != 0 de
     qualquer parte (ParteFalhou, sem chamar a proxima), intent nao
-    terminal (le_totais) ou profit ilegivel (trades_acertos). O resumo da
-    parte ja gravada PERMANECE se a parte seguinte falhar.
+    terminal (le_totais), profit ilegivel (trades_acertos) ou checkpoint
+    da parte A que nao bate bytes/hash antes da B (valida_checkpoint).
+    O resumo da parte ja gravada PERMANECE se a parte seguinte falhar.
     O spawn devolve exit_code ou (exit_code, metricas); o amostrador
-    injetado (testes) sobrepoe as metricas do spawn quando informado.
+    injetado (testes) sobrepoe RAM/CPU do spawn quando informado;
+    'reconexoes' e SEMPRE medida pelo roteiro (delta do token-probe).
     """
     work_root = Path(work_root)
     db_path = Path(db_path)
@@ -250,7 +309,14 @@ def roda_longa(*, janela_inicio, spawn, agora, work_root, db_path, build,
         raise ValueError('janela_mercado_fechado')
     hashes = {}
     trades_prev = acertos_prev = rnb_prev = 0
+    recon_prev = _reconexoes_token_probe(work_root)
     for parte in PARTES:
+        if parte != 'A':
+            # Encadeamento por hash: os bytes do checkpoint A precisam
+            # bater com o digest anunciado ANTES de rodar B.
+            valida_checkpoint(work_root / 'checkpoint-A.json',
+                              hashes['checkpoint_A'], build, exe_sha256,
+                              inicio)
         r = spawn(parte, fim)
         metricas = None
         if type(r) is tuple:
@@ -265,16 +331,22 @@ def roda_longa(*, janela_inicio, spawn, agora, work_root, db_path, build,
             exe=exe_sha256, inicio=inicio, fim=fim, parte=parte,
             totais=totais)
         trades_ac, acertos_ac = trades_acertos(db_path)
+        recon_ac = _reconexoes_token_probe(work_root)
+        met = _metricas_limpas(metricas)
+        met['reconexoes'] = recon_ac - recon_prev
         entrada = {'parte': parte, 'inicio_utc': inicio, 'fim_utc': fim,
                    'trades': trades_ac - trades_prev,
                    'acertos': acertos_ac - acertos_prev,
                    'resolved_no_buy': totais['resolved_no_buy'] - rnb_prev,
-                   'metricas': _metricas_limpas(metricas),
+                   'metricas': met,
                    'checkpoint': hashes['checkpoint_' + parte]}
+        if parte != 'A':
+            entrada['checkpoint_anterior'] = hashes['checkpoint_A']
         hashes['resumo_sha256'] = grava_resumo(work_root / RESUMO_NOME,
                                                entrada)
         trades_prev, acertos_prev = trades_ac, acertos_ac
         rnb_prev = totais['resolved_no_buy']
+        recon_prev = recon_ac
         inicio, fim = fim, fim + PARTE_MINUTOS * 60
     return {'partes': list(PARTES), 'totais': totais, **hashes}
 
@@ -287,7 +359,12 @@ def monta_parser():
     p.add_argument('--janela', required=True,
                    help='inicio ISO UTC da parte A (grade M15)')
     p.add_argument('--runner-root', required=True)
-    p.add_argument('--runner-commit', required=True)
+    p.add_argument('--runner-commit', required=True,
+                   help='commit amarrado pelo MANIFEST.sha256 do pacote '
+                        'portatil (a evidencia vincula ESTE commit)')
+    p.add_argument('--pacote-sha256', required=True,
+                   help='sha256 do tar do pacote portatil (saida do '
+                        'scripts/empacota_runner.py); NUNCA o instalador')
     p.add_argument('--work-root', required=True)
     p.add_argument('--db-path', required=True)
     p.add_argument('--service', required=True)
@@ -296,34 +373,53 @@ def monta_parser():
     p.add_argument('--llm-service', default='')
     p.add_argument('--llm-username', default='')
     p.add_argument('--stop-port', type=int, required=True)
-    p.add_argument('--build', required=True)
-    p.add_argument('--exe-sha256', required=True)
     return p
 
 
-def main(argv=None, *, spawn=None, amostrador=None, agora=None):
+def _categoria(exc):
+    """So categorias curtas conhecidas chegam ao stderr (sem caminho,
+    sem segredo, sem texto de erro de IO/rede)."""
+    if isinstance(exc, ParteFalhou):
+        return str(exc)
+    if isinstance(exc, OSError):
+        return 'erro_io'
+    msg = str(exc)
+    return msg if msg in _CATEGORIAS else 'erro_interno'
+
+
+def main(argv=None, *, spawn=None, amostrador=None, agora=None,
+         confere=None):
     """CLI do roteiro. Codigos: 0 = longa concluida; 1 = qualquer recusa
-    ou falha (mensagem curta em stderr, sem segredo)."""
+    ou falha (categoria curta em stderr, sem segredo nem caminho)."""
     args = monta_parser().parse_args(argv)
-    if spawn is None:
-        spawn = spawn_padrao(
-            runner_root=args.runner_root, commit=args.runner_commit,
-            work_root=args.work_root, db_path=args.db_path,
-            service=args.service, username=args.username, pin=args.pin,
-            llm_service=args.llm_service, llm_username=args.llm_username,
-            stop_port=args.stop_port)
+    if confere is None:
+        from scripts.launcher_demo_continuo import confere_runner_commit
+        from types import SimpleNamespace
+        confere = lambda: confere_runner_commit(SimpleNamespace(
+            runner_root=args.runner_root, runner_commit=args.runner_commit))
     try:
+        if not confere():
+            print('decisao=abortar motivo=runner_commit_divergente',
+                  file=sys.stderr)
+            return 1
+        if spawn is None:
+            spawn = spawn_padrao(
+                runner_root=args.runner_root, commit=args.runner_commit,
+                work_root=args.work_root, db_path=args.db_path,
+                service=args.service, username=args.username, pin=args.pin,
+                llm_service=args.llm_service,
+                llm_username=args.llm_username, stop_port=args.stop_port)
         ev = roda_longa(janela_inicio=args.janela, spawn=spawn,
                         agora=time.time() if agora is None else agora,
                         work_root=args.work_root, db_path=args.db_path,
-                        build=args.build, exe_sha256=args.exe_sha256,
+                        build=args.runner_commit,
+                        exe_sha256=args.pacote_sha256,
                         amostrador=amostrador)
-    except ParteFalhou as exc:
-        print('decisao=abortar motivo=' + str(exc), file=sys.stderr)
+    except (ParteFalhou, ValueError, OSError) as exc:
+        print('decisao=abortar motivo=' + _categoria(exc), file=sys.stderr)
         return 1
-    except (ValueError, OSError) as exc:
-        print('decisao=abortar motivo=' + type(exc).__name__ + ':'
-              + str(exc), file=sys.stderr)
+    except Exception:
+        print('decisao=abortar motivo=erro_interno', file=sys.stderr)
         return 1
     print('decisao=concluida partes=' + ','.join(ev['partes'])
           + ' resumo_sha256=' + ev['resumo_sha256'])

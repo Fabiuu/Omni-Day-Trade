@@ -31,7 +31,7 @@ def _spawn(db, chamadas, por_parte, exits=None):
     return spawn
 
 
-MET = {'ram_pico_mb': 512.0, 'cpu_pico_pct': 61.0, 'reconexoes': 2}
+MET = {'ram_pico_mb': 512.0, 'cpu_pico_pct': 61.0}
 
 
 def test_resumo_por_parte_com_delta_e_metricas(tmp_path):
@@ -50,7 +50,8 @@ def test_resumo_por_parte_com_delta_e_metricas(tmp_path):
     assert a['trades'] == 2 and a['acertos'] == 1 and a['resolved_no_buy'] == 1
     # delta da parte B: so o que entrou depois do fim da A (sem dupla contagem)
     assert b['trades'] == 1 and b['acertos'] == 1 and b['resolved_no_buy'] == 0
-    assert a['metricas'] == MET and a['checkpoint'] == ev['checkpoint_A']
+    assert a['metricas'] == {**MET, 'reconexoes': 0}
+    assert a['checkpoint'] == ev['checkpoint_A']
     assert a['inicio_utc'] == inicio and a['fim_utc'] == inicio + 210 * 60
 
 

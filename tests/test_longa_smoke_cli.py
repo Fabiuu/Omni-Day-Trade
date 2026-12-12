@@ -70,8 +70,7 @@ def test_orquestrador_cadeia_ab_mockada(tmp_path):
                        '--runner-commit', _head(), '--work-root', str(tmp_path),
                        '--db-path', str(db), '--service', 'svc',
                        '--username', 'usr', '--pin', 'VRTC123456',
-                       '--stop-port', '49155', '--build', 'b' * 40,
-                       '--exe-sha256', 'e' * 64],
+                       '--stop-port', '49155', '--pacote-sha256', 'e' * 64],
                       spawn=spawn, agora=agora)
     assert rc == 0 and chamadas == ['A', 'B']
     assert (tmp_path / 'resumo-longa.json').is_file()
@@ -86,7 +85,7 @@ def test_orquestrador_recusa_fim_de_semana_sem_spawn(tmp_path):
                        '--db-path', str(tmp_path / 'db.sqlite'),
                        '--service', 'svc', '--username', 'usr',
                        '--pin', 'VRTC123456', '--stop-port', '49155',
-                       '--build', 'b' * 40, '--exe-sha256', 'e' * 64],
+                       '--pacote-sha256', 'e' * 64],
                       spawn=lambda *a: chamadas.append(a) or 0,
                       agora=1799800000)
     assert rc == 1 and chamadas == []
