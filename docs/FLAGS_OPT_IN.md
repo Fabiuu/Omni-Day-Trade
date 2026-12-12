@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 146; no perfil: 33; com nota: 23.
+- flags lidas no codigo: 147; no perfil: 33; com nota: 23.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -62,6 +62,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_FLAG_ENABLE_RISK_MANAGEMENT | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
 | ODT_FLAG_ENABLE_TOKEI_GATE | - | engine/storage/flags_episodio.py | 3 | (sem nota) | (sem nota) |
 | ODT_FLAG_EXPOSICAO_MOEDA | - | engine/storage/exposicao_moeda.py, engine/storage/flags_episodio.py | 5 | Bloqueio total por exposicao de moeda com direcao (item 16, ordem registrada 03/12): CALL=+base/-cotada, PUT inverte; mesmo sinal em moeda ja exposta = recusa total (gate_reason exposicao_moeda); fonte unica FOREX_UNIVERSE_20261112; leitura das abertas = leitura do reconnect, falha = recusa fail-closed; DEMO e REAL nunca se somam. EXCECAO ao framework (ordem registrada 03/12): nasce DESLIGADA; valor invalido RECUSA o episodio | Remover a flag |
+| ODT_FLAG_ITEM21_TOGGLE_DIAG | - | engine/storage/ajustes_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_FLAG_STREAK_STAKE | - | engine/storage/flags_episodio.py, engine/storage/streak_stake.py +1 | 2 | Redutor de stake por streak de perdas (item 15, ordem registrada 03/12): apos 3 perdas consecutivas em ops DEMO liquidadas, metade do stake ate a ULTIMA das duas janelas (1h E 5 edges desde a ativacao); NUNCA aumenta (sem martingale); piso US$0,35 com stake_piso_minimo no journal de->para; vitoria quebra o streak. DEMO only: no REAL quem valida e o guard. EXCECAO ao framework de flags (aprovada 05:52:36, registrada 03/12): nasce DESLIGADA (FLAGS_DEFAULT_DESLIGADA); valor invalido RECUSA o episodio (regra do framework mantida). Erro de leitura das ops = stake base inalterado (fail-closed) | Remover a flag |
 | ODT_FOREX_LIMITE_PERDA_DIARIA_USD | - | engine/risk/forex_stake_cfg.py, scripts/dry_3b.py | 9 | Limite manual de perda diaria; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio |
 | ODT_FOREX_LIMITE_PERDA_SESSAO_USD | - | engine/risk/forex_stake_cfg.py, scripts/dry_3b.py | 6 | Limite manual de perda da sessao; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio |
