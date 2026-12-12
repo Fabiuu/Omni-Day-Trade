@@ -163,8 +163,11 @@ GUARDAS_ESTATICAS=(
 "$PY" -m pytest -q -p no:cacheprovider "${GUARDAS_ESTATICAS[@]}" || falha "guardas estaticas falharam"
 
 # 5.6) feedback por modulo do diff (aditivo ao CI suite-completa).
-# Sem teste correspondente a algum modulo, roda a suite inteira.
-"$PY" scripts/pre_pr_testes_modulos.py "$BASE" || falha "testes por modulo (pre_pr_testes_modulos.py)"
+# Sem teste correspondente, roda FULL localmente; na CI de PR, a suite
+# oficial roda em paralelo no mesmo commit, fora do limite de 10 min daqui.
+SELETOR_FLAGS=()
+[ "${PRE_PR_CI_OFICIAL:-0}" = 1 ] && SELETOR_FLAGS+=(--ci)
+"$PY" scripts/pre_pr_testes_modulos.py "$BASE" "${SELETOR_FLAGS[@]}" || falha "testes por modulo (pre_pr_testes_modulos.py)"
 
 # 5.7) item 416: o mesmo comando roda localmente e no workflow pre-pr.
 "$PY" scripts/pre_pr_reprodutibilidade.py || falha "reprodutibilidade do tar do runner (item 416)"

@@ -15,8 +15,7 @@ jobs:
   pre-pr:
     name: pre-pr (docs/inventario, base atualizada)
     runs-on: ubuntu-latest
-    # O seletor pode cair na suite inteira se faltar teste por modulo.
-    timeout-minutes: 45
+    timeout-minutes: 10
     steps:
       # Dependabot (npm/actions): pre_pr nao se aplica; o job roda e passa (nao trava o required)
       - uses: actions/checkout@v5
@@ -46,6 +45,9 @@ jobs:
         run: command -v rg || (sudo apt-get update && sudo apt-get install -y ripgrep)
       - if: github.actor != 'dependabot[bot]'
         name: pre_pr.sh (inclui seletor e reproducibilidade do tar do runner)
-        run: bash scripts/pre_pr.sh origin/${{ github.base_ref }}
+        env:
+          PRE_PR_CI_OFICIAL: '1'
+          BASE_REF: ${{ github.base_ref }}
+        run: bash scripts/pre_pr.sh "origin/$BASE_REF"
       - if: github.actor == 'dependabot[bot]'
         run: echo 'pre-pr PR do Dependabot - pre_pr.sh nao se aplica (skip por actor)'

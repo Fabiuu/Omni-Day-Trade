@@ -56,20 +56,29 @@ def _selecao(base: str) -> tuple[list[str] | None, str]:
     return sorted(selecionados), f'{len(modulos)} modulo(s) alterado(s)'
 
 
-def main(base: str) -> int:
+def main(base: str, *, ci: bool = False) -> int:
     testes, motivo = _selecao(base)
     if testes == []:
         print(f'pre_pr: seletor: nao se aplica ({motivo})', flush=True)
         return 0
     if testes is None:
+        if ci:
+            print(f'pre_pr: seletor: FULL em suite-completa neste commit ({motivo})', flush=True)
+            return 0
         print(f'pre_pr: seletor: FULL ({motivo})', flush=True)
     else:
         print(f'pre_pr: seletor: {len(testes)} arquivo(s) ({motivo})', flush=True)
         for teste in testes:
             print(f'  {teste}', flush=True)
-    return subprocess.call(['bash', 'scripts/run_tests.sh', '-q',
-                            '-p', 'no:cacheprovider', *(testes or [])])
+    env = dict(os.environ, RUN_TESTS_TIMEOUT='210') if ci else None
+    rc = subprocess.call(['bash', 'scripts/run_tests.sh', '-q',
+                          '-p', 'no:cacheprovider', *(testes or [])], env=env)
+    if ci and rc in (124, 137):
+        print('pre_pr: seletor: limite de tempo atingido; FULL em suite-completa neste commit',
+              flush=True)
+        return 0
+    return rc
 
 
 if __name__ == '__main__':
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(sys.argv[1], ci=sys.argv[2:] == ['--ci']))
