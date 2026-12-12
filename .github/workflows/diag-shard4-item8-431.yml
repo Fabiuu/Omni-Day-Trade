@@ -33,9 +33,17 @@ jobs:
       - name: Reconstruct only shard 4 and trace the real workers
         shell: bash
         run: |
-          set -eu
+          set -euo pipefail
           export DIAG_PRIVATE="$RUNNER_TEMP/diag-shard4-private"
           mkdir -p "$DIAG_PRIVATE" "$DIAG_OUT"
+          # Defense in depth for Actions logs, not artifact filtering.
+          for value in "$RUNNER_TEMP" "$GITHUB_WORKSPACE" "${GITHUB_TOKEN:-}"; do
+            if [[ -n "$value" ]]; then
+              value=${value//'%'/'%25'}; value=${value//$'\r'/'%0D'}; value=${value//$'\n'/'%0A'}
+              printf '::add-mask::%s\n' "$value"
+            fi
+          done
+          unset value
           python - <<'PY'
           import glob, hashlib, json, os
           from pathlib import Path
@@ -117,11 +125,83 @@ jobs:
           fi
           mapfile -t files < "$DIAG_PRIVATE/files"
           set +e
-          python -m pytest -p diag_trace -v --tb=long --junitxml="$DIAG_PRIVATE/shard-4-raw.xml" "${files[@]}" > "$DIAG_PRIVATE/raw.log" 2>&1
-          rc=$?
+          python -m pytest -p diag_trace -v -rA --tb=long --junitxml="$DIAG_PRIVATE/shard-4-raw.xml" "${files[@]}" 2>&1 | tee "$DIAG_PRIVATE/pytest-raw-shard4.log" >/dev/null
+          statuses=("${PIPESTATUS[@]}")
           set -e
-          printf '{"pytest_exit":%s}\n' "$rc" > "$DIAG_OUT/exit.json"
-          exit "$rc"
+          printf '{"pytest_exit":%s,"tee_exit":%s}\n' "${statuses[0]}" "${statuses[1]}" > "$DIAG_OUT/exit.json"
+          cat > "$DIAG_PRIVATE/tail_digest.py" <<'PY'
+          import argparse, ast, hashlib, json, re
+          from collections import Counter
+          from pathlib import Path
+
+          FIXED_MARKERS = {
+              'worker_down': re.compile(r'node down|replacing crashed worker', re.I),
+              'internal_error': re.compile(r'\bINTERNALERROR\b'),
+              'collection_error': re.compile(r'\bERROR collecting\b', re.I),
+              'teardown_error': re.compile(r'\bERROR at teardown\b', re.I),
+              'warnings_as_error': re.compile(r'\b(?:warning.*treated as error|warnings as errors)\b', re.I),
+          }
+          SUMMARY = re.compile(r'^=+\s+((?:\d{1,5} (?:passed|failed|errors?|skipped|warnings?|deselected),?\s+)+)in (\d{1,6}(?:\.\d{1,3})?)s(?: \([0-9:]+\))?\s*=+$')
+          TOKEN = re.compile(r'(?i)\b(?:gh[pousr]_[a-z0-9_]+|github_pat_[a-z0-9_]+|sk-[a-z0-9_-]{12,}|eyJ[a-z0-9_-]+\.[a-z0-9_-]+\.[a-z0-9_-]+|(?:access_token|api_key|password|secret|authorization)\s*[:=]\s*(?:bearer\s+)?[^\s,;]+)')
+          FIRST = re.compile(r'(?i)^(?:\[gw\d+\]\s*(?:\[\s*\d+%\]\s*)?)?(?:FAILED\b|ERROR\b|INTERNALERROR\b)|(?:exit[_ ]?(?:code|status|pytest)?\s*[=: ]+\s*[1-9]\d*\b)')
+          PROGRESS = re.compile(r'^\[gw(\d{1,2})\]\s*\[\s*(\d{1,3})%\]\s+(PASSED|FAILED|ERROR|SKIPPED)\b')
+
+
+          def classify(raw):
+              lines = raw.decode('utf-8', errors='replace').splitlines()
+              redacted = [TOKEN.sub('[REDACTED]', line) for line in lines]
+              out = {'raw_sha256':hashlib.sha256(raw).hexdigest(),'raw_bytes':len(raw),'lines':len(lines),'markers':{},'tail_events':[]}
+              markers = Counter()
+              first = next((i for i,line in enumerate(redacted,1) if FIRST.search(line.strip())),None)
+              out['first_failure_signal_line'] = first
+              if first is None:
+                  out['context_kind'] = 'process_exit_boundary'
+                  stop = len(redacted)
+              else:
+                  out['context_kind'] = 'first_signal_boundary'
+                  stop = first-1
+              context = []
+              for i in range(max(0,stop-40),stop):
+                  line = redacted[i].strip()
+                  progress = PROGRESS.match(line)
+                  recognized = [k for k,p in FIXED_MARKERS.items() if p.search(line)]
+                  row = {'line':i+1,'kind':'suppressed'}
+                  if progress:
+                      row.update(kind='pytest_worker_progress',worker=int(progress[1]),percent=int(progress[2]),status=progress[3])
+                  elif recognized:
+                      row.update(kind='recognized_markers',markers=recognized)
+                  elif not line:
+                      row['kind']='blank'
+                  context.append(row)
+              out['preceding_context'] = context
+              for i,line in enumerate(redacted,1):
+                  line = line.strip()
+                  for k,p in FIXED_MARKERS.items():
+                      if p.search(line):
+                          markers[k]+=1
+                          if i>len(lines)-250:out['tail_events'].append({'kind':k,'line':i})
+                  if line.startswith('HIGIENE: teste criou arquivo na arvore do repo: '):
+                      markers['hygiene_repo_new_files']+=1
+                      try:
+                          names=ast.literal_eval(line.partition(': ')[2]); assert isinstance(names,list) and all(isinstance(n,str) for n in names)
+                          value={'listed_count':len(names),'reported_paths_sha256':[hashlib.sha256(n.encode()).hexdigest() for n in names]}
+                      except (ValueError,SyntaxError,AssertionError):value={'listed_count':None}
+                      out['tail_events'].append({'kind':'hygiene_repo_new_files','line':i,**value})
+                  m = SUMMARY.fullmatch(line)
+                  if m:
+                      counts={k:int(v) for v,k in re.findall(r'(\d+) ([a-z]+)',m[1])}
+                      out['tail_events'].append({'kind':'pytest_summary','line':i,'counts':counts,'seconds':float(m[2])})
+              out['markers']=dict(markers)
+              out['final_pytest_summary']=next((x for x in reversed(out['tail_events']) if x['kind']=='pytest_summary'),None)
+              return out
+
+          if __name__=='__main__':
+              p=argparse.ArgumentParser();p.add_argument('raw',type=Path);p.add_argument('out',type=Path);a=p.parse_args()
+              a.out.write_text(json.dumps(classify(a.raw.read_bytes()),sort_keys=True,indent=2)+'\n')
+          PY
+          python "$DIAG_PRIVATE/tail_digest.py" "$DIAG_PRIVATE/pytest-raw-shard4.log" "$DIAG_OUT/pytest-tail-evidence.json"
+          test "${statuses[1]}" = 0
+          exit "${statuses[0]}"
       - name: Validate and list worker traces and sanitize shard JUnit
         if: always()
         shell: bash
