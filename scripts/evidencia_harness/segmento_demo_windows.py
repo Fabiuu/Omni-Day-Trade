@@ -71,6 +71,22 @@ async def verifica_demo_virtual(session):
         await session.close()
 
 
+def verifica_longa_local(session):
+    """Preflight sem ordens. Recebe somente a sessao virtual ja configurada.
+
+    Nao retorna credencial, identificador, mensagem do provedor nem socket.
+    O runner compravel nao e chamado daqui; uma sessao de execucao precisa
+    revalidar o mesmo ambiente e conta antes de cada nova conexao.
+    """
+    try:
+        asyncio.run(verifica_demo_virtual(session))
+    except ContaNaoVirtual:
+        return 'nao_virtual', False
+    except Exception:
+        return 'nao_confirmado', False
+    return 'virtual', True
+
+
 def run(args):
     raiz = args.install.resolve()
     sys.path.insert(0, str(raiz / 'app'))
