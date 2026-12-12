@@ -12,7 +12,8 @@ from engine.ops import real_config
 from scripts.evidencia_harness import longa_demo_windows as roteiro
 
 REPO = Path(__file__).resolve().parents[1]
-ENV = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1'}
+ENV = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1',
+       'PYTHONPATH': str(REPO)}
 
 
 def _head():

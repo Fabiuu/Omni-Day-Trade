@@ -174,9 +174,13 @@ def _prova_sem_ordens(args, verifica, session_cls=None):
         # Sem classificacao conclusiva = abortar; NUNCA inferir tipo por
         # mensagem do provedor.
         return 'nao_confirmado'
-    # Assert explicito: ZERO ordens e ZERO propostas no modo prova.
+    # Assert explicito: ZERO ordens e ZERO propostas no modo prova -
+    # FALHA real (nunca so print), mesmo se o verificador suprimiu a
+    # excecao da guarda durante a verificacao.
     print('prova_sem_ordens=virtual ordens=%d propostas=%d'
           % (guarda.ordens, guarda.propostas))
+    if guarda.ordens != 0 or guarda.propostas != 0:
+        return 'ordem_em_prova'
     return 0
 
 

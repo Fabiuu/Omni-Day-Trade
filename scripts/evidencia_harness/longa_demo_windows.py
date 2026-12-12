@@ -260,26 +260,67 @@ def verifica_encerramento(proc, db, *, sessao_houve=True):
     return 'ok'
 
 
-_RE_LINHA_CATEGORIA = None
+_CHAVES_CATEGORIA = frozenset({
+    'decisao', 'motivo', 'encerramento'})
+_VALORES_CATEGORIA = frozenset({
+    'ensaio_spawn', 'virtual', 'concluida', 'abortar', 'ok',
+    'real_recusado', 'runner_commit_divergente', 'stop_port_ocupada',
+    'nao_virtual', 'nao_confirmado', 'ordem_em_prova',
+    'ensaio_spawn_min_invalido', 'janela_mercado_fechado',
+    'janela_utc_obrigatoria', 'janela_fora_da_grade_ou_dos_limites',
+    'sqlite_inconsistente', 'intent_nao_terminal', 'profit_ilegivel',
+    'resumo_invalido', 'amostra_invalida', 'checkpoint_invalido',
+    'checkpoint_nao_corresponde_ao_segmento',
+    'real_config_ativo_no_work_root', 'erro_io', 'erro_interno',
+    'intents_pendentes', 'filho_ativo', 'db_ausente',
+    'parte_A_falhou', 'parte_B_falhou'})
 
 
-def _grava_log_categorias(path, proc):
-    """Log RESUMIDO do filho do dry: so linhas inteiramente em formato
-    chave=valor (categorias); qualquer outra vira '[linha-descartada]'.
-    Nunca escreve texto livre, valor de segredo ou caminho do filho."""
-    import re
-    global _RE_LINHA_CATEGORIA
-    if _RE_LINHA_CATEGORIA is None:
-        _RE_LINHA_CATEGORIA = re.compile(
-            r'^([a-z_][a-z0-9_]*=[A-Za-z0-9_.,=:+/-]+'
-            r'( [a-z_][a-z0-9_]*=[A-Za-z0-9_.,=:+/-]+)*)?$')
-    try:
-        bruto = proc.stdout.read() if proc.stdout is not None else ''
-    except Exception:
-        bruto = ''
-    linhas = [(l if _RE_LINHA_CATEGORIA.match(l) else '[linha-descartada]')
-              for l in bruto.splitlines()]
-    Path(path).write_text('\n'.join(linhas) + '\n', encoding='utf-8')
+def _valor_permitido(chave, valor):
+    """Allowlist EXATA por chave: categoria conhecida, inteiro, numero,
+    booleano ou hash. Qualquer outra chave/valor = linha descartada."""
+    if chave in _CHAVES_CATEGORIA:
+        return valor in _VALORES_CATEGORIA
+    if chave in ('resultado', 'ordens', 'propostas'):
+        return valor.isdigit()
+    if chave == 'duracao_real_s':
+        try:
+            return float(valor) >= 0
+        except ValueError:
+            return False
+    if chave == 'db_criado':
+        return valor in ('True', 'False')
+    if chave == 'prova_sem_ordens':
+        return valor == 'virtual'
+    if chave == 'partes':
+        return bool(valor) and all(p in ('A', 'B')
+                                   for p in valor.split(','))
+    if chave == 'resumo_sha256':
+        return (len(valor) == 64
+                and all(c in '0123456789abcdef' for c in valor))
+    return False
+
+
+def _linha_permitida(linha):
+    """True so se TODA a linha e chave=valor com chave/valor da allowlist
+    exata (espacos separam pares; nenhum texto livre)."""
+    if linha == '':
+        return True
+    for tok in linha.split(' '):
+        chave, sep, valor = tok.partition('=')
+        if not sep or not chave or not _valor_permitido(chave, valor):
+            return False
+    return True
+
+
+def _grava_log_categorias(path, texto):
+    """Log RESUMIDO do filho do dry: so linhas da allowlist exata;
+    qualquer outra vira '[linha-descartada]'. Nunca escreve texto livre,
+    valor de segredo ou caminho do filho."""
+    linhas = [(l if _linha_permitida(l) else '[linha-descartada]')
+              for l in texto.splitlines() if l]
+    Path(path).write_text(('\n'.join(linhas) + '\n') if linhas else '',
+                          encoding='utf-8')
 
 
 def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
@@ -316,6 +357,7 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                    '--pin', pin,
                    '--llm-service', llm_service,
                    '--llm-username', llm_username,
+                   '--max-minutes', str(minutos_parte),
                    '--stop-port', str(stop_port),
                    '--prova-sem-ordens']
             saida = {}
@@ -365,10 +407,22 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                     cpu0, parede0 = cpu, marco
                 dormir(_AMOSTRA_S)
             rc = proc.poll()
+            bruto = ''
             if log_categorias is not None:
-                _grava_log_categorias(log_categorias, proc)
+                try:
+                    bruto = (proc.stdout.read()
+                             if proc.stdout is not None else '')
+                except Exception:
+                    bruto = ''
+                _grava_log_categorias(log_categorias, bruto)
             if rc != 0:
                 return (rc if type(rc) is int else 1), met
+            if (log_categorias is not None
+                    and ('ordens=0' not in bruto
+                         or 'propostas=0' not in bruto)):
+                # rc 0 sem a linha positiva de zero ordens/propostas =
+                # prova INCOMPLETA, nunca sucesso.
+                return 1, met
             if pendencias_intents(Path(db_path)) > 0:
                 return 1, met
             return 0, met
@@ -619,7 +673,12 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
             # sessao de N min; zero ordens = capacidade read-only + DB
             # NAO criado (provado), nao apenas "DB vazio".
             db_criado = Path(args.db_path).exists()
-            enc = _encerramento_final(spawn, args)
+            enc = 'ok'
+            for proc in getattr(spawn, 'estado', {}).get('procs', [None]):
+                enc = verifica_encerramento(proc, Path(args.db_path),
+                                            sessao_houve=False)
+                if enc != 'ok':
+                    break
             print('decisao=ensaio_spawn resultado=%d duracao_real_s=%.1f'
                   ' db_criado=%s encerramento=%s'
                   % (rc, time.monotonic() - t0, db_criado, enc))

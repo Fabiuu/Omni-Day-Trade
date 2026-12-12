@@ -11,7 +11,8 @@ from scripts.evidencia_harness import longa_demo_windows as roteiro
 from scripts.evidencia_harness.segmento_demo_windows import ContaNaoVirtual
 
 REPO = Path(__file__).resolve().parents[1]
-ENV = {'PYTHONDONTWRITEBYTECODE': '1', 'PATH': '/usr/bin:/bin'}
+ENV = {'PYTHONDONTWRITEBYTECODE': '1', 'PATH': '/usr/bin:/bin',
+       'PYTHONPATH': str(REPO)}
 import os
 ENV = {**os.environ, **ENV}
 
@@ -118,7 +119,7 @@ def test_dry_spawn_usa_mesma_maquina_com_prova_sem_ordens(tmp_path):
     assert rc == 0
     assert cmds[0][0] == 5000.0 + 3600  # esperou o inicio absoluto
     assert '--prova-sem-ordens' in cmds[0][1]
-    assert '--max-minutes' not in cmds[0][1]  # prova nao tem janela propria
+    assert cmds[0][1][cmds[0][1].index('--max-minutes') + 1] == '5'  # contrato real
 
 
 def _argv_orq(tmp_path):
@@ -222,3 +223,72 @@ def test_dry_grava_log_de_categorias(tmp_path):
     conteudo = log.read_text(encoding='utf-8')
     assert 'decisao=virtual' in conteudo
     assert 'abcdef123456' not in conteudo and 'livre texto' not in conteudo
+
+
+def test_prova_falha_apos_verificacao_se_ordem_foi_suprimida(tmp_path, capsys):
+    async def verifica_supressora(session):
+        try:
+            await session.buy(symbol='frxEURUSD')
+        except Exception:
+            pass  # excecao suprimida pelo verificador
+    rc = portatil.main(_argv(tmp_path) + ['--prova-sem-ordens'],
+                       verifica=verifica_supressora,
+                       session_cls=_SessaoCompravel)
+    out = capsys.readouterr().out
+    assert rc == 'ordem_em_prova' and 'ordens=1' in out
+
+
+def test_dry_rc0_sem_linha_positiva_falha(tmp_path):
+    agora, dormir = _relogio(5000.0)
+
+    def popen(cmd, cwd=None, stdout=None, stderr=None, text=None):
+        import io
+        f = _FilhoProva(cmd, agora)
+        f.stdout = io.StringIO('decisao=virtual\n')  # SEM ordens=0/propostas=0
+        return f
+
+    rc, met = roteiro.spawn_padrao(
+        runner_root='.', commit='c' * 40, work_root=str(tmp_path),
+        db_path=str(tmp_path / 'db.sqlite'), service='s', username='u',
+        pin='VRTC1', llm_service='l', llm_username='lu', stop_port=49999,
+        agora=agora, dormir=dormir, popen=popen,
+        minutos_parte=5, prova_sem_ordens=True,
+        log_categorias=tmp_path / 'ensaio-spawn.log')('DRY', 5000.0 + 3600 + 300)
+    assert rc != 0
+
+
+def test_e2e_cli_real_popen_contrato_inteiro_sem_credencial(tmp_path):
+    """Orquestrador real (subprocesso) -> filho real (subprocesso) com
+    fixture REAL ativa no work_root do dry: exit 1, categoria curta, log
+    so com categorias e zero filho residual. Sem cofre nem credencial."""
+    real_config.ativar(1, None, 'CR999', root=tmp_path)
+    r = subprocess.run(
+        [sys.executable, 'scripts/evidencia_harness/longa_demo_windows.py',
+         '--janela', '2027-01-12T00:15:00Z',
+         '--runner-root', str(REPO), '--runner-commit', _head(),
+         '--pacote-sha256', 'e' * 64,
+         '--work-root', str(tmp_path), '--db-path', str(tmp_path / 'db.sqlite'),
+         '--service', 'svc', '--username', 'usr', '--pin', 'VRTC123456',
+         '--stop-port', '49164', '--ensaio-spawn-min', '1'],
+        cwd=str(REPO), capture_output=True, text=True, env=ENV, timeout=180)
+    assert r.returncode == 1
+    assert 'resultado=1' in r.stdout
+    assert 'CR999' not in (r.stdout + r.stderr)
+    log = tmp_path / 'ensaio-spawn.log'
+    if log.exists():
+        for linha in log.read_text(encoding='utf-8').splitlines():
+            assert linha == '[linha-descartada]' or '=' in linha.replace(' ', '')
+    assert not (tmp_path / 'db.sqlite').exists()
+
+
+def test_filtro_log_allowlist_exata():
+    grava = roteiro._linha_permitida
+    assert grava('decisao=ensaio_spawn resultado=0 duracao_real_s=4.8 db_criado=False encerramento=ok')
+    assert grava('prova_sem_ordens=virtual ordens=0 propostas=0')
+    assert grava('decisao=abortar motivo=nao_virtual encerramento=ok')
+    assert not grava('token=abcdef')
+    assert not grava('path=C:/Users/x')
+    assert not grava('decisao=virtual_mas_mentira')
+    assert not grava('resultado=abc')
+    assert not grava('motivo=injetado_fora_da_lista')
+    assert not grava('duracao_real_s=4.8; rm -rf /')
