@@ -21,6 +21,8 @@ import os
 import re
 import subprocess
 import sys
+import gzip
+import io
 import tarfile
 import tempfile
 from pathlib import Path
@@ -122,6 +124,40 @@ def vendor_referenciado(estagio: Path) -> list:
     return caminhos
 
 
+def epoch_do_commit(repo: Path, sha: str) -> int:
+    """Epoch UTC do commit - o mtime FIXO de todos os membros do tar
+    (build reprodutivel, ordem do dono: mtime fixo = epoch do commit)."""
+    return int(subprocess.run(
+        ['git', '-C', str(repo), 'show', '-s', '--format=%ct', sha],
+        capture_output=True, text=True, check=True).stdout.strip())
+
+
+def _info_deterministico(epoch: int):
+    """Normaliza o TarInfo: uid/gid 0, uname/gname vazios, mtime fixo.
+    Sem isso o tar carrega dados da maquina do build."""
+    def filtro(info: tarfile.TarInfo) -> tarfile.TarInfo:
+        info.uid = 0
+        info.gid = 0
+        info.uname = ''
+        info.gname = ''
+        info.mtime = epoch
+        return info
+    return filtro
+
+
+def tar_gz_deterministico(estagio: Path, nome: str, out: Path,
+                          epoch: int) -> None:
+    """tar.gz BYTE-REPRODUTIVEL (ordem do dono): mesma entrada -> mesmo
+    sha256 em qualquer build. Gzip com mtime=0 (sem timestamp no header)
+    e membros normalizados (ordem de arquivos ja e deterministica no
+    tarfile.add, que ordena os diretorios)."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode='w') as tf:
+        tf.add(estagio, arcname=nome, filter=_info_deterministico(epoch))
+    out.write_bytes(gzip.compress(buf.getvalue(), compresslevel=9,
+                                  mtime=0))
+
+
 def empacota(repo: Path, sha: str, out: Path) -> tuple:
     """Archive sem vendor/ (so as referencias citadas) + MANIFEST + checker do launcher. Retorna (n_arquivos, sha256_tar)."""
     if SHA40.match(sha) is None:
@@ -133,7 +169,6 @@ def empacota(repo: Path, sha: str, out: Path) -> tuple:
         ar = subprocess.run(
             ['git', '-C', str(repo), 'archive', sha, '--', '.', ':(exclude)vendor/'],
             capture_output=True, check=True)
-        import io
         with tarfile.open(fileobj=io.BytesIO(ar.stdout)) as tf:
             tf.extractall(estagio)
         refs = vendor_referenciado(estagio)
@@ -148,8 +183,8 @@ def empacota(repo: Path, sha: str, out: Path) -> tuple:
         n = gera_manifesto(estagio, sha)
         if not confere_com_launcher(estagio, sha):
             raise SystemExit('checker do launcher REPROVOU o pacote - NAO entregar')
-        with tarfile.open(out, 'w:gz') as tf:
-            tf.add(estagio, arcname=nome)
+        tar_gz_deterministico(estagio, nome, out,
+                              epoch_do_commit(repo, sha))
     return n, hashlib.sha256(out.read_bytes()).hexdigest()
 
 
