@@ -130,3 +130,11 @@ def main(argv=None, *, run_func=None):
     if run_func is None:
         run_func = _run_padrao
     return run_func(cmd, args.work_root)
+
+
+if __name__ == '__main__':
+    import sys
+    _r = main()
+    # Resultados de erro sao strings de categoria; sucesso e o retorno do
+    # runner (nao-string). Nenhum valor de segredo entra no codigo de saida.
+    sys.exit(1 if type(_r) is str else 0)

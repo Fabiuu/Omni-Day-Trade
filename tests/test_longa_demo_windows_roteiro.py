@@ -8,8 +8,10 @@ from scripts.evidencia_harness import longa_demo_windows as roteiro
 
 def _db(path, estados):
     conn = sqlite3.connect(path)
-    conn.execute('CREATE TABLE IF NOT EXISTS order_intents (state TEXT)')
-    conn.executemany('INSERT INTO order_intents VALUES (?)', [(e,) for e in estados])
+    conn.execute('CREATE TABLE IF NOT EXISTS order_intents'
+                 ' (state TEXT, settle_profit TEXT)')
+    conn.executemany('INSERT INTO order_intents VALUES (?, ?)',
+                     [(e, None) for e in estados])
     conn.commit()
     conn.close()
 
