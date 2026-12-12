@@ -15,7 +15,8 @@ jobs:
   pre-pr:
     name: pre-pr (docs/inventario, base atualizada)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # O seletor pode cair na suite inteira se faltar teste por modulo.
+    timeout-minutes: 45
     steps:
       # Dependabot (npm/actions): pre_pr nao se aplica; o job roda e passa (nao trava o required)
       - uses: actions/checkout@v5
@@ -40,6 +41,9 @@ jobs:
         name: npm ci (web)
         run: npm ci --no-audit --no-fund
         working-directory: web
+      - if: github.actor != 'dependabot[bot]'
+        name: Instala ripgrep para o seletor do pre_pr
+        run: command -v rg || (sudo apt-get update && sudo apt-get install -y ripgrep)
       - if: github.actor != 'dependabot[bot]'
         name: pre_pr.sh (falha cedo; mesma checagem que o Driver roda local)
         run: bash scripts/pre_pr.sh origin/${{ github.base_ref }}
