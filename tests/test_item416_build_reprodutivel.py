@@ -45,12 +45,25 @@ def test_duas_arvores_iguais_com_mtimes_diferentes_mesmo_sha(tmp_path):
         for m in tf.getmembers():
             assert (m.uid, m.gid, m.uname, m.gname) == (0, 0, '', '')
             assert m.mtime == EPOCH
-    # ordem deterministica: mesma sequencia de nomes nas duas geracoes
+    # ordem deterministica: mesma sequencia de nomes nas duas geracoes,
+    # e a sequencia E a ordenada por nome (guarda anti-regressao)
     def nomes(blob):
         with tarfile.open(fileobj=__import__('io').BytesIO(
                 gzip.decompress(blob))) as tf:
             return [m.name for m in tf.getmembers()]
-    assert nomes(o1.read_bytes()) == nomes(o2.read_bytes())
+    seq = nomes(o1.read_bytes())
+    assert seq == nomes(o2.read_bytes())
+    assert seq == sorted(seq)
+    # permissoes normalizadas: so 0644 (arquivo) ou 0755 (dir/executavel)
+    with tarfile.open(fileobj=__import__('io').BytesIO(
+            gzip.decompress(o1.read_bytes()))) as tf:
+        for m in tf.getmembers():
+            assert m.mode in (0o644, 0o755), (m.name, oct(m.mode))
+    # SOURCE_DATE_EPOCH: o mtime dos membros e o epoch fixo dado ao
+    # empacotador (na integracao: o epoch do commit), nunca o relogio
+    with tarfile.open(fileobj=__import__('io').BytesIO(
+            gzip.decompress(o1.read_bytes()))) as tf:
+        assert all(m.mtime == EPOCH for m in tf.getmembers())
 
 
 def test_empacota_duas_vezes_no_mesmo_commit_mesmo_sha(tmp_path):
