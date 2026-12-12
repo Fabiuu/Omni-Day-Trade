@@ -126,6 +126,7 @@ def _prova_plataforma(sha: str, out: Path) -> int:
         with tarfile.open(pacote, 'r:gz') as tar:
             with tar.extractfile(f'omnidayt-{sha[:8]}/MANIFEST.sha256') as manifesto:
                 prova['manifest_sha256'] = hashlib.file_digest(manifesto, 'sha256').hexdigest()
+            prova['modos'] = {m.name: f'{m.mode:04o}' for m in tar.getmembers()}
             prova['executaveis'] = [m.name for m in tar.getmembers()
                                    if m.isfile() and m.mode == 0o755]
         out.write_text(json.dumps(prova, sort_keys=True) + '\n', encoding='utf-8')
@@ -133,12 +134,29 @@ def _prova_plataforma(sha: str, out: Path) -> int:
     return 0
 
 
-def _compara_plataformas(linux: Path, windows: Path) -> int:
+def _compara_plataformas(linux: Path, windows: Path, *, historico: bool = False) -> int:
     a, b = (json.loads(p.read_text(encoding='utf-8')) for p in (linux, windows))
     campos = ('commit', 'epoch', 'sha256', 'arquivos', 'manifest_sha256', 'tar_sha256')
     diferencas = [c for c in campos if a[c] != b[c]]
     for nome, prova in (('Linux', a), ('Windows', b)):
-        print(f'{nome}: ' + json.dumps(prova, sort_keys=True))
+        resumo = {k: v for k, v in prova.items() if k != 'modos'}
+        print(f'{nome}: ' + json.dumps(resumo, sort_keys=True))
+    modos_a, modos_b = a['modos'], b['modos']
+    if not modos_a or not modos_b:
+        raise ValueError('prova sem lista de membros e modos')
+    print('Linux Windows entrada do tar')
+    for entrada in sorted(modos_a.keys() | modos_b.keys()):
+        print(f'{modos_a.get(entrada, "----")}  {modos_b.get(entrada, "----")}  {entrada}')
+    if modos_a != modos_b:
+        diferencas.append('modos')
+    if historico:
+        original = '19d48aa97a7d361fbbe3801ea9c64b303ad4c52f'
+        if a['commit'] != original or b['commit'] != original or a['epoch'] != b['epoch']:
+            raise ValueError('diagnostico historico recebeu alvo incorreto')
+        estado = 'DIVERGENTE (' + ', '.join(diferencas) + ')' if diferencas else 'IGUAL NESTA EXECUCAO'
+        print(f'RESULTADO HISTORICO {original}: {estado}. Nao e gate do head corrigido.')
+        print('Falha publicada preservada: https://github.com/Fabiuu/Omni-Day-Trade/actions/runs/48957358632/job/150580058300')
+        return 0
     if diferencas:
         raise ValueError('Windows e Linux divergem: ' + ', '.join(diferencas))
     print('pre_pr: paridade Linux/Windows: OK')
@@ -149,10 +167,11 @@ if __name__ == '__main__':
     try:
         if len(sys.argv) == 4 and sys.argv[1] == '--prova-plataforma':
             sys.exit(_prova_plataforma(sys.argv[2], Path(sys.argv[3])))
-        if len(sys.argv) == 4 and sys.argv[1] == '--compara-plataformas':
-            sys.exit(_compara_plataformas(Path(sys.argv[2]), Path(sys.argv[3])))
+        if len(sys.argv) == 4 and sys.argv[1] in ('--compara-plataformas', '--diagnostico-historico'):
+            sys.exit(_compara_plataformas(Path(sys.argv[2]), Path(sys.argv[3]),
+                                          historico=sys.argv[1] == '--diagnostico-historico'))
         if len(sys.argv) != 1:
-            sys.exit('uso: sem argumentos, --prova-plataforma SHA SAIDA, ou --compara-plataformas LINUX WINDOWS')
+            sys.exit('uso: sem argumentos, --prova-plataforma SHA SAIDA, --compara-plataformas LINUX WINDOWS, ou --diagnostico-historico LINUX WINDOWS')
         sys.exit(main())
     except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as exc:
         sys.exit(f'pre_pr: reproducibilidade: {exc}')

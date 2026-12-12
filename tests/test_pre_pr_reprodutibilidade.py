@@ -69,11 +69,30 @@ def test_paridade_exige_mesma_entrada_e_bytes(tmp_path):
     linux = tmp_path / 'linux.json'
     windows = tmp_path / 'windows.json'
     dados = {'commit': SHA, 'epoch': EPOCH, 'sha256': 'a', 'arquivos': 1,
-             'manifest_sha256': 'b', 'tar_sha256': 'c'}
+             'manifest_sha256': 'b', 'tar_sha256': 'c', 'modos': {'pkg/test': '0644'}}
     linux.write_text(json.dumps(dados), encoding='utf-8')
     windows.write_text(json.dumps(dados), encoding='utf-8')
     assert compara(linux, windows) == 0
     for campo in dados:
-        windows.write_text(json.dumps({**dados, campo: 'divergente'}), encoding='utf-8')
+        valor = {'pkg/test': '0755'} if campo == 'modos' else 'divergente'
+        windows.write_text(json.dumps({**dados, campo: valor}), encoding='utf-8')
         with pytest.raises(ValueError, match=campo):
             compara(linux, windows)
+
+
+def test_diagnostico_historico_nao_vira_paridade(tmp_path, capsys):
+    compara = runpy.run_path(str(RAIZ / 'scripts/pre_pr_reprodutibilidade.py'))['_compara_plataformas']
+    linux = tmp_path / 'linux.json'
+    windows = tmp_path / 'windows.json'
+    dados = {'commit': '19d48aa97a7d361fbbe3801ea9c64b303ad4c52f', 'epoch': EPOCH,
+             'sha256': 'a', 'arquivos': 1, 'manifest_sha256': 'b', 'tar_sha256': 'c',
+             'modos': {'pkg/test': '0644'}}
+    linux.write_text(json.dumps(dados), encoding='utf-8')
+    windows.write_text(json.dumps({**dados, 'modos': {'pkg/test': '0755'}}), encoding='utf-8')
+    assert compara(linux, windows, historico=True) == 0
+    log = capsys.readouterr().out
+    assert 'RESULTADO HISTORICO' in log and 'DIVERGENTE' in log
+    assert '0644  0755  pkg/test' in log
+    assert 'paridade Linux/Windows: OK' not in log
+    with pytest.raises(ValueError, match='modos'):
+        compara(linux, windows)
