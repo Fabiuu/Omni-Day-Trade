@@ -85,7 +85,7 @@ jobs:
           Write-Output "EXE: $($exe.Name) SHA256: $hash"
 
       - name: artifact interno (retention curta)
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: instalador
           path: installer\saida\
