@@ -1,13 +1,17 @@
 # Preparação de isolamento, NÃO é sonda de latência ou aceite no PC.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$Python)
+param(
+    [Parameter(Mandatory)][string]$Python,
+    [Parameter(Mandatory)][string]$Resultado,
+    [Parameter(Mandatory)][ValidatePattern('^omni-item13-precheck-[0-9]+-[0-9]+$')][string]$RuleName
+)
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows -or $env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Executar apenas no runner Windows hospedado do Actions.'
 }
 $pythonExe = (Get-Item -LiteralPath $Python).FullName
 $root = Join-Path $env:RUNNER_TEMP ('item13-precheck-' + [guid]::NewGuid())
-$rule = 'omni-item13-precheck-' + [guid]::NewGuid()
+$rule = $RuleName
 $null = New-Item -ItemType Directory -Path $root
 $source = Join-Path $root 'fixture.txt'
 $outside = Join-Path $env:RUNNER_TEMP ('item13-outside-' + [guid]::NewGuid())
@@ -21,7 +25,7 @@ try {
         Where-Object AddressFamily -eq InterNetwork | Select-Object -First 1
     if (!$ip) { throw 'Controle TCP: IPv4 indisponivel.' }
     @'
-import json, os, pathlib, socket, subprocess, sys
+import json, os, pathlib, platform, socket, subprocess, sys
 
 
 def can_connect():
@@ -56,7 +60,9 @@ else:
     print(json.dumps({'tcp': can_connect(), 'child_same_python_tcp': json.loads(child.stdout)['tcp'],
                       'env_allowlist': keys <= allowed, 'fixture_readonly': readonly,
                       'output_writable': True, 'external_read_allowed': external_read,
-                      'child_other_image_tcp_allowed': other.returncode == 0}))
+                      'child_other_image_tcp_allowed': other.returncode == 0,
+                      'os_family': platform.system(), 'kernel_release': platform.release(),
+                      'python_version': platform.python_version()}))
 '@ | Set-Content -LiteralPath $probe -Encoding utf8NoBOM
 
     # Controle negativo de escopo: filho com outra imagem executável.
@@ -110,7 +116,7 @@ try {
     $result | Add-Member NoteProperty restored_tcp $true
     $result | Add-Member NoteProperty equivalencia_bubblewrap $false
     $result | Add-Member NoteProperty prova_item13 $false
-    $result | ConvertTo-Json -Compress
+    $result | ConvertTo-Json -Compress | Set-Content -LiteralPath $Resultado -Encoding utf8NoBOM
 } finally {
     if ($ruleCreated -and (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue)) {
         Remove-NetFirewallRule -Name $rule -ErrorAction Stop
