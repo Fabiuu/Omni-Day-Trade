@@ -79,3 +79,54 @@ def monta_parser():
     p.add_argument('--stop-port', type=int, required=True)
     p.add_argument('--symbols', default=None)
     return p
+
+
+def _cfg_perfil(args):
+    """Mesmo perfil FIXO demo96-continuo do launcher (argv_runner), sem
+    nenhum parametro livre alem dos caminhos/credenciais da sessao."""
+    from decimal import Decimal
+    from types import SimpleNamespace
+    return SimpleNamespace(
+        runner_root=args.runner_root, runner_commit=args.runner_commit,
+        stake_usd=Decimal('1'), extra_args=(), max_minutes=args.max_minutes,
+        db_path=args.db_path, work_root=args.work_root,
+        service=args.service, username=args.username, pin=args.pin,
+        llm_service=args.llm_service, llm_username=args.llm_username,
+        excluir_pares=())
+
+
+def _run_padrao(cmd, work_root):
+    import asyncio
+    from pathlib import Path as _P
+    from scripts.aceite_1_live_demo import (
+        _market_hours_probe, _real_calendar_factory, _real_llm_factory,
+        _real_official_calendar_factory, run)
+    cache = str(_P(work_root) / 'ff-calendar-cache.json')
+    return asyncio.run(run(
+        session_factory=session_factory_demo_only,
+        llm_factory=_real_llm_factory,
+        calendar_factory=lambda: _real_calendar_factory(cache),
+        official_calendar_factory=_real_official_calendar_factory,
+        sleep=asyncio.sleep, argv=cmd, market_probe=_market_hours_probe))
+
+
+def main(argv=None, *, run_func=None):
+    """Sobe a longa DEMO-only. Ordem das travas (todas fail-closed, antes
+    de qualquer sessao/ordem): REAL ativo no work_root -> runner_commit ->
+    porta de parada livre."""
+    from scripts.launcher_demo_continuo import (
+        _porta_livre, argv_runner, confere_runner_commit)
+    args = monta_parser().parse_args(argv)
+    cfg = _cfg_perfil(args)
+    if real_config.ativo_e_valido(real_config.carregar(args.work_root)):
+        return 'real_recusado'
+    if not confere_runner_commit(cfg):
+        return 'runner_commit_divergente'
+    if not _porta_livre(args.stop_port):
+        return 'stop_port_ocupada'
+    cmd = argv_runner(cfg)[5:]
+    if args.symbols:
+        cmd = cmd + ['--symbols', args.symbols]
+    if run_func is None:
+        run_func = _run_padrao
+    return run_func(cmd, args.work_root)

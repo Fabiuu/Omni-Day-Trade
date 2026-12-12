@@ -66,3 +66,58 @@ def test_entrypoint_nao_oferece_opcao_de_ambiente():
         longa.monta_parser().parse_args(['--expected-env', 'real'])
     with pytest.raises(SystemExit):
         longa.monta_parser().parse_args(['--real'])
+
+
+def _head(repo):
+    import subprocess
+    return subprocess.run(['git', '-C', str(repo), 'rev-parse', 'HEAD'],
+                          capture_output=True, text=True, check=True).stdout.strip()
+
+
+def _argv_base(tmp_path, repo):
+    return ['--runner-root', str(repo), '--runner-commit', _head(repo),
+            '--work-root', str(tmp_path), '--db-path', str(tmp_path / 'db.sqlite'),
+            '--service', 'svc', '--username', 'usr', '--pin', 'VRTC123456',
+            '--max-minutes', '210', '--stop-port', '49152']
+
+
+def test_main_recusa_real_antes_de_qualquer_execucao(tmp_path):
+    real_config.ativar(1, None, 'CR999', root=tmp_path)
+    chamadas = []
+    assert longa.main(_argv_base(tmp_path, Path('.').resolve()),
+                      run_func=lambda *a: chamadas.append(a)) == 'real_recusado'
+    assert chamadas == []
+
+
+def test_main_bloqueia_commit_divergente(tmp_path):
+    chamadas = []
+    argv = _argv_base(tmp_path, Path('.').resolve())
+    argv[argv.index('--runner-commit') + 1] = '0' * 40
+    assert longa.main(argv, run_func=lambda *a: chamadas.append(a)) == 'runner_commit_divergente'
+    assert chamadas == []
+
+
+def test_main_bloqueia_porta_ocupada(tmp_path):
+    import socket
+    s = socket.socket()
+    s.bind(('127.0.0.1', 49153))
+    s.listen(1)
+    try:
+        argv = _argv_base(tmp_path, Path('.').resolve())
+        argv[argv.index('--stop-port') + 1] = '49153'
+        chamadas = []
+        assert longa.main(argv, run_func=lambda *a: chamadas.append(a)) == 'stop_port_ocupada'
+        assert chamadas == []
+    finally:
+        s.close()
+
+
+def test_main_caminho_feliz_passa_perfil_fixo_sem_opcao_real(tmp_path):
+    chamadas = []
+    assert longa.main(_argv_base(tmp_path, Path('.').resolve()),
+                      run_func=lambda *a: chamadas.append(a) or 'ok') == 'ok'
+    cmd, work_root = chamadas[0]
+    assert work_root == str(tmp_path)
+    assert '--aceite1-live-demo' in cmd
+    assert '--perfil-demo-96' in cmd
+    assert not any('real' in a.lower() for a in cmd)
