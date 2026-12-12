@@ -92,7 +92,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/execution/open_prepare.py | 109 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 1 | 1 |
 | engine/execution/order_reconcile.py | 223 | incompleto | so testes importam | 0 | 1 | 1 |
 | engine/execution/startup_read.py | 342 | faltando ligacao | so testes importam | 0 | 1 | 1 |
-| engine/jobs/backup.py | 403 | ativo via script | importado por scripts/item2_snapshot_offline.py | 2 | 6 | 5 |
+| engine/jobs/backup.py | 403 | incompleto | so outros sem-import importam: engine/jobs/forex_demo_host.py | 1 | 6 | 5 |
 | engine/jobs/ecosystem_health.py | 53 | ativo via script | importado por scripts/ecosystem_health.py | 1 | 1 | 1 |
 | engine/jobs/fixture_execution_report.py | 32 | ferramenta | nome de ferramenta/fixture | 0 | 1 | 0 |
 | engine/jobs/forex_context_demo.py | 49 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 11 | 2 |
@@ -165,10 +165,10 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Contagem por classe mecanica
 
-- ativo via script: 35
+- ativo via script: 34
 - faltando ligacao: 79
 - ferramenta: 18
-- incompleto: 13
+- incompleto: 14
 
 ## Modulos alcancaveis (resumo)
 

@@ -18,11 +18,14 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from engine.jobs.backup import MANIFEST_VERSION, MAX_VERIFY_BYTES, _VERIFIED
 from engine.ops.backup_durable import PairStateUnknown, publish_file_with_marker
 from engine.ops.linkguard import is_link
 
 NOME_COPIA = 'entrada-destacada.sqlite'
+# Contrato consumido pelo roteiro de export do item 2.
+MANIFEST_VERSION = 1
+MAX_VERIFY_BYTES = 2 * 1024**3
+_VERIFIED_SQLITE = 'sqlite_integrity_ok+sha256'
 _MAX_BLOCO = 1024**2
 
 
@@ -108,7 +111,7 @@ def gera(staging, saida, sha256_esperado):
         meta = {'version': MANIFEST_VERSION, 'file': par.name, 'format': 'db',
                 'bytes': compactado.stat().st_size, 'raw_bytes': tamanho,
                 'sha256': sha256(compactado), 'created_utc': stamp,
-                'verified': _VERIFIED['db']}
+                'verified': _VERIFIED_SQLITE}
         if not publish_file_with_marker(compactado, par, par.with_name(par.name + '.manifest.json'),
                                         json.dumps(meta, sort_keys=True).encode()):
             raise FileExistsError('par de saida ja existe')
