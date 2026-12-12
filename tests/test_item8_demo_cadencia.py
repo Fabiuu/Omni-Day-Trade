@@ -371,3 +371,70 @@ async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
     assert len(buys) == len(disp) == len(bordas) == out['orders_sent'], diag
     assert all(edge <= instante <= edge + 5 for edge, instante in zip(bordas, buys)), diag
     assert not (work / 'HALT_SISTEMA').exists(), diag
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('liquidadas', [0, 1, 2], ids=['antes', 'entre', 'depois'])
+async def test_resumo_stop_conta_recibos_persistidos(
+        tmp_path, monkeypatch, capsys, liquidadas):
+    import asyncio
+
+    e, proxima = base.E, base.E2
+    liquidar = set((804, 805)[:liquidadas])
+    por_borda = ('frxEURUSD', 'frxUSDJPY')
+
+    def ranking(args, symbols, feeds, *, utc, ranking_borda, **kwargs):
+        symbol = por_borda[utc() >= proxima - 90]
+        ranking_borda.append(symbol)
+        return [symbol]
+
+    monkeypatch.setattr(runner, '_ordem_borda_ciclo', ranking)
+    ambas_iniciadas = asyncio.Event()
+    manter_aberto = asyncio.Event()
+    iniciadas = set()
+    concluidas = set()
+    canceladas = set()
+    no_stop = []
+    settle = runner._settle_contrato_paralelo
+
+    def pede_stop_se_pronto(deps):
+        if iniciadas == {804, 805} and concluidas == liquidar and not no_stop:
+            no_stop.append(base._intents(tmp_path / 'a.sqlite'))
+            (deps['work_root'] / 'STOP').touch()
+
+    async def liquida_controlada(**deps):
+        cid = deps['kernel'].contract_id
+        iniciadas.add(cid)
+        if iniciadas == {804, 805}:
+            ambas_iniciadas.set()
+        pede_stop_se_pronto(deps)
+        try:
+            await ambas_iniciadas.wait()
+            if cid not in liquidar:
+                await manter_aberto.wait()
+            resultado = await settle(**deps)
+            assert resultado == 'settled'
+            concluidas.add(cid)
+            pede_stop_se_pronto(deps)
+            return resultado
+        except asyncio.CancelledError:
+            canceladas.add(cid)
+            raise
+
+    monkeypatch.setattr(runner, '_settle_contrato_paralelo', liquida_controlada)
+    rc, compras, resumo = await base.fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds=base._feeds(),
+        rx_schedule=base._rx_ate(e, proxima),
+        bar_schedule=((proxima - 33, e + 780),),
+        extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
+    esperados = {cid: 'settled' if cid in liquidar else 'bought_unrecorded'
+                 for cid in (804, 805)}
+    assert iniciadas == {804, 805}
+    assert concluidas == liquidar and canceladas == {804, 805} - liquidar
+    assert no_stop == [esperados]
+    assert base._intents(tmp_path / 'a.sqlite') == esperados
+    assert len(compras) == 2
+    assert e <= compras[0] < e + 2 and proxima <= compras[1] < proxima + 2
+    # O STOP nao muda a precedencia ja existente de um desfecho settled.
+    assert (rc, resumo['status']) == ((0, 'settled') if liquidadas else (4, 'stopped_by_owner'))
+    assert resumo['orders_sent'] == 2, resumo
