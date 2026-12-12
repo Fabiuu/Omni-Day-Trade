@@ -1,4 +1,4 @@
-"""Roteiro Windows da DEMO longa portatil (decisao do dono 19:37): duas
+"""Roteiro Windows da DEMO longa portatil (decisao registrada do dono): duas
 partes de 210 min na grade M15, em cadeia (B comeca onde A termina), com
 checkpoint hash-encadeado por parte. Sem BUY fora da entrada DEMO-only:
 o spawn recebido DEVE chamar scripts/longa_demo_portatil.py (que recusa

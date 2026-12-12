@@ -1,4 +1,4 @@
-"""Entrada portatil da DEMO longa (decisao do dono 19:37): DEMO-only no
+"""Entrada portatil da DEMO longa (decisao registrada do dono): DEMO-only no
 PROPRIO runner - recusa REAL na inicializacao, sem nenhum ramo REAL.
 
 Diferente de scripts/aceite_1_live_demo.py (uso duplo, REAL so pelo clique
