@@ -59,3 +59,17 @@ def test_bool_string_env_rejected(monkeypatch, value):
     monkeypatch.setenv('FOREX_MIN_PAYOUT_TOTAL', value)
     with pytest.raises(ValueError, match='boolean'):
         Settings(_env_file=None)
+
+
+@pytest.mark.parametrize('override, esperado', [(None, '1.75'), ('1.80', '1.80')])
+def test_runner_conserva_o_piso_padrao_sem_consumir_override(monkeypatch, override, esperado):
+    from scripts.aceite_1_live_demo import MIN_PAYOUT_TOTAL
+
+    if override is None:
+        monkeypatch.delenv('FOREX_MIN_PAYOUT_TOTAL', raising=False)
+    else:
+        monkeypatch.setenv('FOREX_MIN_PAYOUT_TOTAL', override)
+    settings = Settings(_env_file=None)
+    assert settings.forex_min_payout_total == Decimal(esperado)
+    assert MIN_PAYOUT_TOTAL is Settings.model_fields['forex_min_payout_total'].default
+    assert MIN_PAYOUT_TOTAL == Decimal('1.75')
