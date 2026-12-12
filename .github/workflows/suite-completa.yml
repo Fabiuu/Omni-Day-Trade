@@ -140,7 +140,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: download shard junits
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: suite-completa-shard-*
           path: shards
