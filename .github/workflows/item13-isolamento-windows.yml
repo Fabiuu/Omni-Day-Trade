@@ -41,6 +41,22 @@ jobs:
           python -m pip install pytest==9.2.0 pytest-asyncio==1.4.1.post1 pytest-timeout==2.4.0 websockets==17.4
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q -p no:cacheprovider tests/test_sonda_item13_metadados.py --junitxml="$env:RUNNER_TEMP/item13-formato-junit.xml"
+      - name: Remove identificador bruto do JUnit de formato
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = Join-Path $env:RUNNER_TEMP 'item13-formato-junit.xml'
+          if (Test-Path -LiteralPath $path) {
+              try {
+                  [xml]$junit = Get-Content -LiteralPath $path -Raw
+                  foreach ($node in $junit.SelectNodes('//*[@hostname]')) { $node.RemoveAttribute('hostname') }
+                  $junit.Save($path)
+              } catch {
+                  Remove-Item -LiteralPath $path -Force
+                  throw
+              }
+          }
       - name: Valida evidencias proprias do preflight
         shell: pwsh
         run: |
