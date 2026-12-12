@@ -233,7 +233,7 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-erros-aba>button{min-height:22px;padding:2px 12px;font-size:10px}
 .v7-erros-painel{position:absolute;right:0;bottom:30px;width:760px;max-height:300px;overflow:auto;padding:10px 12px;background:rgba(8,10,28,.94);font-size:10px}
 .v7-erros-painel table{width:100%;border-collapse:collapse}
-.v7-erros-painel th,.v7-erros-painel td{text-align:left;padding:3px 6px;border-bottom:1px solid #a59ac333;vertical-align:top}
+.v7-erros-painel th,.v7-erros-painel td{text-align:left;padding:3px 6px;border-bottom:1px solid #a59ac333;vertical-align:top;overflow-wrap:anywhere}
 .v7-erros-painel .warn{color:#e5be7d}.v7-erros-painel .ok{color:#68dfab}
 
 /* update1: engrenagem - reabre a Configuracao Inicial a qualquer momento */
