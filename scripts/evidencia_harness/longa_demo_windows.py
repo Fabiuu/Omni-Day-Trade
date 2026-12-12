@@ -55,7 +55,7 @@ _CATEGORIAS = frozenset({
     'amostra_invalida', 'checkpoint_invalido',
     'checkpoint_nao_corresponde_ao_segmento', 'runner_commit_divergente',
     'real_config_ativo_no_work_root', 'erro_io', 'erro_interno',
-    'intents_pendentes', 'filho_ativo'})
+    'intents_pendentes', 'filho_ativo', 'db_ausente'})
 
 
 class ParteFalhou(RuntimeError):
@@ -246,11 +246,15 @@ def pendencias_intents(db):
             " ('settled','resolved_no_buy')").fetchone()[0]
 
 
-def verifica_encerramento(proc, db):
+def verifica_encerramento(proc, db, *, sessao_houve=True):
     """Gate de REABERTURA do 1.0.0 instalado: so 'ok' com o filho da
-    longa encerrado E zero intent/contrato pendente no DB da longa."""
+    longa encerrado E zero intent/contrato pendente no DB da longa.
+    DB ausente DEPOIS de uma sessao = 'db_ausente' (nao confundir
+    'zero pendencias' com 'nunca houve banco')."""
     if proc is not None and proc.poll() is None:
         return 'filho_ativo'
+    if not Path(db).exists():
+        return 'db_ausente' if sessao_houve else 'ok'
     if pendencias_intents(Path(db)) > 0:
         return 'intents_pendentes'
     return 'ok'
@@ -266,6 +270,8 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
     RAM/CPU pico a cada 30s e IMPOE o fim: filho vivo no limite e
     encerrado e a parte conta como falha (exit != 0). Metricas so entram
     no retorno quando MEDIDAS de fato (nunca zero inventado)."""
+    estado = {'procs': []}
+
     def spawn(parte, fim_epoch):
         inicio = fim_epoch - PARTE_MINUTOS * 60
         espera = inicio - agora()
@@ -273,9 +279,15 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
             dormir(espera)
         met = {}
         subeps = 0
+        # Pendencias ANTES do primeiro filho da parte (resto de sessao
+        # anterior nunca e carregado para dentro da janela).
+        if pendencias_intents(Path(db_path)) > 0:
+            return 1, met
         while agora() < fim_epoch - SUBEP_RESTO_MINIMO_S and subeps < SUBEP_MAX:
+            # O ultimo subepisodio desconta a gracia: prazo proprio +
+            # 120s de graca cabem SEMPRE dentro do fim absoluto.
             minutos = min(SUBEP_MINUTOS,
-                          int((fim_epoch - agora()) // 60))
+                          int((fim_epoch - agora() - _GRACIA_FILHO_S) // 60))
             if minutos < 1:
                 break
             cmd = [python, str(Path(runner_root) / 'scripts'
@@ -294,6 +306,7 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                 proc = popen(cmd, cwd=str(runner_root))
             except OSError:
                 return 1, met
+            estado['procs'].append(proc)
             subeps += 1
             # Saida GRACIOSA: o filho termina sozinho no proprio
             # --max-minutes (settlement inline); o watchdog so atua com
@@ -301,13 +314,25 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
             limite_filho = agora() + minutos * 60 + _GRACIA_FILHO_S
             cpu0 = parede0 = None
             while proc.poll() is None:
-                if agora() >= min(fim_epoch, limite_filho):
+                # Gracia NUNCA truncada pelo fim da parte: o tamanho do
+                # subepisodio ja desconta os 120s (ver acima), entao o
+                # limite aqui e so o do filho.
+                if agora() >= limite_filho:
+                    # Sequencia fixa: terminate, wait; so entao kill,
+                    # e kill SEMPRE seguido de wait (sem filho-zumbi).
                     try:
                         proc.terminate()
+                    except Exception:
+                        pass
+                    try:
                         proc.wait(timeout=60)
                     except Exception:
                         try:
                             proc.kill()
+                        except Exception:
+                            pass
+                        try:
+                            proc.wait(timeout=60)
                         except Exception:
                             pass
                     return 1, met
@@ -337,6 +362,8 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
             if pendencias_intents(Path(db_path)) > 0:
                 return 1, met
         return 0, met
+
+    spawn.estado = estado
     return spawn
 
 
@@ -429,6 +456,20 @@ def monta_parser():
     return p
 
 
+def _encerramento_final(spawn, args):
+    """Encerramento comprovado com os HANDLES reais dos filhos (quando o
+    spawn e o concreto) + o DB: nenhum filho ativo, nenhuma pendencia,
+    DB ausente distinguido. Em spawn injetado (testes), so o banco."""
+    procs = getattr(spawn, 'estado', {}).get('procs', [])
+    sessao = bool(procs) or Path(args.db_path).exists()
+    for proc in procs or [None]:
+        enc = verifica_encerramento(proc, Path(args.db_path),
+                                    sessao_houve=sessao)
+        if enc != 'ok':
+            return enc
+    return 'ok'
+
+
 def _categoria(exc):
     """So categorias curtas conhecidas chegam ao stderr (sem caminho,
     sem segredo, sem texto de erro de IO/rede)."""
@@ -469,12 +510,15 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
                         exe_sha256=args.pacote_sha256,
                         amostrador=amostrador)
     except (ParteFalhou, ValueError, OSError) as exc:
-        print('decisao=abortar motivo=' + _categoria(exc), file=sys.stderr)
+        print('decisao=abortar motivo=' + _categoria(exc)
+              + ' encerramento=' + _encerramento_final(spawn, args),
+              file=sys.stderr)
         return 1
     except Exception:
-        print('decisao=abortar motivo=erro_interno', file=sys.stderr)
+        print('decisao=abortar motivo=erro_interno encerramento='
+              + _encerramento_final(spawn, args), file=sys.stderr)
         return 1
-    enc = verifica_encerramento(None, Path(args.db_path))
+    enc = _encerramento_final(spawn, args)
     if enc != 'ok':
         print('decisao=abortar motivo=' + enc, file=sys.stderr)
         return 1

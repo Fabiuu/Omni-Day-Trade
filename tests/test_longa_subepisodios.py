@@ -166,3 +166,115 @@ def test_cli_propaga_int_e_recusa_tipo_inesperado(tmp_path):
 def _head():
     return subprocess.run(['git', '-C', str(REPO), 'rev-parse', 'HEAD'],
                           capture_output=True, text=True, check=True).stdout.strip()
+
+
+class _FilhoTravado:
+    """Filho que nao termina no prazo; terminate corta settlement."""
+    def __init__(self, cmd, db):
+        self.cmd = cmd
+        self.pid = 9
+        self._handle = 0
+        self.db = db
+        self.terminado = False
+        self._morto = False
+
+    def poll(self):
+        return 1 if self._morto else None
+
+    def terminate(self):
+        self.terminado = True
+        _db(self.db, [('bought_unrecorded', None)])
+        self._morto = True
+
+    def wait(self, timeout=None):
+        return 1
+
+
+def test_filho_atrasado_nao_abre_outro_nem_permite_reabrir(tmp_path):
+    db = tmp_path / 'db.sqlite'
+    _db(db)
+    agora, dormir = _relogio(0.0)
+    filhos = []
+
+    def popen(cmd, cwd=None):
+        f = _FilhoTravado(cmd, db)
+        filhos.append(f)
+        return f
+
+    spawn = roteiro.spawn_padrao(
+        runner_root='.', commit='c' * 40, work_root=str(tmp_path),
+        db_path=str(db), service='s', username='u', pin='VRTC1',
+        llm_service='l', llm_username='lu', stop_port=49999,
+        agora=agora, dormir=dormir, popen=popen)
+    rc, met = spawn('A', 210 * 60)
+    assert rc != 0 and len(filhos) == 1
+    assert roteiro.verifica_encerramento(filhos[0], db) == 'intents_pendentes'
+
+
+def test_verifica_encerramento_db_ausente_depois_de_sessao(tmp_path):
+    ausente = tmp_path / 'sem.sqlite'
+    assert roteiro.verifica_encerramento(None, ausente,
+                                         sessao_houve=True) == 'db_ausente'
+    assert roteiro.verifica_encerramento(None, ausente,
+                                         sessao_houve=False) == 'ok'
+
+
+def test_watchdog_kill_sempre_com_wait(tmp_path):
+    db = tmp_path / 'db.sqlite'
+    _db(db)
+    agora, dormir = _relogio(0.0)
+    chamadas = []
+
+    class FilhoTeimoso:
+        def __init__(self, cmd):
+            self.pid = 5
+            self._handle = 0
+
+        def poll(self):
+            return None if 'kill' not in chamadas else 1
+
+        def terminate(self):
+            chamadas.append('terminate')
+            raise RuntimeError('recusado')
+
+        def kill(self):
+            chamadas.append('kill')
+
+        def wait(self, timeout=None):
+            chamadas.append('wait')
+            if self.poll() is None:
+                raise TimeoutError('timeout')
+            return 1
+
+    spawn = roteiro.spawn_padrao(
+        runner_root='.', commit='c' * 40, work_root=str(tmp_path),
+        db_path=str(db), service='s', username='u', pin='VRTC1',
+        llm_service='l', llm_username='lu', stop_port=49999,
+        agora=agora, dormir=dormir,
+        popen=lambda cmd, cwd=None: FilhoTeimoso(cmd))
+    rc, met = spawn('A', 210 * 60)
+    assert rc != 0
+    assert chamadas == ['terminate', 'wait', 'kill', 'wait']
+
+
+def test_ultimo_subepisodio_desconta_a_graca_do_fim(tmp_path):
+    db = tmp_path / 'db.sqlite'
+    _db(db)
+    agora, dormir = _relogio(0.0)
+    filhos = []
+
+    def popen(cmd, cwd=None):
+        f = _Filho(cmd, agora)
+        filhos.append(f)
+        return f
+
+    spawn = roteiro.spawn_padrao(
+        runner_root='.', commit='c' * 40, work_root=str(tmp_path),
+        db_path=str(db), service='s', username='u', pin='VRTC1',
+        llm_service='l', llm_username='lu', stop_port=49999,
+        agora=agora, dormir=dormir, popen=popen)
+    rc, met = spawn('A', 210 * 60)
+    assert rc == 0
+    for f in filhos:
+        # cada filho tem prazo proprio + gracia de 120s DENTRO do fim absoluto
+        assert f.nascimento + f.minutos * 60 + 120 <= 210 * 60
