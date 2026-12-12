@@ -5,12 +5,14 @@ name: item13-isolamento-windows
     paths:
       - '.github/workflows/item13-isolamento-windows.yml'
       - 'scripts/evidencia_harness/item13_isolamento_windows.ps1'
+      - 'scripts/evidencia_harness/item13_identidade_fixture.py'
+      - 'scripts/sonda_item13_v1.py'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   preflight:
-    name: Preflight Windows (nao equivale ao Bubblewrap)
+    name: Preflight Windows por identidade (nao equivale ao Bubblewrap)
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
@@ -25,21 +27,18 @@ jobs:
             requirements.txt
             requirements-dev.txt
             .github/workflows/item13-isolamento-windows.yml
-      - name: Prova propriedades pontuais de isolamento
+      - name: Prova controles sinteticos da identidade local
         shell: pwsh
         run: |
           $python = (Get-Command python).Source
-          $rule = 'omni-item13-precheck-${{ github.run_id }}-${{ github.run_attempt }}'
-          ./scripts/evidencia_harness/item13_isolamento_windows.ps1 -Python $python -RuleName $rule -Resultado (Join-Path $env:RUNNER_TEMP 'item13-preflight.json')
-      - name: Remove e verifica regra temporaria mesmo em falha
+          $runKey = "i13-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          ./scripts/evidencia_harness/item13_isolamento_windows.ps1 -Python $python -RunKey $runKey -Resultado (Join-Path $env:RUNNER_TEMP 'item13-preflight-identidade.json')
+      - name: Remove e verifica recursos da tentativa mesmo em falha
         if: always()
         shell: pwsh
         run: |
-          $ErrorActionPreference = 'Stop'
-          $rule = 'omni-item13-precheck-${{ github.run_id }}-${{ github.run_attempt }}'
-          $found = Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue
-          if ($found) { $found | Remove-NetFirewallRule -ErrorAction Stop }
-          if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) { throw 'Regra temporaria ainda presente.' }
+          $runKey = "i13-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          ./scripts/evidencia_harness/item13_isolamento_windows.ps1 -Cleanup -RunKey $runKey
       - name: Confere formato sintetico do item 13
         shell: pwsh
         run: |
@@ -66,13 +65,30 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $r = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-preflight.json') -Raw | ConvertFrom-Json
-          if ($r.tcp -ne $false -or $r.child_same_python_tcp -ne $false -or
-              $r.restored_tcp -ne $true -or $r.fixture_readonly -ne $true -or
-              $r.env_allowlist -ne $true -or $r.output_writable -ne $true -or
-              $r.equivalencia_bubblewrap -ne $false -or $r.prova_item13 -ne $false -or
-              $r.os_family -ne 'Windows' -or !$r.kernel_release -or !$r.python_version) {
-              throw 'JSON nao comprova os controles pontuais esperados.'
+          $r = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-preflight-identidade.json') -Raw | ConvertFrom-Json
+          if ($r.schema -cne 'item13-windows-identity-preflight-v1' -or $r.os_family -cne 'Windows' -or
+              $r.network_scope -cne 'synthetic-same-runner-ipv4-tcp-only' -or
+              $r.read_scope -cne 'synthetic-ntfs-sentinels-only' -or
+              $r.other_identity_tcp_during -cne 'allowed') {
+              throw 'Escopo ou controle independente de TCP invalido.'
+          }
+          foreach ($key in @('identity_and_active_rule_ok', 'cleanup_verified')) {
+            if ($r.$key -isnot [bool] -or !$r.$key) { throw "Controle ausente ou falhou: $key." }
+          }
+          foreach ($key in @('egress_externo_comprovado', 'bloqueio_leitura_host_inteiro_comprovado', 'equivalencia_bubblewrap', 'prova_item13')) {
+            if ($r.$key -isnot [bool] -or $r.$key) { throw "Conclusao indevida: $key." }
+          }
+          foreach ($exe in @('python', 'powershell')) {
+            if ($r.same_identity_tcp_before.$exe -cne 'allowed' -or
+                $r.same_identity_tcp_during.$exe -cne 'denied' -or
+                $r.same_identity_tcp_after.$exe -cne 'allowed') {
+              throw "Controles TCP incompletos: $exe."
+            }
+          }
+          $c = $r.least_privilege_fixture_checks
+          foreach ($key in @('matches_sid', 'env_allowlist', 'fixture_read', 'fixture_write_denied', 'outside_read_denied',
+                             'aggregator_inside_ok', 'aggregator_outside_denied', 'output_writable')) {
+            if ($c.$key -isnot [bool] -or !$c.$key) { throw "Controle de fixture ausente ou falhou: $key." }
           }
           [xml]$junit = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-formato-junit.xml') -Raw
           $suite = $junit.testsuites.testsuite
@@ -81,9 +97,9 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: item13-windows-preflight-preparacao
+          name: item13-windows-preflight-identidade-sintetica
           path: |
-            ${{ runner.temp }}/item13-preflight.json
+            ${{ runner.temp }}/item13-preflight-identidade.json
             ${{ runner.temp }}/item13-formato-junit.xml
           if-no-files-found: warn
           retention-days: 7
