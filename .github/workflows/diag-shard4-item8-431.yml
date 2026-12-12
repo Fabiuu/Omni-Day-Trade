@@ -13,7 +13,7 @@ jobs:
       PYTHONHASHSEED: '104729'
       PYTHONFAULTHANDLER: '1'
       RUN_TESTS_TIMEOUT: '2400'
-      PYTEST_ADDOPTS: '-n auto --dist=load --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
+      PYTEST_ADDOPTS: '-n 4 --dist=load --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -27,12 +27,15 @@ jobs:
             requirements.txt
             requirements-dev.txt
       - run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
+      - name: Set the shared evidence directory
+        shell: bash
+        run: printf 'DIAG_OUT=%s/diag-shard4-evidence\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
       - name: Reconstruct only shard 4 and trace the real workers
         shell: bash
         run: |
           set -eu
-          export DIAG="$RUNNER_TEMP/diag-shard4"
-          mkdir -p "$DIAG/private" "$DIAG/evidence"
+          export DIAG_PRIVATE="$RUNNER_TEMP/diag-shard4-private"
+          mkdir -p "$DIAG_PRIVATE" "$DIAG_OUT"
           python - <<'PY'
           import glob, hashlib, json, os
           from pathlib import Path
@@ -47,18 +50,18 @@ jobs:
           assert len(shards[4]) == 291
           digest = hashlib.sha256(raw).hexdigest()
           assert digest == 'a60f456db549af657aa431452709b9fed246a42eec76b426687e31cd2ec55a37'
-          d = Path(os.environ['DIAG'])
-          (d/'private/files').write_bytes(raw)
-          (d/'evidence/context.json').write_text(json.dumps({'source_sha':'26d23f1e8eff9ebbc85594e088972309864952c2','python_hash_seed':os.environ['PYTHONHASHSEED'],'pytest_randomly':'off via pytest.ini','xdist':'auto/load','shard':4,'files':291,'file_list_sha256':digest,'is_acceptance':False}, indent=2))
+          d = Path(os.environ['DIAG_OUT'])
+          (Path(os.environ['DIAG_PRIVATE'])/'files').write_bytes(raw)
+          (d/'context.json').write_text(json.dumps({'source_sha':'26d23f1e8eff9ebbc85594e088972309864952c2','python_hash_seed':os.environ['PYTHONHASHSEED'],'pytest_randomly':'off via pytest.ini','xdist':'4/load','shard':4,'files':291,'file_list_sha256':digest,'is_acceptance':False}, indent=2))
           PY
-          cat > "$DIAG/private/diag_trace.py" <<'PY'
+          cat > "$DIAG_PRIVATE/diag_trace.py" <<'PY'
           import json, os, re, tempfile, time
           from pathlib import Path
           import pytest
 
-          d = Path(os.environ['DIAG'])
+          d = Path(os.environ['DIAG_OUT'])
           worker = os.getenv('PYTEST_XDIST_WORKER', '')
-          work_tmp = Path(tempfile.mkdtemp(prefix=worker+'-', dir=d/'private')) if re.fullmatch(r'gw\d+',worker) else None
+          work_tmp = Path(tempfile.mkdtemp(prefix=worker+'-', dir=d)) if re.fullmatch(r'gw\d+',worker) else None
           def append_event(path, obj):
               with path.open('a', encoding='utf-8') as f:
                   f.write(json.dumps(obj) + '\n')
@@ -94,43 +97,68 @@ jobs:
                   safe = {'worker':worker,'nodeid':target,'phase':report.when,'type':call.excinfo.type.__name__,'traceback':frames,'assert_counts':list(count.groups()) if count else None}
                   append_event(work_tmp/f'{worker}-target-traceback.json', safe)
           PY
-          export PYTHONPATH="$DIAG/private"
+          export PYTHONPATH="$DIAG_PRIVATE"
           regression='tests/test_forex_cure_wiring.py::test_timeout_do_aclose_log_ignora_falha_de_print'
-          if python -m pytest -p diag_trace -o addopts= -n 1 --dist=load -q "$regression" > "$DIAG/private/regression.log" 2>&1; then
+          if python -m pytest -p diag_trace -o addopts= -n 1 --dist=load -q "$regression" > "$DIAG_PRIVATE/regression.log" 2>&1; then
             python - <<'PY'
           import json, os, shutil
           from pathlib import Path
-          d = Path(os.environ['DIAG'])
-          (path,) = (d/'private').glob('gw*/gw*.jsonl')
+          d = Path(os.environ['DIAG_OUT'])
+          (path,) = d.glob('gw*/gw*.jsonl')
           start, result = [json.loads(line) for line in path.read_text().splitlines()]
           assert start['kind']=='start' and result['kind']=='result' and result['outcome']=='passed'
           assert start['nodeid']==result['nodeid'] and start['nodeid'].endswith('::test_timeout_do_aclose_log_ignora_falha_de_print')
-          shutil.copyfile(path, d/'evidence/collector-regression.jsonl')
+          shutil.copyfile(path, d/'collector-regression.jsonl')
           shutil.rmtree(path.parent)
           PY
           else
             echo 'Collector regression failed; shard not started.'
             exit 1
           fi
-          mapfile -t files < "$DIAG/private/files"
+          mapfile -t files < "$DIAG_PRIVATE/files"
           set +e
-          python -m pytest -p diag_trace -v --tb=long "${files[@]}" > "$DIAG/private/raw.log" 2>&1
+          python -m pytest -p diag_trace -v --tb=long --junitxml="$DIAG_PRIVATE/shard-4-raw.xml" "${files[@]}" > "$DIAG_PRIVATE/raw.log" 2>&1
           rc=$?
           set -e
-          printf '{"pytest_exit":%s}\n' "$rc" > "$DIAG/evidence/exit.json"
-          python - <<'PY'
-          import json,os
-          from pathlib import Path
-          d=Path(os.environ['DIAG'])/'evidence'
-          target='test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte[dois-elegiveis]'
-          assert any(target in f.read_text() for f in d.glob('gw*.jsonl')), 'target not observed'
-          print('Diagnostic only; evidence written; not an acceptance gate.')
-          PY
+          printf '{"pytest_exit":%s}\n' "$rc" > "$DIAG_OUT/exit.json"
           exit "$rc"
+      - name: Validate and list worker traces and sanitize shard JUnit
+        if: always()
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, re, xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root=Path(os.environ['DIAG_OUT'])
+          raw=Path(os.environ['RUNNER_TEMP'])/'diag-shard4-private/shard-4-raw.xml'
+          allow={'testsuites':{'name'},'testsuite':{'name','tests','errors','failures','skipped','time'},
+                 'testcase':{'classname','name','time'},'failure':{},'error':{},'skipped':{}}
+          def copy_safe(element):
+              attrs={k:v for k,v in element.attrib.items() if k in allow[element.tag]}
+              new=ET.Element(element.tag,attrs)
+              for x in element:
+                  if x.tag in allow: new.append(copy_safe(x))
+              return new
+          xml=copy_safe(ET.parse(raw).getroot())
+          ET.ElementTree(xml).write(root/'shard-4-junit.xml',encoding='utf-8',xml_declaration=True)
+          cases=list(xml.iter('testcase'))
+          seen=set()
+          for f in sorted(root.glob('gw*/gw*.jsonl')):
+              rows=[json.loads(l) for l in f.read_text().splitlines()]
+              assert rows and all(r['worker']==f.stem for r in rows), 'worker attribution mismatch'
+              assert any(r['kind']=='start' for r in rows) and any(r['kind']=='result' for r in rows), 'worker trace incomplete'
+              assert f.stem not in seen, 'duplicate worker trace'
+              seen.add(f.stem)
+          for f in sorted(p for p in root.rglob('*') if p.is_file()): print(f.relative_to(root),f.stat().st_size)
+          assert seen=={'gw0','gw1','gw2','gw3'}, 'expected four worker traces'
+          targets=[t for t in cases if t.get('name')=='test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte[dois-elegiveis]']
+          assert len(targets)==1, 'target missing or ambiguous in JUnit'
+          PY
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: diag-shard4-item8-worker-trace
-          path: ${{ runner.temp }}/diag-shard4/evidence/
+          path: ${{ env.DIAG_OUT }}
           if-no-files-found: error
           retention-days: 7
