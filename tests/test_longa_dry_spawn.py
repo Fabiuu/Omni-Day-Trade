@@ -49,7 +49,8 @@ def test_prova_sem_ordens_real_ativo_recusado_antes_da_prova(tmp_path, capsys):
                        verifica=lambda s: verificou.append(s))
     assert rc == 'real_recusado' and verificou == []
     out = capsys.readouterr()
-    assert 'motivo=real_recusado' in (out.out + out.err)
+    assert ('decisao=abortar motivo=real_recusado'
+            in (out.out + out.err).splitlines())
 
 
 def test_prova_sem_ordens_conta_nao_virtual(tmp_path, capsys):
@@ -59,7 +60,8 @@ def test_prova_sem_ordens_conta_nao_virtual(tmp_path, capsys):
                        verifica=verifica_real)
     assert rc == 'nao_virtual'
     out = capsys.readouterr()
-    assert 'motivo=nao_virtual' in (out.out + out.err)
+    assert ('decisao=abortar motivo=nao_virtual'
+            in (out.out + out.err).splitlines())
 
 
 def test_prova_sem_ordens_inconclusiva_e_falha(tmp_path):

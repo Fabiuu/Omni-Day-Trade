@@ -40,7 +40,9 @@ def test_portatil_real_ativo_exit_um_sem_vazar(tmp_path):
          '--max-minutes', '210', '--stop-port', '49154'],
         cwd=str(REPO), capture_output=True, text=True, env=ENV)
     assert r.returncode == 1
-    assert 'motivo=real_recusado' in (r.stdout + r.stderr)
+    # Linha EXATA na saida combinada: outra recusa com rc 1 nao passa.
+    assert ('decisao=abortar motivo=real_recusado'
+            in (r.stdout + r.stderr).splitlines())
     assert 'CR999' not in (r.stdout + r.stderr)
     assert 'ModuleNotFoundError' not in (r.stdout + r.stderr)
     assert 'ImportError' not in (r.stdout + r.stderr)
