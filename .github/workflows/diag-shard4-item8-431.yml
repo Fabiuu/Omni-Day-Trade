@@ -1,0 +1,114 @@
+name: diag-shard4-item8-431
+"on":
+  push:
+    branches: ['task/diag-shard4-item8-431']
+    paths: ['.github/workflows/diag-shard4-item8-431.yml']
+permissions:
+  contents: read
+jobs:
+  shard4:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PYTHONHASHSEED: '104729'
+      PYTHONFAULTHANDLER: '1'
+      RUN_TESTS_TIMEOUT: '2400'
+      PYTEST_ADDOPTS: '-n auto --dist=load --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: '26d23f1e8eff9ebbc85594e088972309864952c2'
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13.18'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
+      - name: Reconstruct only shard 4 and trace the real workers
+        shell: bash
+        run: |
+          set -eu
+          export DIAG="$RUNNER_TEMP/diag-shard4"
+          mkdir -p "$DIAG/private" "$DIAG/evidence"
+          python - <<'PY'
+          import glob, hashlib, json, os
+          from pathlib import Path
+          m = json.loads(Path('.github/shards.json').read_text())
+          shards = {int(k.replace('shard', '')): [f for f in v if Path(f).exists()] for k, v in m.items()}
+          files = set(glob.glob('tests/**/test_*.py', recursive=True) + glob.glob('tests/**/*_test.py', recursive=True))
+          seen = {f for v in shards.values() for f in v}
+          for f in sorted(files-seen):
+              shards[min(shards, key=lambda k:len(shards[k]))].append(f)
+          assert sorted(f for v in shards.values() for f in v) == sorted(files)
+          raw = ('\n'.join(sorted(shards[4])) + '\n').encode()
+          assert len(shards[4]) == 291
+          digest = hashlib.sha256(raw).hexdigest()
+          assert digest == 'a60f456db549af657aa431452709b9fed246a42eec76b426687e31cd2ec55a37'
+          d = Path(os.environ['DIAG'])
+          (d/'private/files').write_bytes(raw)
+          (d/'evidence/context.json').write_text(json.dumps({'source_sha':'26d23f1e8eff9ebbc85594e088972309864952c2','python_hash_seed':os.environ['PYTHONHASHSEED'],'pytest_randomly':'off via pytest.ini','xdist':'auto/load','shard':4,'files':291,'file_list_sha256':digest,'is_acceptance':False}, indent=2))
+          PY
+          cat > "$DIAG/private/diag_trace.py" <<'PY'
+          import json, os, re, time
+          from pathlib import Path
+          import pytest
+
+          d = Path(os.environ['DIAG'])
+          worker = os.getenv('PYTEST_XDIST_WORKER', '')
+          target = 'tests/test_item8_demo_cadencia.py::test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte[dois-elegiveis]'
+          def emit(kind, nodeid, **details):
+              if not re.fullmatch(r'gw\d+', worker):
+                  return
+              # Preserve public test identifiers, without arbitrary parameter payloads.
+              head, sep, arg = nodeid.partition('[')
+              assert re.fullmatch(r'tests/[A-Za-z0-9_/.-]+\.py(?:::[A-Za-z0-9_.-]+)+', head)
+              if sep and not re.fullmatch(r'[A-Za-z0-9_.-]{1,72}\]',arg):
+                  import hashlib
+                  arg = 'sha256:' + hashlib.sha256(arg.encode()).hexdigest() + ']'
+              with (d/'evidence'/f'{worker}.jsonl').open('a',encoding='utf-8') as f:
+                  print(json.dumps({'kind':kind,'nodeid':head+sep+arg,'worker':worker,'monotonic_ns':time.monotonic_ns(),**details}),file=f)
+          def pytest_runtest_logstart(nodeid, location):
+              emit('start',nodeid)
+          @pytest.hookimpl(hookwrapper=True)
+          def pytest_runtest_makereport(item, call):
+              out = yield
+              report = out.get_result()
+              if report.when == 'call' or report.failed:
+                  emit('result',item.nodeid,phase=report.when,outcome=report.outcome)
+              if item.nodeid == target and report.failed and worker:
+                  frames = []
+                  for entry in call.excinfo.traceback:
+                      path = Path(str(entry.path))
+                      frames.append({'file':path.name,'line':entry.lineno+1,'function':entry.name})
+                  explanation = getattr(call.excinfo.value,'args',())
+                  text = str(explanation[0]) if explanation else ''
+                  count = re.search(r'assert (\d{1,4}) == (\d{1,4})',text)
+                  safe = {'worker':worker,'nodeid':target,'phase':report.when,'type':call.excinfo.type.__name__,'traceback':frames,'assert_counts':list(count.groups()) if count else None}
+                  (d/'evidence'/f'{worker}-target-traceback.json').write_text(json.dumps(safe,indent=2))
+          PY
+          export PYTHONPATH="$DIAG/private"
+          mapfile -t files < "$DIAG/private/files"
+          set +e
+          python -m pytest -p diag_trace -v --tb=long "${files[@]}" > "$DIAG/private/raw.log" 2>&1
+          rc=$?
+          set -e
+          printf '{"pytest_exit":%s}\n' "$rc" > "$DIAG/evidence/exit.json"
+          python - <<'PY'
+          import json,os
+          from pathlib import Path
+          d=Path(os.environ['DIAG'])/'evidence'
+          target='test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte[dois-elegiveis]'
+          assert any(target in f.read_text() for f in d.glob('gw*.jsonl')), 'target not observed'
+          print('Diagnostic only; evidence written; not an acceptance gate.')
+          PY
+          exit "$rc"
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: diag-shard4-item8-worker-trace
+          path: ${{ runner.temp }}/diag-shard4/evidence/
+          if-no-files-found: error
+          retention-days: 7
