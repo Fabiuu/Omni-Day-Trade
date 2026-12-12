@@ -307,7 +307,7 @@ def _valor_permitido(chave, valor):
     if chave == 'partes':
         return bool(valor) and all(p in ('A', 'B')
                                    for p in valor.split(','))
-    if chave == 'resumo_sha256':
+    if chave in ('resumo_sha256', 'pacote_sha256'):
         return (len(valor) == 64
                 and all(c in '0123456789abcdef' for c in valor))
     return False
@@ -340,7 +340,8 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                  python=sys.executable, agora=time.time,
                  dormir=time.sleep, popen=subprocess.Popen,
                  mem_cpu=_mem_cpu, minutos_parte=PARTE_MINUTOS,
-                 prova_sem_ordens=False, log_categorias=None):
+                 prova_sem_ordens=False, log_categorias=None,
+                 log_prefixo=None):
     """Spawn CONCRETO de uma parte: ESPERA o inicio absoluto da janela
     (fim_epoch - 210 min), sobe a entrada DEMO-only como filho, amostra
     RAM/CPU pico a cada 30s e IMPOE o fim: filho vivo no limite e
@@ -441,6 +442,10 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                                  if proc.stdout is not None else '')
                     except Exception:
                         bruto = ''
+                    # Dica do dono: o sha do pacote amarra prova e build no
+                    # MESMO log do spawn (1a linha, allowlist de hash)
+                    if log_prefixo is not None:
+                        bruto = log_prefixo + ('\n' + bruto if bruto else '')
                     _grava_log_categorias(log_categorias, bruto)
             if rc != 0:
                 return (rc if type(rc) is int else 1), met
@@ -686,10 +691,12 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
         if _real_cfg.ativo_e_valido(_real_cfg.carregar(args.work_root)):
             print('decisao=abortar motivo=real_recusado', file=sys.stderr)
             if args.ensaio_spawn_min is not None:
-                # aceite do dry: a linha fica GRAVADA no spawn log
+                # aceite do dry: a linha fica GRAVADA no spawn log,
+                # com o sha do pacote amarrando prova e build (dica do dono)
                 _grava_log_categorias(
                     Path(args.work_root) / 'ensaio-spawn.log',
-                    'decisao=abortar motivo=real_recusado')
+                    'pacote_sha256=' + args.pacote_sha256
+                    + '\ndecisao=abortar motivo=real_recusado')
             return 1
         if not confere():
             print('decisao=abortar motivo=runner_commit_divergente',
@@ -711,7 +718,8 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
                     minutos_parte=args.ensaio_spawn_min,
                     prova_sem_ordens=True,
                     log_categorias=Path(args.work_root)
-                    / 'ensaio-spawn.log')
+                    / 'ensaio-spawn.log',
+                    log_prefixo='pacote_sha256=' + args.pacote_sha256)
             t0 = time.monotonic()
             agora_fn = time.time if agora is None else (lambda: agora)
             rc, met = spawn('DRY', agora_fn()
