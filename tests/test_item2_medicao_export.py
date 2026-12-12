@@ -2,6 +2,8 @@
 import gzip
 import hashlib
 import json
+import random
+import re
 import shutil
 from contextlib import closing
 import sqlite3
@@ -9,6 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from jsonschema import Draft202012Validator, ValidationError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'analysis'))
 import medicao  # noqa: E402
@@ -264,3 +267,98 @@ def test_snapshot_sem_bytes_sqlite_bloqueia_antes_de_exportar(tmp_path):
     with pytest.raises(ValueError, match='snapshot vazio'):
         _exporta_snapshot(snap, man, destino)
     assert not destino.exists()
+
+
+def _objeto_export(propriedades):
+    return {'type': 'object', 'properties': propriedades,
+            'required': list(propriedades), 'additionalProperties': False}
+
+
+_CONTAGEM_EXPORT = {'type': 'integer', 'minimum': 0}
+_NUMERO_EXPORT = {'type': 'number'}
+_TAXA_EXPORT = {'type': 'number', 'minimum': 0, 'maximum': 1}
+_METRICAS_EXPORT = {
+    'wins': _CONTAGEM_EXPORT, 'losses': _CONTAGEM_EXPORT,
+    'profit_total': _NUMERO_EXPORT, 'win_rate': _TAXA_EXPORT,
+    'ev': _NUMERO_EXPORT,
+}
+_BALDE_EXPORT = _objeto_export({'n': _CONTAGEM_EXPORT, **_METRICAS_EXPORT})
+_CORTE_EXPORT = {'type': 'object', 'additionalProperties': _BALDE_EXPORT}
+_SCHEMA_EXPORT_V1 = _objeto_export({
+    'schema_version': {'type': 'integer', 'const': 1},
+    'resumo': _objeto_export({
+        'operacoes': _CONTAGEM_EXPORT, 'ignoradas': _CONTAGEM_EXPORT,
+        'sem_agente': _CONTAGEM_EXPORT, **_METRICAS_EXPORT,
+        'origens': _objeto_export({'real': _CONTAGEM_EXPORT, 'paper': _CONTAGEM_EXPORT}),
+    }),
+    'por_par': _CORTE_EXPORT,
+    'por_hora': {**_CORTE_EXPORT, 'propertyNames': {'pattern': '^(?:[01][0-9]|2[0-3])$'}},
+    'por_direcao': _CORTE_EXPORT,
+    'por_agente': _CORTE_EXPORT,
+    'notas': {'type': 'array', 'items': {'type': 'string'}},
+})
+
+
+def _exporta_artefatos_sinteticos(pasta, seed):
+    pasta.mkdir()
+    snapshot, manifesto = _snapshot_sintetico(pasta)
+    # A seed varia a entrada sintética; não é opção do exportador.
+    # A criação da segunda fonte e o export usam diretórios independentes.
+    db = pasta / 'fixture.db'
+    rng = random.Random(seed)
+    with closing(sqlite3.connect(db)) as conn:
+        for indice in range(2, 8):
+            par = rng.choice(('R_100', 'R_50'))
+            direcao = rng.choice(('CALL', 'PUT'))
+            lucro = rng.choice((0.95, -1.0, 0.11))
+            contrato = CONTRACT_MARCA + indice
+            conn.execute('INSERT INTO signals VALUES (?, ?)', (indice, par))
+            conn.execute('INSERT INTO decisions VALUES (?, ?, ?)', (indice, indice, direcao))
+            conn.execute('INSERT INTO orders VALUES (?, ?)', (contrato, indice))
+            conn.execute("INSERT INTO journal VALUES (?, 't', 'result', ?)", (indice, json.dumps({
+                'contract_id': contrato, 'epoch_close': 1765503600 + 3_600 * indice,
+                'profit': lucro, 'won': lucro > 0, 'status': 'sold', 'loginid': LOGINID_MARCA,
+            })))
+            for agente in rng.sample(['agente-x', 'agente-y', 'agente-z'], k=2):
+                conn.execute('INSERT INTO votes VALUES (?, ?, 1)', (indice, agente))
+        conn.commit()
+    snapshot.write_bytes(gzip.compress(db.read_bytes(), mtime=0))
+    meta = json.loads(manifesto.read_text(encoding='utf-8'))
+    meta.update(bytes=snapshot.stat().st_size, raw_bytes=db.stat().st_size, sha256=_sha256(snapshot))
+    manifesto.write_text(json.dumps(meta), encoding='utf-8')
+    origem_antes = (_sha256(snapshot), _sha256(manifesto))
+    _, _, copia = _exporta_snapshot(snapshot, manifesto, pasta / 'copia')
+    assert medicao.main(['--db', str(copia), '--saida', str(pasta / 'export')]) == 0
+    assert (_sha256(snapshot), _sha256(manifesto)) == origem_antes
+    return pasta / 'export'
+
+
+def test_export_schema_v1_rejeita_relatorio_incompativel(tmp_path):
+    saida = _exporta_artefatos_sinteticos(tmp_path / 'schema', seed=104729)
+    texto = (saida / 'relatorio.json').read_text(encoding='utf-8')
+    relatorio = json.loads(texto, parse_constant=lambda v: pytest.fail(f'JSON invalido: {v}'))
+    Draft202012Validator.check_schema(_SCHEMA_EXPORT_V1)
+    validador = Draft202012Validator(_SCHEMA_EXPORT_V1)
+    validador.validate(relatorio)
+    assert relatorio['resumo']['operacoes'] == 7
+    for alteracao in ('versao', 'resumo', 'balde'):
+        incorreto = json.loads(texto)
+        if alteracao == 'versao':
+            incorreto['schema_version'] = 2
+        elif alteracao == 'resumo':
+            incorreto['resumo']['wins'] = '1'
+        else:
+            next(iter(incorreto['por_par'].values()))['campo_extra'] = 1
+        with pytest.raises(ValidationError):
+            validador.validate(incorreto)
+
+
+def test_export_mesma_seed_repete_sha256_json_e_markdown(tmp_path):
+    a = _exporta_artefatos_sinteticos(tmp_path / 'primeira', seed=104729)
+    b = _exporta_artefatos_sinteticos(tmp_path / 'segunda', seed=104729)
+    for nome in ('relatorio.json', 'relatorio.md'):
+        primeiro = a / nome
+        segundo = b / nome
+        assert re.fullmatch(r'[0-9a-f]{64}', _sha256(primeiro))
+        assert _sha256(primeiro) == _sha256(segundo)
+        assert primeiro.read_bytes() == segundo.read_bytes()
