@@ -1,7 +1,11 @@
 name: repro-build
-# Prova sob demanda. Nao duplica a guarda do pre-pr nem a matriz regular.
+# Prova de reprodutibilidade do tar: automatica em push na main (cobertura
+# pos-merge) e sob demanda via workflow_dispatch. Nao duplica a guarda do
+# pre-pr nem a matriz regular.
 "on":
   workflow_dispatch:
+  push:
+    branches: [main]
 
 permissions:
   contents: read
