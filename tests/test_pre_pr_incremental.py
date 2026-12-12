@@ -153,3 +153,14 @@ exit 0
     confere(pre_pr(base, erro=True), chamadas=1, rc=1)
     script.unlink()
     confere(pre_pr('--incremental', erro=True), chamadas=1, rc=1)
+
+    _git(repo, 'restore', script.name)
+    antes_do_move = _git(repo, 'rev-parse', 'HEAD').stdout.strip()
+    movido = repo / 'nova pasta' / 'script movido.ps1'
+    movido.parent.mkdir()
+    _git(repo, 'mv', script.name, movido.relative_to(repo).as_posix())
+    assert _git(repo, 'diff', '--cached', '--name-status', '-M').stdout.startswith('R100\t')
+    confere(pre_pr('--incremental'), chamadas=1, rc=0)
+    _git(repo, 'commit', '-qm', 'move sem mudar bytes')
+    confere(pre_pr(antes_do_move), chamadas=1, rc=0)
+    confere(pre_pr(antes_do_move, erro=True), chamadas=1, rc=1)
