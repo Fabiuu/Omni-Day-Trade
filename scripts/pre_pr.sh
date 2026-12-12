@@ -7,7 +7,8 @@
 #   bash scripts/pre_pr.sh --incremental         # RAPIDO (hook, so arquivos tocados, segundos)
 # O modo --incremental (T5) confere so o que foi tocado na arvore de trabalho
 # (staged + unstaged + untracked, sem deletados): ruff nos .py tocados, PII
-# nos arquivos tocados (mesmo script da guarda) e a tabela de flags (que ja
+# nos arquivos tocados (mesmo script da guarda), BOM/ASCII ao tocar .ps1
+# e a tabela de flags (que ja
 # era o hook pre-commit). Ele NAO roda as listas pesadas de pytest (passos
 # 5/5.5), a geracao do inventario (~15 s) nem os web-tests: o COMPLETO
 # continua sendo o gate, 1x por commit, e cobre tudo isso. Incremental OK
@@ -28,6 +29,25 @@ PY="$(command -v python3)"
 FALHAS=0
 falha() { echo "pre_pr: FALHA: $*" >&2; FALHAS=$((FALHAS+1)); }
 
+checa_ps1_tocado() {
+  local alterados nao_rastreados=''
+  local filtro=':(icase)*.ps1'
+  if ! alterados=$(git diff --no-renames --name-only "$@" -- "$filtro"); then
+    falha "nao foi possivel identificar alteracoes de PowerShell"
+    return
+  fi
+  if [ "$INCREMENTAL" -eq 1 ]; then
+    if ! nao_rastreados=$(git ls-files --others --exclude-standard -- "$filtro"); then
+      falha "nao foi possivel identificar PowerShell nao rastreado"
+      return
+    fi
+  fi
+  if [ -n "$alterados$nao_rastreados" ]; then
+    echo 'pre_pr: PowerShell alterado; conferindo BOM ou ASCII'
+    "$PY" -m pytest -q -p no:cacheprovider tests/test_v22n_painel_v4.py::test_ps1_bom_ou_ascii || falha "PowerShell sem BOM ou ASCII (test_ps1_bom_ou_ascii)"
+  fi
+}
+
 # --incremental (T5): so arquivos tocados, em segundos. Retorna antes do
 # caminho completo; nada abaixo daqui roda neste modo.
 if [ "$INCREMENTAL" -eq 1 ]; then
@@ -41,9 +61,11 @@ if [ "$INCREMENTAL" -eq 1 ]; then
     echo "pre_pr: incremental: 1 falha(s)" >&2; exit 1
   fi
   mapfile -t TOCADOS < <(printf '%s\n%s\n' "$DIFF_TOCADOS" "$NAO_RASTREADOS" | sort -u)
-  # so arquivos que existem (descarta vazio e qualquer sumico entre os dois gits)
+  # Guarda de codificacao considera tambem .ps1 deletado/renomeado.
+  checa_ps1_tocado HEAD
+  # Outras guardas usam so arquivos que existem.
   mapfile -t TOCADOS < <(for f in "${TOCADOS[@]}"; do [ -n "$f" ] && [ -f "$f" ] && printf '%s\n' "$f"; done)
-  if [ "${#TOCADOS[@]}" -eq 0 ]; then echo "pre_pr: incremental: nada tocado, OK"; exit 0; fi
+  if [ "${#TOCADOS[@]}" -eq 0 ] && [ "$FALHAS" -eq 0 ]; then echo "pre_pr: incremental: nada tocado, OK"; exit 0; fi
   printf '  %s\n' "${TOCADOS[@]}"
   # ruff F821/F401 so nos .py tocados (mesma resolucao do passo 6; sem .py, pula)
   mapfile -t PYS_INC < <(printf '%s\n' "${TOCADOS[@]}" | grep '\.py$' || true)
@@ -60,7 +82,9 @@ if [ "$INCREMENTAL" -eq 1 ]; then
     fi
   fi
   # PII so nos arquivos tocados (mesmo script da guarda, com args)
-  bash scripts/pii_slug_guarda.sh "${TOCADOS[@]}" || falha "pii-slug-guarda incremental (scripts/pii_slug_guarda.sh)"
+  if [ "${#TOCADOS[@]}" -gt 0 ]; then
+    bash scripts/pii_slug_guarda.sh "${TOCADOS[@]}" || falha "pii-slug-guarda incremental (scripts/pii_slug_guarda.sh)"
+  fi
   # tabela de flags (mesma chamada do hook pre-commit; rapida)
   bash scripts/checa_flags_tabela.sh >/dev/null 2>&1 || falha "docs/FLAGS_OPT_IN.md difere da geracao (scripts/checa_flags_tabela.sh)"
   [ "$FALHAS" -eq 0 ] && echo "pre_pr: incremental: OK" && exit 0
@@ -79,6 +103,7 @@ fi
 # 3) arquivos do PR
 echo "pre_pr: arquivos do PR (git diff --name-only $BASE...HEAD):"
 git diff --name-only "$BASE"...HEAD | sed 's/^/  /'
+checa_ps1_tocado "$BASE"...HEAD
 
 # 3.5) varredura pii-slug: MESMO script da guarda do CI (ordem do dono:
 # pre_pr roda o script da guarda pii-slug, nao grep proprio)
