@@ -1,0 +1,71 @@
+name: repro-build
+# Prova sob demanda. Nao duplica a guarda do pre-pr nem a matriz regular.
+"on":
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Prova tar (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements.txt
+      - name: Instala dependencias do empacotador
+        run: python -m pip install -r requirements.txt
+      - name: Confere dois builds sob umasks 022 e 077
+        if: runner.os == 'Linux'
+        run: python scripts/pre_pr_reprodutibilidade.py
+      - name: Mede SHA256 e modos do mesmo commit por plataforma
+        shell: bash
+        env:
+          PACOTE_SHA: ${{ github.sha }}
+          PLATAFORMA: ${{ runner.os }}
+        run: python scripts/pre_pr_reprodutibilidade.py --prova-plataforma "$PACOTE_SHA" "runner-$PLATAFORMA.json"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: repro-build-${{ runner.os }}
+          path: runner-${{ runner.os }}.json
+          if-no-files-found: error
+          retention-days: 7
+
+  paridade:
+    name: Compara tar Linux e Windows
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: repro-build-*
+          path: repro-build
+          merge-multiple: true
+      - name: Exige igualdade de SHA256, manifesto e modos
+        run: >-
+          python scripts/pre_pr_reprodutibilidade.py --compara-plataformas
+          repro-build/runner-Linux.json repro-build/runner-Windows.json
