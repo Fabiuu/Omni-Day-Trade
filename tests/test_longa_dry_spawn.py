@@ -42,20 +42,24 @@ def test_prova_sem_ordens_nunca_chama_o_runner(tmp_path):
     assert rc == 0 and chamadas == []
 
 
-def test_prova_sem_ordens_real_ativo_recusado_antes_da_prova(tmp_path):
+def test_prova_sem_ordens_real_ativo_recusado_antes_da_prova(tmp_path, capsys):
     real_config.ativar(1, None, 'CR999', root=tmp_path)
     verificou = []
     rc = portatil.main(_argv(tmp_path) + ['--prova-sem-ordens'],
                        verifica=lambda s: verificou.append(s))
     assert rc == 'real_recusado' and verificou == []
+    out = capsys.readouterr()
+    assert 'motivo=real_recusado' in (out.out + out.err)
 
 
-def test_prova_sem_ordens_conta_nao_virtual(tmp_path):
+def test_prova_sem_ordens_conta_nao_virtual(tmp_path, capsys):
     async def verifica_real(session):
         raise ContaNaoVirtual('sessao_virtual_nao_verificada')
     rc = portatil.main(_argv(tmp_path) + ['--prova-sem-ordens'],
                        verifica=verifica_real)
     assert rc == 'nao_virtual'
+    out = capsys.readouterr()
+    assert 'motivo=nao_virtual' in (out.out + out.err)
 
 
 def test_prova_sem_ordens_inconclusiva_e_falha(tmp_path):

@@ -25,7 +25,7 @@ def test_portatil_recusa_opcao_de_ambiente_exit_nao_zero():
     r = subprocess.run([sys.executable, 'scripts/longa_demo_portatil.py',
                         '--expected-env', 'real'], cwd=str(REPO),
                        capture_output=True, text=True, env=ENV)
-    assert r.returncode != 0
+    assert r.returncode == 2  # argparse: opcao de ambiente inexistente
     assert 'ModuleNotFoundError' not in (r.stdout + r.stderr)
     assert 'ImportError' not in (r.stdout + r.stderr)
 
@@ -40,6 +40,7 @@ def test_portatil_real_ativo_exit_um_sem_vazar(tmp_path):
          '--max-minutes', '210', '--stop-port', '49154'],
         cwd=str(REPO), capture_output=True, text=True, env=ENV)
     assert r.returncode == 1
+    assert 'motivo=real_recusado' in (r.stdout + r.stderr)
     assert 'CR999' not in (r.stdout + r.stderr)
     assert 'ModuleNotFoundError' not in (r.stdout + r.stderr)
     assert 'ImportError' not in (r.stdout + r.stderr)

@@ -15,6 +15,7 @@ username) (WinVaultKeyring / Credential Manager do usuario), nunca por
 arquivo, env ou log.
 """
 import argparse
+import sys
 from pathlib import Path
 
 from engine.ops import real_config
@@ -165,6 +166,7 @@ def _prova_sem_ordens(args, verifica, session_cls=None):
     try:
         asyncio.run(verifica(guarda))
     except ContaNaoVirtual:
+        print('decisao=abortar motivo=nao_virtual', file=sys.stderr)
         return 'nao_virtual'
     except OrdemEmProva:
         print('prova_sem_ordens ordens=%d propostas=%d'
@@ -173,6 +175,7 @@ def _prova_sem_ordens(args, verifica, session_cls=None):
     except Exception:
         # Sem classificacao conclusiva = abortar; NUNCA inferir tipo por
         # mensagem do provedor.
+        print('decisao=abortar motivo=nao_confirmado', file=sys.stderr)
         return 'nao_confirmado'
     # Assert explicito: ZERO ordens e ZERO propostas no modo prova -
     # FALHA real (nunca so print), mesmo se o verificador suprimiu a
@@ -194,10 +197,14 @@ def main(argv=None, *, run_func=None, verifica=None, session_cls=None):
     args = monta_parser().parse_args(argv)
     cfg = _cfg_perfil(args)
     if real_config.ativo_e_valido(real_config.carregar(args.work_root)):
+        print('decisao=abortar motivo=real_recusado', file=sys.stderr)
         return 'real_recusado'
     if not confere_runner_commit(cfg):
+        print('decisao=abortar motivo=runner_commit_divergente',
+              file=sys.stderr)
         return 'runner_commit_divergente'
     if not _porta_livre(args.stop_port):
+        print('decisao=abortar motivo=stop_port_ocupada', file=sys.stderr)
         return 'stop_port_ocupada'
     if getattr(args, 'prova_sem_ordens', False):
         return _prova_sem_ordens(args, verifica, session_cls=session_cls)
