@@ -1,0 +1,30 @@
+name: item2-pos-ensaio-windows
+"on":
+  pull_request:
+    paths:
+      - 'scripts/item2_pos_ensaio.ps1'
+      - 'scripts/item2_snapshot_offline.py'
+      - 'analysis/medicao.py'
+      - 'tests/test_item2_pos_ensaio.py'
+      - '.github/workflows/item2-pos-ensaio-windows.yml'
+permissions:
+  contents: read
+jobs:
+  sintetico:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install pytest==9.2.0 pytest-timeout==2.4.0 pytest-asyncio==1.4.1.post1 websockets==17.4
+      - name: Jornal sintetico no Windows PowerShell
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:ITEM2_TEST_POWERSHELL = (Get-Command powershell.exe -ErrorAction Stop).Source
+          python tests/test_item2_pos_ensaio.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
