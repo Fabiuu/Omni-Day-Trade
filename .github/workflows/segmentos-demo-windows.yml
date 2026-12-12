@@ -90,7 +90,7 @@ jobs:
     timeout-minutes: ${{ inputs.ensaio_curto && 55 || 350 }}
     environment: omni-demo-windows
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: download and verify the installer identity
