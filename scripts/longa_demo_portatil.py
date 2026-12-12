@@ -120,7 +120,37 @@ def _verifica_padrao(session):
     return verifica_demo_virtual(session)
 
 
-def _prova_sem_ordens(args, verifica):
+class OrdemEmProva(RuntimeError):
+    """Um metodo com cara de ordem foi chamado em modo prova."""
+
+
+class _GuardaSemOrdens:
+    """Envelope read-only da prova: connect/close passam; qualquer
+    metodo com 'buy', 'order' ou 'propos' no nome CONTA e falha."""
+    _ORDEM = ('buy', 'order')
+    _PROPOSTA = ('propos',)
+
+    def __init__(self, inner):
+        object.__setattr__(self, '_inner', inner)
+        object.__setattr__(self, 'ordens', 0)
+        object.__setattr__(self, 'propostas', 0)
+
+    def __getattr__(self, nome):
+        alvo = getattr(object.__getattribute__(self, '_inner'), nome)
+        baixo = nome.lower()
+        if any(t in baixo for t in self._ORDEM + self._PROPOSTA):
+            def bloqueado(*a, **kw):
+                campo = ('propostas'
+                         if any(t in baixo for t in self._PROPOSTA)
+                         else 'ordens')
+                object.__setattr__(
+                    self, campo, object.__getattribute__(self, campo) + 1)
+                raise OrdemEmProva('ordem_em_prova')
+            return bloqueado
+        return alvo
+
+
+def _prova_sem_ordens(args, verifica, session_cls=None):
     """Prova read-only da entrada: MESMAS travas de init da longa (ja
     aplicadas pelo main) + sessao DEMO-only verificada (API + OTP +
     socket DEMO, can_buy=false). Sai SEM chamar o runner de ordens e SEM
@@ -130,19 +160,27 @@ def _prova_sem_ordens(args, verifica):
         ContaNaoVirtual)
     if verifica is None:
         verifica = _verifica_padrao
-    session = session_factory_demo_only(args)
+    session = session_factory_demo_only(args, session_cls=session_cls)
+    guarda = _GuardaSemOrdens(session)
     try:
-        asyncio.run(verifica(session))
+        asyncio.run(verifica(guarda))
     except ContaNaoVirtual:
         return 'nao_virtual'
+    except OrdemEmProva:
+        print('prova_sem_ordens ordens=%d propostas=%d'
+              % (guarda.ordens, guarda.propostas))
+        return 'ordem_em_prova'
     except Exception:
         # Sem classificacao conclusiva = abortar; NUNCA inferir tipo por
         # mensagem do provedor.
         return 'nao_confirmado'
+    # Assert explicito: ZERO ordens e ZERO propostas no modo prova.
+    print('prova_sem_ordens=virtual ordens=%d propostas=%d'
+          % (guarda.ordens, guarda.propostas))
     return 0
 
 
-def main(argv=None, *, run_func=None, verifica=None):
+def main(argv=None, *, run_func=None, verifica=None, session_cls=None):
     """Sobe a longa DEMO-only (ou a prova read-only, com
     --prova-sem-ordens). Ordem das travas (todas fail-closed, antes de
     qualquer sessao/ordem): REAL ativo no work_root -> runner_commit ->
@@ -158,7 +196,7 @@ def main(argv=None, *, run_func=None, verifica=None):
     if not _porta_livre(args.stop_port):
         return 'stop_port_ocupada'
     if getattr(args, 'prova_sem_ordens', False):
-        return _prova_sem_ordens(args, verifica)
+        return _prova_sem_ordens(args, verifica, session_cls=session_cls)
     cmd = argv_runner(cfg)[5:]
     if args.symbols:
         cmd = cmd + ['--symbols', args.symbols]

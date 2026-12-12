@@ -156,3 +156,69 @@ def test_orquestrador_dry_min_invalido_recusado(tmp_path):
     rc = roteiro.main(_argv_orq(tmp_path) + ['--ensaio-spawn-min', '0'],
                       spawn=lambda *a: (0, {}), agora=1_800_000_000)
     assert rc == 1
+
+
+class _SessaoCompravel:
+    """Sessao fake COM metodo de compra: prova que a guarda conta/impede."""
+    def __init__(self, **kw):
+        self.ordens = 0
+
+    async def connect_and_verify(self):
+        return {'environment': 'demo', 'account_type': 'demo',
+                'verified': True, 'can_buy': False}
+
+    async def close(self):
+        return None
+
+    async def buy(self, **kw):
+        self.ordens += 1
+        return {'contract_id': 1}
+
+
+def test_prova_sem_ordens_conta_zero_e_exit_zero(tmp_path, capsys):
+    async def verifica_ok(session):
+        return None
+    rc = portatil.main(_argv(tmp_path) + ['--prova-sem-ordens'],
+                       verifica=verifica_ok,
+                       session_cls=_SessaoCompravel)
+    out = capsys.readouterr().out
+    assert rc == 0 and 'ordens=0' in out and 'propostas=0' in out
+
+
+def test_prova_sem_ordens_chamada_de_compra_vira_categoria(tmp_path, capsys):
+    async def verifica_compradora(session):
+        await session.buy(symbol='frxEURUSD')
+    rc = portatil.main(_argv(tmp_path) + ['--prova-sem-ordens'],
+                       verifica=verifica_compradora,
+                       session_cls=_SessaoCompravel)
+    out = capsys.readouterr().out
+    assert rc == 'ordem_em_prova' and 'ordens=1' in out
+
+
+def test_dry_grava_log_de_categorias(tmp_path):
+    agora, dormir = _relogio(5000.0)
+    log = tmp_path / 'ensaio-spawn.log'
+
+    class FilhoComSaida(_FilhoProva):
+        pass
+
+    saidas = ['decisao=virtual ordens=0 propostas=0\n',
+              'token=abcdef123456 secreto\n', 'livre texto qualquer\n']
+
+    def popen(cmd, cwd=None, stdout=None, stderr=None, text=None):
+        import io
+        f = _FilhoProva(cmd, agora)
+        f.stdout = io.StringIO(''.join(saidas))
+        return f
+
+    rc, met = roteiro.spawn_padrao(
+        runner_root='.', commit='c' * 40, work_root=str(tmp_path),
+        db_path=str(tmp_path / 'db.sqlite'), service='s', username='u',
+        pin='VRTC1', llm_service='l', llm_username='lu', stop_port=49999,
+        agora=agora, dormir=dormir, popen=popen,
+        minutos_parte=5, prova_sem_ordens=True,
+        log_categorias=log)('DRY', 5000.0 + 3600 + 300)
+    assert rc == 0
+    conteudo = log.read_text(encoding='utf-8')
+    assert 'decisao=virtual' in conteudo
+    assert 'abcdef123456' not in conteudo and 'livre texto' not in conteudo

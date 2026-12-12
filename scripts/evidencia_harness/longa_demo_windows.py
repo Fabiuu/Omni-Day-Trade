@@ -260,12 +260,34 @@ def verifica_encerramento(proc, db, *, sessao_houve=True):
     return 'ok'
 
 
+_RE_LINHA_CATEGORIA = None
+
+
+def _grava_log_categorias(path, proc):
+    """Log RESUMIDO do filho do dry: so linhas inteiramente em formato
+    chave=valor (categorias); qualquer outra vira '[linha-descartada]'.
+    Nunca escreve texto livre, valor de segredo ou caminho do filho."""
+    import re
+    global _RE_LINHA_CATEGORIA
+    if _RE_LINHA_CATEGORIA is None:
+        _RE_LINHA_CATEGORIA = re.compile(
+            r'^([a-z_][a-z0-9_]*=[A-Za-z0-9_.,=:+/-]+'
+            r'( [a-z_][a-z0-9_]*=[A-Za-z0-9_.,=:+/-]+)*)?$')
+    try:
+        bruto = proc.stdout.read() if proc.stdout is not None else ''
+    except Exception:
+        bruto = ''
+    linhas = [(l if _RE_LINHA_CATEGORIA.match(l) else '[linha-descartada]')
+              for l in bruto.splitlines()]
+    Path(path).write_text('\n'.join(linhas) + '\n', encoding='utf-8')
+
+
 def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                  username, pin, llm_service, llm_username, stop_port,
                  python=sys.executable, agora=time.time,
                  dormir=time.sleep, popen=subprocess.Popen,
                  mem_cpu=_mem_cpu, minutos_parte=PARTE_MINUTOS,
-                 prova_sem_ordens=False):
+                 prova_sem_ordens=False, log_categorias=None):
     """Spawn CONCRETO de uma parte: ESPERA o inicio absoluto da janela
     (fim_epoch - 210 min), sobe a entrada DEMO-only como filho, amostra
     RAM/CPU pico a cada 30s e IMPOE o fim: filho vivo no limite e
@@ -296,8 +318,12 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                    '--llm-username', llm_username,
                    '--stop-port', str(stop_port),
                    '--prova-sem-ordens']
+            saida = {}
+            if log_categorias is not None:
+                saida = {'stdout': subprocess.PIPE,
+                         'stderr': subprocess.STDOUT, 'text': True}
             try:
-                proc = popen(cmd, cwd=str(runner_root))
+                proc = popen(cmd, cwd=str(runner_root), **saida)
             except OSError:
                 return 1, met
             estado['procs'].append(proc)
@@ -339,6 +365,8 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                     cpu0, parede0 = cpu, marco
                 dormir(_AMOSTRA_S)
             rc = proc.poll()
+            if log_categorias is not None:
+                _grava_log_categorias(log_categorias, proc)
             if rc != 0:
                 return (rc if type(rc) is int else 1), met
             if pendencias_intents(Path(db_path)) > 0:
@@ -580,7 +608,9 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
                     llm_username=args.llm_username,
                     stop_port=args.stop_port,
                     minutos_parte=args.ensaio_spawn_min,
-                    prova_sem_ordens=True)
+                    prova_sem_ordens=True,
+                    log_categorias=Path(args.work_root)
+                    / 'ensaio-spawn.log')
             t0 = time.monotonic()
             agora_fn = time.time if agora is None else (lambda: agora)
             rc, met = spawn('DRY', agora_fn()
