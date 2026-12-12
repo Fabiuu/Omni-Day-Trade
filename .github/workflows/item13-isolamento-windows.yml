@@ -1,0 +1,89 @@
+name: item13-isolamento-windows
+# Preparação apenas. Sem sonda de latência, corretora ou credenciais.
+"on":
+  pull_request:
+    paths:
+      - '.github/workflows/item13-isolamento-windows.yml'
+      - 'scripts/evidencia_harness/item13_isolamento_windows.ps1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    name: Preflight Windows (nao equivale ao Bubblewrap)
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            .github/workflows/item13-isolamento-windows.yml
+      - name: Prova propriedades pontuais de isolamento
+        shell: pwsh
+        run: |
+          $python = (Get-Command python).Source
+          $rule = 'omni-item13-precheck-${{ github.run_id }}-${{ github.run_attempt }}'
+          ./scripts/evidencia_harness/item13_isolamento_windows.ps1 -Python $python -RuleName $rule -Resultado (Join-Path $env:RUNNER_TEMP 'item13-preflight.json')
+      - name: Remove e verifica regra temporaria mesmo em falha
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $rule = 'omni-item13-precheck-${{ github.run_id }}-${{ github.run_attempt }}'
+          $found = Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue
+          if ($found) { $found | Remove-NetFirewallRule -ErrorAction Stop }
+          if (Get-NetFirewallRule -Name $rule -ErrorAction SilentlyContinue) { throw 'Regra temporaria ainda presente.' }
+      - name: Confere formato sintetico do item 13
+        shell: pwsh
+        run: |
+          python -m pip install pytest==9.2.0 pytest-asyncio==1.4.1.post1 pytest-timeout==2.4.0 websockets==17.4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q -p no:cacheprovider tests/test_sonda_item13_metadados.py --junitxml="$env:RUNNER_TEMP/item13-formato-junit.xml"
+      - name: Remove identificador bruto do JUnit de formato
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $path = Join-Path $env:RUNNER_TEMP 'item13-formato-junit.xml'
+          if (Test-Path -LiteralPath $path) {
+              try {
+                  [xml]$junit = Get-Content -LiteralPath $path -Raw
+                  foreach ($node in $junit.SelectNodes('//*[@hostname]')) { $node.RemoveAttribute('hostname') }
+                  $junit.Save($path)
+              } catch {
+                  Remove-Item -LiteralPath $path -Force
+                  throw
+              }
+          }
+      - name: Valida evidencias proprias do preflight
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $r = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-preflight.json') -Raw | ConvertFrom-Json
+          if ($r.tcp -ne $false -or $r.child_same_python_tcp -ne $false -or
+              $r.restored_tcp -ne $true -or $r.fixture_readonly -ne $true -or
+              $r.env_allowlist -ne $true -or $r.output_writable -ne $true -or
+              $r.equivalencia_bubblewrap -ne $false -or $r.prova_item13 -ne $false -or
+              $r.os_family -ne 'Windows' -or !$r.kernel_release -or !$r.python_version) {
+              throw 'JSON nao comprova os controles pontuais esperados.'
+          }
+          [xml]$junit = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-formato-junit.xml') -Raw
+          $suite = $junit.testsuites.testsuite
+          if (!$suite -or [int]$suite.tests -le 0 -or [int]$suite.failures -ne 0 -or
+              [int]$suite.errors -ne 0 -or [int]$suite.skipped -ne 0) { throw 'JUnit do formato ausente ou nao verde.' }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: item13-windows-preflight-preparacao
+          path: |
+            ${{ runner.temp }}/item13-preflight.json
+            ${{ runner.temp }}/item13-formato-junit.xml
+          if-no-files-found: warn
+          retention-days: 7
