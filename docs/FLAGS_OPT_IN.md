@@ -21,8 +21,8 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CANDLE_REVISAO_TOL_PIPS | - | engine/data/forex_public_feed.py | 0 | (sem nota) | (sem nota) |
 | ODT_CANDLE_TICKS | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_CFG_ | - | scripts/dry_env_efetivo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
-| ODT_CFG_LLM_SERVICE | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +2 | 7 | (sem nota) | (sem nota) |
-| ODT_CFG_LLM_USERNAME | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +1 | 6 | (sem nota) | (sem nota) |
+| ODT_CFG_LLM_SERVICE | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +2 | 8 | (sem nota) | (sem nota) |
+| ODT_CFG_LLM_USERNAME | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +1 | 7 | (sem nota) | (sem nota) |
 | ODT_CFG_PIN | - | scripts/dry_env_efetivo.py | 10 | (sem nota) | (sem nota) |
 | ODT_CFG_RELAY | - | engine/api/config_local.py, engine/application/forex_demo_relay.py +3 | 3 | (sem nota) | (sem nota) |
 | ODT_CFG_SERVICE | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py | 5 | (sem nota) | (sem nota) |
@@ -109,7 +109,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_PAR_HORA_SOMBRA | - | engine/ops/flags_update1.py | 1 | (sem nota) | (sem nota) |
 | ODT_PAR_TROCA_EXCLUI_OCUPADOS | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PAYOUT_DIRECAO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
-| ODT_POLICY_CADEIA | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py +1 | 4 | (sem nota) | (sem nota) |
+| ODT_POLICY_CADEIA | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py +1 | 5 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_ | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_WORKERS | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PRE_TREINO | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py +1 | 2 | (sem nota) | (sem nota) |

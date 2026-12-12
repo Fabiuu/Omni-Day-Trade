@@ -466,9 +466,10 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
   # Pool verificado (agente de browser + smoke Windows 01:51):
   # groq-1 200 ok; openrouter-1 401 (chave nova a caminho - rota sem
   # chave valida e PULADA, nao derruba); gemini-1 503 transitorio.
-  if (-not $env:AI_PROVIDERS_CHAIN) { $env:AI_PROVIDERS_CHAIN = 'groq,nvidia,gemini,openrouter' }  # decisao registrada: Groq 1a (NVIDIA instavel; 30 RPM/1000 RPD; TPM/TPD vigiados no llm_routes)
-  if (-not $env:AI_LLM_USERNAMES_GROQ) { $env:AI_LLM_USERNAMES_GROQ = 'groq-1' }
-  if (-not $env:AI_MODELS_GROQ) { $env:AI_MODELS_GROQ = 'openai/gpt-oss-120b,openai/gpt-oss-20b' }
+  # groq FORA do default (ordem expressa do dono): provedor morto para
+  # inferencia e removido - a cadeia comeca nas rotas free vivas; sem
+  # rota viva, sem voto/falha fechada (estado vigente, nao corte).
+  if (-not $env:AI_PROVIDERS_CHAIN) { $env:AI_PROVIDERS_CHAIN = 'nvidia,gemini,openrouter' }
   if (-not $env:AI_LLM_USERNAMES_GEMINI) { $env:AI_LLM_USERNAMES_GEMINI = 'gemini-1,gemini-2' }  # 2 chaves Omni (pool 02:01)
   if (-not $env:AI_MODELS_GEMINI) { $env:AI_MODELS_GEMINI = 'gemini-3.1-flash-lite,gemini-3.5-flash-lite' }
   if (-not $env:AI_LLM_USERNAMES_OPENROUTER) { $env:AI_LLM_USERNAMES_OPENROUTER = 'openrouter-1' }
