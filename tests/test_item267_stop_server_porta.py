@@ -126,8 +126,18 @@ def test_halt_persistente_so_limpa_com_porta_confirmada():
     assert SUP.count('Remove-Item $haltPersistente') == 1
     # nunca some sozinho: nenhuma remocao antes da confirmacao de bind
     assert 'Remove-Item $haltPersistente' not in SUP[:i_bind]
-    # grava so na falha fechada (2 caminhos), nunca no caminho feliz
+    # grava so na falha fechada (3 caminhos), nunca no caminho feliz
     assert SUP.count("codigo='stop_server_sem_porta'") == 3
+    assert SUP.count('Set-Content -Encoding UTF8 $haltPersistente') == 3
+    # cada gravacao e seguida de return 1 (so na falha fechada)
+    import re
+    for m in re.finditer(re.escape('Set-Content -Encoding UTF8 $haltPersistente'), SUP):
+        assert 'return 1' in SUP[m.end():m.end() + 120]
+    # persiste no restart: nenhuma LINHA com $haltPersistente mistura o
+    # dir do trial (recriado a cada start) - so o root PERSISTENTE
+    for linha in SUP.splitlines():
+        if '$haltPersistente' in linha:
+            assert '$trial' not in linha and 'TrialDir' not in linha
 
 
 def test_stopserverporta_zero_loga_aviso_claro_no_diag():
@@ -154,9 +164,12 @@ def test_kill_espera_pid_sumir_antes_da_proxima_porta():
     i_alert = SUP.index('Write-SupervisorAlert $trial', i_check)
     i_ret = SUP.index('return 1', i_alert)
     seg = SUP[i_check:i_ret + 20]
-    assert 'NAO sumiu em 5s apos o kill' in seg
     assert 'FALHA FECHADA' in seg and 'SEM spawnar outro filho' in seg
     assert 'Set-Content -Encoding UTF8 $haltPersistente' in seg
+    # investigavel sem reproduzir (ordem 00:20): PID, porta e o tempo
+    # esperado gravados no ALERT.txt e no diag
+    assert "pid ' + $stopSrvProc.Id + ', porta ' + $stopSrvPort + '" in seg
+    assert 'esperou 5s' in seg
     # o aborto sai ANTES do loop do runner (nenhum filho novo depois)
     i_loop = SUP.index('while ($true) {', i_ret)
     assert i_ret < i_loop

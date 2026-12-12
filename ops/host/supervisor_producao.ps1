@@ -549,7 +549,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
       # Nao sumiu: aborta com diag, SEM spawnar outro filho.
       Wait-Process -Id $stopSrvProc.Id -Timeout 5 -ErrorAction SilentlyContinue
       if (Get-Process -Id $stopSrvProc.Id -ErrorAction SilentlyContinue) {
-        Write-SupervisorAlert $trial ('stop server do painel: filho (pid ' + $stopSrvProc.Id + ') NAO sumiu em 5s apos o kill; FALHA FECHADA - abortado SEM spawnar outro filho (item 267, ordem do dono)')
+        Write-SupervisorAlert $trial ('stop server do painel: filho (pid ' + $stopSrvProc.Id + ', porta ' + $stopSrvPort + ') NAO sumiu em 5s apos o kill (esperou 5s); FALHA FECHADA - abortado SEM spawnar outro filho (item 267, ordem do dono)')
         if ($haltPersistente) {
           (@{ts=(Get-Date -Format o);motivo='stop_server_sem_porta';origem='supervisor_producao';codigo='stop_server_sem_porta'} | ConvertTo-Json -Compress) | Set-Content -Encoding UTF8 $haltPersistente
         }
