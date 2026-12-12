@@ -53,6 +53,48 @@ def install_demo_terminal_outbox(conn):
         for stmt in ACK_DDL:conn.execute(stmt)
 
 
+def desfaz_settled_at_outbox(conn):
+    """Reversa da migracao do item 343 (ordem do dono): a outbox volta ao
+    schema de 4 colunas. Fail-closed: SOMENTE sem nenhuma chegada gravada
+    (todo settled_at NULL — historico verificavel NUNCA se apaga) e sem
+    nenhum ACK (projecao reconhecida). Atomica: um unico _tx — qualquer
+    falha faz ROLLBACK e o banco fica exatamente como estava. Idempotente:
+    schema ja em 4 colunas = no-op (False)."""
+    _durable(conn)
+    with _tx(conn):
+        cols = {r[1] for r in conn.execute(
+            'PRAGMA table_info(forex_demo_terminal_outbox)')}
+        if 'settled_at' not in cols:
+            return False
+        n = conn.execute(
+            'SELECT count(*) FROM forex_demo_terminal_outbox'
+            ' WHERE settled_at IS NOT NULL').fetchone()[0]
+        if n:
+            raise ValueError('reversa_impossivel_com_chegadas')
+        n = conn.execute(
+            'SELECT count(*) FROM forex_demo_json_ack').fetchone()[0]
+        if n:
+            raise ValueError('reversa_impossivel_com_ack')
+        conn.execute(
+            'CREATE TABLE forex_demo_terminal_outbox_pre343 ('
+            'intent_key TEXT PRIMARY KEY, contract_id INTEGER NOT NULL UNIQUE,'
+            ' settlement_digest TEXT NOT NULL, payload TEXT NOT NULL)')
+        # triggers que referenciam a outbox sao derrubados antes da cirurgia
+        # e recriados depois pelo MESMO DDL oficial (byte-identico)
+        conn.execute('DROP TRIGGER IF EXISTS forex_demo_json_ack_exige_outbox')
+        conn.execute(
+            'INSERT INTO forex_demo_terminal_outbox_pre343'
+            ' SELECT intent_key, contract_id, settlement_digest, payload'
+            ' FROM forex_demo_terminal_outbox')
+        conn.execute('DROP TABLE forex_demo_terminal_outbox')
+        conn.execute(
+            'ALTER TABLE forex_demo_terminal_outbox_pre343'
+            ' RENAME TO forex_demo_terminal_outbox')
+        for stmt in ACK_DDL[1:]:
+            conn.execute(stmt)
+        return True
+
+
 def _record_digest(record):
     return hashlib.sha256(json.dumps(record,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
 
