@@ -132,9 +132,22 @@ def main(argv=None, *, run_func=None):
     return run_func(cmd, args.work_root)
 
 
+def _codigo_saida(resultado):
+    """Codigo de saida da CLI: int do motor e PROPAGADO (0 = ok; != 0 =
+    falha do motor, ex.: config_invalid=2); string de categoria das
+    travas locais = 1; QUALQUER outro tipo = 1 (fail-closed: tipo
+    inesperado nunca vira sucesso)."""
+    if type(resultado) is bool:
+        return 1
+    if type(resultado) is int:
+        return resultado if 0 <= resultado <= 255 else 1
+    return 1
+
+
+def cli(argv=None, **kw):
+    return _codigo_saida(main(argv, **kw))
+
+
 if __name__ == '__main__':
     import sys
-    _r = main()
-    # Resultados de erro sao strings de categoria; sucesso e o retorno do
-    # runner (nao-string). Nenhum valor de segredo entra no codigo de saida.
-    sys.exit(1 if type(_r) is str else 0)
+    sys.exit(cli())

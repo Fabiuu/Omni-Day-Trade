@@ -38,6 +38,14 @@ PARTES = ('A', 'B')
 RESUMO_NOME = 'resumo-longa.json'
 CAMPOS_METRICA = ('ram_pico_mb', 'cpu_pico_pct', 'reconexoes')
 _AMOSTRA_S = 30
+# Subepisodios: o runner REAL aceita --max-minutes de 1..60 (aceite_1_live_demo);
+# cada parte de 210 min roda em subepisodios de 52 min que DRENAM ao sair,
+# com checagem de pendencias entre eles (nunca abrir o proximo com intent
+# ou contrato pendente) e margem para o fim absoluto da parte.
+SUBEP_MINUTOS = 52
+SUBEP_MAX = 4
+SUBEP_RESTO_MINIMO_S = 300
+_GRACIA_FILHO_S = 120
 # Categorias CURTAS permitidas no stderr da CLI (nunca str(exc) de erro
 # de IO/rede, que pode carregar caminho ou dado do provedor).
 _CATEGORIAS = frozenset({
@@ -46,7 +54,8 @@ _CATEGORIAS = frozenset({
     'intent_nao_terminal', 'profit_ilegivel', 'resumo_invalido',
     'amostra_invalida', 'checkpoint_invalido',
     'checkpoint_nao_corresponde_ao_segmento', 'runner_commit_divergente',
-    'real_config_ativo_no_work_root', 'erro_io', 'erro_interno'})
+    'real_config_ativo_no_work_root', 'erro_io', 'erro_interno',
+    'intents_pendentes', 'filho_ativo'})
 
 
 class ParteFalhou(RuntimeError):
@@ -221,6 +230,32 @@ def _mem_cpu(pid, handle=None):
     return _mem_cpu_linux(pid)
 
 
+def pendencias_intents(db):
+    """Intents/contratos NAO terminais da longa (qualquer estado fora de
+    settled/resolved_no_buy). DB ausente = 0 (nenhum intent gravado).
+    Leitura mode=ro; banco inconsistente = fail-closed (ValueError)."""
+    db = Path(db)
+    if not db.exists():
+        return 0
+    with closing(sqlite3.connect(db.resolve().as_uri() + '?mode=ro',
+                                 uri=True)) as conn:
+        if conn.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
+            raise ValueError('sqlite_inconsistente')
+        return conn.execute(
+            "SELECT COUNT(*) FROM order_intents WHERE state NOT IN"
+            " ('settled','resolved_no_buy')").fetchone()[0]
+
+
+def verifica_encerramento(proc, db):
+    """Gate de REABERTURA do 1.0.0 instalado: so 'ok' com o filho da
+    longa encerrado E zero intent/contrato pendente no DB da longa."""
+    if proc is not None and proc.poll() is None:
+        return 'filho_ativo'
+    if pendencias_intents(Path(db)) > 0:
+        return 'intents_pendentes'
+    return 'ok'
+
+
 def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                  username, pin, llm_service, llm_username, stop_port,
                  python=sys.executable, agora=time.time,
@@ -236,54 +271,72 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
         espera = inicio - agora()
         if espera > 0:
             dormir(espera)
-        cmd = [python, str(Path(runner_root) / 'scripts'
-                           / 'longa_demo_portatil.py'),
-               '--runner-root', str(runner_root), '--runner-commit', commit,
-               '--work-root', str(work_root), '--db-path', str(db_path),
-               '--service', service, '--username', username, '--pin', pin,
-               '--llm-service', llm_service, '--llm-username', llm_username,
-               '--max-minutes', str(PARTE_MINUTOS),
-               '--stop-port', str(stop_port)]
-        try:
-            proc = popen(cmd, cwd=str(runner_root))
-        except OSError:
-            return 1, {}
-        ram_pico = cpu_pico = None
-        cpu0 = parede0 = None
-        estourou = False
-        while proc.poll() is None:
-            if agora() >= fim_epoch:
-                estourou = True
-                try:
-                    proc.terminate()
-                    proc.wait(timeout=60)
-                except Exception:
-                    try:
-                        proc.kill()
-                    except Exception:
-                        pass
-                break
-            try:
-                ram, cpu = mem_cpu(proc.pid, getattr(proc, '_handle', None))
-            except (OSError, ValueError):
-                ram, cpu = None, None
-            if ram is not None:
-                ram_pico = ram if ram_pico is None else max(ram_pico, ram)
-            marco = time.monotonic()
-            if cpu is not None:
-                if cpu0 is not None and marco > parede0:
-                    uso = 100.0 * (cpu - cpu0) / (marco - parede0)
-                    cpu_pico = (uso if cpu_pico is None
-                                else max(cpu_pico, uso))
-                cpu0, parede0 = cpu, marco
-            dormir(_AMOSTRA_S)
         met = {}
-        if ram_pico is not None:
-            met['ram_pico_mb'] = round(ram_pico, 1)
-        if cpu_pico is not None:
-            met['cpu_pico_pct'] = round(cpu_pico, 1)
-        rc = proc.poll()
-        return (1 if estourou or rc is None else rc), met
+        subeps = 0
+        while agora() < fim_epoch - SUBEP_RESTO_MINIMO_S and subeps < SUBEP_MAX:
+            minutos = min(SUBEP_MINUTOS,
+                          int((fim_epoch - agora()) // 60))
+            if minutos < 1:
+                break
+            cmd = [python, str(Path(runner_root) / 'scripts'
+                               / 'longa_demo_portatil.py'),
+                   '--runner-root', str(runner_root),
+                   '--runner-commit', commit,
+                   '--work-root', str(work_root),
+                   '--db-path', str(db_path),
+                   '--service', service, '--username', username,
+                   '--pin', pin,
+                   '--llm-service', llm_service,
+                   '--llm-username', llm_username,
+                   '--max-minutes', str(minutos),
+                   '--stop-port', str(stop_port)]
+            try:
+                proc = popen(cmd, cwd=str(runner_root))
+            except OSError:
+                return 1, met
+            subeps += 1
+            # Saida GRACIOSA: o filho termina sozinho no proprio
+            # --max-minutes (settlement inline); o watchdog so atua com
+            # gracia de 120s depois disso, nunca antes do settlement.
+            limite_filho = agora() + minutos * 60 + _GRACIA_FILHO_S
+            cpu0 = parede0 = None
+            while proc.poll() is None:
+                if agora() >= min(fim_epoch, limite_filho):
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=60)
+                    except Exception:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                    return 1, met
+                try:
+                    ram, cpu = mem_cpu(proc.pid,
+                                       getattr(proc, '_handle', None))
+                except (OSError, ValueError):
+                    ram, cpu = None, None
+                if ram is not None:
+                    ant = met.get('ram_pico_mb')
+                    met['ram_pico_mb'] = round(
+                        ram if ant is None else max(ant, ram), 1)
+                marco = time.monotonic()
+                if cpu is not None:
+                    if cpu0 is not None and marco > parede0:
+                        uso = 100.0 * (cpu - cpu0) / (marco - parede0)
+                        ant = met.get('cpu_pico_pct')
+                        met['cpu_pico_pct'] = round(
+                            uso if ant is None else max(ant, uso), 1)
+                    cpu0, parede0 = cpu, marco
+                dormir(_AMOSTRA_S)
+            rc = proc.poll()
+            if rc != 0:
+                return (rc if type(rc) is int else 1), met
+            # Drenou? Nenhum subepisodio novo abre com intent/contrato
+            # pendente da longa.
+            if pendencias_intents(Path(db_path)) > 0:
+                return 1, met
+        return 0, met
     return spawn
 
 
@@ -421,8 +474,13 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
     except Exception:
         print('decisao=abortar motivo=erro_interno', file=sys.stderr)
         return 1
+    enc = verifica_encerramento(None, Path(args.db_path))
+    if enc != 'ok':
+        print('decisao=abortar motivo=' + enc, file=sys.stderr)
+        return 1
     print('decisao=concluida partes=' + ','.join(ev['partes'])
-          + ' resumo_sha256=' + ev['resumo_sha256'])
+          + ' resumo_sha256=' + ev['resumo_sha256']
+          + ' encerramento=' + enc)
     return 0
 
 
