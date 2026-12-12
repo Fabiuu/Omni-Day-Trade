@@ -283,7 +283,10 @@ def test_e2e_cli_real_popen_contrato_inteiro_sem_credencial(tmp_path):
          '--stop-port', '49164', '--ensaio-spawn-min', '1'],
         cwd=str(REPO), capture_output=True, text=True, env=ENV, timeout=180)
     assert r.returncode == 1
-    assert 'resultado=1' in r.stdout
+    # a trava de REAL e o PRIMEIRISSIMO passo do orquestrador (ordem do
+    # dono): linha exata no stderr, sem spawn nem filho
+    assert ('decisao=abortar motivo=real_recusado'
+            in r.stderr.splitlines())
     assert 'CR999' not in (r.stdout + r.stderr)
     assert 'ModuleNotFoundError' not in (r.stdout + r.stderr)
     assert 'ImportError' not in (r.stdout + r.stderr)
@@ -305,3 +308,165 @@ def test_filtro_log_allowlist_exata():
     assert not grava('resultado=abc')
     assert not grava('motivo=injetado_fora_da_lista')
     assert not grava('duracao_real_s=4.8; rm -rf /')
+
+
+def test_trava_real_primeiro_passo_do_orquestrador(tmp_path, capsys):
+    # Ordem do dono: a checagem de REAL e o PRIMEIRISSIMO passo — antes de
+    # janela, env, commit e cofre. Janela lixo + commit zerado + confere e
+    # spawn PROIBIDOS de rodar: a linha exata e a de REAL.
+    real_config.ativar(1, None, 'CR999', root=tmp_path)
+
+    def proibido():
+        raise AssertionError('confere chamado antes da trava REAL')
+
+    def spawn_proibido(*a, **k):
+        raise AssertionError('spawn chamado com REAL ativo')
+
+    rc = roteiro.main(
+        ['--janela', 'lixo', '--runner-root', str(REPO),
+         '--runner-commit', '0' * 40, '--pacote-sha256', 'e' * 64,
+         '--work-root', str(tmp_path),
+         '--db-path', str(tmp_path / 'db.sqlite'),
+         '--service', 'svc', '--username', 'usr', '--pin', 'VRTC123456',
+         '--stop-port', '49160', '--ensaio-spawn-min', '5'],
+        confere=proibido, spawn=spawn_proibido, agora=1_800_000_000)
+    err = capsys.readouterr().err
+    assert rc == 1
+    assert 'decisao=abortar motivo=real_recusado' in err.splitlines()
+    # aceite do dry (ordem do dono): a linha fica GRAVADA no spawn log
+    log = tmp_path / 'ensaio-spawn.log'
+    assert ('decisao=abortar motivo=real_recusado'
+            in log.read_text(encoding='utf-8').splitlines())
+
+
+def test_mem_cpu_windows_resolve_prefixo_k32(tmp_path):
+    # kernel32 SEM o nome classico (GetProcessMemoryInfo) mas COM o
+    # prefixo K32 (Windows moderno): resolve pelo prefixo, nunca quebra.
+    import ctypes
+    from ctypes import wintypes
+
+    class PMC(ctypes.Structure):
+        _fields_ = [('cb', wintypes.DWORD), ('PageFaultCount', wintypes.DWORD),
+                    ('PeakWorkingSetSize', ctypes.c_size_t),
+                    ('WorkingSetSize', ctypes.c_size_t),
+                    ('QuotaPeakPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaPeakNonPagedPoolUsage', ctypes.c_size_t),
+                    ('QuotaNonPagedPoolUsage', ctypes.c_size_t),
+                    ('PagefileUsage', ctypes.c_size_t),
+                    ('PeakPagefileUsage', ctypes.c_size_t)]
+
+    class FT(ctypes.Structure):
+        _fields_ = [('a', wintypes.DWORD), ('b', wintypes.DWORD)]
+
+    pmc = PMC()
+    pmc.cb = ctypes.sizeof(PMC)
+    pmc.PeakWorkingSetSize = 300 * 1048576
+    cemns = 25 * 10_000_000
+
+    class K32Falso:
+        @staticmethod
+        def K32GetProcessMemoryInfo(handle, p_out, cb):
+            ctypes.memmove(p_out, ctypes.addressof(pmc), cb)
+            return 1
+
+        @staticmethod
+        def GetProcessTimes(handle, c, e, k, u):
+            alvo = FT()
+            alvo.a = cemns & 0xFFFFFFFF
+            alvo.b = (cemns >> 32) & 0xFFFFFFFF
+            ctypes.memmove(k, ctypes.addressof(alvo), ctypes.sizeof(FT))
+            return 1
+
+    ram, cpu = roteiro._mem_cpu_windows(4321, 999, k32=K32Falso)
+    assert ram == 300.0 and cpu == 25.0
+
+
+def test_mem_cpu_windows_sem_api_conhecida_omite_metrica():
+    # Nem nome classico, nem prefixo K32, nem psapi: (None, None) —
+    # metrica omitida, NUNCA excecao subindo para o spawn.
+    class K32Vazio:
+        pass
+
+    ram, cpu = roteiro._mem_cpu_windows(4321, 999, k32=K32Vazio)
+    assert (ram, cpu) == (None, None)
+
+
+class _FilhoLinha:
+    def __init__(self, linha, rc_final=1):
+        import io
+        self.pid = 11
+        self._handle = 0
+        self._polls = 0
+        self._rc = rc_final
+        self.stdout = io.StringIO(linha + '\n')
+
+    def poll(self):
+        self._polls += 1
+        return None if self._polls == 1 else self._rc
+
+    def terminate(self):
+        self._polls = 99
+
+    def kill(self):
+        self._polls = 99
+
+    def wait(self, timeout=None):
+        return self._rc
+
+
+def test_amostragem_quebrada_nao_derruba_a_prova(tmp_path, capsys):
+    # AttributeError na amostragem (API de RAM/CPU ausente no Windows):
+    # metrica omitida e a prova segue ate o fim — amostragem NUNCA derruba.
+    agora, dormir = _relogio(5000.0)
+
+    def mem_cpu_quebrada(pid, handle=None):
+        raise AttributeError('GetProcessMemoryInfo')
+
+    def popen(cmd, cwd=None, **_saida):
+        return _FilhoLinha('prova_sem_ordens=virtual ordens=0 propostas=0',
+                           rc_final=0)
+
+    log = tmp_path / 'ensaio-spawn.log'
+    rc, met = roteiro.spawn_padrao(
+        runner_root='.', commit='c' * 40, work_root=str(tmp_path),
+        db_path=str(tmp_path / 'db.sqlite'), service='s', username='u',
+        pin='VRTC1', llm_service='l', llm_username='lu', stop_port=49999,
+        agora=agora, dormir=dormir, popen=popen,
+        mem_cpu=mem_cpu_quebrada,
+        minutos_parte=5, prova_sem_ordens=True,
+        log_categorias=log)('DRY', 5000.0 + 300)
+    assert rc == 0
+    assert 'ram_pico_mb' not in met and 'cpu_pico_pct' not in met
+    # loga SO a categoria, uma unica vez (sem valores da excecao)
+    err = capsys.readouterr().err
+    assert err.count('amostra=omitida motivo=api_ausente') == 1
+    assert 'GetProcessMemoryInfo' not in err
+    assert ('prova_sem_ordens=virtual ordens=0 propostas=0'
+            in log.read_text().splitlines())
+
+
+def test_log_resumido_gravado_mesmo_em_aborto_do_pai(tmp_path):
+    # Ordem do dono: o log de spawn sai num FINALLY — mesmo o pai morrendo
+    # no meio da prova, o resumo do filho fica gravado (e a categoria da
+    # excecao vai para o stderr, sem valores).
+    import pytest as _pt
+    agora, _ = _relogio(5000.0)
+
+    def dormir_quebrado(segundos):
+        raise RuntimeError('relogio_quebrou')
+
+    def popen(cmd, cwd=None, **_saida):
+        return _FilhoLinha('decisao=abortar motivo=real_recusado')
+
+    log = tmp_path / 'ensaio-spawn.log'
+    with _pt.raises(RuntimeError, match='relogio_quebrou'):
+        roteiro.spawn_padrao(
+            runner_root='.', commit='c' * 40, work_root=str(tmp_path),
+            db_path=str(tmp_path / 'db.sqlite'), service='s', username='u',
+            pin='VRTC1', llm_service='l', llm_username='lu', stop_port=49999,
+            agora=agora, dormir=dormir_quebrado, popen=popen,
+            minutos_parte=5, prova_sem_ordens=True,
+            log_categorias=log)('DRY', 5000.0 + 300)
+    assert ('decisao=abortar motivo=real_recusado'
+            in log.read_text().splitlines())

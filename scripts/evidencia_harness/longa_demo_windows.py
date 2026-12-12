@@ -211,9 +211,21 @@ def _mem_cpu_windows(pid, handle, *, k32=None):
     if k32 is None:
         import ctypes as _ct
         k32 = _ct.windll.kernel32
+    # GetProcessMemoryInfo: nome classico (psapi) OU prefixo K32 no
+    # kernel32 moderno OU psapi.dll direto. API ausente = (None, None):
+    # metrica omitida, NUNCA excecao derrubando a prova (achado do dry).
+    gpmi = getattr(k32, 'GetProcessMemoryInfo', None)
+    if gpmi is None:
+        gpmi = getattr(k32, 'K32GetProcessMemoryInfo', None)
+    if gpmi is None:
+        try:
+            import ctypes as _ct2
+            gpmi = _ct2.windll.psapi.GetProcessMemoryInfo
+        except AttributeError:
+            return None, None
     pmc = _PMC()
     pmc.cb = ctypes.sizeof(_PMC)
-    if not k32.GetProcessMemoryInfo(int(handle), ctypes.byref(pmc), pmc.cb):
+    if not gpmi(int(handle), ctypes.byref(pmc), pmc.cb):
         return None, None
     cri, sai, ker, usr = _FT(), _FT(), _FT(), _FT()
     if not k32.GetProcessTimes(int(handle), ctypes.byref(cri),
@@ -370,7 +382,10 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                 return 1, met
             estado['procs'].append(proc)
             cpu0 = parede0 = None
-            while proc.poll() is None:
+            rc = None
+            bruto = ''
+            try:
+              while proc.poll() is None:
                 if agora() >= fim_epoch:
                     try:
                         proc.terminate()
@@ -391,8 +406,17 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                 try:
                     ram, cpu = mem_cpu(proc.pid,
                                        getattr(proc, '_handle', None))
-                except (OSError, ValueError):
+                except (AttributeError, OSError, ValueError) as exc_am:
+                    # amostragem e observabilidade, nunca derruba a prova;
+                    # loga SO a categoria (uma vez por spawn, sem valores)
                     ram, cpu = None, None
+                    if not met.get('_amostra_omitida'):
+                        met['_amostra_omitida'] = True
+                        print('amostra=omitida motivo='
+                              + ('api_ausente'
+                                 if type(exc_am) is AttributeError
+                                 else 'leitura_invalida'),
+                              file=sys.stderr)
                 if ram is not None:
                     ant = met.get('ram_pico_mb')
                     met['ram_pico_mb'] = round(
@@ -406,15 +430,18 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                             uso if ant is None else max(ant, uso), 1)
                     cpu0, parede0 = cpu, marco
                 dormir(_AMOSTRA_S)
-            rc = proc.poll()
-            bruto = ''
-            if log_categorias is not None:
-                try:
-                    bruto = (proc.stdout.read()
-                             if proc.stdout is not None else '')
-                except Exception:
-                    bruto = ''
-                _grava_log_categorias(log_categorias, bruto)
+              rc = proc.poll()
+            finally:
+                # Ordem do dono: o log resumido sai MESMO em aborto do pai
+                # (finally). O read drena ate o filho encerrar — limitado
+                # pelo --max-minutes do proprio filho.
+                if log_categorias is not None:
+                    try:
+                        bruto = (proc.stdout.read()
+                                 if proc.stdout is not None else '')
+                    except Exception:
+                        bruto = ''
+                    _grava_log_categorias(log_categorias, bruto)
             if rc != 0:
                 return (rc if type(rc) is int else 1), met
             if (log_categorias is not None
@@ -487,8 +514,17 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                 try:
                     ram, cpu = mem_cpu(proc.pid,
                                        getattr(proc, '_handle', None))
-                except (OSError, ValueError):
+                except (AttributeError, OSError, ValueError) as exc_am:
+                    # amostragem e observabilidade, nunca derruba a prova;
+                    # loga SO a categoria (uma vez por spawn, sem valores)
                     ram, cpu = None, None
+                    if not met.get('_amostra_omitida'):
+                        met['_amostra_omitida'] = True
+                        print('amostra=omitida motivo='
+                              + ('api_ausente'
+                                 if type(exc_am) is AttributeError
+                                 else 'leitura_invalida'),
+                              file=sys.stderr)
                 if ram is not None:
                     ant = met.get('ram_pico_mb')
                     met['ram_pico_mb'] = round(
@@ -644,6 +680,17 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
         confere = lambda: confere_runner_commit(SimpleNamespace(
             runner_root=args.runner_root, runner_commit=args.runner_commit))
     try:
+        # Ordem do dono: a trava de REAL e o PRIMEIRISSIMO passo — antes
+        # de janela, env, commit e cofre (mesma regra da entrada portatil).
+        from engine.ops import real_config as _real_cfg
+        if _real_cfg.ativo_e_valido(_real_cfg.carregar(args.work_root)):
+            print('decisao=abortar motivo=real_recusado', file=sys.stderr)
+            if args.ensaio_spawn_min is not None:
+                # aceite do dry: a linha fica GRAVADA no spawn log
+                _grava_log_categorias(
+                    Path(args.work_root) / 'ensaio-spawn.log',
+                    'decisao=abortar motivo=real_recusado')
+            return 1
         if not confere():
             print('decisao=abortar motivo=runner_commit_divergente',
                   file=sys.stderr)
