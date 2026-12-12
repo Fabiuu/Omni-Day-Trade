@@ -223,6 +223,11 @@ def test_dry_grava_log_de_categorias(tmp_path):
     conteudo = log.read_text(encoding='utf-8')
     assert 'decisao=virtual' in conteudo
     assert 'fixture_sem_forma' not in conteudo and 'livre texto' not in conteudo
+    # Prova do descarte: a linha suja casa com o padrao removido e SOME;
+    # a posicao dela vira exatamente '[linha-descartada]'.
+    linhas = conteudo.splitlines()
+    assert linhas[1] == '[linha-descartada]' and linhas[2] == '[linha-descartada]'
+    assert conteudo.count('[linha-descartada]') == 2
 
 
 def test_prova_falha_apos_verificacao_se_ordem_foi_suprimida(tmp_path, capsys):
@@ -274,6 +279,8 @@ def test_e2e_cli_real_popen_contrato_inteiro_sem_credencial(tmp_path):
     assert r.returncode == 1
     assert 'resultado=1' in r.stdout
     assert 'CR999' not in (r.stdout + r.stderr)
+    assert 'ModuleNotFoundError' not in (r.stdout + r.stderr)
+    assert 'ImportError' not in (r.stdout + r.stderr)
     log = tmp_path / 'ensaio-spawn.log'
     if log.exists():
         for linha in log.read_text(encoding='utf-8').splitlines():

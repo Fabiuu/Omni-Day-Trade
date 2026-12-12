@@ -26,6 +26,8 @@ def test_portatil_recusa_opcao_de_ambiente_exit_nao_zero():
                         '--expected-env', 'real'], cwd=str(REPO),
                        capture_output=True, text=True, env=ENV)
     assert r.returncode != 0
+    assert 'ModuleNotFoundError' not in (r.stdout + r.stderr)
+    assert 'ImportError' not in (r.stdout + r.stderr)
 
 
 def test_portatil_real_ativo_exit_um_sem_vazar(tmp_path):
@@ -39,6 +41,8 @@ def test_portatil_real_ativo_exit_um_sem_vazar(tmp_path):
         cwd=str(REPO), capture_output=True, text=True, env=ENV)
     assert r.returncode == 1
     assert 'CR999' not in (r.stdout + r.stderr)
+    assert 'ModuleNotFoundError' not in (r.stdout + r.stderr)
+    assert 'ImportError' not in (r.stdout + r.stderr)
 
 
 def _grade(agora):
