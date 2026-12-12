@@ -5,10 +5,51 @@ intervalos medidos de espera programada A0/A1/B sao recortados a cada envio e
 unidos antes do desconto. Nenhum dado da corretora ou do ambiente REAL.
 """
 
+import hashlib
+import platform
+import socket
 from dataclasses import dataclass
+from pathlib import Path
 from statistics import median, quantiles
 
 VERSAO = '1.1.0'
+# Dominio do hash dos identificadores (ordem do dono 04:54 12/12):
+# sha256(b'omni-item13-v1\x00' + valor). Valor bruto NUNCA vai pro
+# artefato; ausencia e' explicita ('indisponivel'), sem fallback
+# inventado. Hashes de tipos DIFERENTES nao provam (in)dependencia -
+# o tipo/fonte vem marcado em machine_id_kind.
+_DOMINIO_ID = b'omni-item13-v1\x00'
+
+
+def _hash_dominio(valor: str) -> str:
+    return hashlib.sha256(_DOMINIO_ID + valor.encode('utf-8')).hexdigest()
+
+
+def _machine_id() -> tuple:
+    """(kind, sha256|None). Rota Linux: /etc/machine-id somente."""
+    try:
+        valor = Path('/etc/machine-id').read_text(encoding='utf-8').strip()
+    except OSError:
+        valor = ''
+    if not valor:
+        return 'indisponivel', None
+    return 'etc-machine-id', _hash_dominio(valor)
+
+
+def metadados_maquina() -> dict:
+    """Metadados de maquina de TODO artefato de medicao (ordem 04:54):
+    IDs so em sha256 com dominio; kernel/OS descritivos (nao
+    identificam maquina); ausencia explicita, nunca valor inventado."""
+    kind, sha = _machine_id()
+    host = socket.gethostname().strip()
+    return {
+        'machine_id_kind': kind,
+        'machine_id_sha256': sha,
+        'hostname_sha256': _hash_dominio(host) if host else None,
+        'os_family': platform.system().lower() or 'indisponivel',
+        'kernel_release': platform.release() or 'indisponivel',
+    }
+
 EPISODIOS = 10
 ENVIOS_POR_EPISODIO = 3
 LIMITE_P95_RESIDUAL_MS = 300
@@ -111,6 +152,17 @@ def main(argv=None):
         dados = json.loads(base.with_suffix('.json').read_text(encoding='utf-8'))
         if dados['versao'] != VERSAO:
             raise ValueError(f'versao diferente: episodio {indice}')
+        # ordem 04:54: TODO artefato carrega metadados de maquina
+        # (fail-closed: artefato sem eles nao entra no resumo)
+        maquina = dados.get('maquina')
+        if type(maquina) is not dict or sorted(maquina) != sorted(
+                ('machine_id_kind', 'machine_id_sha256', 'hostname_sha256',
+                 'os_family', 'kernel_release')):
+            raise ValueError(f'artefato sem metadados de maquina: episodio {indice}')
+        if maquina['machine_id_kind'] != 'indisponivel' and not (
+                type(maquina['machine_id_sha256']) is str
+                and len(maquina['machine_id_sha256']) == 64):
+            raise ValueError(f'machine_id invalido: episodio {indice}')
         for row in dados['envios']:
             if row['episodio'] != indice:
                 raise ValueError('JSON nao corresponde ao episodio')

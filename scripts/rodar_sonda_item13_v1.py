@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 from scripts.sonda_item13_fixture_v1 import medir_episodio
-from scripts.sonda_item13_v1 import EPISODIOS, VERSAO
+from scripts.sonda_item13_v1 import EPISODIOS, VERSAO, metadados_maquina
 
 GANCHO_DIAGNOSTICO_S = 55
 
@@ -96,5 +96,8 @@ async def test_serie_item13_v1(episodio, tmp_path, monkeypatch, capsys):
     finally:
         cancelar_gancho()
     with destino.open('x', encoding='utf-8') as f:
-        json.dump({'versao': VERSAO, 'envios': [asdict(e) for e in envios]}, f)
+        # ordem 04:54: todo artefato de medicao carrega os metadados de
+        # maquina (IDs em sha256 com dominio, kernel/OS, sem valor bruto)
+        json.dump({'versao': VERSAO, 'maquina': metadados_maquina(),
+                   'envios': [asdict(e) for e in envios]}, f)
         f.write('\n')
