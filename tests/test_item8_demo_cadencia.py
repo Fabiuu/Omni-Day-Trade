@@ -255,3 +255,80 @@ async def test_poll_no_envio_nao_expira_intent_a_um_ms_do_limite(
     code, buys, _ = await base.fx._run_opcao_b(
         tmp_path, monkeypatch, capsys, feeds={}, clock_start=NOW / 1000)
     assert code == 0 and not buys
+
+
+@pytest.mark.asyncio
+async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
+        tmp_path, monkeypatch, capsys):
+    from contextlib import closing
+    import sqlite3
+
+    from engine.storage import exposicao_moeda
+
+    e, proxima = base.E, base.E + 900
+    alvo, alternativo = 'frxEURUSD', 'frxUSDJPY'
+    ordem = (alvo, alternativo)
+    ohlc = {'open': 1.0, 'close': 1.1}
+    feeds = {s: base.fx._BatchFeed([], last_rx=e - 33) for s in ordem}
+    for feed in feeds.values():
+        feed.append_bar(e - 120, ohlc)
+
+    def ranking(args, symbols, feeds, *, ranking_borda, **kw):
+        ranking_borda.extend(s for s in ordem if s in symbols)
+        return list(ranking_borda)
+
+    def exposicao(_db, conta, symbol, _direcao, *_args):
+        assert conta == 'DEMO'
+        recusado = symbol == alvo and feeds[symbol].last_candles_rx < proxima - 95
+        return not recusado, 'exposicao_moeda' if recusado else None
+
+    reservas = []
+    reservar = runner.reserve_from_quote_multi
+
+    def reserva_multi(**kw):
+        symbol = kw['cotacao']['symbol']
+        reservas.append((symbol, kw['cotacao']['ident'][3]))
+        return reservar(**kw)
+
+    monkeypatch.setenv('ODT_MULTI_PAR', '1')
+    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    monkeypatch.setattr(runner, '_ordem_borda_ciclo', ranking)
+    monkeypatch.setattr(runner, 'reserve_from_quote_multi', reserva_multi)
+    monkeypatch.setattr(exposicao_moeda, 'verifica_exposicao_moeda', exposicao)
+    rx = tuple(edge + delta for edge in (e, proxima)
+               for delta in (-95, -83, -63, -33, -3, 2, 32))
+    code, buys, out = await base.fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds=feeds, rx_schedule=rx,
+        bar_schedule=((proxima - 83, proxima - 145, ohlc),),
+        poc_overrides={804: {'sell_time': proxima + 30}}, stop_at_clock=proxima + 120,
+        extra_argv=('--perfil-demo-96', '--universo-forex-25', '--excluir-symbols',
+                    ','.join(sorted(FOREX_UNIVERSE_20261112 - set(ordem))), '--max-minutes', '25'))
+    work = tmp_path / 'work'
+    path = work / 'cycle-log.jsonl'
+    logs = [json.loads(line) for line in path.read_text().splitlines()]
+    diag = (code, buys, out, reservas, base._resumo_cycle_log(path.read_text()))
+    recusas = [r for r in logs if r.get('gate_reason') == 'exposicao_moeda']
+    assert len(recusas) == 1, diag
+    recusa = recusas[0]
+    assert recusa['approved'] is False and recusa['symbol'] == alvo, diag
+    assert float(recusa['cycle_id'].rsplit(':', 1)[-1]) == e, diag
+
+    disp = [r for r in logs if r.get('gate_reason') == 'dispatch_validated']
+    assert [r for r in reservas if r[1] == e * 1000] == [(alternativo, e * 1000)], diag
+    # A borda seguinte pode ter uma fila menor: o contrato e retomar a
+    # compra, nao forcar o mesmo orquestrador quando so ha um candidato.
+    with closing(sqlite3.connect(tmp_path / 'a.sqlite')) as conn:
+        intents = conn.execute(
+            'SELECT s.symbol, oi.created_ms, oi.contract_id FROM order_intents oi '
+            'JOIN decisions d ON d.id=oi.decision_id JOIN signals s ON s.id=d.signal_id '
+            'ORDER BY oi.created_ms').fetchall()
+    assert [s for s, _, _ in intents] == [alternativo, alvo], (intents, diag)
+    assert all((edge - 5) * 1000 <= ms < (edge + 5) * 1000 and cid is not None
+               for edge, (_, ms, cid) in zip((e, proxima), intents)), (intents, diag)
+    timing = [r for r in logs if r.get('gate_reason') == 'dispatch_timing']
+    assert any(r['symbol'] == alternativo and r['ordem_borda'] == 1 and r['n_borda'] == 2
+               for r in timing), diag
+    assert [r['symbol'] for r in disp] == [alternativo, alvo], diag
+    assert len(buys) == len(disp) == 2, diag
+    assert all(edge <= instante <= edge + 5 for edge, instante in zip((e, proxima), buys)), diag
+    assert not (work / 'HALT_SISTEMA').exists(), diag
