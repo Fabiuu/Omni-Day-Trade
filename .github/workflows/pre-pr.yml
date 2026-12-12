@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 10
     steps:
       # Dependabot (npm/actions): pre_pr nao se aplica; o job roda e passa (nao trava o required)
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: github.actor != 'dependabot[bot]'
         with:
           fetch-depth: 0
