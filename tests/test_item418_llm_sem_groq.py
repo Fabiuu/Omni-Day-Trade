@@ -107,3 +107,80 @@ def test_servico_fixo_devolve_o_username_que_bateu():
     cred = _CredFalso({'gemini-1@OmniDayTrade/LLM': 'k'})
     assert boot._labels_llm({}, None, cred=cred) == (
         'OmniDayTrade/LLM', 'gemini-1')
+
+
+def test_fallback_nunca_entra_em_provedor_pago(tmp_path):
+    # ordem expressa do dono: a cadeia NUNCA entra em provedor pago.
+    # Label pago (anthropic-1/openai-1) COM credencial viva tambem pula
+    # para o proximo free vivo do pool no mesmo servico.
+    cred = _CredFalso({'anthropic-1@svc-p': 'k', 'gemini-2@svc-p': 'k'})
+    env = {'ODT_CFG_LLM_SERVICE': 'svc-p',
+           'ODT_CFG_LLM_USERNAME': 'anthropic-1'}
+    assert boot._labels_llm(env, tmp_path, cred=cred) == ('svc-p', 'gemini-2')
+    # e sem nenhum free vivo: falha fechada (nunca o pago)
+    cred2 = _CredFalso({'anthropic-1@svc-p': 'k'})
+    with pytest.raises(boot.SemConfigLLM):
+        boot._labels_llm(env, tmp_path, cred=cred2)
+    # todo username do pool deriva para provedor FREE (allowlist)
+    for u in boot._USUARIOS_POOL_FIXO:
+        assert boot._provedor_do_label(u) in boot._PROVEDORES_FREE
+
+
+def test_log_da_falha_fechada_nao_vaza_username_nem_segredo(tmp_path):
+    # o erro NOMEIA a cadeia tentada, mas NUNCA o username do label
+    # pulado nem qualquer segredo lido do CM
+    cred = _CredFalso({'groq-1@svc-x': 'SEGREDO_SUPER_SIGILOSO'})
+    env = {'ODT_CFG_LLM_SERVICE': 'svc-x', 'ODT_CFG_LLM_USERNAME': 'groq-1'}
+    with pytest.raises(boot.SemConfigLLM) as exc:
+        boot._labels_llm(env, tmp_path, cred=cred)
+    msg = str(exc.value)
+    assert 'SEGREDO_SUPER_SIGILOSO' not in msg
+    assert 'groq-1' not in msg
+    assert 'svc-x' not in msg
+    # a main do bootstrap imprime so a FLAG, nunca o texto da excecao
+    import json as _json
+    from io import StringIO
+    import contextlib
+    buf = StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = boot.main(['--install-dir', str(tmp_path)])
+    saida = buf.getvalue()
+    assert 'SEGREDO_SUPER_SIGILOSO' not in saida
+    assert 'groq-1' not in saida
+    try:
+        _json.loads(saida)
+    except ValueError:
+        raise AssertionError('saida do bootstrap nao e JSON')
+
+
+def test_label_desconhecido_aceito_com_aviso_1x_sem_segredo(tmp_path, capsys):
+    # ordem expressa do dono: label DESCONHECIDO (fora da lista de free
+    # conhecidos, fora dos bloqueados) e ACEITO mas loga AVISO 1x por
+    # spawn, so o provedor derivado, nunca segredo
+    boot._AVISO_LABEL_REGISTRADO = False
+    cred = _CredFalso(quebrado=True)
+    env = {'ODT_CFG_LLM_SERVICE': 'svc-n',
+           'ODT_CFG_LLM_USERNAME': 'provedor_novo-1'}
+    assert boot._labels_llm(env, tmp_path, cred=cred) == (
+        'svc-n', 'provedor_novo-1')
+    # 1x por spawn: segunda resolucao NAO repete o aviso
+    assert boot._labels_llm(env, tmp_path, cred=cred) == (
+        'svc-n', 'provedor_novo-1')
+    err = capsys.readouterr().err
+    assert err.count('aviso=label_llm_desconhecido') == 1
+    assert 'provedor=provedor_novo' in err
+    assert 'provedor_novo-1' not in err  # label completo nao sai no log
+    # nemotron-3-ultra e FREE CONHECIDO: sem aviso
+    boot._AVISO_LABEL_REGISTRADO = False
+    cred2 = _CredFalso({'nemotron-3-ultra@svc-pc': 'SEGREDO_X'})
+    env2 = {'ODT_CFG_LLM_SERVICE': 'svc-pc',
+            'ODT_CFG_LLM_USERNAME': 'nemotron-3-ultra'}
+    assert boot._labels_llm(env2, tmp_path, cred=cred2) == (
+        'svc-pc', 'nemotron-3-ultra')
+    err2 = capsys.readouterr().err
+    assert 'aviso=label_llm_desconhecido' not in err2
+    assert 'SEGREDO_X' not in err2
+    # a lista de free conhecidos cobre os labels em uso
+    for u in ('nvidia-1', 'gemini-1', 'gemini-2', 'openrouter-1',
+              'nemotron-3-ultra'):
+        assert u in boot._LABELS_FREE_CONHECIDOS

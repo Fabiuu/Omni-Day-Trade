@@ -101,9 +101,9 @@ USUARIO_LLM_FIXO = 'nvidia-1'
 # No Credential Manager o alvo e o COMPOSTO do keyring: usuario@servico
 # (1 credencial por TargetName; o runner le kr.get_password(servico,
 # username), que resolve primeiro o composto).
-# groq-1 FORA do pool: provedor morto para inferencia e removido
-# (ordem expressa do dono) - a resolucao NUNCA cai no groq; sem rota
-# free viva, falha fechada. Nao e cortar provedor: e o estado vigente.
+# Pool = so provedores FREE vivos (allowlist; groq-1 FORA: morto para
+# inferencia e removido, ordem expressa do dono). A resolucao NUNCA
+# entra em provedor pago nem morto; sem rota free viva, falha fechada.
 _USUARIOS_POOL_FIXO = ('nvidia-1', 'gemini-1', 'gemini-2',
                        'openrouter-1')
 
@@ -113,18 +113,37 @@ def alvo_composto_credencial(servico, usuario):
     return usuario + '@' + servico
 
 
-# provedores MORTOS para inferencia (ordem expressa do dono): um label
-# que resolve neles PULA para o proximo provedor free vivo; nenhum vivo
-# = sem voto/falha fechada. Nao e cortar provedor: e o estado vigente.
-_PROVEDORES_MORTOS = ('groq',)
+# provedores FREE vivos do projeto (pool e defaults so usam estes).
+_PROVEDORES_FREE = ('nvidia', 'gemini', 'openrouter')
+# BLOQUEADOS na resolucao (ordem expressa do dono): groq (morto para
+# inferencia e removido - estado vigente, nao corte) e provedores PAGOS
+# classicos (a cadeia NUNCA entra em provedor pago). Label que resolve
+# neles PULA para o proximo free vivo; nenhum vivo = sem voto/falha
+# fechada. Label de provedor DESCONHECIDO (ex.: nemotron-*) segue a
+# regra normal: vale se tiver credencial viva (ou CM ilegivel).
+_PROVEDORES_BLOQUEADOS = ('groq', 'anthropic', 'openai')
+# Labels FREE CONHECIDOS em uso (ordem expressa do dono). Fora desta
+# lista (e fora dos bloqueados) o label e ACEITO mas loga AVISO 1x por
+# spawn (so o provedor derivado, NUNCA segredo) - para enxergar
+# provedor novo entrando SEM bloquear a rota.
+_LABELS_FREE_CONHECIDOS = ('nvidia-1', 'gemini-1', 'gemini-2',
+                           'openrouter-1', 'nemotron-3-ultra')
+_AVISO_LABEL_REGISTRADO = False
+
+
+def _avisa_label_desconhecido(usuario):
+    global _AVISO_LABEL_REGISTRADO
+    if _AVISO_LABEL_REGISTRADO:
+        return
+    _AVISO_LABEL_REGISTRADO = True
+    import sys as _sys
+    print('aviso=label_llm_desconhecido provedor=%s (aceito; segredo nunca logado)'
+          % _provedor_do_label(usuario), file=_sys.stderr)
 
 
 def _provedor_do_label(usuario):
     """Provedor derivado do NOME do label (groq-1 -> groq)."""
     u = (usuario or '').strip().lower()
-    for morto in _PROVEDORES_MORTOS:
-        if u.startswith(morto):
-            return morto
     return u.split('-', 1)[0] if u else ''
 
 
@@ -180,7 +199,9 @@ def _labels_llm(env, raiz, cred=None):
     servico = servico.strip()
     usuario = usuario.strip()
     if servico and usuario:
-        if _provedor_do_label(usuario) not in _PROVEDORES_MORTOS:
+        if _provedor_do_label(usuario) not in _PROVEDORES_BLOQUEADOS:
+            if usuario not in _LABELS_FREE_CONHECIDOS:
+                _avisa_label_desconhecido(usuario)
             if cred is not None:
                 try:
                     if cred.ler_credencial(
@@ -190,9 +211,9 @@ def _labels_llm(env, raiz, cred=None):
                     return servico, usuario
             else:
                 return servico, usuario
-        # provedor morto OU sem credencial viva: proximo free vivo do
-        # pool no MESMO servico; sem CM (fora do Windows) com provedor
-        # morto NAO aceita o label morto (falha fechada)
+        # provedor bloqueado (morto/PAGO) OU sem credencial viva:
+        # proximo free vivo do pool no MESMO servico; sem CM (fora do
+        # Windows) label bloqueado NUNCA e aceito (falha fechada)
         viva = _proxima_viva_no_servico(servico, cred)
         if viva is not None:
             return servico, viva
