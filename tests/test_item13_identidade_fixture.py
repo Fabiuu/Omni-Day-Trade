@@ -38,3 +38,28 @@ def test_fixture_sintetica_preflight_forma_serie_completa_e_rejeita_artefato_aus
         ausente.rename(artefato)
         assert rejeitado.returncode != 0 and rejeitado.stdout == b''
         assert b'FileNotFoundError' in rejeitado.stderr and artefato.name.encode() in rejeitado.stderr
+
+
+def test_probe_recusa_sid_inesperado_antes_de_tcp_sem_stdout(monkeypatch, capsys):
+    import runpy
+    from types import SimpleNamespace
+
+    import pytest
+
+    caminho = Path(__file__).resolve().parents[1] / 'scripts/evidencia_harness/item13_identidade_fixture.py'
+    monkeypatch.syspath_prepend(str(caminho.parent.parent))
+    probe = runpy.run_path(str(caminho))['probe']
+    monkeypatch.setenv('SystemRoot', 'fixture-windows')
+
+    def whoami_simulado(*_args, **_kwargs):
+        return SimpleNamespace(stdout='"fixture-user","synthetic-sid-observed"\n')
+
+    def tcp_nao_deve_executar(*_args, **_kwargs):
+        pytest.fail('TCP nao pode rodar com a identidade errada')
+
+    monkeypatch.setattr(subprocess, 'run', whoami_simulado)
+    monkeypatch.setitem(probe.__globals__, 'tcp', tcp_nao_deve_executar)
+    with pytest.raises(SystemExit) as rejeicao:
+        probe(SimpleNamespace(sid='synthetic-sid-expected'))
+    assert rejeicao.value.code == 23
+    assert capsys.readouterr() == ('', 'ITEM13_IDENTITY_MISMATCH\n')

@@ -7,6 +7,7 @@ import json
 import os
 import socket
 import subprocess
+import sys
 from pathlib import Path
 
 import sonda_item13_v1 as aggregator
@@ -59,7 +60,8 @@ def probe(args):
                            check=True, capture_output=True, text=True, timeout=5)
     matches_sid = next(csv.reader(io.StringIO(ident.stdout.strip())))[1] == args.sid
     if not matches_sid:
-        raise RuntimeError('Probe launched under an unexpected identity.')
+        print('ITEM13_IDENTITY_MISMATCH', file=sys.stderr)
+        raise SystemExit(23)
     output = {'matches_sid': matches_sid, 'tcp': tcp(args.ip, args.port)}
     if args.fixture is not None:
         env_keys = {'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'PATH', '__COMPAT_LAYER'}

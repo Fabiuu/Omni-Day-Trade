@@ -72,7 +72,7 @@ jobs:
               $r.other_identity_tcp_during -cne 'allowed') {
               throw 'Escopo ou controle independente de TCP invalido.'
           }
-          foreach ($key in @('identity_and_active_rule_ok', 'cleanup_verified')) {
+          foreach ($key in @('identity_and_active_rule_ok', 'wrong_expected_identity_rejected_without_success', 'cleanup_verified')) {
             if ($r.$key -isnot [bool] -or !$r.$key) { throw "Controle ausente ou falhou: $key." }
           }
           foreach ($key in @('egress_externo_comprovado', 'bloqueio_leitura_host_inteiro_comprovado', 'equivalencia_bubblewrap', 'prova_item13')) {

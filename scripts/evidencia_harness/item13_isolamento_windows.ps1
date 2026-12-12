@@ -23,14 +23,18 @@ $rule = "omni-item13-sid-$RunKey"
 $ownership = Join-Path $env:RUNNER_TEMP "omni-item13-$RunKey.created"
 
 function Remove-Preflight {
-    if (!(Test-Path -LiteralPath $ownership -PathType Leaf)) { return }
+    if (!(Test-Path -LiteralPath $ownership -PathType Leaf)) {
+        Write-Host 'Preflight limpeza: sem marcador de recursos desta tentativa.'
+        return
+    }
     $failures = [Collections.Generic.List[string]]::new()
     try {
         # Enumerate with terminating errors; a failed query is not absence.
         $found = Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object Name -CEQ $rule
         if ($found) { $found | Remove-NetFirewallRule }
-        if (Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object Name -CEQ $rule) {
-            throw 'Regra ainda ativa.'
+        if ((Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object Name -CEQ $rule) -or
+            (Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object Name -CEQ $rule)) {
+            throw 'Regra ainda presente.'
         }
     } catch { $failures.Add('firewall') }
     try {
@@ -44,6 +48,7 @@ function Remove-Preflight {
     } catch { $failures.Add('fixture') }
     if ($failures.Count) { throw ('Limpeza nao comprovada: ' + ($failures -join ', ')) }
     Remove-Item -LiteralPath $ownership -Force
+    Write-Host 'Preflight limpeza: regra, conta descartavel e fixture removidas e verificadas.'
 }
 
 if ($Cleanup) { Remove-Preflight; return }
@@ -77,7 +82,8 @@ function Protect-Directory($Path, $UserRights, $AccessType) {
     Set-Acl -LiteralPath $Path -AclObject $acl
 }
 
-function Invoke-Probe([string]$Exe, [string[]]$Items, [switch]$AsController) {
+function Invoke-Probe([string]$Exe, [string[]]$Items, [string]$Stage, [switch]$AsController, [switch]$ExpectIdentityMismatch) {
+    if ($AsController -and $ExpectIdentityMismatch) { throw 'Controle negativo exige a identidade descartavel.' }
     $start = [Diagnostics.ProcessStartInfo]::new($Exe)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
@@ -97,14 +103,39 @@ function Invoke-Probe([string]$Exe, [string[]]$Items, [switch]$AsController) {
         $start.LoadUserProfile = $false
     }
     foreach ($arg in $Items) { $start.ArgumentList.Add($arg) }
-    $proc = [Diagnostics.Process]::Start($start)
+    $principalAlias = if ($AsController) { 'referencia' } else { 'descartavel' }
+    $expectedAlias = if ($AsController -or $ExpectIdentityMismatch) { 'referencia' } else { 'descartavel' }
+    $imageAlias = if ($Exe -ceq $pythonExe) { 'python' } else { 'powershell' }
+    Write-Host "Preflight etapa=$Stage imagem=$imageAlias identidade=$principalAlias esperada=$expectedAlias estado=lancando"
+    try { $proc = [Diagnostics.Process]::Start($start) }
+    catch {
+        $cause = $_.Exception.GetBaseException()
+        $code = if ($cause -is [ComponentModel.Win32Exception]) { $cause.NativeErrorCode } else { 'indisponivel' }
+        throw "Preflight etapa=$Stage estado=lancamento-falhou codigo-nativo=$code."
+    }
+    if ($null -eq $proc) { throw "Preflight etapa=$Stage estado=processo-ausente." }
+    Write-Host "Preflight etapa=$Stage estado=iniciado"
     try {
         $stdout = $proc.StandardOutput.ReadToEndAsync()
         $stderr = $proc.StandardError.ReadToEndAsync()
-        if (!$proc.WaitForExit(20000)) { $proc.Kill($true); throw 'Processo sintetico expirou.' }
-        if (!$stdout.Wait(3000) -or !$stderr.Wait(3000) -or $proc.ExitCode -ne 0) {
-            throw ('Processo sintetico falhou; exit=' + $proc.ExitCode)
+        if (!$proc.WaitForExit(20000)) {
+            Write-Host "Preflight etapa=$Stage estado=timeout-inconclusivo"
+            $proc.Kill($true)
+            throw "Preflight etapa=${Stage}: processo sintetico expirou; controle inconclusivo."
         }
+        if (!$stdout.Wait(3000) -or !$stderr.Wait(3000)) { throw "Preflight etapa=$Stage estado=captura-expirou." }
+        if ($ExpectIdentityMismatch) {
+            if ($proc.ExitCode -ne 23 -or $stdout.Result.Length -ne 0 -or
+                $stderr.Result.TrimEnd([char]13, [char]10) -cne 'ITEM13_IDENTITY_MISMATCH') {
+                throw 'Controle negativo da identidade nao produziu a recusa esperada e stdout vazio.'
+            }
+            Write-Host "Preflight etapa=$Stage estado=identidade-incorreta-recusada-sem-stdout"
+            return $true
+        }
+        if ($proc.ExitCode -ne 0) {
+            throw ("Preflight etapa=$Stage estado=processo-falhou exit=" + $proc.ExitCode)
+        }
+        Write-Host "Preflight etapa=$Stage estado=processo-concluiu"
         return ($stdout.Result | ConvertFrom-Json -AsHashtable)
     } finally { $proc.Dispose() }
 }
@@ -177,8 +208,8 @@ try {
     $probeArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $sid.Value, $target.IPAddress, $port)
     $otherArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $psProbe, $sid.Value, $target.IPAddress, $port)
     $controlArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $controller.User.Value, $target.IPAddress, $port)
-    Assert-Result (Invoke-Probe $pythonExe $probeArgs) 'allowed' 'antes/python'
-    Assert-Result (Invoke-Probe $otherExe $otherArgs) 'allowed' 'antes/powershell'
+    Assert-Result (Invoke-Probe $pythonExe $probeArgs -Stage antes-python) 'allowed' 'antes/python'
+    Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage antes-powershell) 'allowed' 'antes/powershell'
 
     $sddl = "D:(A;;CC;;;$($sid.Value))"
     $null = New-NetFirewallRule -Name $rule -DisplayName $rule -Direction Outbound -Action Block `
@@ -191,11 +222,14 @@ try {
         $auth.LocalUser -cne $sddl -or $app.Program -ne 'Any' -or $portFilter.Protocol -ne 'TCP') {
         throw 'Regra ativa nao corresponde a bloqueio de TCP por SID, sem filtro por imagem.'
     }
-    Assert-Result (Invoke-Probe $pythonExe $controlArgs -AsController) 'allowed' 'durante/outra-identidade'
+    # Negative: disposable account as usual, but deliberately expect the other SID.
+    # Separate from the reference identity's positive TCP check below.
+    $wrongIdentityRejected = Invoke-Probe $pythonExe $controlArgs -Stage durante-identidade-incorreta -ExpectIdentityMismatch
+    Assert-Result (Invoke-Probe $pythonExe $controlArgs -Stage durante-python-referencia -AsController) 'allowed' 'durante/outra-identidade'
     $observed = Invoke-Probe $pythonExe ($probeArgs + @('--fixture', $instance, '--outside', $outside,
-        '--output', (Join-Path $output 'marker.txt')))
+        '--output', (Join-Path $output 'marker.txt'))) -Stage durante-python-fixture
     Assert-Result $observed 'denied' 'durante/python'
-    Assert-Result (Invoke-Probe $otherExe $otherArgs) 'denied' 'durante/powershell'
+    Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage durante-powershell) 'denied' 'durante/powershell'
     foreach ($key in @('env_allowlist','fixture_read','fixture_write_denied','outside_read_denied',
         'aggregator_inside_ok','aggregator_outside_denied','output_writable')) {
         if ($observed[$key] -cne $true) { throw "Controle de fixture falhou: $key." }
@@ -204,8 +238,8 @@ try {
     if (Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object Name -CEQ $rule) {
         throw 'Regra ainda ativa antes do controle final.'
     }
-    Assert-Result (Invoke-Probe $pythonExe $probeArgs) 'allowed' 'depois/python'
-    Assert-Result (Invoke-Probe $otherExe $otherArgs) 'allowed' 'depois/powershell'
+    Assert-Result (Invoke-Probe $pythonExe $probeArgs -Stage depois-python) 'allowed' 'depois/python'
+    Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage depois-powershell) 'allowed' 'depois/powershell'
 } finally {
     if ($null -ne $listener) { $listener.Stop() }
     $pw.Dispose()
@@ -224,6 +258,7 @@ try {
     same_identity_tcp_after = @{python = 'allowed'; powershell = 'allowed'}
     other_identity_tcp_during = 'allowed'
     least_privilege_fixture_checks = $observed
+    wrong_expected_identity_rejected_without_success = $wrongIdentityRejected
     cleanup_verified = $true
     egress_externo_comprovado = $false
     bloqueio_leitura_host_inteiro_comprovado = $false
