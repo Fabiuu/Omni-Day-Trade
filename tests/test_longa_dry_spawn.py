@@ -204,7 +204,7 @@ def test_dry_grava_log_de_categorias(tmp_path):
         pass
 
     saidas = ['decisao=virtual ordens=0 propostas=0\n',
-              'token=abcdef123456 secreto\n', 'livre texto qualquer\n']
+              'token=fixture_sem_forma secreto\n', 'livre texto qualquer\n']
 
     def popen(cmd, cwd=None, stdout=None, stderr=None, text=None):
         import io
@@ -222,7 +222,7 @@ def test_dry_grava_log_de_categorias(tmp_path):
     assert rc == 0
     conteudo = log.read_text(encoding='utf-8')
     assert 'decisao=virtual' in conteudo
-    assert 'abcdef123456' not in conteudo and 'livre texto' not in conteudo
+    assert 'fixture_sem_forma' not in conteudo and 'livre texto' not in conteudo
 
 
 def test_prova_falha_apos_verificacao_se_ordem_foi_suprimida(tmp_path, capsys):
@@ -286,7 +286,7 @@ def test_filtro_log_allowlist_exata():
     assert grava('decisao=ensaio_spawn resultado=0 duracao_real_s=4.8 db_criado=False encerramento=ok')
     assert grava('prova_sem_ordens=virtual ordens=0 propostas=0')
     assert grava('decisao=abortar motivo=nao_virtual encerramento=ok')
-    assert not grava('token=abcdef')
+    assert not grava('token=fixture_sem_forma')
     assert not grava('path=C:/Users/x')
     assert not grava('decisao=virtual_mas_mentira')
     assert not grava('resultado=abc')
