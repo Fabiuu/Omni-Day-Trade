@@ -15,7 +15,7 @@ import stat
 import sys
 import tempfile
 from contextlib import closing
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from engine.ops.backup_durable import PairStateUnknown, publish_file_with_marker
@@ -81,39 +81,71 @@ def _valida_sqlite(privado):
         raise ValueError('SQLite invalido ou corrompido') from None
 
 
-def gera(staging, saida, sha256_esperado):
+def _ensaio_em_utc(horario):
+    if not isinstance(horario, str) or not re.fullmatch(
+            r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:Z|[+-][0-9]{2}:[0-9]{2})',
+            horario):
+        raise ValueError('horario do ensaio exige data, segundos e fuso explicito')
+    try:
+        return datetime.fromisoformat(horario).astimezone(UTC).strftime('%Y-%m-%dT%H:%M:%SZ')
+    except (OverflowError, ValueError):
+        raise ValueError('horario do ensaio invalido') from None
+
+
+def _json_canonico(meta):
+    return json.dumps(meta, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode('utf-8')
+
+
+def sha256_par(meta):
+    """Vincula metadados e gzip pelo campo sha256, sem calcular hash autorreferente."""
+    return hashlib.sha256(_json_canonico({k: v for k, v in meta.items() if k != 'sha256_par'})).hexdigest()
+
+
+def _estado(db):
+    s = db.stat()
+    return s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns
+
+
+def gera(staging, saida, sha256_esperado, horario_ensaio):
     """Usa staging reservado, e cria um diretorio de saida novo sem reaproveitar par."""
     if not isinstance(sha256_esperado, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256_esperado):
         raise ValueError('SHA256 esperado invalido')
+    ensaio_utc = _ensaio_em_utc(horario_ensaio)
     staging, saida = Path(staging).absolute(), Path(saida).absolute()
     _sem_redirecionamento(saida)
     if saida.exists():
         raise FileExistsError('diretorio de saida ja existe')
     db = _entrada(staging)
+    estado_origem = _estado(db)
     with tempfile.TemporaryDirectory(prefix='item2-', dir=saida.parent) as privado:
         pasta = Path(privado)
         copia = pasta / 'validar.sqlite'
         tamanho = _copia_verificada(db, copia, sha256_esperado)
         _valida_sqlite(copia)
         compactado = pasta / 'snapshot.part'
-        with copia.open('rb') as ent, compactado.open('xb') as bruto:
-            with gzip.GzipFile(filename='', fileobj=bruto, mode='wb', mtime=0) as gz:
-                while bloco := ent.read(_MAX_BLOCO):
-                    gz.write(bloco)
+        with (copia.open('rb') as ent, compactado.open('xb') as bruto,
+              gzip.GzipFile(filename='', fileobj=bruto, mode='wb', mtime=0) as gz):
+            while bloco := ent.read(_MAX_BLOCO):
+                gz.write(bloco)
         with gzip.open(compactado, 'rb') as gz:
             if hashlib.file_digest(gz, 'sha256').hexdigest() != sha256_esperado:
                 raise ValueError('SHA256 da expansao de verificacao diverge')
-        if _entrada(staging) != db or sha256(db) != sha256_esperado:
-            raise ValueError('SHA256 da origem mudou; nada publicado')
-        stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S_%f')
+        hash_gzip = sha256(compactado)
+        _entrada(staging)
+        if (_estado(db) != estado_origem or sha256(db) != sha256_esperado
+                or _estado(db) != estado_origem):
+            raise ValueError('origem mudou (metadados ou SHA256); nada publicado')
+        stamp = datetime.now(UTC).strftime('%Y%m%d_%H%M%S_%f')
         saida.mkdir(mode=stat.S_IRWXU)
         par = saida / f'backup_{stamp}.db.gz'
         meta = {'version': MANIFEST_VERSION, 'file': par.name, 'format': 'db',
                 'bytes': compactado.stat().st_size, 'raw_bytes': tamanho,
-                'sha256': sha256(compactado), 'created_utc': stamp,
+                'sha256': hash_gzip, 'created_utc': stamp,
+                'sha256_origem': sha256_esperado, 'ensaio_utc': ensaio_utc,
                 'verified': _VERIFIED_SQLITE}
+        meta['sha256_par'] = sha256_par(meta)
         if not publish_file_with_marker(compactado, par, par.with_name(par.name + '.manifest.json'),
-                                        json.dumps(meta, sort_keys=True).encode()):
+                                        _json_canonico(meta)):
             raise FileExistsError('par de saida ja existe')
         return par
 
@@ -123,9 +155,10 @@ def main(argv=None):
     p.add_argument('--staging', required=True, type=Path)
     p.add_argument('--saida', required=True, type=Path)
     p.add_argument('--sha256-copia', required=True)
+    p.add_argument('--horario-ensaio', required=True, help='horario confirmado do fechamento, ISO 8601 com fuso')
     args = p.parse_args(argv)
     try:
-        par = gera(args.staging, args.saida, args.sha256_copia)
+        par = gera(args.staging, args.saida, args.sha256_copia, args.horario_ensaio)
     except PairStateUnknown:
         print('Publicacao incerta: nao consuma o par nem repita automaticamente.', file=sys.stderr)
         return 1
