@@ -341,14 +341,16 @@ def test_export_schema_v1_rejeita_relatorio_incompativel(tmp_path):
     validador = Draft202012Validator(_SCHEMA_EXPORT_V1)
     validador.validate(relatorio)
     assert relatorio['resumo']['operacoes'] == 7
-    for alteracao in ('versao', 'resumo', 'balde'):
+    for alteracao in ('versao', 'tipo', 'campo_extra', 'campo_ausente'):
         incorreto = json.loads(texto)
         if alteracao == 'versao':
             incorreto['schema_version'] = 2
-        elif alteracao == 'resumo':
+        elif alteracao == 'tipo':
             incorreto['resumo']['wins'] = '1'
-        else:
+        elif alteracao == 'campo_extra':
             next(iter(incorreto['por_par'].values()))['campo_extra'] = 1
+        else:
+            del incorreto['resumo']['operacoes']
         with pytest.raises(ValidationError):
             validador.validate(incorreto)
 
