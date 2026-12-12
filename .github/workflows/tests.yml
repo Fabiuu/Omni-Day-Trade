@@ -68,11 +68,23 @@ jobs:
         shell: bash
         env:
           PACOTE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: python scripts/pre_pr_reprodutibilidade.py --prova-plataforma "$PACOTE_SHA" "runner-${{ runner.os }}.json"
+          # Prova historica pedida na PR #420, antes dos ajustes da propria CI.
+          PACOTE_SHA_420: 19d48aa97a7d361fbbe3801ea9c64b303ad4c52f
+          PR_NUMERO: ${{ github.event.pull_request.number }}
+          PLATAFORMA: ${{ runner.os }}
+        run: |
+          set -euo pipefail
+          mkdir -p runner-reprod
+          git cat-file -e "$PACOTE_SHA^{commit}" || git fetch --no-tags origin "$PACOTE_SHA"
+          python scripts/pre_pr_reprodutibilidade.py --prova-plataforma "$PACOTE_SHA" "runner-reprod/head-$PLATAFORMA.json"
+          if [ "$PR_NUMERO" = 420 ]; then
+            git cat-file -e "$PACOTE_SHA_420^{commit}" || git fetch --no-tags origin "$PACOTE_SHA_420"
+            python scripts/pre_pr_reprodutibilidade.py --prova-plataforma "$PACOTE_SHA_420" "runner-reprod/pr420-original-$PLATAFORMA.json"
+          fi
       - uses: actions/upload-artifact@v6
         with:
           name: runner-reprod-${{ runner.os }}
-          path: runner-${{ runner.os }}.json
+          path: runner-reprod/*.json
           if-no-files-found: error
           retention-days: 7
 
@@ -91,6 +103,15 @@ jobs:
           pattern: runner-reprod-*
           path: runner-reprod
           merge-multiple: true
-      - run: >-
-          python scripts/pre_pr_reprodutibilidade.py --compara-plataformas
-          runner-reprod/runner-Linux.json runner-reprod/runner-Windows.json
+      - name: Compara a paridade Windows e Linux de cada alvo
+        shell: bash
+        env:
+          PR_NUMERO: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          rc=0
+          python scripts/pre_pr_reprodutibilidade.py --compara-plataformas runner-reprod/head-Linux.json runner-reprod/head-Windows.json || rc=1
+          if [ "$PR_NUMERO" = 420 ]; then
+            python scripts/pre_pr_reprodutibilidade.py --compara-plataformas runner-reprod/pr420-original-Linux.json runner-reprod/pr420-original-Windows.json || rc=1
+          fi
+          exit "$rc"

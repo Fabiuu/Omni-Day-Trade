@@ -106,11 +106,17 @@ def _prova_plataforma(sha: str, out: Path) -> int:
         ['git', 'show', '-s', '--format=%ct', sha], text=True,
     ).strip()
     with tempfile.TemporaryDirectory(prefix='omni-ci-build-') as temporario:
-        pacote = Path(temporario) / 'runner.tar.gz'
-        subprocess.run(
-            [sys.executable, 'scripts/empacota_runner.py', '--sha', sha, '--out', str(pacote)],
-            env=dict(os.environ, SOURCE_DATE_EPOCH=epoch), check=True,
-        )
+        raiz = Path(temporario)
+        pacote, checkout = raiz / 'runner.tar.gz', raiz / 'src'
+        # Executa o proprio empacotador versionado no alvo, nao o da CI.
+        subprocess.run(['git', 'worktree', 'add', '--detach', str(checkout), sha], check=True)
+        try:
+            subprocess.run(
+                [sys.executable, 'scripts/empacota_runner.py', '--sha', sha, '--out', str(pacote)],
+                cwd=checkout, env=dict(os.environ, SOURCE_DATE_EPOCH=epoch), check=True,
+            )
+        finally:
+            subprocess.run(['git', 'worktree', 'remove', '--force', str(checkout)], check=True)
         arquivos = valida_tar(pacote, int(epoch), sha)
         prova = {'commit': sha, 'epoch': epoch, 'sha256': _sha256(pacote),
                  'arquivos': arquivos, 'python': sys.version.split()[0],
