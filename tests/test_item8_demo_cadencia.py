@@ -184,3 +184,74 @@ async def test_intent_fresco_com_clock_congelado_entre_validacao_e_envio(
     code, buys, _ = await base.fx._run_opcao_b(
         tmp_path, monkeypatch, capsys, feeds={}, clock_start=NOW / 1000)
     assert code == 0 and not buys
+
+
+@pytest.mark.asyncio
+async def test_poll_no_envio_nao_expira_intent_a_um_ms_do_limite(
+        tmp_path, monkeypatch, capsys):
+    import asyncio
+    from dataclasses import replace
+
+    from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
+    from test_forex_demo_dispatch_kernel import setup
+    from test_forex_decision_evidence import NOW
+    from test_forex_session_net_risk import risk
+
+    async def stub_run(*, now_ms, sleep, **kwargs):
+        con, ctx, binding, _, ws, boundary, args, _ = await setup(tmp_path)
+        try:
+            # Evidencia valida mesmo se a corrida voltar: so o TTL deve recusar.
+            args['source_stamps'] = tuple(replace(s, expires_ms=NOW + 6000)
+                                          for s in args['source_stamps'])
+            kernel = create_demo_dispatch_kernel(
+                enabled=True, conn=con, binding=binding, context=ctx,
+                risk=risk(), boundary=boundary, ws=ws,
+                evidence_provider=lambda agora: dict(args, now_ms=agora),
+                session_guard=lambda *_: True, utc_ms=now_ms, request_id=7)
+            assert now_ms() == binding.created_ms == NOW
+            assert kernel._guard() is True
+
+            poll_no_envio = asyncio.Event()
+            poll_pediu_avanco = asyncio.Event()
+            write_once = type(boundary).write_once
+
+            async def poll():
+                await poll_no_envio.wait()
+                poll_pediu_avanco.set()
+                await sleep(3)
+
+            async def envio_com_espera(self, **deps):
+                assert self is boundary
+                # Intercala o poll com uma espera da principal DENTRO do dispatch,
+                # antes da boundary real, sem quebrar sua secao sincrona.
+                assert not ws.transport.sent
+                poll_no_envio.set()
+                await sleep(1.999)
+                assert poll_pediu_avanco.is_set()
+                try:
+                    return await write_once(self, **deps)
+                except ValueError as exc:
+                    exc.add_note(f"idade_ms={now_ms() - binding.created_ms}, "
+                                 f"frames={len(ws.transport.sent)}")
+                    raise
+
+            monkeypatch.setattr(type(boundary), 'write_once', envio_com_espera)
+            concorrente = asyncio.create_task(poll())
+            try:
+                resultado = await kernel.dispatch_once()
+                assert resultado['status'] == 'written_unknown_awaiting_receipt'
+                assert now_ms() == NOW + 1999 and not concorrente.done()
+                assert con.execute('SELECT state FROM order_intents').fetchone() == ('unknown',)
+                assert len(ws.transport.sent) == 1
+            finally:
+                concorrente.cancel()
+                await asyncio.gather(concorrente, return_exceptions=True)
+        finally:
+            con.close()
+        print('{}')
+        return 0
+
+    monkeypatch.setattr(runner, 'run', stub_run)
+    code, buys, _ = await base.fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds={}, clock_start=NOW / 1000)
+    assert code == 0 and not buys
