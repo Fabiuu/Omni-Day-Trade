@@ -1,0 +1,32 @@
+name: item13-isolamento-windows
+# Preparação apenas. Sem sonda de latência, corretora ou credenciais.
+"on":
+  pull_request:
+    paths:
+      - '.github/workflows/item13-isolamento-windows.yml'
+      - 'scripts/evidencia_harness/item13_isolamento_windows.ps1'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    name: Preflight Windows (nao equivale ao Bubblewrap)
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - name: Prova propriedades pontuais de isolamento
+        shell: pwsh
+        run: |
+          $python = (Get-Command python).Source
+          ./scripts/evidencia_harness/item13_isolamento_windows.ps1 -Python $python
+      - name: Confere formato sintetico do item 13
+        shell: pwsh
+        run: |
+          python -m pip install pytest==9.2.0 pytest-asyncio==1.4.1.post1 pytest-timeout==2.4.0
+          python -m pytest -q -p no:cacheprovider tests/test_sonda_item13_metadados.py
