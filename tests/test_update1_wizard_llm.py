@@ -49,9 +49,11 @@ def test_servico_fixo_tem_prioridade_sobre_env_e_arquivo(
     # mesmo com env e llm-labels.json de build presentes.
     (instalacao / 'llm-labels.json').write_text(
         '{"llm_service": "svc-build", "llm_username": "usr-build"}')
+    # a chave do pool e de um provedor FREE VIVO (groq-1 saiu do pool:
+    # morto para inferencia e removido, ordem expressa do dono)
     monkeypatch.setattr(
         cred, 'ler_credencial',
-        lambda alvo: ('k' * 20 if alvo == 'groq-1@OmniDayTrade/LLM'
+        lambda alvo: ('k' * 20 if alvo == 'nvidia-1@OmniDayTrade/LLM'
                       else None))
     plano = boot.montar_plano(instalacao, ler=_ler_ok, validar=_val_ok,
                               env={'ODT_CFG_LLM_SERVICE': 'svc-env',
@@ -64,7 +66,11 @@ def test_servico_fixo_tem_prioridade_sobre_env_e_arquivo(
 
 def test_sem_chave_fixa_cai_para_env_legado(monkeypatch, instalacao):
     # PC do dono hoje: nada no servico fixo -> env/arquivo de sempre.
-    monkeypatch.setattr(cred, 'ler_credencial', lambda alvo: None)
+    # Contrato novo (ordem expressa do dono): o label da env so vale
+    # com credencial VIVA no CM; sem ela, falha fechada.
+    monkeypatch.setattr(
+        cred, 'ler_credencial',
+        lambda alvo: ('k' * 20 if alvo == 'usr-env@svc-env' else None))
     plano = boot.montar_plano(instalacao, ler=_ler_ok, validar=_val_ok,
                               env={'ODT_CFG_LLM_SERVICE': 'svc-env',
                                    'ODT_CFG_LLM_USERNAME': 'usr-env'})

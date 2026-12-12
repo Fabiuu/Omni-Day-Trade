@@ -1,6 +1,21 @@
-# Sonda DEMO offline do item 13, v1.0.0
+# Sonda DEMO offline do item 13, v1.1.0
 
 Reconstruída a partir de `5fd9116`, que preserva a sonda bruta da [#336](https://github.com/Fabiuu/Omni-Day-Trade/issues/336). Esta versão não é uma cópia dos scripts históricos do Quadro. Não usa PC, conta, corretora ou dados reais. O teste roda o runner com transporte e respostas simulados.
+
+## v1.1.0
+
+- Fixa `NUMBA_CACHE_DIR` antes do 1o import do numba no processo, para o
+  cache em disco do JIT ser usado de fato: sem ele, o cache caía no
+  `__pycache__` do pacote (só leitura no sandbox) e cada episódio
+  recompilava do zero, deixando a thread de pré-aquecimento compilando no
+  fechamento do loop (timeout de 60 s com o corpo já retornado). O
+  pré-aquecimento continua; a janela de medição, o p95 ≤ 300 ms e o
+  timeout de 60 s não mudam.
+- Gancho de diagnóstico aos 55 s (antes do timeout): despeja as tarefas
+  asyncio pendentes com pilha e o faulthandler despeja as threads. O
+  gancho usa o módulo que o pytest de fato coletou e registra o
+  agendamento e o disparo. Só loga, em stderr (o harness parseia o stdout
+  como JSON); não toca a medição, o JSON nem o JUnit.
 
 ## Critério
 

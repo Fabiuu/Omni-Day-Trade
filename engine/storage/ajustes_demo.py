@@ -9,9 +9,23 @@ Fail-closed: arquivo ausente, JSON invalido ou valor nao-booleano =
 toggle DESLIGADO (comportamento legado), nunca derruba o ciclo.
 """
 import json
+import logging
+import os
 from pathlib import Path
 
 CHAVES = ('demo96_sem_entradas_forcadas', 'demo96_vol_extrema_sombra')
+_LOG = logging.getLogger(__name__)
+
+
+def _avisa_invalido(motivo, chave=None):
+    # Diagnostico apenas. OFF desliga avisos, nao altera os toggles.
+    if os.environ.get('ODT_FLAG_ITEM21_TOGGLE_DIAG', '1') != '1':
+        return
+    if chave in CHAVES:
+        _LOG.warning('ajustes_demo: %s chave=%s', motivo, chave)
+    else:
+        _LOG.warning('ajustes_demo: %s', motivo)
+
 
 
 def le_toggles(work_root):
@@ -20,14 +34,24 @@ def le_toggles(work_root):
     try:
         texto = (Path(work_root) / 'config-local.json').read_text(
             encoding='utf-8')
+    except OSError:
+        return saida
+    except UnicodeError:
+        _avisa_invalido('json_invalido')
+        return saida
+    try:
         corpo = json.loads(texto)
-    except (OSError, ValueError):
+    except ValueError:
+        _avisa_invalido('json_invalido')
         return saida
     if type(corpo) is not dict:
+        _avisa_invalido('estrutura_invalida')
         return saida
     for chave in CHAVES:
         if type(corpo.get(chave)) is bool:
             saida[chave] = corpo[chave]
+        elif chave in corpo:
+            _avisa_invalido('booleano_invalido', chave)
     return saida
 
 

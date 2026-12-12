@@ -1,4 +1,4 @@
-#!/bin/sh
+#!/usr/bin/env bash
 # v22x36g (decisão registrada): recria o ambiente de dev local NUM comando:
 # clone da branch task/, CPython 3.13 (via uv), venv com as deps do
 # repo + pytest-timeout, e o binario do gitleaks.
@@ -14,6 +14,10 @@ BRANCH="${2:-task/wip-v22x36b}"
 VENV="${VENV_DIR:-/tmp/venv313}"
 GLEAKS="${GITLEAKS_BIN:-/tmp/gitleaks}"
 UV_DIR="${UV_DIR:-$HOME/.local/bin}"
+
+if command -v python3 >/dev/null 2>&1 && ! python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))'; then
+  echo 'Aviso: o Python 3 do sistema nao e 3.13; o bootstrap nao vai usa-lo. Use a venv criada com uv.' >&2
+fi
 
 # 1) clone + branch (idempotente)
 if [ ! -d "$DIR/.git" ]; then
@@ -41,6 +45,10 @@ if [ ! -x "$UV_DIR/uv" ]; then
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$UV_DIR" sh
 fi
 "$UV_DIR/uv" python install 3.13
+if [ -x "$VENV/bin/python" ] && ! "$VENV/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))'; then
+  echo 'Venv antiga em VENV_DIR: esperado Python 3.13. Preserve-a e selecione um diretorio novo.' >&2
+  exit 1
+fi
 if [ ! -x "$VENV/bin/python" ]; then
   "$UV_DIR/uv" venv "$VENV" --python 3.13 --seed
 fi
@@ -67,14 +75,18 @@ echo "bootstrap OK: dir=$DIR branch=$BRANCH venv=$VENV gitleaks=$GLEAKS"
 "$GLEAKS" version
 
 # 5) venv persistente do codespace (01/12): o python3 do codespace BLOQUEIA
-#    "pip install --user" (user site-packages desabilitado). Cria ~/venv312
-#    com o python3 do sistema (>= 3.12) e instala as deps de dev nele.
-#    Idempotente: pula se o venv ja tem pytest.
+#    "pip install --user" (user site-packages desabilitado). Mantem o
+#    caminho historico por compatibilidade, mas exige CPython 3.13 e
+#    reinstala os requisitos pinados mesmo se pytest ja existir.
 VENV_CS="${VENV_CS_DIR:-$HOME/venv312}"
-if [ ! -x "$VENV_CS/bin/pytest" ]; then
-  python3 -m venv "$VENV_CS"
-  "$VENV_CS/bin/pip" install -q -r requirements-dev.txt
+if [ -x "$VENV_CS/bin/python" ] && ! "$VENV_CS/bin/python" -c 'import sys; sys.exit(sys.version_info[:2] != (3, 13))'; then
+  echo 'Venv antiga em VENV_CS_DIR: esperado Python 3.13. Preserve-a e selecione um diretorio novo.' >&2
+  exit 1
 fi
+if [ ! -x "$VENV_CS/bin/python" ]; then
+  "$UV_DIR/uv" venv "$VENV_CS" --python 3.13 --seed
+fi
+"$VENV_CS/bin/python" -m pip install -q -r requirements-dev.txt
 
 
 # 6) pre-commit (01/12): regenera docs/INVENTARIO_MODULOS.md a cada commit
