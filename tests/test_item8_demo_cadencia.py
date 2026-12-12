@@ -104,3 +104,32 @@ async def test_cadencia_demo_todos_ocupados_pula_e_retorna_na_borda_seguinte(
     assert sum(row.get('desempate') == 'sem_voto' and bool(row.get('signal'))
                and row.get('approved') is True and row.get('quorum') == 0
                for row in logs) == 2, diag
+
+
+@pytest.mark.asyncio
+async def test_cadencia_le_relogio_do_cenario_e_nao_relogio_do_host(
+        tmp_path, monkeypatch, capsys):
+    import time
+    from types import SimpleNamespace
+
+    def relogio_real_proibido():
+        pytest.fail('o harness consultou o monotonic real do host')
+
+    monkeypatch.setattr(base.fx, 'time', SimpleNamespace(
+        time=time.time, monotonic=relogio_real_proibido))
+
+    async def stub_run(*, utc, now_ms, monotonic, sleep, **kwargs):
+        origem_utc = utc()
+        origem_mono = monotonic()
+        assert origem_mono == origem_utc
+        await sleep(2.5)
+        assert utc() == origem_utc + 2.5
+        assert monotonic() == origem_mono + 2.5
+        assert now_ms() == int(utc() * 1000)
+        print('{}')
+        return 0
+
+    monkeypatch.setattr(runner, 'run', stub_run)
+    code, buys, _ = await base.fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds={})
+    assert code == 0 and buys == []

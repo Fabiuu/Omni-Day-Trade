@@ -2820,7 +2820,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         while not stop_flag['stop']:
             ws = ws_holder.get('ws')
             if ws is None:
-                await asyncio.sleep(0.005)
+                await asyncio.sleep(0)
                 continue
             if ws is not state.get('ws_vivo'):
                 # v22x33: a reconexao do settle (v22x30) troca o socket;
@@ -2942,7 +2942,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                     sp.send_text(json.dumps(reply).encode())
                     for chunk in sp.data_to_send():
                         ws.data_received(chunk)
-            await asyncio.sleep(0.005)
+            await asyncio.sleep(0)
 
     monkeypatch.setattr(runner, '_feed_contexts', dry._fake_contexts)
     _base_role = dry._make_role_inputs(clock)
@@ -2959,32 +2959,11 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     # relogio fake - sem isto o kill do STOP gravava o dia REAL no
     # forex_control e um boot posterior no MESMO DB caia em day_rewind.
     monkeypatch.setattr(runner, '_utc_ms', lambda: int(clock['t'] * 1000))
-    # issue #284 (decisão registrada): monotonic de base REAL e avanço
-    # FAKE no harness. Sem o pino a runner roda com time.monotonic REAL
-    # (default) e os guardas de idade medem SEGUNDOS REAIS no meio do
-    # relogio fake: sob carga do CI o dispatch da borda morria (flake do
-    # test_restart_com_dois_abertos_drain_reconcilia — 1 compra em vez
-    # de 2, buy_at=[1000800.0]). A base REAL mantem coerentes os
-    # carimbos feitos com time.monotonic() direto (feeds, recibos de
-    # cotacao, caches); o avanço FAKE (mesmos deltas do relogio do
-    # cenario) impede que lentidao real estoure os guardas de idade.
-    # (Desenho com base fake reprovado: caches/feeds nasciam "expirados"
-    # — regressao B=5 nos cenarios de restart/swap, PR #287.)
-    _mono0 = time.monotonic()
-    _mono_t0 = clock['t']
-
+    # Use o mesmo relogio do cenario no runner e nos recibos. O loop
+    # asyncio continua com seu proprio relogio para os timeouts de seguranca.
     def _mono_fake():
-        return _mono0 + (clock['t'] - _mono_t0)
+        return clock['t']
 
-    # (b3): shim ESCOPADO no namespace do deriv_demo_readonly — um
-    # relogio so para recibos e guardas SEM tocar o time global (o
-    # pino global quebra o event loop: deadlines de wait_for estouram
-    # quando o relogio fake salta). So o kwarg da runner deixava os
-    # recibos (deriv_demo_readonly carimba time.monotonic() direto)
-    # no relogio REAL e a guarda de idade no FAKE: a idade medida
-    # vira horizonte_fake - tempo_real e depende da velocidade da
-    # maquina (falha deterministica por ORDEM: repro verde sozinho,
-    # vermelho depois do e2e pesado — proposal_velho 7-12s/878s).
     import types as _types
 
     import engine.data.deriv_demo_readonly as _readonly_mod
@@ -3060,7 +3039,6 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         calendar_factory=lambda: None,
         sleep=fake_sleep, sleep_e8=fake_sleep_e8, feed_pump=fake_pump,
         utc=lambda: clock['t'], now_ms=lambda: int(clock['t'] * 1000),
-        # issue #284: base real + avanço fake (ver nota acima).
         monotonic=_mono_fake,
         feeds_factory=lambda: feeds,
         argv=['--aceite1-live-demo', '--service', 'svc', '--username', 'usr',
