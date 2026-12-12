@@ -7,6 +7,7 @@ unidos antes do desconto. Nenhum dado da corretora ou do ambiente REAL.
 
 import hashlib
 import platform
+import re
 import socket
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,30 +26,75 @@ def _hash_dominio(valor: str) -> str:
     return hashlib.sha256(_DOMINIO_ID + valor.encode('utf-8')).hexdigest()
 
 
-def _machine_id() -> tuple:
-    """(kind, sha256|None). Rota Linux: /etc/machine-id somente."""
+def _guid_windows():
+    import winreg
+
+    with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\Cryptography',
+                        0, winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as chave:
+        valor, tipo = winreg.QueryValueEx(chave, 'MachineGuid')
+    return valor if tipo == winreg.REG_SZ else None
+
+
+def _machine_id(os_family):
+    """Fonte nativa da plataforma; sem substituto se o ID estiver ausente."""
     try:
-        valor = Path('/etc/machine-id').read_text(encoding='utf-8').strip()
-    except OSError:
-        valor = ''
-    if not valor:
+        if os_family == 'linux':
+            kind, valor = 'etc-machine-id', Path('/etc/machine-id').read_text(encoding='utf-8')
+            formato = r'[0-9a-f]{32}'
+        elif os_family == 'windows':
+            kind, valor = 'windows-machineguid', _guid_windows()
+            formato = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
+        else:
+            return 'indisponivel', None
+    except (OSError, UnicodeError, ImportError):
         return 'indisponivel', None
-    return 'etc-machine-id', _hash_dominio(valor)
+    if type(valor) is not str or re.fullmatch(formato, valor.strip().lower()) is None:
+        return 'indisponivel', None
+    return kind, _hash_dominio(valor.strip().lower())
 
 
 def metadados_maquina() -> dict:
-    """Metadados de maquina de TODO artefato de medicao (ordem 04:54):
-    IDs so em sha256 com dominio; kernel/OS descritivos (nao
-    identificam maquina); ausencia explicita, nunca valor inventado."""
-    kind, sha = _machine_id()
-    host = socket.gethostname().strip()
+    """IDs em sha256 com domínio fixo; SO/kernel não identificam máquina."""
+    os_family = platform.system().lower() or 'indisponivel'
+    kind, sha = _machine_id(os_family)
+    try:
+        host = socket.gethostname().strip()
+    except OSError:
+        host = ''
     return {
         'machine_id_kind': kind,
         'machine_id_sha256': sha,
         'hostname_sha256': _hash_dominio(host) if host else None,
-        'os_family': platform.system().lower() or 'indisponivel',
+        'os_family': os_family,
         'kernel_release': platform.release() or 'indisponivel',
     }
+
+
+def valida_metadados_maquina(maquina):
+    """Valida formato e fonte, não infere independência de duas máquinas."""
+    if type(maquina) is not dict or set(maquina) != {
+            'machine_id_kind', 'machine_id_sha256', 'hostname_sha256',
+            'os_family', 'kernel_release'}:
+        raise ValueError('artefato sem metadados de maquina')
+
+    def sha256(valor):
+        return type(valor) is str and re.fullmatch(r'[0-9a-f]{64}', valor) is not None
+
+    os_family = maquina['os_family']
+    kernel = maquina['kernel_release']
+    if any(type(v) is not str or not v.strip() for v in (os_family, kernel)):
+        raise ValueError('SO/kernel invalidos')
+    host = maquina['hostname_sha256']
+    if host is not None and not sha256(host):
+        raise ValueError('hostname invalido')
+    kind, machine_id = maquina['machine_id_kind'], maquina['machine_id_sha256']
+    fontes = {'linux': 'etc-machine-id', 'windows': 'windows-machineguid'}
+    if kind == 'indisponivel':
+        if machine_id is not None:
+            raise ValueError('machine_id invalido')
+    elif kind != fontes.get(os_family) or kind is None or not sha256(machine_id):
+        raise ValueError('machine_id invalido')
+
 
 EPISODIOS = 10
 ENVIOS_POR_EPISODIO = 3
@@ -152,17 +198,10 @@ def main(argv=None):
         dados = json.loads(base.with_suffix('.json').read_text(encoding='utf-8'))
         if dados['versao'] != VERSAO:
             raise ValueError(f'versao diferente: episodio {indice}')
-        # ordem 04:54: TODO artefato carrega metadados de maquina
-        # (fail-closed: artefato sem eles nao entra no resumo)
-        maquina = dados.get('maquina')
-        if type(maquina) is not dict or sorted(maquina) != sorted(
-                ('machine_id_kind', 'machine_id_sha256', 'hostname_sha256',
-                 'os_family', 'kernel_release')):
-            raise ValueError(f'artefato sem metadados de maquina: episodio {indice}')
-        if maquina['machine_id_kind'] != 'indisponivel' and not (
-                type(maquina['machine_id_sha256']) is str
-                and len(maquina['machine_id_sha256']) == 64):
-            raise ValueError(f'machine_id invalido: episodio {indice}')
+        try:
+            valida_metadados_maquina(dados.get('maquina'))
+        except ValueError as exc:
+            raise ValueError(f'{exc}: episodio {indice}') from None
         for row in dados['envios']:
             if row['episodio'] != indice:
                 raise ValueError('JSON nao corresponde ao episodio')

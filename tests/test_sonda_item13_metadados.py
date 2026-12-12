@@ -2,11 +2,11 @@
 sonda carrega metadados de maquina - machine-id e hostname SOMENTE em
 sha256 com dominio ('omni-item13-v1' + NUL), kernel/OS descritivos,
 tipo/fonte do ID marcado, ausencia explicita. Nunca valor bruto, nunca
-fallback inventado. Rota offline/Linux; aceite Windows e' rota separada
-com o MESMO esquema."""
+fallback inventado. Fixtures Linux/Windows; sem prova de duas maquinas reais."""
 import hashlib
 import json
-from pathlib import Path
+from types import SimpleNamespace
+import sys
 
 import pytest
 
@@ -17,7 +17,7 @@ CHAVES = ['hostname_sha256', 'kernel_release', 'machine_id_kind',
 
 
 def test_esquema_exato_e_hashes_com_dominio(monkeypatch, tmp_path):
-    conteudo = 'b3f1c2d4e5a6\n'
+    conteudo = 'f1c2d4e5' * 4 + '\n'
     monkeypatch.setattr(sonda.Path, 'read_text', lambda self, **k: conteudo)
     monkeypatch.setattr(sonda.socket, 'gethostname', lambda: 'vm-teste-01')
     monkeypatch.setattr(sonda.platform, 'system', lambda: 'Linux')
@@ -27,22 +27,26 @@ def test_esquema_exato_e_hashes_com_dominio(monkeypatch, tmp_path):
     esperado = lambda v: hashlib.sha256(
         b'omni-item13-v1\x00' + v.encode('utf-8')).hexdigest()
     assert m['machine_id_kind'] == 'etc-machine-id'
-    assert m['machine_id_sha256'] == esperado('b3f1c2d4e5a6')
+    assert m['machine_id_sha256'] == esperado(conteudo.strip())
     assert m['hostname_sha256'] == esperado('vm-teste-01')
     assert m['os_family'] == 'linux'
     assert m['kernel_release'] == '6.8.0-test'
 
 
-def test_nenhum_valor_bruto_no_artefato(monkeypatch, tmp_path):
+def test_nenhum_valor_bruto_no_artefato(monkeypatch):
+    id_fixture = 'acce' * 8
+    monkeypatch.setattr(sonda.platform, 'system', lambda: 'Linux')
     monkeypatch.setattr(sonda.Path, 'read_text',
-                        lambda self, **k: 'ID-SEGREDO-DA-MAQUINA\n')
+                        lambda self, **k: id_fixture + '\n')
     monkeypatch.setattr(sonda.socket, 'gethostname', lambda: 'HOST-SEGREDO')
     texto = json.dumps(sonda.metadados_maquina())
-    assert 'ID-SEGREDO-DA-MAQUINA' not in texto
+    assert id_fixture not in texto
     assert 'HOST-SEGREDO' not in texto
 
 
 def test_indisponibilidade_explicita_sem_inventar(monkeypatch):
+    monkeypatch.setattr(sonda.platform, 'system', lambda: 'Linux')
+
     def _explode(self, **k):
         raise OSError('sem machine-id')
     monkeypatch.setattr(sonda.Path, 'read_text', _explode)
@@ -71,7 +75,8 @@ def _serie_valida(indice):
 
 def _artefato(tmp_path, indice, maquina='auto', versao=None):
     if maquina == 'auto':
-        maquina = sonda.metadados_maquina()
+        maquina = dict(machine_id_kind='indisponivel', machine_id_sha256=None,
+                       hostname_sha256=None, os_family='linux', kernel_release='synthetic')
     dados = {'versao': versao or sonda.VERSAO, 'envios': _serie_valida(indice)}
     if maquina is not None:
         dados['maquina'] = maquina
@@ -100,13 +105,55 @@ def test_resumo_exige_metadados_em_todos_os_episodios(tmp_path, capsys):
         sonda.main([str(tmp_path)])
 
 
-def test_metadados_da_maquina_real_tem_forma_valida():
-    # sem monkeypatch: a captura real nao explode e segue o esquema
+@pytest.mark.parametrize('guid', ['12345678-1234-1234-1234-123456789abc', None],
+                         ids=['id-presente', 'id-ausente'])
+def test_windows_sintetico_identificacao_e_ausencia(monkeypatch, guid):
+    from contextlib import nullcontext
+
+    chamadas = []
+
+    def open_key(hive, subkey, reserved, mode):
+        chamadas.append((hive, subkey, reserved, mode))
+        if guid is None:
+            raise FileNotFoundError('chave ausente na fixture')
+        return nullcontext(object())
+
+    def query_value(_key, nome):
+        assert nome == 'MachineGuid'
+        return guid, 1
+
+    monkeypatch.setitem(sys.modules, 'winreg', SimpleNamespace(
+        HKEY_LOCAL_MACHINE=1, KEY_READ=2, KEY_WOW64_64KEY=4, REG_SZ=1,
+        OpenKey=open_key, QueryValueEx=query_value))
+    monkeypatch.setattr(sonda.platform, 'system', lambda: 'Windows')
+    monkeypatch.setattr(sonda.platform, 'release', lambda: 'windows-sintetico')
+    monkeypatch.setattr(sonda.socket, 'gethostname', lambda: 'host-windows-fixture')
     m = sonda.metadados_maquina()
-    assert sorted(m) == CHAVES
-    assert m['machine_id_kind'] in ('etc-machine-id', 'indisponivel')
-    if m['machine_id_sha256'] is not None:
-        assert len(m['machine_id_sha256']) == 64
-        int(m['machine_id_sha256'], 16)
-    if m['hostname_sha256'] is not None:
-        assert len(m['hostname_sha256']) == 64
+    assert m == sonda.metadados_maquina()
+    sonda.valida_metadados_maquina(m)
+    assert len(chamadas) == 2
+    assert all(c == (1, r'SOFTWARE\Microsoft\Cryptography', 0, 6) for c in chamadas)
+    assert m['os_family'] == 'windows' and m['kernel_release'] == 'windows-sintetico'
+    assert 'host-windows-fixture' not in json.dumps(m)
+    if guid is None:
+        assert m['machine_id_kind'] == 'indisponivel'
+        assert m['machine_id_sha256'] is None
+    else:
+        assert m['machine_id_kind'] == 'windows-machineguid'
+        assert m['machine_id_sha256'] == hashlib.sha256(
+            b'omni-item13-v1\x00' + guid.encode()).hexdigest()
+        assert guid not in json.dumps(m)
+
+
+@pytest.mark.parametrize('substituicao', [
+    {'machine_id_kind': 'etc-machine-id', 'machine_id_sha256': 'a' * 64},
+    {'machine_id_kind': 'windows-machineguid', 'machine_id_sha256': 'z' * 64},
+    {'machine_id_sha256': 'a' * 64},
+    {'hostname_sha256': 'id-em-claro'},
+    {'kernel_release': ''},
+])
+def test_metadados_invalidos_ou_fonte_incompativel(substituicao):
+    m = dict(machine_id_kind='indisponivel', machine_id_sha256=None,
+             hostname_sha256=None, os_family='windows', kernel_release='sintetico')
+    with pytest.raises(ValueError):
+        sonda.valida_metadados_maquina({**m, **substituicao})
