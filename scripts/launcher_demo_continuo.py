@@ -584,10 +584,11 @@ _PERFIL_ENV_FIXA = {
 # Driver 05:31 (ponto 2): pool LLM do DRY, SO SE AUSENTE (o plano B
 # chama o launcher DIRETO, sem o supervisor que as inicializava;
 # nunca presumir env de outro processo, nunca sobrescrever a do op).
+# groq FORA do default: provedor morto para inferencia e removido
+# (ordem expressa do dono) - a cadeia comeca nas rotas free vivas;
+# sem rota viva, sem voto/falha fechada (estado vigente, nao corte).
 _PERFIL_ENV_POOL_LLM = {
-    'AI_PROVIDERS_CHAIN': 'groq,nvidia,gemini,openrouter',
-    'AI_LLM_USERNAMES_GROQ': 'groq-1',
-    'AI_MODELS_GROQ': 'openai/gpt-oss-120b,openai/gpt-oss-20b',
+    'AI_PROVIDERS_CHAIN': 'nvidia,gemini,openrouter',
     'AI_LLM_USERNAMES_GEMINI': 'gemini-1,gemini-2',
     'AI_MODELS_GEMINI': 'gemini-3.1-flash-lite,gemini-3.5-flash-lite',
     'AI_LLM_USERNAMES_OPENROUTER': 'openrouter-1',
