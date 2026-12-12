@@ -99,6 +99,7 @@ TESTES_DOCS=(
   tests/test_v22x37zz32_checa_modulos.py
   tests/test_guardas_lista_completa.py
   tests/test_pre_pr_testes_modulos.py
+  tests/test_pre_pr_reprodutibilidade.py
   # ordem registrada 03/12: migracoes INTEIRO no subset — o assert de
   # flags default-off (FLAGS_DEFAULT_DESLIGADA) so quebra aqui, nao nos
   # testes rapidos; pega local o que a suite completa pegou no item 15
@@ -164,6 +165,9 @@ GUARDAS_ESTATICAS=(
 # 5.6) feedback por modulo do diff (aditivo ao CI suite-completa).
 # Sem teste correspondente a algum modulo, roda a suite inteira.
 "$PY" scripts/pre_pr_testes_modulos.py "$BASE" || falha "testes por modulo (pre_pr_testes_modulos.py)"
+
+# 5.7) item 416: o mesmo comando roda localmente e no workflow pre-pr.
+"$PY" scripts/pre_pr_reprodutibilidade.py || falha "reprodutibilidade do tar do runner (item 416)"
 
 # 6) ruff F821/F401 nos .py alterados (mesmo escopo do job f821-f401 do CI)
 # #278: pre_pr e CI rodam SOMENTE 'ruff check'; --fix nunca e aplicado
