@@ -83,14 +83,18 @@ def _prepare(tmp, scenario):
     return omni, db, py.relative_to(omni)
 
 
-def rodar_powershell_pos_ensaio_sintetico():
+def rodar_powershell_pos_ensaio_sintetico(mode, artifact):
     shell = os.getenv('ITEM2_TEST_POWERSHELL') or shutil.which('powershell') or shutil.which('pwsh')
     assert shell, 'PowerShell required for synthetic integration'
     import tempfile
 
+    scenarios = ('ok', 'revisoes', 'encerramento_demo', 'copia_journal', 'reconciliacao', 'amostra')
+    if mode == 'hash-adulterado':
+        scenarios = ('origem_diverge',)
+    artifact.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as t:
         tmp = Path(t)
-        for scenario in ('ok', 'revisoes', 'encerramento_demo', 'copia_journal', 'origem_diverge', 'reconciliacao', 'amostra'):
+        for scenario in scenarios:
             omni, db, py = _prepare(tmp / scenario, scenario)
             before = (_sha(db), db.stat().st_mtime_ns, sorted(p.name for p in db.parent.iterdir()))
             cmd = [shell, '-NoProfile', '-NonInteractive', '-File',
@@ -104,6 +108,9 @@ def rodar_powershell_pos_ensaio_sintetico():
             gates = json.loads((ev / 'gates.json').read_text(encoding='utf-8'))['gates']
             assert all(g['utc'] for g in gates)
             assert all(g['ok'] for g in gates[:-1])
+            evidence = ev / 'gates.json'
+            proof = {'fixture': scenario, 'exit_code': p.returncode,
+                     'journal_sha256': before[0], 'gates_sha256': _sha(evidence)}
             if scenario != 'ok':
                 stage = 'copia_journal' if scenario == 'origem_diverge' else scenario
                 assert p.returncode == 1 and f'item 2 pendente: {stage}' in p.stderr, p
@@ -113,14 +120,19 @@ def rodar_powershell_pos_ensaio_sintetico():
                     assert not (omni / 'item2' / 'entrada' / 'entrada-destacada.sqlite').exists()
                 if scenario == 'origem_diverge':
                     assert not (omni / 'item2' / 'par-gerado').exists()
-                    evidence = ev / 'gates.json'
                     saved = (evidence.read_bytes(), evidence.stat().st_mtime_ns)
                     retry = subprocess.run(cmd, capture_output=True, text=True, timeout=120, check=False)
                     assert retry.returncode == 1 and 'item 2 pendente' in retry.stderr
                     assert (evidence.read_bytes(), evidence.stat().st_mtime_ns) == saved
                     assert not (omni / 'item2' / 'saida').exists()
                     assert not (omni / 'item2' / 'par-gerado').exists()
-                    print('synthetic one-byte mutation: pending; no copy or export; rerun preserved gates.json')
+                    proof.update(mensagem='item 2 pendente: copia_journal', retry_exit_code=retry.returncode,
+                                 sha256_atestado=json.loads((db.parent / 'item2-fechamento.json').read_text(encoding='utf-8'))['journal_sha256'],
+                                 sha256_gates_apos_retry=_sha(evidence), mtime_preservado=True,
+                                 copia_par_export_ausentes=True)
+                else:
+                    proof['mensagem'] = f'item 2 pendente: {stage}'
+                _salvar_prova(artifact, scenario, evidence, proof)
                 continue
             assert p.returncode == 0, p.stderr
             assert gates[-1]['gate'] == 'export' and gates[-1]['ok']
@@ -129,6 +141,15 @@ def rodar_powershell_pos_ensaio_sintetico():
             report += (omni / 'item2' / 'saida' / 'relatorio.md').read_text(encoding='utf-8')
             assert LOGINID_MARCA not in report and str(CONTRACT_MARCA) not in report
             assert json.loads((ev / 'manifesto-export.json').read_text(encoding='utf-8'))['sha256_sqlite'] == before[0]
+            proof['mensagem'] = 'export sintetico validado'
+            _salvar_prova(artifact, scenario, evidence, proof)
+
+
+def _salvar_prova(artifact, scenario, evidence, proof):
+    # Only synthetic gate JSON, known status text and digests, never subprocess stderr or the database.
+    shutil.copyfile(evidence, artifact / f'{scenario}-gates.json')
+    _json(artifact / f'{scenario}-prova.json', proof)
+    print(json.dumps(proof, sort_keys=True))
 
 
 @pytest.mark.parametrize('rel', ['scripts/item2_pos_ensaio.ps1', '.github/workflows/item2-pos-ensaio-windows.yml'])
@@ -146,5 +167,10 @@ def test_contrato_comandos_e_gates():
 
 
 if __name__ == '__main__':
-    rodar_powershell_pos_ensaio_sintetico()
-    print('Windows/PowerShell synthetic: 1 positive, 6 fail-closed cases')
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument('modo', choices=('fluxo', 'hash-adulterado'))
+    parser.add_argument('--artefatos', required=True, type=Path)
+    args = parser.parse_args()
+    rodar_powershell_pos_ensaio_sintetico(args.modo, args.artefatos)
