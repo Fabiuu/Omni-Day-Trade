@@ -1,6 +1,5 @@
 """Roteiro Windows da DEMO longa: duas partes de 210 min em cadeia, offline."""
 import sqlite3
-from pathlib import Path
 
 import pytest
 
