@@ -101,7 +101,10 @@ USUARIO_LLM_FIXO = 'nvidia-1'
 # No Credential Manager o alvo e o COMPOSTO do keyring: usuario@servico
 # (1 credencial por TargetName; o runner le kr.get_password(servico,
 # username), que resolve primeiro o composto).
-_USUARIOS_POOL_FIXO = ('nvidia-1', 'groq-1', 'gemini-1', 'gemini-2',
+# groq-1 FORA do pool: provedor morto para inferencia e removido
+# (ordem expressa do dono) - a resolucao NUNCA cai no groq; sem rota
+# free viva, falha fechada. Nao e cortar provedor: e o estado vigente.
+_USUARIOS_POOL_FIXO = ('nvidia-1', 'gemini-1', 'gemini-2',
                        'openrouter-1')
 
 
@@ -110,27 +113,62 @@ def alvo_composto_credencial(servico, usuario):
     return usuario + '@' + servico
 
 
-def _labels_llm(env, raiz):
+# provedores MORTOS para inferencia (ordem expressa do dono): um label
+# que resolve neles PULA para o proximo provedor free vivo; nenhum vivo
+# = sem voto/falha fechada. Nao e cortar provedor: e o estado vigente.
+_PROVEDORES_MORTOS = ('groq',)
+
+
+def _provedor_do_label(usuario):
+    """Provedor derivado do NOME do label (groq-1 -> groq)."""
+    u = (usuario or '').strip().lower()
+    for morto in _PROVEDORES_MORTOS:
+        if u.startswith(morto):
+            return morto
+    return u.split('-', 1)[0] if u else ''
+
+
+def _proxima_viva_no_servico(servico, cred):
+    """Primeiro username do POOL com credencial viva no MESMO servico
+    (a lista de provedores free vivos, em ordem). Sem CM = None."""
+    if cred is None:
+        return None
+    for u in _USUARIOS_POOL_FIXO:
+        try:
+            if cred.ler_credencial(
+                    alvo_composto_credencial(servico, u)) is not None:
+                return u
+        except Exception:
+            return None
+    return None
+
+
+def _labels_llm(env, raiz, cred=None):
     """Labels (NOMES de entradas do Credential Manager, nao segredos)
-    do servico/usuario LLM. Ordem: (1) servico fixo OmniDayTrade/LLM,
-    se QUALQUER username do pool tiver chave no Credential Manager
-    (update1: a Configuracao Inicial grava nesse servico, entao PCs
-    limpos nao herdam labels da maquina de build); (2) env da maquina
-    ODT_CFG_LLM_SERVICE/ODT_CFG_LLM_USERNAME; (3) llm-labels.json do
-    payload (gravado no build pelo Driver). CM ilegivel/sem chave cai
-    para o proximo. Ausentes nos tres = SemConfigLLM (fail-closed: a
-    bandeja avisa; o motor NAO sobe sem LLM)."""
-    try:
-        from engine.application import windows_credential as _cred
-        for u in _USUARIOS_POOL_FIXO:
-            alvo = alvo_composto_credencial(SERVICO_LLM_FIXO, u)
-            if _cred.ler_credencial(alvo) is not None:
-                return SERVICO_LLM_FIXO, USUARIO_LLM_FIXO
-    except Exception:
-        pass  # CM fora do Windows/indisponivel: cai para env/arquivo
+    do servico/usuario LLM. Fallback em ordem: (1) servico fixo
+    OmniDayTrade/LLM, devolvendo o username do pool que bateu no
+    Credential Manager; (2) env da maquina ODT_CFG_LLM_SERVICE/
+    ODT_CFG_LLM_USERNAME; (3) llm-labels.json do payload. Label que
+    resolve para provedor MORTO (groq) ou sem credencial viva PULA para
+    o proximo provedor free vivo do pool NO MESMO servico; sem nenhum
+    vivo = SemConfigLLM com a cadeia nomeada (fail-closed: a bandeja
+    avisa; o motor NAO sobe sem LLM). Nenhum segredo e impresso."""
+    if cred is None:
+        try:
+            from engine.application import windows_credential as cred
+        except Exception:
+            cred = None
+    if cred is not None:
+        try:
+            for u in _USUARIOS_POOL_FIXO:
+                alvo = alvo_composto_credencial(SERVICO_LLM_FIXO, u)
+                if cred.ler_credencial(alvo) is not None:
+                    return SERVICO_LLM_FIXO, u
+        except Exception:
+            pass  # CM fora do Windows/indisponivel: cai para env/arquivo
     servico = (env.get('ODT_CFG_LLM_SERVICE') or '').strip()
     usuario = (env.get('ODT_CFG_LLM_USERNAME') or '').strip()
-    if not (servico and usuario):
+    if not (servico and usuario) and raiz is not None:
         try:
             dados = json.loads(
                 (raiz / 'llm-labels.json').read_text(encoding='utf-8'))
@@ -141,9 +179,28 @@ def _labels_llm(env, raiz):
             usuario = usuario or str(dados.get('llm_username') or '')
     servico = servico.strip()
     usuario = usuario.strip()
-    if not servico or not usuario:
-        raise SemConfigLLM('labels_llm_ausentes')
-    return servico, usuario
+    if servico and usuario:
+        if _provedor_do_label(usuario) not in _PROVEDORES_MORTOS:
+            if cred is not None:
+                try:
+                    if cred.ler_credencial(
+                            alvo_composto_credencial(servico, usuario))                             is not None:
+                        return servico, usuario
+                except Exception:
+                    return servico, usuario
+            else:
+                return servico, usuario
+        # provedor morto OU sem credencial viva: proximo free vivo do
+        # pool no MESMO servico; sem CM (fora do Windows) com provedor
+        # morto NAO aceita o label morto (falha fechada)
+        viva = _proxima_viva_no_servico(servico, cred)
+        if viva is not None:
+            return servico, viva
+    raise SemConfigLLM(
+        'labels_llm_ausentes (tentados em ordem: servico fixo '
+        'OmniDayTrade/LLM no Credential Manager, env '
+        'ODT_CFG_LLM_SERVICE/ODT_CFG_LLM_USERNAME, llm-labels.json '
+        'do payload)')
 
 
 def montar_plano(install_dir, *, ler=None, validar=None,
