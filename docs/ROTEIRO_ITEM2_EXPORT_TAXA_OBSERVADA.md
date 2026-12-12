@@ -1,0 +1,30 @@
+# Item 2: export da taxa observada em DEMO
+
+O ensaio offline usa dados sintéticos. Não é uma medição de acerto nem um aceite do PC. A taxa observada só será apurada no próximo ensaio DEMO autorizado, sem interferir na decisão de aceite do Fábio.
+
+## Escolher a origem
+
+- Use somente o backup que o próprio motor já publicou para o ensaio avaliado: `backups/backup_<timestamp>.db.gz` e o par `<arquivo>.manifest.json`. Confirme o vínculo pelo work-root, horário de fechamento, timestamp do manifesto e registro DEMO do próprio ensaio. Nunca presuma que o banco instalado, o último backup disponível ou o snapshot de outro ensaio são a origem certa.
+- Não abra nem copie o `omni.db` original, vivo ou fechado. Em modo WAL, mesmo uma conexão `mode=ro` ou um backup SQLite pode tocar os sidecars da origem. Não tente remover ou reconstruir sidecars.
+- Trabalhe dentro da pasta única Omni autorizada, nunca na Área de Trabalho. Use o runtime portátil já instalado (`.\runtime-win\python\python.exe -X utf8`). Nada é apagado sem autorização expressa.
+
+## Verificar e copiar
+
+1. Confirme que backup e manifesto existem. O manifesto deve ser de formato `db`, versão `1`, identificar o mesmo arquivo e registrar `verified=sqlite_integrity_ok+sha256`. Confirme os tamanhos (`bytes` e `raw_bytes`) e a identificação do ensaio. Pare se faltar qualquer membro do par, se forem de um ensaio diferente ou se o tamanho bruto for inválido (vazio ou acima de 2 GiB, o limite de verificação do próprio backup).
+2. Calcule o SHA-256 do `.db.gz` original, com `certutil -hashfile "<backup>.db.gz" SHA256` ou `hashlib.file_digest` em leitura binária. Compare com `sha256` do manifesto do motor. Se divergir, pare com **SHA256 do manifesto diverge do snapshot**, sem abrir SQLite e sem publicar relatório.
+3. Em diretório novo da pasta Omni, copie o `.db.gz` e confirme o mesmo SHA-256 na cópia comprimida. Expanda somente a cópia para `snapshot-copia.db`, sem sobrescrever e sem aceitar mais ou menos bytes que `raw_bytes`. Não restaure o snapshot em um diretório ativo. Anote o SHA-256 da cópia SQLite.
+4. Abra só `snapshot-copia.db` com `sqlite3.connect(uri, uri=True)`, usando URI `file:` com `?mode=ro`, e confirme `PRAGMA integrity_check = ok`. O exportador existente, `analysis/medicao.py`, também usa `mode=ro`. Confirme, no resultado em memória de `gerar_relatorio`, que há operações liquidadas antes de chamar a CLI: o exportador legado formata amostra vazia como zero; **não rode a CLI nesse caso**. Registre **taxa pendente** se não houver operações liquidadas. Não confunda ausência de dados com zero acertos.
+
+## Exportar e registrar a prova
+
+Com a cópia validada e não vazia, use o exportador `analysis/medicao.py` da revisão comprovada. Exemplo a partir da pasta Omni única, ajustando apenas os caminhos da cópia e do destino:
+
+```text
+.\runtime-win\python\python.exe -X utf8 .\analysis\medicao.py --db ".\item2\snapshot-copia.db" --saida ".\item2\saida"
+```
+
+Confira que a saída contém somente resumo e quatro recortes: par, hora UTC, direção e agente. Agentes podem somar mais que o total quando o mesmo sinal teve vários aprovadores. Não publique loginid, contract_id, dados individuais ou os arquivos de banco. Se o medidor usar a chave `origens.real`, ela significa caminho de ordem no ledger, não comprova o tipo de conta; a prova DEMO continua sendo o registro do ensaio.
+
+Antes de entregar, recalcule SHA-256 do backup original e da cópia SQLite e compare cada qual com seu valor de antes do export. Mtime não substitui SHA-256. Se algum mudou, pare e não entregue. Grave um `manifesto-export.json` separado (sem alterar o manifesto do motor): hash do snapshot original, hash da cópia SQLite, total de operações e contagens de cada recorte. Registre separadamente o vínculo entre ensaio e backup publicado. Entregue apenas o relatório agregado e o manifesto de export; não divulgue a cópia ou o backup. Retenha ou limpe temporários apenas de acordo com a autorização dada para aquele ensaio.
+
+`tests/test_item2_medicao_export.py` testa o protocolo com backup e manifesto sintéticos, verifica as duas conexões somente leitura, compara os SHA-256 da origem antes/depois e valida as contagens. Também verifica que a falta de um membro do par, hash divergente e snapshot sem operações bloqueiam a publicação da taxa.
