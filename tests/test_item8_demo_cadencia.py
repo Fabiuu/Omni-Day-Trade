@@ -302,8 +302,9 @@ async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
         reservas.append((symbol, kw['cotacao']['ident'][3]))
         return reservar(**kw)
 
-    monkeypatch.setenv('ODT_MULTI_PAR', '1')
-    monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
+    # Usa o default multi do build; a prova de ordem/quantidade abaixo
+    # garante que o primeiro cenario percorreu o caminho multi de fato.
+    monkeypatch.setenv(exposicao_moeda.FLAG_EXPOSICAO_MOEDA, '1')
     monkeypatch.setattr(runner, '_ordem_borda_ciclo', ranking)
     monkeypatch.setattr(runner, 'reserve_from_quote_multi', reserva_multi)
     monkeypatch.setattr(exposicao_moeda, 'verifica_exposicao_moeda', exposicao)
