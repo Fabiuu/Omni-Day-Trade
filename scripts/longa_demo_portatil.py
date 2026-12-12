@@ -1,0 +1,153 @@
+"""Entrada portatil da DEMO longa (decisao registrada do dono): DEMO-only no
+PROPRIO runner - recusa REAL na inicializacao, sem nenhum ramo REAL.
+
+Diferente de scripts/aceite_1_live_demo.py (uso duplo, REAL so pelo clique
+do dono no app instalado), esta entrada NAO importa a factory de uso duplo
+nem oferece opcao de ambiente: a sessao nasce SEMPRE com
+expected_environment='demo' (fail-closed no proprio DemoReadOnlySession:
+tipo/moeda/status conferidos na API e socket DEMO em toda conexao e
+reconexao) e qualquer config REAL ativa e valida no work_root aborta ANTES
+de criar a sessao (RealRecusado). Nada aqui desativa, altera ou apaga a
+config REAL: so recusa rodar.
+
+Cofre opaco: o token Deriv DEMO e lido pelo _windows_token(service,
+username) (WinVaultKeyring / Credential Manager do usuario), nunca por
+arquivo, env ou log.
+"""
+import argparse
+from pathlib import Path
+
+from engine.ops import real_config
+
+
+class RealRecusado(RuntimeError):
+    """Config REAL ativa e valida no work_root: a longa DEMO-only nao roda."""
+
+
+def session_factory_demo_only(args, *, session_cls=None):
+    """Factory DEMO-only para scripts.aceite_1_live_demo.run().
+
+    Recusa REAL na inicializacao (RealRecusado) e devolve uma sessao
+    DEMO pinnada; toda reconexao refaz a verificacao pela propria
+    DemoReadOnlySession.connect_and_verify (ambiente/conta/socket DEMO).
+    """
+    from scripts.aceite_1_live_demo import (
+        PAIRS, SYNTHETIC_SYMBOLS, _stake_config_ler, _windows_token)
+    if session_cls is None:
+        from engine.data.deriv_demo_readonly import DemoReadOnlySession
+        session_cls = DemoReadOnlySession
+    work_root = Path(getattr(args, 'work_root', '') or '.')
+    if real_config.ativo_e_valido(real_config.carregar(work_root)):
+        raise RealRecusado('real_config_ativo_no_work_root')
+    args.expected_env = 'demo'
+    stake_ativo, _ = _stake_config_ler(work_root)
+    if getattr(args, 'synthetic_r100', False):
+        fx_extra = fx_universo = None
+        syn = SYNTHETIC_SYMBOLS
+    elif getattr(args, 'universo_forex_25', False):
+        from engine.data.forex_universe_20261112 import (
+            FOREX_UNIVERSE_20261112)
+        fx_extra = FOREX_UNIVERSE_20261112 - PAIRS
+        fx_universo = FOREX_UNIVERSE_20261112
+        syn = None
+    else:
+        fx_extra = fx_universo = syn = None
+    return session_cls(
+        token_provider=_windows_token(args.service, args.username),
+        account_pin=args.pin, stake=stake_ativo,
+        expected_environment='demo', extra_symbols=syn,
+        forex_extra=fx_extra,
+        reserve_universe=(fx_universo if fx_universo is not None else syn))
+
+
+def monta_parser():
+    """CLI da longa: NENHUMA opcao de ambiente/REAL existe aqui."""
+    p = argparse.ArgumentParser(
+        prog='longa_demo_portatil',
+        description='DEMO longa portatil (DEMO-only; recusa REAL na '
+                    'inicializacao)')
+    p.add_argument('--runner-root', required=True)
+    p.add_argument('--runner-commit', required=True)
+    p.add_argument('--work-root', required=True)
+    p.add_argument('--db-path', required=True)
+    p.add_argument('--service', required=True)
+    p.add_argument('--username', required=True)
+    p.add_argument('--pin', required=True)
+    p.add_argument('--llm-service', default='')
+    p.add_argument('--llm-username', default='')
+    p.add_argument('--max-minutes', type=int, required=True)
+    p.add_argument('--stop-port', type=int, required=True)
+    p.add_argument('--symbols', default=None)
+    return p
+
+
+def _cfg_perfil(args):
+    """Mesmo perfil FIXO demo96-continuo do launcher (argv_runner), sem
+    nenhum parametro livre alem dos caminhos/credenciais da sessao."""
+    from decimal import Decimal
+    from types import SimpleNamespace
+    return SimpleNamespace(
+        runner_root=args.runner_root, runner_commit=args.runner_commit,
+        stake_usd=Decimal('1'), extra_args=(), max_minutes=args.max_minutes,
+        db_path=args.db_path, work_root=args.work_root,
+        service=args.service, username=args.username, pin=args.pin,
+        llm_service=args.llm_service, llm_username=args.llm_username,
+        excluir_pares=())
+
+
+def _run_padrao(cmd, work_root):
+    import asyncio
+    from pathlib import Path as _P
+    from scripts.aceite_1_live_demo import (
+        _market_hours_probe, _real_calendar_factory, _real_llm_factory,
+        _real_official_calendar_factory, run)
+    cache = str(_P(work_root) / 'ff-calendar-cache.json')
+    return asyncio.run(run(
+        session_factory=session_factory_demo_only,
+        llm_factory=_real_llm_factory,
+        calendar_factory=lambda: _real_calendar_factory(cache),
+        official_calendar_factory=_real_official_calendar_factory,
+        sleep=asyncio.sleep, argv=cmd, market_probe=_market_hours_probe))
+
+
+def main(argv=None, *, run_func=None):
+    """Sobe a longa DEMO-only. Ordem das travas (todas fail-closed, antes
+    de qualquer sessao/ordem): REAL ativo no work_root -> runner_commit ->
+    porta de parada livre."""
+    from scripts.launcher_demo_continuo import (
+        _porta_livre, argv_runner, confere_runner_commit)
+    args = monta_parser().parse_args(argv)
+    cfg = _cfg_perfil(args)
+    if real_config.ativo_e_valido(real_config.carregar(args.work_root)):
+        return 'real_recusado'
+    if not confere_runner_commit(cfg):
+        return 'runner_commit_divergente'
+    if not _porta_livre(args.stop_port):
+        return 'stop_port_ocupada'
+    cmd = argv_runner(cfg)[5:]
+    if args.symbols:
+        cmd = cmd + ['--symbols', args.symbols]
+    if run_func is None:
+        run_func = _run_padrao
+    return run_func(cmd, args.work_root)
+
+
+def _codigo_saida(resultado):
+    """Codigo de saida da CLI: int do motor e PROPAGADO (0 = ok; != 0 =
+    falha do motor, ex.: config_invalid=2); string de categoria das
+    travas locais = 1; QUALQUER outro tipo = 1 (fail-closed: tipo
+    inesperado nunca vira sucesso)."""
+    if type(resultado) is bool:
+        return 1
+    if type(resultado) is int:
+        return resultado if 0 <= resultado <= 255 else 1
+    return 1
+
+
+def cli(argv=None, **kw):
+    return _codigo_saida(main(argv, **kw))
+
+
+if __name__ == '__main__':
+    import sys
+    sys.exit(cli())
