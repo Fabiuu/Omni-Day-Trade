@@ -7,7 +7,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 from engine.ops import real_config
 from scripts.evidencia_harness import longa_demo_windows as roteiro
