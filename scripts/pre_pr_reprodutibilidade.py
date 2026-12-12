@@ -1,13 +1,16 @@
 """Prova a reproducibilidade do tar do runner no HEAD, sem publicar nada."""
 from __future__ import annotations
 
+import gzip
 import hashlib
+import json
 import os
 import re
 import subprocess
 import sys
 import tarfile
 import tempfile
+import zlib
 from pathlib import Path
 
 
@@ -98,8 +101,52 @@ def main() -> int:
     return 0
 
 
+def _prova_plataforma(sha: str, out: Path) -> int:
+    epoch = subprocess.check_output(
+        ['git', 'show', '-s', '--format=%ct', sha], text=True,
+    ).strip()
+    with tempfile.TemporaryDirectory(prefix='omni-ci-build-') as temporario:
+        pacote = Path(temporario) / 'runner.tar.gz'
+        subprocess.run(
+            [sys.executable, 'scripts/empacota_runner.py', '--sha', sha, '--out', str(pacote)],
+            env=dict(os.environ, SOURCE_DATE_EPOCH=epoch), check=True,
+        )
+        arquivos = valida_tar(pacote, int(epoch), sha)
+        prova = {'commit': sha, 'epoch': epoch, 'sha256': _sha256(pacote),
+                 'arquivos': arquivos, 'python': sys.version.split()[0],
+                 'zlib': zlib.ZLIB_RUNTIME_VERSION}
+        with gzip.open(pacote, 'rb') as bruto:
+            prova['tar_sha256'] = hashlib.file_digest(bruto, 'sha256').hexdigest()
+        with tarfile.open(pacote, 'r:gz') as tar:
+            with tar.extractfile(f'omnidayt-{sha[:8]}/MANIFEST.sha256') as manifesto:
+                prova['manifest_sha256'] = hashlib.file_digest(manifesto, 'sha256').hexdigest()
+            prova['executaveis'] = [m.name for m in tar.getmembers()
+                                   if m.isfile() and m.mode == 0o755]
+        out.write_text(json.dumps(prova, sort_keys=True) + '\n', encoding='utf-8')
+        print(f'pre_pr: paridade: commit={sha} epoch={epoch} sha256={prova["sha256"]}')
+    return 0
+
+
+def _compara_plataformas(linux: Path, windows: Path) -> int:
+    a, b = (json.loads(p.read_text(encoding='utf-8')) for p in (linux, windows))
+    campos = ('commit', 'epoch', 'sha256', 'arquivos', 'manifest_sha256', 'tar_sha256')
+    diferencas = [c for c in campos if a[c] != b[c]]
+    for nome, prova in (('Linux', a), ('Windows', b)):
+        print(f'{nome}: ' + json.dumps(prova, sort_keys=True))
+    if diferencas:
+        raise ValueError('Windows e Linux divergem: ' + ', '.join(diferencas))
+    print('pre_pr: paridade Linux/Windows: OK')
+    return 0
+
+
 if __name__ == '__main__':
     try:
+        if len(sys.argv) == 4 and sys.argv[1] == '--prova-plataforma':
+            sys.exit(_prova_plataforma(sys.argv[2], Path(sys.argv[3])))
+        if len(sys.argv) == 4 and sys.argv[1] == '--compara-plataformas':
+            sys.exit(_compara_plataformas(Path(sys.argv[2]), Path(sys.argv[3])))
+        if len(sys.argv) != 1:
+            sys.exit('uso: sem argumentos, --prova-plataforma SHA SAIDA, ou --compara-plataformas LINUX WINDOWS')
         sys.exit(main())
     except (OSError, ValueError, subprocess.SubprocessError, tarfile.TarError) as exc:
         sys.exit(f'pre_pr: reproducibilidade: {exc}')

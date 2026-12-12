@@ -2,6 +2,7 @@
 import gzip
 import hashlib
 import io
+import json
 import runpy
 import tarfile
 from pathlib import Path
@@ -61,3 +62,18 @@ def test_valida_tar_real_e_manifesto(tmp_path, entradas, gzip_mtime, defeito, er
     else:
         with pytest.raises(ValueError, match=erro):
             validar(pacote, EPOCH, SHA)
+
+
+def test_paridade_exige_mesma_entrada_e_bytes(tmp_path):
+    compara = runpy.run_path(str(RAIZ / 'scripts/pre_pr_reprodutibilidade.py'))['_compara_plataformas']
+    linux = tmp_path / 'linux.json'
+    windows = tmp_path / 'windows.json'
+    dados = {'commit': SHA, 'epoch': EPOCH, 'sha256': 'a', 'arquivos': 1,
+             'manifest_sha256': 'b', 'tar_sha256': 'c'}
+    linux.write_text(json.dumps(dados), encoding='utf-8')
+    windows.write_text(json.dumps(dados), encoding='utf-8')
+    assert compara(linux, windows) == 0
+    for campo in dados:
+        windows.write_text(json.dumps({**dados, campo: 'divergente'}), encoding='utf-8')
+        with pytest.raises(ValueError, match=campo):
+            compara(linux, windows)

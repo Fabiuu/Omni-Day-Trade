@@ -63,3 +63,34 @@ jobs:
           if [ "$COLETADOS" -lt "$PISO" ]; then echo "FAIL: collected < floor"; exit 1; fi
           mkdir -p ops/test-runs
           python scripts/run_tests.py "${TESTES[@]}"
+
+      - name: Prova SHA256 do tar do mesmo commit
+        shell: bash
+        env:
+          PACOTE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: python scripts/pre_pr_reprodutibilidade.py --prova-plataforma "$PACOTE_SHA" "runner-${{ runner.os }}.json"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: runner-reprod-${{ runner.os }}
+          path: runner-${{ runner.os }}.json
+          if-no-files-found: error
+          retention-days: 7
+
+  paridade-runner:
+    name: runner tar SHA256 (Linux vs Windows)
+    needs: pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: runner-reprod-*
+          path: runner-reprod
+          merge-multiple: true
+      - run: >-
+          python scripts/pre_pr_reprodutibilidade.py --compara-plataformas
+          runner-reprod/runner-Linux.json runner-reprod/runner-Windows.json
