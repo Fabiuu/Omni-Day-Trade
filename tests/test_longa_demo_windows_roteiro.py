@@ -9,7 +9,7 @@ from scripts.evidencia_harness import longa_demo_windows as roteiro
 
 def _db(path, estados):
     conn = sqlite3.connect(path)
-    conn.execute('CREATE TABLE order_intents (state TEXT)')
+    conn.execute('CREATE TABLE IF NOT EXISTS order_intents (state TEXT)')
     conn.executemany('INSERT INTO order_intents VALUES (?)', [(e,) for e in estados])
     conn.commit()
     conn.close()
@@ -43,7 +43,7 @@ def test_duas_partes_em_cadeia_com_checkpoints(tmp_path):
     assert chamadas[0][1] == inicio + 210 * 60
     assert chamadas[1][1] == inicio + 2 * 210 * 60
     assert ev['partes'] == ['A', 'B']
-    assert ev['totais'] == {'settled': 2, 'resolved_no_buy': 1}
+    assert ev['totais'] == {'settled': 3, 'resolved_no_buy': 1}
     assert len(ev['checkpoint_A']) == 64 and len(ev['checkpoint_B']) == 64
 
 
