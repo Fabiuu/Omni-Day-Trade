@@ -1,5 +1,6 @@
 """Testa a guarda do tar, inclusive falsos verdes possiveis em tar sintetico."""
 import gzip
+import hashlib
 import io
 import runpy
 import tarfile
@@ -9,30 +10,54 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
 EPOCH = 1765500000
+SHA = 'a' * 40
+PREFIXO = 'omnidayt-' + SHA[:8]
 
 
-@pytest.mark.parametrize(('entradas', 'gzip_mtime', 'erro'), [
-    ([('pkg/a.py', 0o644, EPOCH), ('pkg/z.sh', 0o755, EPOCH)], 0, None),
-    ([('pkg/a.py', 0o664, EPOCH)], 0, 'modo nao normalizado'),
-    ([('pkg/z.py', 0o644, EPOCH), ('pkg/a.py', 0o644, EPOCH)], 0, 'ordem'),
-    ([('pkg/a.py', 0o644, EPOCH), ('pkg/a.py', 0o644, EPOCH)], 0, 'duplicados'),
-    ([('pkg/a.py', 0o644, EPOCH + 1)], 0, 'SOURCE_DATE_EPOCH'),
-    ([('pkg/a.py', 0o644, EPOCH)], 1, 'header gzip'),
-    ([('pkg/__pycache__/a.pyc', 0o644, EPOCH)], 0, 'cache nao pode entrar'),
+@pytest.mark.parametrize(('entradas', 'gzip_mtime', 'defeito', 'erro'), [
+    ([('a.py', 0o644, EPOCH), ('z.sh', 0o755, EPOCH)], 0, None, None),
+    ([('a.py', 0o664, EPOCH)], 0, None, 'modo nao normalizado'),
+    ([('z.py', 0o644, EPOCH), ('a.py', 0o644, EPOCH)], 0, None, 'ordem'),
+    ([('a.py', 0o644, EPOCH), ('a.py', 0o644, EPOCH)], 0, None, 'duplicados'),
+    ([('a.py', 0o644, EPOCH + 1)], 0, None, 'SOURCE_DATE_EPOCH'),
+    ([('a.py', 0o644, EPOCH)], 1, None, 'header gzip'),
+    ([('__pycache__/a.pyc', 0o644, EPOCH)], 0, None, 'cache nao pode entrar'),
+    ([('a.py', 0o644, EPOCH)], 0, 'commit', 'commit do MANIFEST'),
+    ([('a.py', 0o644, EPOCH)], 0, 'duplicata', 'linha invalida ou duplicada'),
+    ([('a.py', 0o644, EPOCH)], 0, 'falta', 'conjunto de arquivos'),
+    ([('a.py', 0o644, EPOCH)], 0, 'hash', 'sha256 diverge'),
 ])
-def test_valida_metadados_do_tar(tmp_path, entradas, gzip_mtime, erro):
+def test_valida_tar_real_e_manifesto(tmp_path, entradas, gzip_mtime, defeito, erro):
     validar = runpy.run_path(str(RAIZ / 'scripts/pre_pr_reprodutibilidade.py'))['valida_tar']
+    corpo = b'conteudo'
+    digest = hashlib.sha256(b'outro' if defeito == 'hash' else corpo).hexdigest()
+    manifesto = [f'commit: {"0" * 40 if defeito == "commit" else SHA}']
+    manifesto.extend(f'{digest}  ./{nome}' for nome, _, _ in entradas)
+    if defeito == 'duplicata':
+        manifesto.append(manifesto[-1])
+    if defeito == 'falta':
+        manifesto.append(f'{digest}  ./ausente.py')
     bruto = io.BytesIO()
     with tarfile.open(fileobj=bruto, mode='w') as tar:
-        for nome, modo, epoch in entradas:
-            info = tarfile.TarInfo(nome)
+        raiz = tarfile.TarInfo(PREFIXO)
+        raiz.type = tarfile.DIRTYPE
+        raiz.mode = 0o755
+        raiz.mtime = EPOCH
+        tar.addfile(raiz)
+        dados_man = ('\n'.join(manifesto) + '\n').encode()
+        for nome, modo, epoch, dados in [
+            ('MANIFEST.sha256', 0o644, EPOCH, dados_man),
+            *((nome, modo, epoch, corpo) for nome, modo, epoch in entradas),
+        ]:
+            info = tarfile.TarInfo(f'{PREFIXO}/{nome}')
             info.mode = modo
             info.mtime = epoch
-            tar.addfile(info)
+            info.size = len(dados)
+            tar.addfile(info, io.BytesIO(dados))
     pacote = tmp_path / 'pacote.tar.gz'
     pacote.write_bytes(gzip.compress(bruto.getvalue(), mtime=gzip_mtime))
     if erro is None:
-        validar(pacote, EPOCH)
+        assert validar(pacote, EPOCH, SHA) == len(entradas)
     else:
         with pytest.raises(ValueError, match=erro):
-            validar(pacote, EPOCH)
+            validar(pacote, EPOCH, SHA)
