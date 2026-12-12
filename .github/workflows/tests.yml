@@ -103,15 +103,14 @@ jobs:
           pattern: runner-reprod-*
           path: runner-reprod
           merge-multiple: true
-      - name: Compara a paridade Windows e Linux de cada alvo
+      - name: Diagnostico historico da PR 420 (19d48aa reprovado, fora do gate de paridade)
+        if: github.event.pull_request.number == 420
         shell: bash
-        env:
-          PR_NUMERO: ${{ github.event.pull_request.number }}
-        run: |
-          set -euo pipefail
-          rc=0
-          python scripts/pre_pr_reprodutibilidade.py --compara-plataformas runner-reprod/head-Linux.json runner-reprod/head-Windows.json || rc=1
-          if [ "$PR_NUMERO" = 420 ]; then
-            python scripts/pre_pr_reprodutibilidade.py --compara-plataformas runner-reprod/pr420-original-Linux.json runner-reprod/pr420-original-Windows.json || rc=1
-          fi
-          exit "$rc"
+        run: >-
+          python scripts/pre_pr_reprodutibilidade.py --diagnostico-historico
+          runner-reprod/pr420-original-Linux.json runner-reprod/pr420-original-Windows.json
+      - name: Exige SHA256 e modos identicos no head em avaliacao
+        shell: bash
+        run: >-
+          python scripts/pre_pr_reprodutibilidade.py --compara-plataformas
+          runner-reprod/head-Linux.json runner-reprod/head-Windows.json
