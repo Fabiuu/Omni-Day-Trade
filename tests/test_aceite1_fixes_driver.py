@@ -2820,7 +2820,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         while not stop_flag['stop']:
             ws = ws_holder.get('ws')
             if ws is None:
-                await asyncio.sleep(0.005)
+                await asyncio.sleep(0)
                 continue
             if ws is not state.get('ws_vivo'):
                 # v22x33: a reconexao do settle (v22x30) troca o socket;
@@ -2942,7 +2942,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                     sp.send_text(json.dumps(reply).encode())
                     for chunk in sp.data_to_send():
                         ws.data_received(chunk)
-            await asyncio.sleep(0.005)
+            await asyncio.sleep(0)
 
     monkeypatch.setattr(runner, '_feed_contexts', dry._fake_contexts)
     _base_role = dry._make_role_inputs(clock)
@@ -2959,70 +2959,48 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     # relogio fake - sem isto o kill do STOP gravava o dia REAL no
     # forex_control e um boot posterior no MESMO DB caia em day_rewind.
     monkeypatch.setattr(runner, '_utc_ms', lambda: int(clock['t'] * 1000))
-    # issue #284 (decisão registrada): monotonic de base REAL e avanço
-    # FAKE no harness. Sem o pino a runner roda com time.monotonic REAL
-    # (default) e os guardas de idade medem SEGUNDOS REAIS no meio do
-    # relogio fake: sob carga do CI o dispatch da borda morria (flake do
-    # test_restart_com_dois_abertos_drain_reconcilia — 1 compra em vez
-    # de 2, buy_at=[1000800.0]). A base REAL mantem coerentes os
-    # carimbos feitos com time.monotonic() direto (feeds, recibos de
-    # cotacao, caches); o avanço FAKE (mesmos deltas do relogio do
-    # cenario) impede que lentidao real estoure os guardas de idade.
-    # (Desenho com base fake reprovado: caches/feeds nasciam "expirados"
-    # — regressao B=5 nos cenarios de restart/swap, PR #287.)
-    _mono0 = time.monotonic()
-    _mono_t0 = clock['t']
-
+    # Use o mesmo relogio do cenario no runner e nos recibos. O loop
+    # asyncio continua com seu proprio relogio para os timeouts de seguranca.
     def _mono_fake():
-        return _mono0 + (clock['t'] - _mono_t0)
+        return clock['t']
 
-    # (b3): shim ESCOPADO no namespace do deriv_demo_readonly — um
-    # relogio so para recibos e guardas SEM tocar o time global (o
-    # pino global quebra o event loop: deadlines de wait_for estouram
-    # quando o relogio fake salta). So o kwarg da runner deixava os
-    # recibos (deriv_demo_readonly carimba time.monotonic() direto)
-    # no relogio REAL e a guarda de idade no FAKE: a idade medida
-    # vira horizonte_fake - tempo_real e depende da velocidade da
-    # maquina (falha deterministica por ORDEM: repro verde sozinho,
-    # vermelho depois do e2e pesado — proposal_velho 7-12s/878s).
     import types as _types
 
     import engine.data.deriv_demo_readonly as _readonly_mod
     monkeypatch.setattr(_readonly_mod, 'time', _types.SimpleNamespace(
         monotonic=_mono_fake, time=time.time))
 
-    _principal = {'task': None, 'dormindo': False}
+    _principal = None
+    relogio_avancou = asyncio.Event()
+    pedidos_de_avanco = asyncio.Queue()
+
+    async def conduzir_relogio_do_cenario():
+        # O teste tem um unico escritor explicito. O relogio nao anda
+        # por passagem de tempo do host, tick, I/O, ou poll concorrente.
+        while True:
+            duracao, concluido = await pedidos_de_avanco.get()
+            if concluido.cancelled():
+                continue
+            clock['t'] += duracao
+            _aplicar_instantes()
+            relogio_avancou.set()
+            concluido.set_result(None)
 
     async def fake_sleep(d):
-        # v22x36zj: o relogio avanca pela task PRINCIPAL (o run) e por
-        # tasks secundarias APENAS enquanto a principal dorme. Com a
-        # principal acordada (coleta/decisao/dispatch da borda) a task
-        # de settlement paralela so cede o loop, SEM avancar o relogio
-        # - a coleta fica atomica em tempo fake como e em tempo real.
-        # d==1 segue a convencao sagrada (poll de sentinela, nunca
-        # avanca).
-        t = asyncio.current_task()
-        if _principal['task'] is None and d != 1:
-            _principal['task'] = t
-        if t is _principal['task']:
-            _principal['dormindo'] = True
-            try:
-                # #300 (fix, mesmo do _run_opcao_c): a task principal avanca
-                # o relogio em TODA fatia de espera, inclusive a fatia de 1s
-                # REAL da espera-janela — sob carga do xdist a convencao d==1
-                # deixava o clock parado e a janela [E2, E2+5] nao era
-                # cruzada. A logica da janela do runner NAO muda.
-                clock['t'] += max(d, 0.001)
-                _aplicar_instantes()
-                await asyncio.sleep(0)
-            finally:
-                _principal['dormindo'] = False
-        elif _principal['dormindo'] and d != 1:
-            clock['t'] += max(d, 0.001)
-            _aplicar_instantes()
+        if asyncio.current_task() is _principal:
+            # O runner pede uma etapa do roteiro e espera a permissão
+            # do condutor; o sleep nao escreve no relogio.
+            concluido = asyncio.get_running_loop().create_future()
+            pedidos_de_avanco.put_nowait((max(d, 0.001), concluido))
+            await concluido
+        elif d == 1:
+            # O poll da sentinela apenas cede a vez, como antes.
             await asyncio.sleep(0)
         else:
-            await asyncio.sleep(0)
+            alvo = clock['t'] + max(d, 0.001)
+            while clock['t'] < alvo:
+                relogio_avancou.clear()
+                await relogio_avancou.wait()
 
     async def fake_sleep_e8(d):
         alvo = clock['t'] + d
@@ -3060,7 +3038,6 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         calendar_factory=lambda: None,
         sleep=fake_sleep, sleep_e8=fake_sleep_e8, feed_pump=fake_pump,
         utc=lambda: clock['t'], now_ms=lambda: int(clock['t'] * 1000),
-        # issue #284: base real + avanço fake (ver nota acima).
         monotonic=_mono_fake,
         feeds_factory=lambda: feeds,
         argv=['--aceite1-live-demo', '--service', 'svc', '--username', 'usr',
@@ -3070,7 +3047,8 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
               + (['--max-minutes', _max_min] if _max_min is not None else [])
               + _argv_extra)
     _assert_mesmo_relogio(_readonly_mod, kwargs, _mono_fake)
-    tasks = [asyncio.ensure_future(selective()), asyncio.ensure_future(broker())]
+    tasks = [asyncio.create_task(conduzir_relogio_do_cenario()),
+             asyncio.ensure_future(selective()), asyncio.ensure_future(broker())]
     if stop_file_after_buy:
         # v22x36zj: STOP do dono DEPOIS da 1a compra (settlement em
         # voo) - o runner nao pode comprar de novo nem travar.
@@ -3087,6 +3065,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
             # no DB e a tarefa e cancelada no meio do settle — exatamente o
             # restart abrupto do achado 5b.
             run_task = asyncio.ensure_future(runner.run(**kwargs))
+            _principal = run_task
             while not buy_at:
                 await asyncio.sleep(0.01)
             # receipt DURAVEL comprovado (sem corrida de wall-clock): poll
@@ -3124,11 +3103,13 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
             except (asyncio.CancelledError, Exception):
                 pass
             return 'killed', buy_at, None
+        _principal = asyncio.current_task()
         code = await runner.run(**kwargs)
     finally:
         stop_flag['stop'] = True
         for t in tasks:
             t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
     return code, buy_at, json.loads(capsys.readouterr().out)
 
 

@@ -104,3 +104,83 @@ async def test_cadencia_demo_todos_ocupados_pula_e_retorna_na_borda_seguinte(
     assert sum(row.get('desempate') == 'sem_voto' and bool(row.get('signal'))
                and row.get('approved') is True and row.get('quorum') == 0
                for row in logs) == 2, diag
+
+
+@pytest.mark.asyncio
+async def test_cadencia_le_relogio_do_cenario_e_nao_relogio_do_host(
+        tmp_path, monkeypatch, capsys):
+    import asyncio
+    import time
+    from types import SimpleNamespace
+
+    def relogio_real_proibido():
+        pytest.fail('o harness consultou o monotonic real do host')
+
+    monkeypatch.setattr(base.fx, 'time', SimpleNamespace(
+        time=time.time, monotonic=relogio_real_proibido))
+
+    async def stub_run(*, utc, now_ms, monotonic, sleep, **kwargs):
+        origem_utc = utc()
+        origem_mono = monotonic()
+        assert origem_mono == origem_utc
+        # O poll concorrente nao pode adiantar a validade do intent.
+        poll = asyncio.create_task(sleep(3))
+        await asyncio.sleep(0)
+        await sleep(2.5)
+        assert not poll.done()
+        assert utc() == origem_utc + 2.5
+        assert monotonic() == origem_mono + 2.5
+        assert now_ms() == int(utc() * 1000)
+        await sleep(0.5)
+        await poll
+        assert utc() == origem_utc + 3
+        print('{}')
+        return 0
+
+    monkeypatch.setattr(runner, 'run', stub_run)
+    code, buys, _ = await base.fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds={})
+    assert code == 0 and buys == []
+
+
+@pytest.mark.asyncio
+async def test_intent_fresco_com_clock_congelado_entre_validacao_e_envio(
+        tmp_path, monkeypatch, capsys):
+    import asyncio
+    from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
+    from test_forex_demo_dispatch_kernel import setup
+    from test_forex_decision_evidence import NOW
+    from test_forex_session_net_risk import risk
+
+    async def stub_run(*, now_ms, sleep, **kwargs):
+        con, ctx, binding, _, ws, boundary, args, _ = await setup(tmp_path)
+        try:
+            kernel = create_demo_dispatch_kernel(
+                enabled=True, conn=con, binding=binding, context=ctx,
+                risk=risk(), boundary=boundary, ws=ws,
+                evidence_provider=lambda agora: dict(args, now_ms=agora),
+                session_guard=lambda *_: True, utc_ms=now_ms, request_id=7)
+            assert now_ms() == NOW and kernel._guard() is True
+            # Poll solicita 3 s, mais que a idade maxima do intent.
+            # Ceder ao loop nao autoriza nenhum avanco do cenario.
+            poll = asyncio.create_task(sleep(3))
+            try:
+                for _ in range(4):
+                    await asyncio.sleep(0)
+                assert not poll.done() and now_ms() == NOW
+                resultado = await kernel.dispatch_once()
+                assert resultado['status'] == 'written_unknown_awaiting_receipt'
+                assert con.execute('SELECT state FROM order_intents').fetchone() == ('unknown',)
+                assert len(ws.transport.sent) == 1 and now_ms() == NOW
+            finally:
+                poll.cancel()
+                await asyncio.gather(poll, return_exceptions=True)
+        finally:
+            con.close()
+        print('{}')
+        return 0
+
+    monkeypatch.setattr(runner, 'run', stub_run)
+    code, buys, _ = await base.fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds={}, clock_start=NOW / 1000)
+    assert code == 0 and not buys
