@@ -68,3 +68,18 @@ def test_subprocess_env_invalido_cai_no_default():
         env={**os.environ, 'FOREX_MIN_PAYOUT_TOTAL': 'xyz'},
         cwd=str(REPO), capture_output=True, text=True, timeout=180)
     assert r.returncode == 0 and r.stdout.strip() == '1.75'
+
+
+@pytest.mark.parametrize('valor', ['1', '1.0', '100'])
+def test_borda_limites_exatos_da_faixa(valor):
+    assert _mod()._resolve_min_payout_total(
+        {'FOREX_MIN_PAYOUT_TOTAL': valor}) == Decimal(valor)
+
+
+@pytest.mark.parametrize('flag', ['0', '2', 'off'])
+def test_precedencia_kill_flag_sobre_env_valido(flag):
+    logs = []
+    out = _mod()._resolve_min_payout_total(
+        {'FOREX_MIN_PAYOUT_TOTAL': '2.05', 'ODT_FLAG_ITEM6_PISO_ENV': flag},
+        log=logs.append)
+    assert out == Decimal('1.75') and logs == []
