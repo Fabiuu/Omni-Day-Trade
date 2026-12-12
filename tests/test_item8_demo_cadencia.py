@@ -109,6 +109,7 @@ async def test_cadencia_demo_todos_ocupados_pula_e_retorna_na_borda_seguinte(
 @pytest.mark.asyncio
 async def test_cadencia_le_relogio_do_cenario_e_nao_relogio_do_host(
         tmp_path, monkeypatch, capsys):
+    import asyncio
     import time
     from types import SimpleNamespace
 
@@ -122,10 +123,17 @@ async def test_cadencia_le_relogio_do_cenario_e_nao_relogio_do_host(
         origem_utc = utc()
         origem_mono = monotonic()
         assert origem_mono == origem_utc
+        # O poll concorrente nao pode adiantar a validade do intent.
+        poll = asyncio.create_task(sleep(3))
+        await asyncio.sleep(0)
         await sleep(2.5)
+        assert not poll.done()
         assert utc() == origem_utc + 2.5
         assert monotonic() == origem_mono + 2.5
         assert now_ms() == int(utc() * 1000)
+        await sleep(0.5)
+        await poll
+        assert utc() == origem_utc + 3
         print('{}')
         return 0
 

@@ -2970,38 +2970,26 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
     monkeypatch.setattr(_readonly_mod, 'time', _types.SimpleNamespace(
         monotonic=_mono_fake, time=time.time))
 
-    _principal = {'task': None, 'dormindo': False}
+    _principal = None
+    relogio_avancou = asyncio.Event()
 
     async def fake_sleep(d):
-        # v22x36zj: o relogio avanca pela task PRINCIPAL (o run) e por
-        # tasks secundarias APENAS enquanto a principal dorme. Com a
-        # principal acordada (coleta/decisao/dispatch da borda) a task
-        # de settlement paralela so cede o loop, SEM avancar o relogio
-        # - a coleta fica atomica em tempo fake como e em tempo real.
-        # d==1 segue a convencao sagrada (poll de sentinela, nunca
-        # avanca).
-        t = asyncio.current_task()
-        if _principal['task'] is None and d != 1:
-            _principal['task'] = t
-        if t is _principal['task']:
-            _principal['dormindo'] = True
-            try:
-                # #300 (fix, mesmo do _run_opcao_c): a task principal avanca
-                # o relogio em TODA fatia de espera, inclusive a fatia de 1s
-                # REAL da espera-janela — sob carga do xdist a convencao d==1
-                # deixava o clock parado e a janela [E2, E2+5] nao era
-                # cruzada. A logica da janela do runner NAO muda.
-                clock['t'] += max(d, 0.001)
-                _aplicar_instantes()
-                await asyncio.sleep(0)
-            finally:
-                _principal['dormindo'] = False
-        elif _principal['dormindo'] and d != 1:
+        # So a task do runner avanca o tempo. Um poll de settlement
+        # concorrente espera seu prazo nesse mesmo relogio, sem somar
+        # um segundo intervalo durante a espera da task principal.
+        if asyncio.current_task() is _principal:
             clock['t'] += max(d, 0.001)
             _aplicar_instantes()
+            relogio_avancou.set()
+            await asyncio.sleep(0)
+        elif d == 1:
+            # O poll da sentinela apenas cede a vez, como antes.
             await asyncio.sleep(0)
         else:
-            await asyncio.sleep(0)
+            alvo = clock['t'] + max(d, 0.001)
+            while clock['t'] < alvo:
+                relogio_avancou.clear()
+                await relogio_avancou.wait()
 
     async def fake_sleep_e8(d):
         alvo = clock['t'] + d
@@ -3065,6 +3053,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
             # no DB e a tarefa e cancelada no meio do settle — exatamente o
             # restart abrupto do achado 5b.
             run_task = asyncio.ensure_future(runner.run(**kwargs))
+            _principal = run_task
             while not buy_at:
                 await asyncio.sleep(0.01)
             # receipt DURAVEL comprovado (sem corrida de wall-clock): poll
@@ -3102,6 +3091,7 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
             except (asyncio.CancelledError, Exception):
                 pass
             return 'killed', buy_at, None
+        _principal = asyncio.current_task()
         code = await runner.run(**kwargs)
     finally:
         stop_flag['stop'] = True
