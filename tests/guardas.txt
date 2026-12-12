@@ -273,6 +273,4 @@ tests/test_versao_build_pacote7.py
 tests/test_votos_log_real.py
 tests/test_warming_up_estado.py
 tests/test_wrappers_cmd_flags.py
-
-# Item 13: somente formato e determinismo dos metadados, sem sonda de latencia.
 tests/test_sonda_item13_metadados.py
