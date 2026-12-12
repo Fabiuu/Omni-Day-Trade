@@ -1,98 +1,30 @@
-# ROTEIRO — Export da taxa observada (item 2) no RECEPCAO01 — prova pendente do Quadro
+# Item 2: export da taxa observada em DEMO
 
-Ordem do dono (04:37 12/12): export SOMENTE com agregados, sem loginid
-nem contract_id; comando exato; paths dentro da pasta Omni única;
-limpeza dos temporários no fim; leitura sem mutar o banco. Revisão do
-responsável pelo PC incorporada (04:37) + verificação da rota de cópia
-(04:55).
+O ensaio offline usa dados sintéticos. Não é uma medição de acerto nem um aceite do PC. A taxa observada só será apurada no próximo ensaio DEMO autorizado, sem interferir na decisão de aceite do Fábio.
 
-Escopo: SOMENTE LEITURA. A decisão de aceite é 100% do Fabin — este
-export só produz o relatório de agregados.
+## Escolher a origem
 
-## Ferramenta
+- Use somente o backup que o próprio motor já publicou para o ensaio avaliado: `backups/backup_<timestamp>.db.gz` e o par `<arquivo>.manifest.json`. Confirme o vínculo pelo work-root, horário de fechamento, timestamp do manifesto e registro DEMO do próprio ensaio. Nunca presuma que o banco instalado, o último backup disponível ou o snapshot de outro ensaio são a origem certa.
+- Não abra nem copie o `omni.db` original, vivo ou fechado. Em modo WAL, mesmo uma conexão `mode=ro` ou um backup SQLite pode tocar os sidecars da origem. Não tente remover ou reconstruir sidecars.
+- Trabalhe dentro da pasta única Omni autorizada, nunca na Área de Trabalho. Use o runtime portátil já instalado (`.\runtime-win\python\python.exe -X utf8`). Nada é apagado sem autorização expressa.
 
-- `analysis/medicao.py` deste commit (stdlib puro, standalone;
-  sha256 2c43aea17f06fc0c6bb6583f14c2925bb16df23579986ebb78449568623fb8ae
-  nesta revisão — conferir com certutil ANTES de rodar; se mudar de
-  commit, atualizar este campo no mesmo commit).
-- Saída: `relatorio.json` + `relatorio.md` com SÓ agregados (resumo +
-  4 cortes: por_par, por_hora, por_direcao, por_agente; hora em UTC).
-  Blindado por teste: `tests/test_item2_medicao_export.py` FALHA se o
-  relatorio contiver contract_id, loginid ou estrutura não-agregada.
+## Verificar e copiar
 
-## Fonte do dado: snapshot do PRÓPRIO motor (rota única autorizada)
+1. Confirme que backup e manifesto existem. O manifesto deve ser de formato `db`, versão `1`, identificar o mesmo arquivo e registrar `verified=sqlite_integrity_ok+sha256`. Confirme os tamanhos (`bytes` e `raw_bytes`) e a identificação do ensaio. Pare se faltar qualquer membro do par, se forem de um ensaio diferente ou se o tamanho bruto for inválido (vazio ou acima de 2 GiB, o limite de verificação do próprio backup).
+2. Calcule o SHA-256 do `.db.gz` original, com `certutil -hashfile "<backup>.db.gz" SHA256` ou `hashlib.file_digest` em leitura binária. Compare com `sha256` do manifesto do motor. Se divergir, pare com **SHA256 do manifesto diverge do snapshot**, sem abrir SQLite e sem publicar relatório.
+3. Em diretório novo da pasta Omni, copie o `.db.gz` e confirme o mesmo SHA-256 na cópia comprimida. Expanda somente a cópia para `snapshot-copia.db`, sem sobrescrever e sem aceitar mais ou menos bytes que `raw_bytes`. Não restaure o snapshot em um diretório ativo. Anote o SHA-256 da cópia SQLite.
+4. Abra só `snapshot-copia.db` com `sqlite3.connect(uri, uri=True)`, usando URI `file:` com `?mode=ro`, e confirme `PRAGMA integrity_check = ok`. O exportador existente, `analysis/medicao.py`, também usa `mode=ro`. Confirme, no resultado em memória de `gerar_relatorio`, que há operações liquidadas antes de chamar a CLI: o exportador legado formata amostra vazia como zero; **não rode a CLI nesse caso**. Registre **taxa pendente** se não houver operações liquidadas. Não confunda ausência de dados com zero acertos.
 
-PROVADO em teste (tests/test_item2_medicao_export.py + verificação da
-API de backup, 04:56): qualquer leitura do journal original em modo WAL
-toca sidecar — com o motor vivo ALTERA o `-shm`, e mesmo a API
-`Connection.backup` ALTERA o `-shm` da origem viva e RECRIA
-`-wal`/`-shm` numa origem fechada em WAL. **Não existe leitura/cópia do
-omni.db original sem mutação.** Por isso:
+## Exportar e registrar a prova
 
-1. A fonte é o snapshot que o PRÓPRIO MOTOR produz ao fechar a sessão
-   do ensaio: `<work-root do ensaio>\backups\omni-*.db` com par
-   `.manifest.json` (export_database_report, keep=7, integrity_check
-   verificado pelo próprio mecanismo). Ler esse arquivo (cópia por
-   leitura simples) NÃO muta nada do ensaio.
-2. O snapshot reflete o journal ATÉ o fechamento daquela sessão —
-   registrar no reporte o nome do snapshot e o timestamp do manifesto
-   (o recorte temporal é esse, nunca "o banco vivo").
-3. **Condições de parada (PARAR e reportar, sem improviso):**
-   - não existe snapshot do ensaio avaliado em `backups\` (sessão não
-     fechada pelo fluxo normal, pasta ausente, retenção já podou);
-   - par manifesto ausente ou integrity do snapshot em dúvida;
-   - qualquer tentação de ler/copiar o `omni.db` original, vivo ou
-     fechado — PROIBIDO (mutação provada). Sem ordem expressa do Fabin
-     cobrindo outra rota, o export NÃO acontece.
+Com a cópia validada e não vazia, use o exportador `analysis/medicao.py` da revisão comprovada. Exemplo a partir da pasta Omni única, ajustando apenas os caminhos da cópia e do destino:
 
-## Pré-passo — amarração do journal ao ensaio (obrigatória)
-
-O `--db` NUNCA é presumido da base instalada
-(`Documents\OmniDayTrade\work\data\omni.db` é placeholder da instalação,
-NÃO do ensaio). Resolver na hora e registrar no reporte:
-1. O work-root do ensaio avaliado (pasta única), o snapshot escolhido
-   (nome + manifesto) e o vínculo snapshot↔ensaio.
-2. O spawn log DO PRÓPRIO ENSAIO com `prova_sem_ordens=virtual`
-   (isolamento DEMO daquele ensaio; log de outro ensaio NÃO vale).
-
-## Passos (tudo dentro de C:\Users\Usuario\OmniDayTrade-testes)
-
-Regras do PC sempre: pasta única; NADA na Área de Trabalho; olha a tela
-antes de digitar; teclado virtual do CRD (Enter por clique); loginid e
-token NUNCA em texto, print ou log; NADA se apaga sem ordem expressa.
-
-```
-cd C:\Users\Usuario\OmniDayTrade-testes
-mkdir item2
-rem 1) copiar item2-medicao-v2.py para .\item2\ e conferir:
-certutil -hashfile .\item2\item2-medicao-v2.py SHA256
-rem    ^ tem de dar 2c43aea1...fb8ae; diferente = PARAR e reportar
-
-rem 2) copiar o snapshot do ensaio (leitura simples de arquivo; o
-rem    original do snapshot NAO e alterado):
-copy "<work-root do ensaio>\backups\<snapshot-do-ensaio>.db" .\item2\omni-snapshot.db
-
-rem 3) export sobre a CÓPIA do snapshot (nunca sobre o journal vivo):
-.\runtime-win\python\python.exe -X utf8 .\item2\item2-medicao-v2.py --db ".\item2\omni-snapshot.db" --saida ".\item2\saida"
+```text
+.\runtime-win\python\python.exe -X utf8 .\analysis\medicao.py --db ".\item2\snapshot-copia.db" --saida ".\item2\saida"
 ```
 
-- Resultado esperado: exit 0 e a linha
-  `medicao: N operacoes (W wins, win_rate ..., ev ...)`.
-- Se exit 1 (erro de banco): PARAR e reportar a mensagem exata.
-- Runtime portátil deste PC: `runtime-win\python\python.exe` (revisão
-  do responsável pelo PC; o caminho omnidayt-e7a5bdf3\python.exe NÃO
-  existe neste layout). Nunca instalar Python nem pacotes.
+Confira que a saída contém somente resumo e quatro recortes: par, hora UTC, direção e agente. Agentes podem somar mais que o total quando o mesmo sinal teve vários aprovadores. Não publique loginid, contract_id, dados individuais ou os arquivos de banco. Se o medidor usar a chave `origens.real`, ela significa caminho de ordem no ledger, não comprova o tipo de conta; a prova DEMO continua sendo o registro do ensaio.
 
-## Entrega ao Fabin (texto, só agregados)
+Antes de entregar, recalcule SHA-256 do backup original e da cópia SQLite e compare cada qual com seu valor de antes do export. Mtime não substitui SHA-256. Se algum mudou, pare e não entregue. Grave um `manifesto-export.json` separado (sem alterar o manifesto do motor): hash do snapshot original, hash da cópia SQLite, total de operações e contagens de cada recorte. Registre separadamente o vínculo entre ensaio e backup publicado. Entregue apenas o relatório agregado e o manifesto de export; não divulgue a cópia ou o backup. Retenha ou limpe temporários apenas de acordo com a autorização dada para aquele ensaio.
 
-Colar o `relatorio.md` inteiro no reporte + caminho dos arquivos +
-amarração do pré-passo (ensaio, work-root, snapshot + manifesto, spawn
-log). Nada de loginid nem contract_id — o relatório já é só agregados,
-e o teste blinda.
-
-## Limpeza
-
-Apagar SOMENTE `.\item2\omni-snapshot.db` (a cópia) e sidecars dela, se
-a leitura os criar. O snapshot original em `backups\` NUNCA é tocado
-nem apagado (evidência do ensaio). O relatório (`.\item2\saida\`) e o
-script ficam como evidência. Nada mais se apaga.
+`tests/test_item2_medicao_export.py` testa o protocolo com backup e manifesto sintéticos, verifica as duas conexões somente leitura, compara os SHA-256 da origem antes/depois e valida as contagens. Também verifica que a falta de um membro do par, hash divergente e snapshot sem operações bloqueiam a publicação da taxa.
