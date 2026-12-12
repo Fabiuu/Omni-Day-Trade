@@ -170,6 +170,20 @@ def test_label_desconhecido_aceito_com_aviso_1x_sem_segredo(tmp_path, capsys):
     assert err.count('aviso=label_llm_desconhecido') == 1
     assert 'provedor=provedor_novo' in err
     assert 'provedor_novo-1' not in err  # label completo nao sai no log
+    # o prefixo logado e SEMPRE um token curto: corta no primeiro
+    # '-' ou ':' e tem teto - nunca vaza nome de conta (ordem do dono)
+    assert boot._provedor_do_label('ProvedorX:conta-secretissima') == 'provedorx'
+    assert boot._provedor_do_label('provedor-muito-longo-de-mais-1') == 'provedor'
+    tok = boot._provedor_do_label('provedorcompostosemseparadoreslongodemaisp')
+    assert len(tok) <= 16 and '-' not in tok and ':' not in tok
+    boot._AVISO_LABEL_REGISTRADO = False
+    cred3 = _CredFalso(quebrado=True)
+    env3 = {'ODT_CFG_LLM_SERVICE': 'svc-c',
+            'ODT_CFG_LLM_USERNAME': 'Conta:DoFulano-9'}
+    boot._labels_llm(env3, tmp_path, cred=cred3)
+    err3 = capsys.readouterr().err
+    assert 'dofulano' not in err3.lower()
+    assert 'provedor=conta ' in err3
     # nemotron-3-ultra e FREE CONHECIDO: sem aviso
     boot._AVISO_LABEL_REGISTRADO = False
     cred2 = _CredFalso({'nemotron-3-ultra@svc-pc': 'SEGREDO_X'})

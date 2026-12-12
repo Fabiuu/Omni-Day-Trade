@@ -142,9 +142,13 @@ def _avisa_label_desconhecido(usuario):
 
 
 def _provedor_do_label(usuario):
-    """Provedor derivado do NOME do label (groq-1 -> groq)."""
+    """Provedor derivado do NOME do label (groq-1 -> groq). TOKEN
+    CURTO: corta no primeiro '-' ou ':' e limita o tamanho - NUNCA
+    vaza nome de conta por acidente (ordem expressa do dono)."""
     u = (usuario or '').strip().lower()
-    return u.split('-', 1)[0] if u else ''
+    for sep in ('-', ':'):
+        u = u.split(sep, 1)[0]
+    return u[:16]
 
 
 def _proxima_viva_no_servico(servico, cred):
