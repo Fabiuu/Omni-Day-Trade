@@ -260,11 +260,75 @@ def verifica_encerramento(proc, db, *, sessao_houve=True):
     return 'ok'
 
 
+_CHAVES_CATEGORIA = frozenset({
+    'decisao', 'motivo', 'encerramento'})
+_VALORES_CATEGORIA = frozenset({
+    'ensaio_spawn', 'virtual', 'concluida', 'abortar', 'ok',
+    'real_recusado', 'runner_commit_divergente', 'stop_port_ocupada',
+    'nao_virtual', 'nao_confirmado', 'ordem_em_prova',
+    'ensaio_spawn_min_invalido', 'janela_mercado_fechado',
+    'janela_utc_obrigatoria', 'janela_fora_da_grade_ou_dos_limites',
+    'sqlite_inconsistente', 'intent_nao_terminal', 'profit_ilegivel',
+    'resumo_invalido', 'amostra_invalida', 'checkpoint_invalido',
+    'checkpoint_nao_corresponde_ao_segmento',
+    'real_config_ativo_no_work_root', 'erro_io', 'erro_interno',
+    'intents_pendentes', 'filho_ativo', 'db_ausente',
+    'parte_A_falhou', 'parte_B_falhou'})
+
+
+def _valor_permitido(chave, valor):
+    """Allowlist EXATA por chave: categoria conhecida, inteiro, numero,
+    booleano ou hash. Qualquer outra chave/valor = linha descartada."""
+    if chave in _CHAVES_CATEGORIA:
+        return valor in _VALORES_CATEGORIA
+    if chave in ('resultado', 'ordens', 'propostas'):
+        return valor.isdigit()
+    if chave == 'duracao_real_s':
+        try:
+            return float(valor) >= 0
+        except ValueError:
+            return False
+    if chave == 'db_criado':
+        return valor in ('True', 'False')
+    if chave == 'prova_sem_ordens':
+        return valor == 'virtual'
+    if chave == 'partes':
+        return bool(valor) and all(p in ('A', 'B')
+                                   for p in valor.split(','))
+    if chave == 'resumo_sha256':
+        return (len(valor) == 64
+                and all(c in '0123456789abcdef' for c in valor))
+    return False
+
+
+def _linha_permitida(linha):
+    """True so se TODA a linha e chave=valor com chave/valor da allowlist
+    exata (espacos separam pares; nenhum texto livre)."""
+    if linha == '':
+        return True
+    for tok in linha.split(' '):
+        chave, sep, valor = tok.partition('=')
+        if not sep or not chave or not _valor_permitido(chave, valor):
+            return False
+    return True
+
+
+def _grava_log_categorias(path, texto):
+    """Log RESUMIDO do filho do dry: so linhas da allowlist exata;
+    qualquer outra vira '[linha-descartada]'. Nunca escreve texto livre,
+    valor de segredo ou caminho do filho."""
+    linhas = [(l if _linha_permitida(l) else '[linha-descartada]')
+              for l in texto.splitlines() if l]
+    Path(path).write_text(('\n'.join(linhas) + '\n') if linhas else '',
+                          encoding='utf-8')
+
+
 def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                  username, pin, llm_service, llm_username, stop_port,
                  python=sys.executable, agora=time.time,
                  dormir=time.sleep, popen=subprocess.Popen,
-                 mem_cpu=_mem_cpu):
+                 mem_cpu=_mem_cpu, minutos_parte=PARTE_MINUTOS,
+                 prova_sem_ordens=False, log_categorias=None):
     """Spawn CONCRETO de uma parte: ESPERA o inicio absoluto da janela
     (fim_epoch - 210 min), sobe a entrada DEMO-only como filho, amostra
     RAM/CPU pico a cada 30s e IMPOE o fim: filho vivo no limite e
@@ -273,11 +337,95 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
     estado = {'procs': []}
 
     def spawn(parte, fim_epoch):
-        inicio = fim_epoch - PARTE_MINUTOS * 60
+        inicio = fim_epoch - minutos_parte * 60
         espera = inicio - agora()
         if espera > 0:
             dormir(espera)
         met = {}
+        if prova_sem_ordens:
+            # Dry SEM ORDENS: um unico filho no modo prova (read-only,
+            # sem janela propria); a espera do inicio, a amostragem, o
+            # watchdog (com a MESMA sequencia terminate->wait->kill->wait
+            # no fim absoluto) e as pendencias sao os da longa.
+            cmd = [python, str(Path(runner_root) / 'scripts'
+                               / 'longa_demo_portatil.py'),
+                   '--runner-root', str(runner_root),
+                   '--runner-commit', commit,
+                   '--work-root', str(work_root),
+                   '--db-path', str(db_path),
+                   '--service', service, '--username', username,
+                   '--pin', pin,
+                   '--llm-service', llm_service,
+                   '--llm-username', llm_username,
+                   '--max-minutes', str(minutos_parte),
+                   '--stop-port', str(stop_port),
+                   '--prova-sem-ordens']
+            saida = {}
+            if log_categorias is not None:
+                saida = {'stdout': subprocess.PIPE,
+                         'stderr': subprocess.STDOUT, 'text': True}
+            try:
+                proc = popen(cmd, cwd=str(runner_root), **saida)
+            except OSError:
+                return 1, met
+            estado['procs'].append(proc)
+            cpu0 = parede0 = None
+            while proc.poll() is None:
+                if agora() >= fim_epoch:
+                    try:
+                        proc.terminate()
+                    except Exception:
+                        pass
+                    try:
+                        proc.wait(timeout=60)
+                    except Exception:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                        try:
+                            proc.wait(timeout=60)
+                        except Exception:
+                            pass
+                    return 1, met
+                try:
+                    ram, cpu = mem_cpu(proc.pid,
+                                       getattr(proc, '_handle', None))
+                except (OSError, ValueError):
+                    ram, cpu = None, None
+                if ram is not None:
+                    ant = met.get('ram_pico_mb')
+                    met['ram_pico_mb'] = round(
+                        ram if ant is None else max(ant, ram), 1)
+                marco = time.monotonic()
+                if cpu is not None:
+                    if cpu0 is not None and marco > parede0:
+                        uso = 100.0 * (cpu - cpu0) / (marco - parede0)
+                        ant = met.get('cpu_pico_pct')
+                        met['cpu_pico_pct'] = round(
+                            uso if ant is None else max(ant, uso), 1)
+                    cpu0, parede0 = cpu, marco
+                dormir(_AMOSTRA_S)
+            rc = proc.poll()
+            bruto = ''
+            if log_categorias is not None:
+                try:
+                    bruto = (proc.stdout.read()
+                             if proc.stdout is not None else '')
+                except Exception:
+                    bruto = ''
+                _grava_log_categorias(log_categorias, bruto)
+            if rc != 0:
+                return (rc if type(rc) is int else 1), met
+            if (log_categorias is not None
+                    and ('ordens=0' not in bruto
+                         or 'propostas=0' not in bruto)):
+                # rc 0 sem a linha positiva de zero ordens/propostas =
+                # prova INCOMPLETA, nunca sucesso.
+                return 1, met
+            if pendencias_intents(Path(db_path)) > 0:
+                return 1, met
+            return 0, met
         subeps = 0
         # Pendencias ANTES do primeiro filho da parte (resto de sessao
         # anterior nunca e carregado para dentro da janela).
@@ -453,6 +601,10 @@ def monta_parser():
     p.add_argument('--llm-service', default='')
     p.add_argument('--llm-username', default='')
     p.add_argument('--stop-port', type=int, required=True)
+    p.add_argument('--ensaio-spawn-min', type=int, default=None,
+                   help='dry de spawn SEM ORDENS (1..60 min): prova '
+                        'a maquina de spawn com o filho em '
+                        '--prova-sem-ordens; NAO e sessao longa')
     return p
 
 
@@ -496,6 +648,42 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
             print('decisao=abortar motivo=runner_commit_divergente',
                   file=sys.stderr)
             return 1
+        if args.ensaio_spawn_min is not None:
+            if not 1 <= args.ensaio_spawn_min <= 60:
+                print('decisao=abortar motivo=ensaio_spawn_min_invalido',
+                      file=sys.stderr)
+                return 1
+            if spawn is None:
+                spawn = spawn_padrao(
+                    runner_root=args.runner_root, commit=args.runner_commit,
+                    work_root=args.work_root, db_path=args.db_path,
+                    service=args.service, username=args.username,
+                    pin=args.pin, llm_service=args.llm_service,
+                    llm_username=args.llm_username,
+                    stop_port=args.stop_port,
+                    minutos_parte=args.ensaio_spawn_min,
+                    prova_sem_ordens=True,
+                    log_categorias=Path(args.work_root)
+                    / 'ensaio-spawn.log')
+            t0 = time.monotonic()
+            agora_fn = time.time if agora is None else (lambda: agora)
+            rc, met = spawn('DRY', agora_fn()
+                            + args.ensaio_spawn_min * 60)
+            # Evidencia HONESTA: duracao real medida, NUNCA rotulada como
+            # sessao de N min; zero ordens = capacidade read-only + DB
+            # NAO criado (provado), nao apenas "DB vazio".
+            db_criado = Path(args.db_path).exists()
+            enc = 'ok'
+            for proc in getattr(spawn, 'estado', {}).get('procs', [None]):
+                enc = verifica_encerramento(proc, Path(args.db_path),
+                                            sessao_houve=False)
+                if enc != 'ok':
+                    break
+            print('decisao=ensaio_spawn resultado=%d duracao_real_s=%.1f'
+                  ' db_criado=%s encerramento=%s'
+                  % (rc, time.monotonic() - t0, db_criado, enc))
+            return (0 if rc == 0 and not db_criado and enc == 'ok'
+                    else 1)
         if spawn is None:
             spawn = spawn_padrao(
                 runner_root=args.runner_root, commit=args.runner_commit,
