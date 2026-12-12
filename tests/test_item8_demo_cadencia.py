@@ -141,3 +141,46 @@ async def test_cadencia_le_relogio_do_cenario_e_nao_relogio_do_host(
     code, buys, _ = await base.fx._run_opcao_b(
         tmp_path, monkeypatch, capsys, feeds={})
     assert code == 0 and buys == []
+
+
+@pytest.mark.asyncio
+async def test_intent_fresco_com_clock_congelado_entre_validacao_e_envio(
+        tmp_path, monkeypatch, capsys):
+    import asyncio
+    from engine.application.forex_demo_dispatch_kernel import create_demo_dispatch_kernel
+    from test_forex_demo_dispatch_kernel import setup
+    from test_forex_decision_evidence import NOW
+    from test_forex_session_net_risk import risk
+
+    async def stub_run(*, now_ms, sleep, **kwargs):
+        con, ctx, binding, _, ws, boundary, args, _ = await setup(tmp_path)
+        try:
+            kernel = create_demo_dispatch_kernel(
+                enabled=True, conn=con, binding=binding, context=ctx,
+                risk=risk(), boundary=boundary, ws=ws,
+                evidence_provider=lambda agora: dict(args, now_ms=agora),
+                session_guard=lambda *_: True, utc_ms=now_ms, request_id=7)
+            assert now_ms() == NOW and kernel._guard() is True
+            # Poll solicita 3 s, mais que a idade maxima do intent.
+            # Ceder ao loop nao autoriza nenhum avanco do cenario.
+            poll = asyncio.create_task(sleep(3))
+            try:
+                for _ in range(4):
+                    await asyncio.sleep(0)
+                assert not poll.done() and now_ms() == NOW
+                resultado = await kernel.dispatch_once()
+                assert resultado['status'] == 'written_unknown_awaiting_receipt'
+                assert con.execute('SELECT state FROM order_intents').fetchone() == ('unknown',)
+                assert len(ws.transport.sent) == 1 and now_ms() == NOW
+            finally:
+                poll.cancel()
+                await asyncio.gather(poll, return_exceptions=True)
+        finally:
+            con.close()
+        print('{}')
+        return 0
+
+    monkeypatch.setattr(runner, 'run', stub_run)
+    code, buys, _ = await base.fx._run_opcao_b(
+        tmp_path, monkeypatch, capsys, feeds={}, clock_start=NOW / 1000)
+    assert code == 0 and not buys
