@@ -238,7 +238,8 @@ def _account_from_scope(scope):
             return head
     raise ValueError('invalid_scope')
 STAKE = 1
-MIN_PAYOUT_TOTAL = Decimal('1.75')
+# O runner mantem o default fixo, sem adotar override de ambiente.
+MIN_PAYOUT_TOTAL = Settings.model_fields['forex_min_payout_total'].default
 ENTRY_WINDOW_S = 60
 QUOTE_TIMEOUT_S = 15
 # v22x36zy (decisão registrada): teto do PREPARO de cache na borda (fetch +
@@ -13733,9 +13734,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                    else float(ratio))
                         try:
                             _exig6 = confianca_exigida(
-                                _ratio6, piso=float(
-                                    Settings.model_fields[
-                                        'forex_min_payout_total'].default))
+                                _ratio6, piso=float(MIN_PAYOUT_TOTAL))
                         except Exception as _exc6:
                             log_cycle(symbol=symbol, direction=direction,
                                       **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
