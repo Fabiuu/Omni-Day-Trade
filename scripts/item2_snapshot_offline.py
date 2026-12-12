@@ -1,0 +1,138 @@
+"""Empacota uma copia SQLite destacada do ensaio DEMO; nao coleta o journal.
+
+O SHA esperado vem da entrega aprovada da copia. Nao e atestado de origem
+ou de modo DEMO: o operador deve confirmar ambos antes de usar o par.
+"""
+from __future__ import annotations
+
+import argparse
+import gzip
+import hashlib
+import json
+import re
+import sqlite3
+import stat
+import sys
+import tempfile
+from contextlib import closing
+from datetime import datetime, timezone
+from pathlib import Path
+
+from engine.jobs.backup import MANIFEST_VERSION, MAX_VERIFY_BYTES, _VERIFIED
+from engine.ops.backup_durable import PairStateUnknown, publish_file_with_marker
+from engine.ops.linkguard import is_link
+
+NOME_COPIA = 'entrada-destacada.sqlite'
+_MAX_BLOCO = 1024**2
+
+
+def sha256(path):
+    with path.open('rb') as entrada:
+        return hashlib.file_digest(entrada, 'sha256').hexdigest()
+
+
+def _sem_redirecionamento(path):
+    if any(is_link(p) for p in (path, *path.parents)):
+        raise ValueError('caminho redirecionado nao permitido')
+
+
+def _entrada(staging):
+    _sem_redirecionamento(staging)
+    db = staging / NOME_COPIA
+    _sem_redirecionamento(db)
+    if not db.is_file() or db.stat().st_nlink != 1:
+        raise ValueError('copia destacada ausente ou nao exclusiva')
+    if any(db.with_name(db.name + suf).exists() or is_link(db.with_name(db.name + suf))
+           for suf in ('-wal', '-shm', '-journal')):
+        raise ValueError('copia acompanhada de sidecar; nao foi empacotada')
+    if not 0 < db.stat().st_size <= MAX_VERIFY_BYTES:
+        raise ValueError('tamanho invalido da copia')
+    return db
+
+
+def _copia_verificada(origem, destino, esperado):
+    h = hashlib.sha256()
+    with origem.open('rb') as ent, destino.open('xb') as sai:
+        total = 0
+        while bloco := ent.read(_MAX_BLOCO):
+            total += len(bloco)
+            if total > MAX_VERIFY_BYTES:
+                raise ValueError('tamanho invalido da copia')
+            h.update(bloco)
+            sai.write(bloco)
+    if h.hexdigest() != esperado:
+        raise ValueError('SHA256 da copia destacada diverge')
+    return total
+
+
+def _valida_sqlite(privado):
+    try:
+        with closing(sqlite3.connect(privado.as_uri() + '?mode=ro&immutable=1', uri=True)) as conn:
+            if conn.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+                raise ValueError('SQLite invalido ou corrompido')
+            disponiveis = {nome for (nome,) in conn.execute(
+                "SELECT name FROM sqlite_schema WHERE type='table'")}
+            if not {'journal', 'orders', 'signals', 'decisions'} <= disponiveis:
+                raise ValueError('SQLite sem tabelas do medidor')
+    except sqlite3.Error:
+        raise ValueError('SQLite invalido ou corrompido') from None
+
+
+def gera(staging, saida, sha256_esperado):
+    """Usa staging reservado, e cria um diretorio de saida novo sem reaproveitar par."""
+    if not isinstance(sha256_esperado, str) or not re.fullmatch(r'[0-9a-f]{64}', sha256_esperado):
+        raise ValueError('SHA256 esperado invalido')
+    staging, saida = Path(staging).absolute(), Path(saida).absolute()
+    _sem_redirecionamento(saida)
+    if saida.exists():
+        raise FileExistsError('diretorio de saida ja existe')
+    db = _entrada(staging)
+    with tempfile.TemporaryDirectory(prefix='item2-', dir=saida.parent) as privado:
+        pasta = Path(privado)
+        copia = pasta / 'validar.sqlite'
+        tamanho = _copia_verificada(db, copia, sha256_esperado)
+        _valida_sqlite(copia)
+        compactado = pasta / 'snapshot.part'
+        with copia.open('rb') as ent, compactado.open('xb') as bruto:
+            with gzip.GzipFile(filename='', fileobj=bruto, mode='wb', mtime=0) as gz:
+                while bloco := ent.read(_MAX_BLOCO):
+                    gz.write(bloco)
+        with gzip.open(compactado, 'rb') as gz:
+            if hashlib.file_digest(gz, 'sha256').hexdigest() != sha256_esperado:
+                raise ValueError('SHA256 da expansao de verificacao diverge')
+        if _entrada(staging) != db or sha256(db) != sha256_esperado:
+            raise ValueError('SHA256 da origem mudou; nada publicado')
+        stamp = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S_%f')
+        saida.mkdir(mode=stat.S_IRWXU)
+        par = saida / f'backup_{stamp}.db.gz'
+        meta = {'version': MANIFEST_VERSION, 'file': par.name, 'format': 'db',
+                'bytes': compactado.stat().st_size, 'raw_bytes': tamanho,
+                'sha256': sha256(compactado), 'created_utc': stamp,
+                'verified': _VERIFIED['db']}
+        if not publish_file_with_marker(compactado, par, par.with_name(par.name + '.manifest.json'),
+                                        json.dumps(meta, sort_keys=True).encode()):
+            raise FileExistsError('par de saida ja existe')
+        return par
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--staging', required=True, type=Path)
+    p.add_argument('--saida', required=True, type=Path)
+    p.add_argument('--sha256-copia', required=True)
+    args = p.parse_args(argv)
+    try:
+        par = gera(args.staging, args.saida, args.sha256_copia)
+    except PairStateUnknown:
+        print('Publicacao incerta: nao consuma o par nem repita automaticamente.', file=sys.stderr)
+        return 1
+    except (ValueError, OSError):
+        print('Snapshot nao publicado com sucesso. Confira copia, SHA e destino; nao consuma par incompleto.',
+              file=sys.stderr)
+        return 1
+    print(f'Par local publicado: {par.name} e manifesto. Confirme o vinculo ao ensaio antes do export.')
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

@@ -28,3 +28,16 @@ Confira que a saída contém somente resumo e quatro recortes: par, hora UTC, di
 Antes de entregar, recalcule SHA-256 do backup original e da cópia SQLite e compare cada qual com seu valor de antes do export. Mtime não substitui SHA-256. Se algum mudou, pare e não entregue. Grave um `manifesto-export.json` separado (sem alterar o manifesto do motor): hash do snapshot original, hash da cópia SQLite, total de operações e contagens de cada recorte. Registre separadamente o vínculo entre ensaio e backup publicado. Entregue apenas o relatório agregado e o manifesto de export; não divulgue a cópia ou o backup. Retenha ou limpe temporários apenas de acordo com a autorização dada para aquele ensaio.
 
 `tests/test_item2_medicao_export.py` testa o protocolo com backup e manifesto sintéticos, verifica as duas conexões somente leitura, compara os SHA-256 da origem antes/depois e valida as contagens. Também verifica que a falta de um membro do par, hash divergente e snapshot sem operações bloqueiam a publicação da taxa.
+
+
+## Gerador opcional, offline, a partir de cópia já destacada
+
+A longa permanece como está. Checkpoint, resumo de execução e sucesso do empacotador não comprovam aquisição, fechamento, completude ou isolamento DEMO da origem. Sem uma entrega autorizada de cópia destacada e vinculada ao mesmo ensaio, o item 2 fica pendente. Não obtenha a cópia por este roteiro, não renomeie o journal original para tentar fazê-lo passar e não use um banco com sidecars ou vinculado ao ambiente ativo.
+
+Quando houver uma entrega aprovada, registre separadamente o vínculo com o ensaio, a prova DEMO, o fechamento e o SHA-256 da cópia antes de colocá-la numa pasta de staging exclusiva de entrada como `entrada-destacada.sqlite`. Não use hardlink, symlink ou junction. Em uma árvore verificada que contenha o gerador, invoque com o runtime portátil em pasta única e com destino novo dentro da pasta autorizada:
+
+```text
+.\runtime-win\python\python.exe -X utf8 -m scripts.item2_snapshot_offline --staging .\item2\entrada --saida .\item2\par-gerado --sha256-copia <SHA256-DA-ENTREGA-APROVADA>
+```
+
+A verificação de integridade abre apenas um temporário privado SQLite com `mode=ro&immutable=1`. A cópia entregue é somente lida e tem o SHA-256 conferido antes e depois; o gzip é verificado por expansão. O manifesto é publicado por último. Não consuma arquivo único, par divergente ou qualquer saída após falha/estado incerto. Não repita por cima, apague ou recupere artefatos por conta própria. O manifesto do par descreve integridade, não substitui o vínculo operacional com o ensaio. Depois de validar o par e a proveniência, execute o export descrito acima. Não divulgue o backup nem a cópia SQLite.

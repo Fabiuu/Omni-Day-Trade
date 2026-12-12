@@ -92,7 +92,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/execution/open_prepare.py | 109 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 1 | 1 |
 | engine/execution/order_reconcile.py | 223 | incompleto | so testes importam | 0 | 1 | 1 |
 | engine/execution/startup_read.py | 342 | faltando ligacao | so testes importam | 0 | 1 | 1 |
-| engine/jobs/backup.py | 403 | incompleto | so outros sem-import importam: engine/jobs/forex_demo_host.py | 1 | 6 | 5 |
+| engine/jobs/backup.py | 403 | ativo via script | importado por scripts/item2_snapshot_offline.py | 2 | 6 | 5 |
 | engine/jobs/ecosystem_health.py | 53 | ativo via script | importado por scripts/ecosystem_health.py | 1 | 1 | 1 |
 | engine/jobs/fixture_execution_report.py | 32 | ferramenta | nome de ferramenta/fixture | 0 | 1 | 0 |
 | engine/jobs/forex_context_demo.py | 49 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 11 | 2 |
@@ -112,7 +112,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/launcher/win_tray.py | 144 | faltando ligacao | so outros sem-import importam: engine/launcher/__main__.py | 1 | 1 | 1 |
 | engine/ops/backup.py | 372 | ativo via script | importado por scripts/backup_restaura_ultimo.py, scripts/backup_teste_restauracao.py | 8 | 13 | 6 |
 | engine/ops/backup_drive.py | 124 | faltando ligacao | so outros sem-import importam: engine/ops/backup.py | 1 | 3 | 1 |
-| engine/ops/backup_durable.py | 397 | ativo via script | importado por scripts/run_backup_daily.py | 5 | 5 | 0 |
+| engine/ops/backup_durable.py | 397 | ativo via script | importado por scripts/item2_snapshot_offline.py, scripts/run_backup_daily.py | 6 | 6 | 0 |
 | engine/ops/backup_espaco.py | 85 | ativo via script | importado por scripts/run_backup_daily.py | 1 | 2 | 1 |
 | engine/ops/backup_fontes.py | 203 | ativo via script | importado por scripts/run_backup.py | 1 | 4 | 1 |
 | engine/ops/backup_retention.py | 223 | ativo via script | importado por scripts/run_backup_daily.py | 3 | 6 | 1 |
@@ -165,10 +165,10 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Contagem por classe mecanica
 
-- ativo via script: 34
+- ativo via script: 35
 - faltando ligacao: 79
 - ferramenta: 18
-- incompleto: 14
+- incompleto: 13
 
 ## Modulos alcancaveis (resumo)
 
