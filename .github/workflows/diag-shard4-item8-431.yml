@@ -52,12 +52,18 @@ jobs:
           (d/'evidence/context.json').write_text(json.dumps({'source_sha':'26d23f1e8eff9ebbc85594e088972309864952c2','python_hash_seed':os.environ['PYTHONHASHSEED'],'pytest_randomly':'off via pytest.ini','xdist':'auto/load','shard':4,'files':291,'file_list_sha256':digest,'is_acceptance':False}, indent=2))
           PY
           cat > "$DIAG/private/diag_trace.py" <<'PY'
-          import json, os, re, time
+          import json, os, re, tempfile, time
           from pathlib import Path
           import pytest
 
           d = Path(os.environ['DIAG'])
           worker = os.getenv('PYTEST_XDIST_WORKER', '')
+          work_tmp = Path(tempfile.mkdtemp(prefix=worker+'-', dir=d/'private')) if re.fullmatch(r'gw\d+',worker) else None
+          def append_event(path, obj):
+              with path.open('a', encoding='utf-8') as f:
+                  f.write(json.dumps(obj) + '\n')
+                  f.flush()
+                  os.fsync(f.fileno())
           target = 'tests/test_item8_demo_cadencia.py::test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte[dois-elegiveis]'
           def emit(kind, nodeid, **details):
               if not re.fullmatch(r'gw\d+', worker):
@@ -68,8 +74,7 @@ jobs:
               if sep and not re.fullmatch(r'[A-Za-z0-9_.-]{1,72}\]',arg):
                   import hashlib
                   arg = 'sha256:' + hashlib.sha256(arg.encode()).hexdigest() + ']'
-              with (d/'evidence'/f'{worker}.jsonl').open('a',encoding='utf-8') as f:
-                  print(json.dumps({'kind':kind,'nodeid':head+sep+arg,'worker':worker,'monotonic_ns':time.monotonic_ns(),**details}),file=f)
+              append_event(work_tmp/f'{worker}.jsonl', {'kind':kind,'nodeid':head+sep+arg,'worker':worker,'monotonic_ns':time.monotonic_ns(),**details})
           def pytest_runtest_logstart(nodeid, location):
               emit('start',nodeid)
           @pytest.hookimpl(hookwrapper=True)
@@ -87,9 +92,26 @@ jobs:
                   text = str(explanation[0]) if explanation else ''
                   count = re.search(r'assert (\d{1,4}) == (\d{1,4})',text)
                   safe = {'worker':worker,'nodeid':target,'phase':report.when,'type':call.excinfo.type.__name__,'traceback':frames,'assert_counts':list(count.groups()) if count else None}
-                  (d/'evidence'/f'{worker}-target-traceback.json').write_text(json.dumps(safe,indent=2))
+                  append_event(work_tmp/f'{worker}-target-traceback.json', safe)
           PY
           export PYTHONPATH="$DIAG/private"
+          regression='tests/test_forex_cure_wiring.py::test_timeout_do_aclose_log_ignora_falha_de_print'
+          if python -m pytest -p diag_trace -o addopts= -n 1 --dist=load -q "$regression" > "$DIAG/private/regression.log" 2>&1; then
+            python - <<'PY'
+          import json, os, shutil
+          from pathlib import Path
+          d = Path(os.environ['DIAG'])
+          (path,) = (d/'private').glob('gw*/gw*.jsonl')
+          start, result = [json.loads(line) for line in path.read_text().splitlines()]
+          assert start['kind']=='start' and result['kind']=='result' and result['outcome']=='passed'
+          assert start['nodeid']==result['nodeid'] and start['nodeid'].endswith('::test_timeout_do_aclose_log_ignora_falha_de_print')
+          shutil.copyfile(path, d/'evidence/collector-regression.jsonl')
+          shutil.rmtree(path.parent)
+          PY
+          else
+            echo 'Collector regression failed; shard not started.'
+            exit 1
+          fi
           mapfile -t files < "$DIAG/private/files"
           set +e
           python -m pytest -p diag_trace -v --tb=long "${files[@]}" > "$DIAG/private/raw.log" 2>&1
