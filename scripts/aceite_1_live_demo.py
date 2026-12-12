@@ -238,8 +238,40 @@ def _account_from_scope(scope):
             return head
     raise ValueError('invalid_scope')
 STAKE = 1
-# O runner mantem o default fixo, sem adotar override de ambiente.
-MIN_PAYOUT_TOTAL = Settings.model_fields['forex_min_payout_total'].default
+
+
+def _resolve_min_payout_total(env=None, log=None):
+    """Piso de payout do runner = override FOREX_MIN_PAYOUT_TOTAL (a
+    MESMA fonte que Settings/orquestrador), com a MESMA faixa validada
+    do campo (1..100, decimal finito, nunca booleano). Vazio, invalido
+    ou fora de faixa = default com log SO da categoria (nunca o valor).
+    Kill flag ODT_FLAG_ITEM6_PISO_ENV=0 = default fixo, silencioso.
+    """
+    from decimal import InvalidOperation as _Inv
+    default = Settings.model_fields['forex_min_payout_total'].default
+    env = os.environ if env is None else env
+    if env.get('ODT_FLAG_ITEM6_PISO_ENV', '1') != '1':
+        return default
+    bruto = env.get('FOREX_MIN_PAYOUT_TOTAL')
+    if bruto is None:
+        return default
+    if not bruto.strip():
+        (log or (lambda c: None))('piso_payout_env_invalido')
+        return default
+    try:
+        d = Decimal(bruto.strip())
+    except (_Inv, ValueError, TypeError):
+        (log or (lambda c: None))('piso_payout_env_invalido')
+        return default
+    if not d.is_finite() or d < 1 or d > 100:
+        (log or (lambda c: None))('piso_payout_env_invalido')
+        return default
+    return d
+
+
+# Follow-up do item 6: o runner ADOTA o override de ambiente (como
+# Settings e orquestrador); antes mantinha o default fixo.
+MIN_PAYOUT_TOTAL = _resolve_min_payout_total()
 ENTRY_WINDOW_S = 60
 QUOTE_TIMEOUT_S = 15
 # v22x36zy (decisão registrada): teto do PREPARO de cache na borda (fetch +
