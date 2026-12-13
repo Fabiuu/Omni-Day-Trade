@@ -27,6 +27,13 @@ jobs:
             requirements.txt
             requirements-dev.txt
             .github/workflows/item13-isolamento-windows.yml
+      - name: Regressao antivazamento da projecao publica (log publico, sempre executada)
+        shell: pwsh
+        run: |
+          python -m pip install pytest==9.2.0 pytest-asyncio==1.4.1.post1 pytest-timeout==2.4.0 websockets==17.4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q -p no:cacheprovider "tests/test_item13_identidade_fixture.py::test_ps1_projecao_antivazamento_executada_no_pwsh" --junitxml="$env:RUNNER_TEMP/item13-antivazamento-junit.xml"
+
       - name: Prova controles sinteticos da identidade local
         shell: pwsh
         run: |
@@ -45,27 +52,40 @@ jobs:
           python -m pip install pytest==9.2.0 pytest-asyncio==1.4.1.post1 pytest-timeout==2.4.0 websockets==17.4
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -m pytest -q -p no:cacheprovider tests/test_sonda_item13_metadados.py --junitxml="$env:RUNNER_TEMP/item13-formato-junit.xml"
-      - name: Remove identificador bruto do JUnit de formato
+      - name: Remove identificador bruto dos JUnits para staging
         if: always()
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $path = Join-Path $env:RUNNER_TEMP 'item13-formato-junit.xml'
-          if (Test-Path -LiteralPath $path) {
-              try {
-                  [xml]$junit = Get-Content -LiteralPath $path -Raw
-                  foreach ($node in $junit.SelectNodes('//*[@hostname]')) { $node.RemoveAttribute('hostname') }
-                  $junit.Save($path)
-              } catch {
-                  Remove-Item -LiteralPath $path -Force
-                  throw
+          $falhasScrub = 0
+          foreach ($par in @(@('item13-formato-junit.xml', 'item13-formato-junit.sanitizado.xml'),
+                             @('item13-antivazamento-junit.xml', 'item13-antivazamento-junit.sanitizado.xml'))) {
+              # Staging com nome DISTINTO: o upload (inclusive always()) lista
+              # SO os sanitizados; o bruto nunca entra, mesmo se a remocao for
+              # negada. Cada par e independente: uma falha nao afeta o outro.
+              $bruto = Join-Path $env:RUNNER_TEMP $par[0]
+              $staged = Join-Path $env:RUNNER_TEMP $par[1]
+              if (Test-Path -LiteralPath $bruto) {
+                  try {
+                      [xml]$junit = Get-Content -LiteralPath $bruto -Raw
+                      foreach ($node in $junit.SelectNodes('//*[@hostname]')) { $node.RemoveAttribute('hostname') }
+                      $junit.Save($staged)
+                  } catch {
+                      $falhasScrub++
+                  }
+                  try { Remove-Item -LiteralPath $bruto -Force -ErrorAction Stop }
+                  catch { $falhasScrub++ }
               }
           }
+          if ($falhasScrub) { throw "Scrub falhou em $falhasScrub tratamento(s); bruto removido ou fora do upload." }
+
       - name: Valida evidencias proprias do preflight
+        if: always()
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $r = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-preflight-identidade.json') -Raw | ConvertFrom-Json
+          if ($r.veredito -cne 'ok') { throw 'Preflight sem veredito ok (falha ou inconclusivo); ver evidencia parcial no artefato.' }
           if ($r.schema -cne 'item13-windows-identity-preflight-v1' -or $r.os_family -cne 'Windows' -or
               $r.network_scope -cne 'synthetic-same-runner-ipv4-tcp-only' -or
               $r.read_scope -cne 'synthetic-ntfs-sentinels-only' -or
@@ -90,7 +110,11 @@ jobs:
                              'aggregator_inside_ok', 'aggregator_outside_denied', 'output_writable')) {
             if ($c.$key -isnot [bool] -or !$c.$key) { throw "Controle de fixture ausente ou falhou: $key." }
           }
-          [xml]$junit = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-formato-junit.xml') -Raw
+          [xml]$etapas = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-preflight-etapas.xml') -Raw
+          $suiteEtapas = $etapas.testsuite
+          if (!$suiteEtapas -or [int]$suiteEtapas.tests -le 0 -or [int]$suiteEtapas.failures -ne 0 -or
+              [int]$suiteEtapas.errors -ne 0 -or [int]$suiteEtapas.skipped -ne 0) { throw 'JUnit das etapas do preflight ausente ou nao verde.' }
+          [xml]$junit = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-formato-junit.sanitizado.xml') -Raw
           $suite = $junit.testsuites.testsuite
           if (!$suite -or [int]$suite.tests -le 0 -or [int]$suite.failures -ne 0 -or
               [int]$suite.errors -ne 0 -or [int]$suite.skipped -ne 0) { throw 'JUnit do formato ausente ou nao verde.' }
@@ -100,6 +124,8 @@ jobs:
           name: item13-windows-preflight-identidade-sintetica
           path: |
             ${{ runner.temp }}/item13-preflight-identidade.json
-            ${{ runner.temp }}/item13-formato-junit.xml
+            ${{ runner.temp }}/item13-preflight-etapas.xml
+            ${{ runner.temp }}/item13-formato-junit.sanitizado.xml
+            ${{ runner.temp }}/item13-antivazamento-junit.sanitizado.xml
           if-no-files-found: warn
           retention-days: 7

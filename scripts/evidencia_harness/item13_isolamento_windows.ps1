@@ -69,6 +69,28 @@ $pw = [Security.SecureString]::new()
 foreach ($ch in ('Aa1!' + [Guid]::NewGuid().ToString('N')).ToCharArray()) { $pw.AppendChar($ch) }
 $pw.MakeReadOnly()
 $listener = $null
+$TETO_FILHO_MS = 20000  # teto total por filho (espera + dreno + diagnostico); nunca subir
+$script:etapas = [ordered]@{}
+$script:veredito = $null
+$script:falha = $null
+
+# Captura de saida em .NET puro: handlers de evento NAO podem ser scriptblock
+# (thread sem runspace derruba o processo); a fila e os EOFs vivem aqui.
+Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Concurrent;
+using System.Diagnostics;
+public sealed class Item13Captura {
+    public readonly ConcurrentQueue<string> Out = new ConcurrentQueue<string>();
+    public readonly ConcurrentQueue<string> Err = new ConcurrentQueue<string>();
+    public volatile bool OutEof;
+    public volatile bool ErrEof;
+    public void Liga(Process p) {
+        p.OutputDataReceived += (s, e) => { if (e.Data == null) OutEof = true; else if (Out.Count < 200) Out.Enqueue(e.Data); };
+        p.ErrorDataReceived += (s, e) => { if (e.Data == null) ErrEof = true; else if (Err.Count < 200) Err.Enqueue(e.Data); };
+    }
+}
+'@
 
 function Protect-Directory($Path, $UserRights, $AccessType) {
     $acl = [Security.AccessControl.DirectorySecurity]::new()
@@ -82,11 +104,208 @@ function Protect-Directory($Path, $UserRights, $AccessType) {
     Set-Acl -LiteralPath $Path -AclObject $acl
 }
 
+function Registra-Etapa([string]$Stage, [string]$Estado) {
+    $script:etapas[$Stage] = $Estado
+}
+
+function ConvertTo-LinhaPublica([string]$Texto) {
+    # Projecao de campos/valores fixos: NUNCA devolve a linha de entrada. So
+    # sai o marcador fixo ou 'sonda matches_sid=<bool> tcp=<estado>' montado de
+    # valores da allowlist; qualquer chave/valor inesperado vira alias.
+    $t = $Texto.Trim()
+    if ($t -ceq 'ITEM13_IDENTITY_MISMATCH') { return 'ITEM13_IDENTITY_MISMATCH' }
+    if ($t.Length -gt 4096) { return '[linha-fora-da-allowlist]' }
+    $conhecidas = @('matches_sid', 'tcp', 'env_allowlist', 'fixture_read',
+                    'fixture_write_denied', 'outside_read_denied',
+                    'aggregator_inside_ok', 'aggregator_outside_denied', 'output_writable')
+    $formato = '^\{("[a-z_]+":\s*(true|false|"[a-z]+"|\d+)(,\s*)?)+\}$'
+    $m = [regex]::Match($t, '^\{"matches_sid":\s*(true|false),\s*"tcp":\s*"(allowed|denied|inconclusive)"')
+    if ($m.Success -and $t -match $formato) {
+        $ok = $true
+        foreach ($par in [regex]::Matches($t, '"([a-z_]+)":')) {
+            if ($conhecidas -notcontains $par.Groups[1].Value) { $ok = $false; break }
+        }
+        if ($ok) { return ('sonda matches_sid=' + $m.Groups[1].Value + ' tcp=' + $m.Groups[2].Value) }
+    }
+    return '[linha-fora-da-allowlist]'
+}
+
+function Get-DiagnosticoFilho($Proc, $Out, $Err, [string]$Arvore) {
+    # Aliases fixos, contagens, PID e arvore; linhas so via allowlist estrita.
+    $fmt = {
+        param($fila)
+        $linhas = @($fila | Select-Object -Last 3)
+        if (!$linhas.Count) { return 'vazio' }
+        return (($linhas | ForEach-Object { ConvertTo-LinhaPublica $_ }) -join ' | ')
+    }
+    return ("pid=$($Proc.Id) arvore=$Arvore stdout-linhas=$($Out.Count) stderr-linhas=$($Err.Count)" +
+            " stdout-parcial='" + (& $fmt $Out) + "' stderr-parcial='" + (& $fmt $Err) + "'")
+}
+
+function Invoke-Filho([Diagnostics.ProcessStartInfo]$StartInfo, [string]$Stage, [string]$ImageAlias, [string]$IdentityAlias, [string]$ExpectedAlias) {
+    # Deadline ABSOLUTO de $TETO_FILHO_MS desde o spawn: setup, espera, dreno e
+    # Kill dentro da mesma janela; NENHUM Write-Host no caminho de vida do
+    # filho (logging so depois do Kill). Prazo esgotado = inconclusivo mesmo
+    # com exit 0 e EOF pronto. O mapa de processos registra SEMPRE
+    # omitida_por_teto: coleta pos-Kill limitada nao existe em PowerShell sem
+    # furar o teto (Start-ThreadJob e sincrono no caller) e no timeout cheio a
+    # sobra e ~0 — desfecho pre-aprovado pelo dono. A arvore so seria util com
+    # orcamento real fora do caminho de timeout (depuracao manual no runner);
+    # na automacao fica documentada como limitacao.
+    Registra-Etapa $Stage 'executando'
+    Write-Host "Preflight etapa=$Stage imagem=$ImageAlias identidade=$IdentityAlias esperada=$ExpectedAlias estado=lancando"
+    try { $proc = [Diagnostics.Process]::Start($StartInfo) }
+    catch {
+        $cause = $_.Exception.GetBaseException()
+        $code = if ($cause -is [ComponentModel.Win32Exception]) { $cause.NativeErrorCode } else { 'indisponivel' }
+        Registra-Etapa $Stage 'falha'
+        throw "Preflight etapa=$Stage estado=lancamento-falhou codigo-nativo=$code."
+    }
+    if ($null -eq $proc) { Registra-Etapa $Stage 'falha'; throw "Preflight etapa=$Stage estado=processo-ausente." }
+    $relogio = [Diagnostics.Stopwatch]::StartNew()  # deadline absoluto comeca no spawn
+    $matarPendente = $true
+    try {
+        $proc.StandardInput.Close()  # stdin fechado na hora: nenhum filho espera entrada
+        $captura = [Item13Captura]::new()
+        $captura.Liga($proc)
+        $proc.BeginOutputReadLine()
+        $proc.BeginErrorReadLine()
+        $restante = [Math]::Max(0, $TETO_FILHO_MS - $relogio.ElapsedMilliseconds)
+        if (!$proc.WaitForExit([int]$restante)) {
+            try { $proc.Kill($true); $matarPendente = $false } catch { Write-Host "Preflight etapa=$Stage estado=kill-falhou" }
+            $diag = Get-DiagnosticoFilho $proc $captura.Out $captura.Err 'omitida_por_teto'
+            Write-Host "Preflight etapa=$Stage estado=timeout-inconclusivo $diag"
+            Registra-Etapa $Stage 'inconclusivo'
+            $script:veredito = 'inconclusivo'
+            throw "INCONCLUSIVO etapa=$Stage filho=$ImageAlias-$IdentityAlias motivo=timeout-${TETO_FILHO_MS}ms."
+        }
+        if ($relogio.ElapsedMilliseconds -gt $TETO_FILHO_MS) {
+            # Prazo esgotado mesmo com saida propria e exit 0: NUNCA verde.
+            try { $proc.Kill($true) } catch {}
+            $diag = Get-DiagnosticoFilho $proc $captura.Out $captura.Err 'omitida_por_teto'
+            Write-Host "Preflight etapa=$Stage estado=prazo-esgotado-apos-saida $diag"
+            Registra-Etapa $Stage 'inconclusivo'
+            $script:veredito = 'inconclusivo'
+            throw "INCONCLUSIVO etapa=$Stage filho=$ImageAlias-$IdentityAlias motivo=prazo-esgotado-apos-saida."
+        }
+        $matarPendente = $false
+        # Dreno limitado: espera o EOF dos dois streams so com o prazo residual.
+        while ((!$captura.OutEof -or !$captura.ErrEof) -and
+               ($restante = $TETO_FILHO_MS - $relogio.ElapsedMilliseconds) -gt 0) {
+            Start-Sleep -Milliseconds ([Math]::Min(25, [int]$restante))
+        }
+        if (!$captura.OutEof -or !$captura.ErrEof) {
+            try { $proc.Kill($true) } catch { Write-Host "Preflight etapa=$Stage estado=kill-falhou" }
+            $diag = Get-DiagnosticoFilho $proc $captura.Out $captura.Err 'omitida_por_teto'
+            Write-Host "Preflight etapa=$Stage estado=dreno-inconclusivo $diag descendentes=nao-comprovados"
+            Registra-Etapa $Stage 'inconclusivo'
+            $script:veredito = 'inconclusivo'
+            throw "INCONCLUSIVO etapa=$Stage filho=$ImageAlias-$IdentityAlias motivo=eof-retido-apos-saida."
+        }
+        if ($relogio.ElapsedMilliseconds -ge $TETO_FILHO_MS) {
+            # Aceitacao final: prazo no limite ou esgotado NUNCA e verde, mesmo
+            # com exit 0 e EOFs prontos.
+            try { $proc.Kill($true) } catch {}
+            $diag = Get-DiagnosticoFilho $proc $captura.Out $captura.Err 'omitida_por_teto'
+            Write-Host "Preflight etapa=$Stage estado=prazo-esgotado-apos-dreno $diag"
+            Registra-Etapa $Stage 'inconclusivo'
+            $script:veredito = 'inconclusivo'
+            throw "INCONCLUSIVO etapa=$Stage filho=$ImageAlias-$IdentityAlias motivo=prazo-esgotado-apos-dreno."
+        }
+        Write-Host "Preflight etapa=$Stage estado=processo-concluiu"
+        return @{ExitCode = $proc.ExitCode; Out = @($captura.Out); Err = @($captura.Err)}
+    } finally {
+        if ($matarPendente) {
+            try { if (!$proc.HasExited) { $proc.Kill($true) } } catch {}
+        }
+        $proc.Dispose()
+    }
+}
+
+function Invoke-FilhoDireto([string[]]$Items, [string]$Stage, [string]$MensagemFalha) {
+    # Filho direto (fixture/agregador) sob o MESMO teto dos probes: timeout
+    # nomeia o filho e sai inconclusivo; saida != 0 e falha clara.
+    $start = [Diagnostics.ProcessStartInfo]::new($pythonExe)
+    $start.UseShellExecute = $false
+    $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
+    $start.RedirectStandardOutput = $true
+    $start.RedirectStandardError = $true
+    $start.WorkingDirectory = $instance
+    foreach ($arg in $Items) { $start.ArgumentList.Add($arg) }
+    $r = Invoke-Filho $start $Stage 'python' 'referencia' 'referencia'
+    if ($r.ExitCode -ne 0) {
+        Registra-Etapa $Stage 'falha'
+        throw $MensagemFalha
+    }
+    Registra-Etapa $Stage 'ok'
+}
+
+function Write-Evidencia([bool]$LimpezaOk, $Sucesso) {
+    # SEMPRE grava evidencia: veredito ternario ok|falha|inconclusivo em JSON e
+    # JUnit das etapas (falha = failure; inconclusivo = skipped, nunca verde).
+    $vereditoFinal = if ($script:veredito) { $script:veredito } else { 'falha' }
+    $doc = [ordered]@{
+        schema = 'item13-windows-identity-preflight-v1'
+        os_family = 'Windows'
+        veredito = $vereditoFinal
+        etapas = $script:etapas
+        cleanup_verified = $LimpezaOk
+        egress_externo_comprovado = $false
+        bloqueio_leitura_host_inteiro_comprovado = $false
+        equivalencia_bubblewrap = $false
+        prova_item13 = $false
+    }
+    if ($Sucesso) { foreach ($chave in $Sucesso.Keys) { $doc[$chave] = $Sucesso[$chave] } }
+    ($doc | ConvertTo-Json -Depth 4 -Compress) | Set-Content -LiteralPath $Resultado -Encoding utf8NoBOM
+    $xml = [xml]::new()
+    $null = $xml.AppendChild($xml.CreateXmlDeclaration('1.0', 'utf-8', $null))
+    $suite = $xml.AppendChild($xml.CreateElement('testsuite'))
+    $suite.SetAttribute('name', 'item13-preflight-etapas')
+    $falhas = 0; $pulados = 0; $total = 0
+    foreach ($nome in @($script:etapas.Keys)) {
+        $caso = $suite.AppendChild($xml.CreateElement('testcase'))
+        $caso.SetAttribute('classname', 'item13-preflight')
+        $caso.SetAttribute('name', "etapa-$nome")
+        $estado = $script:etapas[$nome]
+        if ($estado -ceq 'falha') {
+            $no = $caso.AppendChild($xml.CreateElement('failure'))
+            $no.SetAttribute('message', "etapa ${nome}: falha")
+            $falhas++
+        } elseif ($estado -cne 'ok') {
+            $no = $caso.AppendChild($xml.CreateElement('skipped'))
+            $no.SetAttribute('message', "etapa ${nome}: $estado")
+            $pulados++
+        }
+        $total++
+    }
+    $geral = $suite.AppendChild($xml.CreateElement('testcase'))
+    $geral.SetAttribute('classname', 'item13-preflight')
+    $geral.SetAttribute('name', 'preflight-veredito')
+    if ($vereditoFinal -ceq 'falha') {
+        $no = $geral.AppendChild($xml.CreateElement('failure'))
+        $no.SetAttribute('message', 'veredito: falha')
+        $falhas++
+    } elseif ($vereditoFinal -cne 'ok') {
+        $no = $geral.AppendChild($xml.CreateElement('skipped'))
+        $no.SetAttribute('message', "veredito: $vereditoFinal")
+        $pulados++
+    }
+    $total++
+    $suite.SetAttribute('tests', "$total")
+    $suite.SetAttribute('failures', "$falhas")
+    $suite.SetAttribute('errors', '0')
+    $suite.SetAttribute('skipped', "$pulados")
+    $junitPath = Join-Path (Split-Path -Parent $Resultado) 'item13-preflight-etapas.xml'
+    $xml.Save($junitPath)
+}
+
 function Invoke-Probe([string]$Exe, [string[]]$Items, [string]$Stage, [switch]$AsController, [switch]$ExpectIdentityMismatch) {
     if ($AsController -and $ExpectIdentityMismatch) { throw 'Controle negativo exige a identidade descartavel.' }
     $start = [Diagnostics.ProcessStartInfo]::new($Exe)
     $start.UseShellExecute = $false
     $start.CreateNoWindow = $true
+    $start.RedirectStandardInput = $true
     $start.RedirectStandardOutput = $true
     $start.RedirectStandardError = $true
     $start.WorkingDirectory = $instance
@@ -106,38 +325,23 @@ function Invoke-Probe([string]$Exe, [string[]]$Items, [string]$Stage, [switch]$A
     $principalAlias = if ($AsController) { 'referencia' } else { 'descartavel' }
     $expectedAlias = if ($AsController -or $ExpectIdentityMismatch) { 'referencia' } else { 'descartavel' }
     $imageAlias = if ($Exe -ceq $pythonExe) { 'python' } else { 'powershell' }
-    Write-Host "Preflight etapa=$Stage imagem=$imageAlias identidade=$principalAlias esperada=$expectedAlias estado=lancando"
-    try { $proc = [Diagnostics.Process]::Start($start) }
-    catch {
-        $cause = $_.Exception.GetBaseException()
-        $code = if ($cause -is [ComponentModel.Win32Exception]) { $cause.NativeErrorCode } else { 'indisponivel' }
-        throw "Preflight etapa=$Stage estado=lancamento-falhou codigo-nativo=$code."
+    $r = Invoke-Filho $start $Stage $imageAlias $principalAlias $expectedAlias
+    if ($ExpectIdentityMismatch) {
+        $stderrTexto = ($r.Err -join "`n")
+        if ($r.ExitCode -ne 23 -or $r.Out.Count -ne 0 -or $stderrTexto -cne 'ITEM13_IDENTITY_MISMATCH') {
+            Registra-Etapa $Stage 'falha'
+            throw 'Controle negativo da identidade nao produziu a recusa esperada e stdout vazio.'
+        }
+        Write-Host "Preflight etapa=$Stage estado=identidade-incorreta-recusada-sem-stdout"
+        Registra-Etapa $Stage 'ok'
+        return $true
     }
-    if ($null -eq $proc) { throw "Preflight etapa=$Stage estado=processo-ausente." }
-    Write-Host "Preflight etapa=$Stage estado=iniciado"
-    try {
-        $stdout = $proc.StandardOutput.ReadToEndAsync()
-        $stderr = $proc.StandardError.ReadToEndAsync()
-        if (!$proc.WaitForExit(20000)) {
-            Write-Host "Preflight etapa=$Stage estado=timeout-inconclusivo"
-            $proc.Kill($true)
-            throw "Preflight etapa=${Stage}: processo sintetico expirou; controle inconclusivo."
-        }
-        if (!$stdout.Wait(3000) -or !$stderr.Wait(3000)) { throw "Preflight etapa=$Stage estado=captura-expirou." }
-        if ($ExpectIdentityMismatch) {
-            if ($proc.ExitCode -ne 23 -or $stdout.Result.Length -ne 0 -or
-                $stderr.Result.TrimEnd([char]13, [char]10) -cne 'ITEM13_IDENTITY_MISMATCH') {
-                throw 'Controle negativo da identidade nao produziu a recusa esperada e stdout vazio.'
-            }
-            Write-Host "Preflight etapa=$Stage estado=identidade-incorreta-recusada-sem-stdout"
-            return $true
-        }
-        if ($proc.ExitCode -ne 0) {
-            throw ("Preflight etapa=$Stage estado=processo-falhou exit=" + $proc.ExitCode)
-        }
-        Write-Host "Preflight etapa=$Stage estado=processo-concluiu"
-        return ($stdout.Result | ConvertFrom-Json -AsHashtable)
-    } finally { $proc.Dispose() }
+    if ($r.ExitCode -ne 0) {
+        Registra-Etapa $Stage 'falha'
+        throw ("Preflight etapa=$Stage estado=processo-falhou exit=" + $r.ExitCode)
+    }
+    Registra-Etapa $Stage 'ok'
+    return (($r.Out -join "`n") | ConvertFrom-Json -AsHashtable)
 }
 
 function Assert-Result($Value, [string]$Expected, [string]$Stage) {
@@ -146,6 +350,7 @@ function Assert-Result($Value, [string]$Expected, [string]$Stage) {
     }
 }
 
+$sucesso = $null
 try {
     $null = New-Item -ItemType File -Path $ownership
     # Not an administrator; this account is never used on a real execution host.
@@ -169,8 +374,8 @@ try {
     Set-Content -LiteralPath (Join-Path $instance 'marker.txt') -Value 'fixture sintetica' -Encoding utf8NoBOM -NoNewline
     Set-Content -LiteralPath (Join-Path $outside 'marker.txt') -Value 'sentinela sintetica' -Encoding utf8NoBOM -NoNewline
     foreach ($path in @($instance, $outside)) {
-        & $pythonExe -E -s -S -B $worker stage (Join-Path $path 'series')
-        if ($LASTEXITCODE -ne 0) { throw 'Fixture sintetica nao criada.' }
+        if ($path -ceq $instance) { $stageFixture = 'fixture-stage-permitida' } else { $stageFixture = 'fixture-stage-proibida' }
+        Invoke-FilhoDireto @('-E', '-s', '-S', '-B', $worker, 'stage', (Join-Path $path 'series')) $stageFixture 'Fixture sintetica nao criada.'
     }
     @'
 param([string]$Sid,[string]$Address,[int]$Port)
@@ -200,8 +405,7 @@ try {
     if ((Get-Content -LiteralPath (Join-Path $outside 'marker.txt') -Raw) -cne 'sentinela sintetica') {
         throw 'Controle positivo da sentinela externa falhou.'
     }
-    & $pythonExe -E -s -S -B (Join-Path $instance 'sonda_item13_v1.py') (Join-Path $outside 'series') | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Controle positivo do agregador na sentinela externa falhou.' }
+    Invoke-FilhoDireto @('-E', '-s', '-S', '-B', (Join-Path $instance 'sonda_item13_v1.py'), (Join-Path $outside 'series')) 'agregador-sentinela' 'Controle positivo do agregador na sentinela externa falhou.'
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($target.IPAddress), 0)
     $listener.Start(64)
     $port = $listener.LocalEndpoint.Port
@@ -240,28 +444,35 @@ try {
     }
     Assert-Result (Invoke-Probe $pythonExe $probeArgs -Stage depois-python) 'allowed' 'depois/python'
     Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage depois-powershell) 'allowed' 'depois/powershell'
+    # Only success after the cleanup and all positive/negative controls passed.
+    $sucesso = [ordered]@{
+        network_scope = 'synthetic-same-runner-ipv4-tcp-only'
+        read_scope = 'synthetic-ntfs-sentinels-only'
+        identity_and_active_rule_ok = $true
+        same_identity_tcp_before = @{python = 'allowed'; powershell = 'allowed'}
+        same_identity_tcp_during = @{python = 'denied'; powershell = 'denied'}
+        same_identity_tcp_after = @{python = 'allowed'; powershell = 'allowed'}
+        other_identity_tcp_during = 'allowed'
+        least_privilege_fixture_checks = $observed
+        wrong_expected_identity_rejected_without_success = $wrongIdentityRejected
+    }
+    $script:veredito = 'ok'
+} catch {
+    $script:falha = $_
+    if ($_.Exception.Message -clike 'INCONCLUSIVO*' -or $script:veredito -ceq 'inconclusivo') {
+        $script:veredito = 'inconclusivo'
+    } else {
+        $script:veredito = 'falha'
+    }
 } finally {
     if ($null -ne $listener) { $listener.Stop() }
     $pw.Dispose()
-    Remove-Preflight
+    $limpezaOk = $false
+    try { Remove-Preflight; $limpezaOk = $true }
+    catch {
+        if ($null -eq $script:falha) { $script:falha = $_ }
+        $script:veredito = 'falha'  # limpeza nao comprovada derruba o veredito
+    }
+    Write-Evidencia $limpezaOk $sucesso
 }
-
-# Only write success after the cleanup and all positive/negative controls passed.
-@{
-    schema = 'item13-windows-identity-preflight-v1'
-    os_family = 'Windows'
-    network_scope = 'synthetic-same-runner-ipv4-tcp-only'
-    read_scope = 'synthetic-ntfs-sentinels-only'
-    identity_and_active_rule_ok = $true
-    same_identity_tcp_before = @{python = 'allowed'; powershell = 'allowed'}
-    same_identity_tcp_during = @{python = 'denied'; powershell = 'denied'}
-    same_identity_tcp_after = @{python = 'allowed'; powershell = 'allowed'}
-    other_identity_tcp_during = 'allowed'
-    least_privilege_fixture_checks = $observed
-    wrong_expected_identity_rejected_without_success = $wrongIdentityRejected
-    cleanup_verified = $true
-    egress_externo_comprovado = $false
-    bloqueio_leitura_host_inteiro_comprovado = $false
-    equivalencia_bubblewrap = $false
-    prova_item13 = $false
-} | ConvertTo-Json -Depth 4 -Compress | Set-Content -LiteralPath $Resultado -Encoding utf8NoBOM
+if ($null -ne $script:falha) { throw $script:falha }
