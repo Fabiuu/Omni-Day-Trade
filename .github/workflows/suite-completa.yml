@@ -162,6 +162,13 @@ jobs:
           echo "exit_pytest=${status[0]} exit_tee=${status[1]}"
           if ((status[0] != 0)); then exit "${status[0]}"; fi
           exit "${status[1]}"
+      - name: report checkout status after tests
+        if: always()
+        env:
+          SHARD: ${{ matrix.shard }}
+        shell: bash
+        run: |
+          python .github/ci/checkout_report.py | tee "$RUNNER_TEMP/checkout-shard-$SHARD.log"
       - name: resumo de falhas do shard
         if: always()
         run: |
@@ -198,6 +205,7 @@ jobs:
             ${{ runner.temp }}/suite-output-shard-${{ matrix.shard }}.log
             ${{ runner.temp }}/nodeids-shard-${{ matrix.shard }}.json
             ${{ runner.temp }}/status-shard-${{ matrix.shard }}.json
+            ${{ runner.temp }}/checkout-shard-${{ matrix.shard }}.log
           retention-days: 7
 
   full:
@@ -224,16 +232,21 @@ jobs:
           name: suite-completa-collection-attempt-${{ github.run_attempt }}
           path: full-collection
       - name: compare exact nodeids, JUnit and shard exit codes
+        if: always()
         env:
           COLLECT_STATUS: ${{ needs.collect.result }}
           SHARDS_STATUS: ${{ needs.shard.result }}
         shell: bash
         run: |
-          python .github/ci/verify_shards.py full-collection/nodeids-full.json shards \
-            | tee suite-nodeid-proof.log
-          test -s full-collection/collection-full.log
-          test "$COLLECT_STATUS" = success
-          test "$SHARDS_STATUS" = success
+          {
+            printf 'Collection job: %s; shard jobs: %s\n' "$COLLECT_STATUS" "$SHARDS_STATUS"
+            python .github/ci/verify_shards.py full-collection/nodeids-full.json shards
+            if [[ ! -s full-collection/collection-full.log ]]; then
+              echo 'Missing or empty independent collection log.'
+              exit 1
+            fi
+            test "$COLLECT_STATUS" = success && test "$SHARDS_STATUS" = success
+          } 2>&1 | tee suite-nodeid-proof.log
       - name: merge junit + resumo total
         if: always()
         run: |
@@ -253,12 +266,12 @@ jobs:
               ts = t.getroot().find('testsuite')
               if ts is None:
                   print(f'ERRO: sem <testsuite> em {p}'); sys.exit(1)
-              total += int(ts.get('tests', 0))
               falhas += int(ts.get('failures', 0))
               erros += int(ts.get('errors', 0))
               pulados += int(ts.get('skipped', 0))
               tempo += float(ts.get('time', 0) or 0)
-              for tc in ts.iter('testcase'):
+              for tc in ts.findall('testcase'):
+                  total += 1
                   chave = next((v.get('value') for v in tc.findall('./properties/property')
                                 if v.get('name') == 'odt_nodeid'), None)
                   if not chave or chave in vistos:
