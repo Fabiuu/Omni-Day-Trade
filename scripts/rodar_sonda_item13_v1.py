@@ -12,7 +12,8 @@ from pathlib import Path
 import pytest
 
 from scripts.sonda_item13_fixture_v1 import medir_episodio
-from scripts.sonda_item13_v1 import EPISODIOS, VERSAO
+from scripts.sonda_item13_v1 import (EPISODIOS, VERSAO, metadados_maquina,
+                                    valida_metadados_maquina)
 
 GANCHO_DIAGNOSTICO_S = 55
 
@@ -95,6 +96,9 @@ async def test_serie_item13_v1(episodio, tmp_path, monkeypatch, capsys):
                     fixture, pasta, local, capsys, episodio, aquecimento))
     finally:
         cancelar_gancho()
+    maquina = metadados_maquina()
+    valida_metadados_maquina(maquina)
     with destino.open('x', encoding='utf-8') as f:
-        json.dump({'versao': VERSAO, 'envios': [asdict(e) for e in envios]}, f)
+        json.dump({'versao': VERSAO, 'maquina': maquina,
+                   'envios': [asdict(e) for e in envios]}, f)
         f.write('\n')

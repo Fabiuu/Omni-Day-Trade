@@ -1,7 +1,7 @@
 # Análise offline dos itens 1, 11 e 12 (journal SQLite)
 
 Scripts prontos para rodar no export real do journal SQLite do
-RECEPCAO01 assim que ele chegar (só DEMO, somente leitura, sem mudar
+PC de teste assim que ele chegar (só DEMO, somente leitura, sem mudar
 nada lá). Enquanto o export não chega, tudo foi testado com uma
 fixture SINTÉTICA (nunca dado real).
 
