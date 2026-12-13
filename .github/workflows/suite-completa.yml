@@ -2,8 +2,8 @@ name: suite-completa
 
 # Suite inteira com sharding (T7, ordem do dono 23:54): 4 shards paralelos
 # por arquivo, balanceados por duracao (manifesto .github/shards.json).
-# A soma dos shards cobre exatamente o conjunto completo de nodeids
-# (prova de equivalencia na PR do T7). Sem skip/xfail, sem aumento de
+# O job full compara os IDs exatos da coleta independente, dos workers
+# e do JUnit de cada shard na mesma tentativa. Sem skip/xfail, sem aumento de
 # timeout. O job 'full' (agregado) preserva o nome do check e publica o
 # junit unico 'suite-completa-junit' para o nodeid-gate.
 # Arquivo do manifesto apagado/renomeado e descartado com UMA linha de log
@@ -20,17 +20,70 @@ name: suite-completa
 
 # T2 (concorrencia): um grupo por workflow+branch. Push novo cancela o run
 # anterior substituido da mesma branch/PR (corta duplicado push+PR);
-# main nunca e cancelada; PRs diferentes correm em paralelo, cada um com seu B.
+# main nunca e cancelada. O dispatch manual usa um grupo proprio, comum a
+# todos os refs, sem cancelar a base em curso. Conferir a fila antes de
+# disparar uma unica base em branch dedicada, nunca em main.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || (github.head_ref || github.ref_name) }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' && 'manual:baseline' || (github.ref == 'refs/heads/main' && github.run_id || (github.head_ref || github.ref_name)) }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' && github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
 jobs:
+  verify-ref:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - name: require dedicated baseline branch
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/ci-baseline/* ]]; then
+            echo 'Manual baseline requires a ci-baseline/ branch at the approved main SHA.'
+            exit 1
+          fi
+
+  collect:
+    name: full nodeid collection
+    needs: verify-ref
+    if: ${{ !cancelled() && (needs.verify-ref.result == 'success' || needs.verify-ref.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PYTEST_ADDOPTS: '-n auto --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
+      PYTHONFAULTHANDLER: '1'
+      RUN_TESTS_TIMEOUT: '2400'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.txt
+      - name: install test dependencies
+        run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
+      - name: collect the full suite by exact path
+        run: |
+          PYTHONPATH="$PWD/.github/ci${PYTHONPATH:+:$PYTHONPATH}" \
+            python -m pytest -p odt_nodeids --collect-only -n0 -q \
+            --odt-nodeids="$RUNNER_TEMP/nodeids-full.json" 2>&1 \
+            | tee "$RUNNER_TEMP/collection-full.log"
+        shell: bash
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: suite-completa-collection-attempt-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/nodeids-full.json
+            ${{ runner.temp }}/collection-full.log
+          retention-days: 7
+
   shard:
     name: shard ${{ matrix.shard }}
+    needs: verify-ref
+    if: ${{ !cancelled() && (needs.verify-ref.result == 'success' || needs.verify-ref.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -42,6 +95,8 @@ jobs:
       PYTHONFAULTHANDLER: '1'  # dump de stack em sinal fatal (crash de worker xdist)
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
@@ -88,24 +143,37 @@ jobs:
           print(f'shard {n}: {len(lista)} arquivos')
           PY
       - name: "shard ${{ matrix.shard }} (gate: vermelho se B>0)"
-        continue-on-error: true
         env:
           RUN_TESTS_TIMEOUT: '2400'
+          SHARD: ${{ matrix.shard }}
+        shell: bash
         run: |
           set +e
-          set -o pipefail
-          python -m pytest $(cat shard-${{ matrix.shard }}.txt) --tb=no -q -rf --junitxml=suite-completa-shard-${{ matrix.shard }}.xml 2>&1 | tee suite-output-shard-${{ matrix.shard }}.log | tail -60
-          echo "exit_pytest=${PIPESTATUS[0]}"
+          mapfile -t files < "shard-$SHARD.txt"
+          if ((${#files[@]} == 0)) || [[ -z "${files[0]}" ]]; then exit 1; fi
+          start=$SECONDS
+          PYTHONPATH="$PWD/.github/ci${PYTHONPATH:+:$PYTHONPATH}" \
+            python -m pytest -p odt_nodeids --odt-nodeids="$RUNNER_TEMP/nodeids-shard-$SHARD.json" \
+            --tb=no -v --durations=25 -rA --junitxml="$RUNNER_TEMP/suite-completa-shard-$SHARD.xml" \
+            "${files[@]}" 2>&1 | tee "$RUNNER_TEMP/suite-output-shard-$SHARD.log"
+          status=("${PIPESTATUS[@]}")
+          printf '{"pytest":%d,"tee":%d,"elapsed_seconds":%d}\n' "${status[0]}" "${status[1]}" "$((SECONDS-start))" \
+            > "$RUNNER_TEMP/status-shard-$SHARD.json" || exit 1
+          echo "exit_pytest=${status[0]} exit_tee=${status[1]}"
+          if ((status[0] != 0)); then exit "${status[0]}"; fi
+          exit "${status[1]}"
       - name: resumo de falhas do shard
         if: always()
         run: |
           python - <<'PY'
+          import os
+          from pathlib import Path
           import xml.etree.ElementTree as ET
           from collections import Counter
           c = Counter()
           total = falhas = erros = 0
           try:
-              t = ET.parse('suite-completa-shard-${{ matrix.shard }}.xml')
+              t = ET.parse(Path(os.environ['RUNNER_TEMP']) / 'suite-completa-shard-${{ matrix.shard }}.xml')
           except Exception as e:
               print('sem junit xml:', e); raise SystemExit(1)
           for tc in t.iter('testcase'):
@@ -124,28 +192,50 @@ jobs:
       - uses: actions/upload-artifact@v6
         if: always()
         with:
-          name: suite-completa-shard-${{ matrix.shard }}
+          name: suite-completa-shard-${{ matrix.shard }}-attempt-${{ github.run_attempt }}
           path: |
-            suite-completa-shard-${{ matrix.shard }}.xml
-            suite-output-shard-${{ matrix.shard }}.log
+            ${{ runner.temp }}/suite-completa-shard-${{ matrix.shard }}.xml
+            ${{ runner.temp }}/suite-output-shard-${{ matrix.shard }}.log
+            ${{ runner.temp }}/nodeids-shard-${{ matrix.shard }}.json
+            ${{ runner.temp }}/status-shard-${{ matrix.shard }}.json
           retention-days: 7
 
   full:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: shard
+    needs: [collect, shard]
     if: always()
     steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: '3.13'
       - name: download shard junits
         uses: actions/download-artifact@v7
         with:
-          pattern: suite-completa-shard-*
+          pattern: suite-completa-shard-*-attempt-${{ github.run_attempt }}
           path: shards
           merge-multiple: true
+      - name: download the independent collection
+        uses: actions/download-artifact@v7
+        with:
+          name: suite-completa-collection-attempt-${{ github.run_attempt }}
+          path: full-collection
+      - name: compare exact nodeids, JUnit and shard exit codes
+        env:
+          COLLECT_STATUS: ${{ needs.collect.result }}
+          SHARDS_STATUS: ${{ needs.shard.result }}
+        shell: bash
+        run: |
+          python .github/ci/verify_shards.py full-collection/nodeids-full.json shards \
+            | tee suite-nodeid-proof.log
+          test -s full-collection/collection-full.log
+          test "$COLLECT_STATUS" = success
+          test "$SHARDS_STATUS" = success
       - name: merge junit + resumo total
+        if: always()
         run: |
           python - <<'PY'
           import sys, xml.etree.ElementTree as ET
@@ -169,9 +259,10 @@ jobs:
               pulados += int(ts.get('skipped', 0))
               tempo += float(ts.get('time', 0) or 0)
               for tc in ts.iter('testcase'):
-                  chave = (tc.get('classname', ''), tc.get('name', ''))
-                  if chave in vistos:
-                      print(f'ERRO: nodeid duplicado entre shards: {chave[0]}::{chave[1]}'); sys.exit(1)
+                  chave = next((v.get('value') for v in tc.findall('./properties/property')
+                                if v.get('name') == 'odt_nodeid'), None)
+                  if not chave or chave in vistos:
+                      print(f'ERRO: nodeid duplicado entre shards: {chave}'); sys.exit(1)
                   vistos.add(chave)
                   todos.append(tc)
           print(f'TOTAL={total} FALHAS={falhas} ERROS={erros} PULADOS={pulados} NODEIDS={len(todos)}')
@@ -208,4 +299,5 @@ jobs:
           path: |
             suite-completa.xml
             suite-output-completo.log
+            suite-nodeid-proof.log
           retention-days: 7
