@@ -4,7 +4,7 @@ push+PR (push so na main nos workflows que tambem rodam em pull_request),
 (2) cancela so o run antigo substituido, nunca na main, e
 (3) deixa CIs simultaneos em PRs diferentes, cada um com seu B.
 
-Regra (uma so, igual nos 11 workflows de CI):
+Regra para push/PR; dispatch da suite tem grupo proprio sem cancelar run ativo:
   group: ${{ github.workflow }}-${{ github.ref == 'refs/heads/main' && github.run_id || (github.head_ref || github.ref_name) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 - `github.workflow` separa workflows (suite e guardas correm em paralelo).
@@ -43,6 +43,11 @@ PASTA = RAIZ / '.github' / 'workflows'
 GRUPO = ("${{ github.workflow }}-${{ github.ref == 'refs/heads/main' "
          "&& github.run_id || (github.head_ref || github.ref_name) }}")
 CANCELA = "${{ github.ref != 'refs/heads/main' }}"
+GRUPO_SUITE = ("${{ github.workflow }}-${{ github.event_name == 'workflow_dispatch' "
+               "&& 'manual:baseline' || (github.ref == 'refs/heads/main' "
+               "&& github.run_id || (github.head_ref || github.ref_name)) }}")
+CANCELA_SUITE = ("${{ github.event_name != 'workflow_dispatch' "
+                 "&& github.ref != 'refs/heads/main' }}")
 
 # Workflows de CI (rodam em push/PR e produzem check por PR): com concurrency.
 COM_CONCORRENCIA = [
@@ -90,10 +95,21 @@ def test_ci_tem_concorrencia_com_grupo_e_cancelamento_certos():
         except AssertionError:
             faltando.append(nome)
             continue
-        if conc.get('group') != GRUPO or conc.get('cancel-in-progress') != CANCELA:
+        grupo, cancela = (GRUPO_SUITE, CANCELA_SUITE) if nome == 'suite-completa.yml' else (GRUPO, CANCELA)
+        if conc.get('group') != grupo or conc.get('cancel-in-progress') != cancela:
             errados.append(nome)
     assert not faltando, 'workflow de CI sem concurrency: ' + ', '.join(faltando)
     assert not errados, 'concurrency diferente da regra T2: ' + ', '.join(errados)
+    suite = _ler('suite-completa.yml')
+    nodeid_gate = _ler('suite-nodeid-gate.yml')
+    assert 'workflow_dispatch' in _on(suite)
+    assert _on(nodeid_gate)['workflow_run']['branches'] == ['main']
+    assert 'pull_request' in _on(nodeid_gate)
+    verify_ref = suite['jobs']['verify-ref']
+    assert verify_ref['if'] == "github.event_name == 'workflow_dispatch'"
+    assert 'refs/heads/ci-baseline/*' in verify_ref['steps'][0]['run']
+    for job in ('collect', 'shard'):
+        assert suite['jobs'][job]['needs'] == 'verify-ref'
 
 
 def test_grupo_unifica_push_e_pr_e_separa_workflows_e_branches():

@@ -53,7 +53,7 @@ class TestCollectorHealth(unittest.TestCase):
     
     def test_collector_status_ok(self):
         """Testa status 'ok' quando dados estão frescos."""
-        monitor = CollectorHealthMonitor(str(self.config_path))
+        monitor = CollectorHealthMonitor(str(self.config_path), db_path=str(Path(self.temp_dir) / "test.db"))
         
         current_time = dt.datetime(2024, 1, 1, 13, 0, 0, tzinfo=dt.timezone.utc)
         fresh_time = current_time - dt.timedelta(minutes=30)  # 30 minutos atrás
@@ -68,7 +68,7 @@ class TestCollectorHealth(unittest.TestCase):
     
     def test_collector_status_degraded(self):
         """Testa status 'degraded' quando dados estão velhos."""
-        monitor = CollectorHealthMonitor(str(self.config_path))
+        monitor = CollectorHealthMonitor(str(self.config_path), db_path=str(Path(self.temp_dir) / "test.db"))
         
         current_time = dt.datetime(2024, 1, 1, 13, 0, 0, tzinfo=dt.timezone.utc)
         old_time = current_time - dt.timedelta(hours=2)  # 2 horas atrás
@@ -83,7 +83,7 @@ class TestCollectorHealth(unittest.TestCase):
     
     def test_collector_status_stopped(self):
         """Testa status 'stopped' quando não há dados."""
-        monitor = CollectorHealthMonitor(str(self.config_path))
+        monitor = CollectorHealthMonitor(str(self.config_path), db_path=str(Path(self.temp_dir) / "test.db"))
         
         current_time = dt.datetime(2024, 1, 1, 13, 0, 0, tzinfo=dt.timezone.utc)
         
@@ -97,7 +97,7 @@ class TestCollectorHealth(unittest.TestCase):
     
     def test_collector_status_stopped_velho(self):
         """Testa status 'stopped' quando dados estão muito velhos."""
-        monitor = CollectorHealthMonitor(str(self.config_path))
+        monitor = CollectorHealthMonitor(str(self.config_path), db_path=str(Path(self.temp_dir) / "test.db"))
         
         current_time = dt.datetime(2024, 1, 1, 13, 0, 0, tzinfo=dt.timezone.utc)
         very_old_time = current_time - dt.timedelta(hours=3)  # 3 horas atrás, > limiar degradado
@@ -135,7 +135,7 @@ class TestCollectorHealth(unittest.TestCase):
     
     def test_relogio_injetado(self):
         """Testa comportamento com relógio injetado."""
-        monitor = CollectorHealthMonitor(str(self.config_path))
+        monitor = CollectorHealthMonitor(str(self.config_path), db_path=str(Path(self.temp_dir) / "test.db"))
         
         # Injeta relógio específico
         frozen_time = dt.datetime(2024, 1, 1, 12, 0, 0, tzinfo=dt.timezone.utc)
@@ -152,7 +152,7 @@ class TestCollectorHealth(unittest.TestCase):
     
     def test_multiplos_coletores(self):
         """Testa health de múltiplos coletores simultaneamente."""
-        monitor = CollectorHealthMonitor(str(self.config_path))
+        monitor = CollectorHealthMonitor(str(self.config_path), db_path=str(Path(self.temp_dir) / "test.db"))
         
         # Mock diferentes timestamps para diferentes coletores
         current_time = dt.datetime(2024, 1, 1, 13, 0, 0, tzinfo=dt.timezone.utc)

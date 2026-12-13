@@ -44,6 +44,19 @@ def _mensagem_sem_sinal(exc):
     return texto[:MENSAGEM_MAX]
 
 
+def _motivo_sem_sinal(exc):
+    """Motivo do marcador sem_sinal: 'rate_limited' SOMENTE para o HTTP
+    429 final estruturado (InvalidStatus com response.status_code == 429),
+    depois de esgotado o retry da #380. Os demais erros mantem o tipo da
+    excecao. Deteccao estruturada, nunca pelo texto da excecao."""
+    from websockets.exceptions import InvalidStatus
+    resp = getattr(exc, 'response', None)
+    if (isinstance(exc, InvalidStatus)
+            and getattr(resp, 'status_code', None) == 429):
+        return 'rate_limited'
+    return type(exc).__name__
+
+
 async def _coleta(symbols, destino, conectar=None):
     """Coleta pelo candles.py (endpoint publico do motor, paginacao e
     validacao estritas). Fail-closed: a primeira falha aborta tudo."""
@@ -68,7 +81,7 @@ def main(argv=None):
             asyncio.run(_coleta(a.coleta_publica.split(','), a.candles_dir))
         except Exception as exc:
             print(json.dumps({'mensagem': _mensagem_sem_sinal(exc),
-                              'motivo': type(exc).__name__,
+                              'motivo': _motivo_sem_sinal(exc),
                               'status': 'sem_sinal'}, sort_keys=True))
             return SEM_SINAL_RC
     payouts = None
