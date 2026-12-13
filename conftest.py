@@ -156,6 +156,8 @@ def _higiene_real_config_e_work_root(tmp_path_factory, monkeypatch):
     (base / 'config').mkdir()
     monkeypatch.setenv('OMNI_REAL_CONFIG_ROOT', str(base / 'config'))
     monkeypatch.setenv('ODT_WORK_ROOT', str(base))
+    # Keep relative fallback logs out of the checkout; explicit test overrides still win.
+    monkeypatch.setenv('ODT_HOME', str(base))
     yield
 
 

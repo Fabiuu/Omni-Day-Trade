@@ -12,6 +12,7 @@ name: suite-nodeid-gate
   workflow_run:
     workflows: [suite-completa]
     types: [completed]
+    branches: [main]
   pull_request:
     types: [opened, synchronize, reopened, edited]
 
