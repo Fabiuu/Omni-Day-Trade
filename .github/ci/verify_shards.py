@@ -43,16 +43,19 @@ def verify(base, bundle):
             raise ValueError(f'shard {shard}: expected one JUnit testsuite')
         seen = Counter()
         counts = Counter()
-        for case in suite.iter('testcase'):
+        for case in suite.findall('testcase'):
             found = [p.get('value') for p in case.findall('./properties/property')
                      if p.get('name') == 'odt_nodeid']
             if len(found) != 1 or not found[0]:
                 raise ValueError(f'shard {shard}: JUnit testcase has no unique exact node ID')
             seen.update(found)
             for tag in ('failure', 'error', 'skipped'):
-                counts[tag] += case.find(tag) is not None
-        for attr, count in [('tests', sum(seen.values())), ('failures', counts['failure']),
-                            ('errors', counts['error']), ('skipped', counts['skipped'])]:
+                counts[tag] += sum(1 for _ in case.iter(tag))
+        # Pytest includes passing subtests in the header, but not as testcase elements.
+        if int(suite.attrib['tests']) < sum(seen.values()):
+            raise ValueError(f'shard {shard}: JUnit tests header smaller than testcase count')
+        for attr, count in [('failures', counts['failure']), ('errors', counts['error']),
+                            ('skipped', counts['skipped'])]:
             if int(suite.attrib[attr]) != count:
                 raise ValueError(f'shard {shard}: inconsistent JUnit {attr} total')
         status = json.loads((bundle / f'status-shard-{shard}.json').read_text(encoding='utf-8'))
@@ -78,4 +81,5 @@ if __name__ == '__main__':
     try:
         sys.exit(verify(args.collection, args.shards))
     except (OSError, ET.ParseError, ValueError, TypeError, KeyError) as exc:
-        sys.exit(f'Invalid or incomplete evidence: {exc}')
+        print(f'Invalid or incomplete evidence: {exc}', file=sys.stderr)
+        sys.exit(1)
