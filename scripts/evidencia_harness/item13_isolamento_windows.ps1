@@ -1,4 +1,4 @@
-# Preflight sintetico, somente em VM Windows descartavel do GitHub Actions.
+﻿# Preflight sintetico, somente em VM Windows descartavel do GitHub Actions.
 [CmdletBinding(DefaultParameterSetName='Probe')]
 param(
     [Parameter(Mandatory, ParameterSetName='Probe')][string]$Python,
