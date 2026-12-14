@@ -342,7 +342,7 @@ function Invoke-Probe([string]$Exe, [string[]]$Items, [string]$Stage, [switch]$A
     }
     if ($r.ExitCode -ne 0) {
         Registra-Etapa $Stage 'falha'
-        throw ("Preflight etapa=$Stage estado=processo-falhou exit=" + $r.ExitCode)
+        throw ("Preflight etapa=$Stage estado=processo-falhou exit=" + $r.ExitCode + " stderr-linhas=" + $r.Err.Count)
     }
     Registra-Etapa $Stage 'ok'
     return (($r.Out -join "`n") | ConvertFrom-Json -AsHashtable)
