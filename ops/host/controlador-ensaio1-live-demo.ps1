@@ -83,6 +83,11 @@ param(
  # byte-identico (sintetico). Forex roda o MESMO caminho.
  [ValidateSet('R_100','frxEURUSD','frxGBPUSD','frxUSDJPY')][string]$Symbol='R_100',
  [int]$MaxMinutes=30,
+ # Item 267 (ordem do dono): porta do stop-server do painel. -1 (padrao)
+ # = nao informada -> o supervisor escolhe uma porta LIVRE em runtime;
+ # 0 = sem stop-server; >0 = porta fixa escolhida pelo operador. NUNCA
+ # assume 8137 (conflita com a producao instalada).
+ [int]$StopServerPorta=-1,
  # Issue #274 (decisao registrada 09/12): banco da PRODUCAO para o
  # cruzamento read-only da divergencia de reconnect (trial e producao
  # na MESMA conta DEMO). Vazio = cruzamento DESLIGADO: divergencia
@@ -336,6 +341,7 @@ if($RunnerExtraFlags.Count -gt 0){
 $env:ODT_FALLBACK_ANTECIPADO_E20='1'
 $env:ODT_QUORUM_5DE8='1'
 $cfg=@{Pythonw=($RuntimeRoot+'\venv\Scripts\pythonw.exe');PythonExe=($RuntimeRoot+'\venv\Scripts\python.exe');RepoDir=$RepoDir;StreamWrapper=(Join-Path $PSScriptRoot 'runner-wrapper-nonadmin.py');OutDir=$OutDir;MaxMinutes=$maxMinCfg;CleanPauseSeconds=5;BackoffSeconds=@(5,15,60);MaxAttempts=24;MaxRelaunchesGlobal=0;MaxRelaunchesPerWindow=0;RelaunchWindowSeconds=600;CodeHash=$CodeHash;Service=$env:ODT_CFG_SERVICE;Username=$env:ODT_CFG_USERNAME;PinPlain=$env:ODT_CFG_PIN;LlmService=$env:ODT_CFG_LLM_SERVICE;LlmUsername=$env:ODT_CFG_LLM_USERNAME;StopGraceSeconds=120;OnAttemptRunning={param($ctx)Running-Hook $ctx};OnAttemptEnd={param($ctx)End-Hook $ctx};OnBeforeRelaunch={param($ctx)Gate-AntesDeRelancar $ctx};RunnerExtraArgs=$extrasDry;ChildConfirmSeconds=2}
+if ($StopServerPorta -ge 0) { $cfg['StopServerPorta'] = $StopServerPorta }
 # t2b (decisao registrada): forex exige SyntheticMode=$false + Symbols no
 # supervisor; R_100 segue o default sintetico (byte-identico).
 if($Symbol -ne 'R_100'){$cfg.SyntheticMode=$false;$cfg.Symbols=@($Symbol)}
