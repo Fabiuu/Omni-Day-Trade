@@ -416,6 +416,7 @@ try {
     $probeArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $sid.Value, $target.IPAddress, $port)
     $otherArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $psProbe, $sid.Value, $target.IPAddress, $port)
     $controlArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $controller.User.Value, $target.IPAddress, $port)
+    $null = Invoke-Probe $otherExe @('-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','Write-Output aquecimento') -Stage aquecimento-powershell
     Assert-Result (Invoke-Probe $pythonExe $probeArgs -Stage antes-python) 'allowed' 'antes/python'
     Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage antes-powershell) 'allowed' 'antes/powershell'
 
