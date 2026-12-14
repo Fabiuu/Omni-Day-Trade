@@ -611,48 +611,74 @@ def roda_longa(*, janela_inicio, spawn, agora, work_root, db_path, build,
     # --- Retomada: detecta checkpoint A valido e restaura estado ---
     checkpoint_a_path = work_root / 'checkpoint-A.json'
     resumo_path = work_root / RESUMO_NOME
+    checkpoint_b_path = work_root / 'checkpoint-B.json'
     retomar_em_b = False
     hashes = {}
     trades_prev = acertos_prev = rnb_prev = 0
     recon_prev = _reconexoes_token_probe(work_root)
 
-    if checkpoint_a_path.exists() and resumo_path.exists():
-        # Tenta validar checkpoint A com os parametros atuais
+    # Qualquer um dos tres arquivos indica estado anterior:
+    # aceite somente A + resumo valido com exatamente uma parte A + ausencia de B.
+    # Todo outro estado = erro fechado antes de spawn.
+    estado_anterior = checkpoint_a_path.exists() or resumo_path.exists() or checkpoint_b_path.exists()
+
+    if not estado_anterior:
+        # Primeira execucao limpa: roda A e B normalmente
+        pass
+    else:
+        # Exige estado exato: A + resumo valido com exatamente uma parte A + ausencia de B.
+        if checkpoint_b_path.exists() or not (checkpoint_a_path.exists() and resumo_path.exists()):
+            raise ValueError('checkpoint_nao_corresponde_ao_segmento')
+
         try:
             raw_a = checkpoint_a_path.read_bytes()
-            if len(raw_a) <= 4096:
-                import hashlib
-                hash_a = hashlib.sha256(raw_a).hexdigest()
-                # Parse checkpoint A para obter fim_utc (inicio de B)
-                obj_a = json.loads(raw_a)
-                fim_a = obj_a.get('fim_utc')
-                if fim_a is None or type(fim_a) is not int:
+            if len(raw_a) > 4096:
+                raise ValueError('checkpoint_nao_corresponde_ao_segmento')
+
+            # Janela exata calculada do pedido: A deve comecar no inicio pedido e terminar em inicio+210min
+            fim_a_esperado = inicio + PARTE_MINUTOS * 60
+
+            # Le e valida resumo
+            resumo = json.loads(resumo_path.read_text())
+            partes = resumo.get('partes', [])
+
+            # Exige exatamente uma parte 'A' e nenhuma parte 'B'
+            if not (len(partes) == 1 and partes[0].get('parte') == 'A'):
+                raise ValueError('checkpoint_nao_corresponde_ao_segmento')
+            a = partes[0]
+
+            # Valida hash registrado no resumo
+            hash_a_registrado = a.get('checkpoint', '')
+            if not hash_a_registrado or type(hash_a_registrado) is not str or len(hash_a_registrado) != 64:
+                raise ValueError('checkpoint_nao_corresponde_ao_segmento')
+
+            # Valida contadores/estrutura da parte A no resumo antes de spawn
+            for campo in ('trades', 'acertos', 'resolved_no_buy'):
+                v = a.get(campo)
+                if type(v) is not int or v < 0:
                     raise ValueError('checkpoint_nao_corresponde_ao_segmento')
-                # Valida checkpoint A contra o inicio de B (fim_a), nao contra inicio de A
-                valida_checkpoint(checkpoint_a_path, hash_a, build, exe_sha256, fim_a)
-                # Checkpoint valido: le resumo para restaurar contadores
-                resumo = json.loads(resumo_path.read_text())
-                partes = resumo.get('partes', [])
-                if partes and partes[0].get('parte') == 'A':
-                    a = partes[0]
-                    trades_prev = a.get('trades', 0)
-                    acertos_prev = a.get('acertos', 0)
-                    rnb_prev = a.get('resolved_no_buy', 0)
-                    hashes['checkpoint_A'] = a.get('checkpoint', '')
-                    # Se B ja completado, nada a fazer (cadeia finalizada)
-                    if len(partes) > 1 and partes[1].get('parte') == 'B':
-                        # Cadeia ja completa - retorna evidencia existente
-                        hashes['checkpoint_B'] = partes[1].get('checkpoint', '')
-                        hashes['resumo_sha256'] = partes[1].get('checkpoint', '')
-                        return {'partes': ['A', 'B'], 'totais': le_totais(db_path), **hashes}
-                    # Senao, retoma em B: ajusta inicio/fim para a janela de B
-                    retomar_em_b = True
-                    inicio = fim_a
-                    fim = inicio + PARTE_MINUTOS * 60
+
+            # Valida checkpoint A contra hash registrado e janela EXATA:
+            # inicio_utc == inicio pedido, fim_utc == inicio + 210*60
+            valida_checkpoint(checkpoint_a_path, hash_a_registrado, build, exe_sha256, fim_a_esperado)
+            obj = json.loads(raw_a)
+            if obj['inicio_utc'] != inicio or obj['fim_utc'] != fim_a_esperado:
+                raise ValueError('checkpoint_nao_corresponde_ao_segmento')
+
+            # Checkpoint valido: restaura contadores da parte A do resumo
+            trades_prev = a['trades']
+            acertos_prev = a['acertos']
+            rnb_prev = a['resolved_no_buy']
+            hashes['checkpoint_A'] = hash_a_registrado
+
+            # Retoma em B: ajusta inicio/fim para a janela exata de B
+            retomar_em_b = True
+            inicio = fim_a_esperado
+            fim = inicio + PARTE_MINUTOS * 60
+
         except (ValueError, json.JSONDecodeError, KeyError, OSError):
             # Checkpoint invalido/corrompido/outra execucao: falha fechada
             raise ValueError('checkpoint_nao_corresponde_ao_segmento')
-
     # Define partes a executar: se retomando, so B; senao A e B
     partes_executar = ('B',) if retomar_em_b else PARTES
 
