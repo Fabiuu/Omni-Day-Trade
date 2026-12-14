@@ -10,6 +10,7 @@ import BackupAviso from '../BackupAviso';
 import SaudeAviso from '../SaudeAviso';
 import RecusasAviso from '../RecusasAviso';
 import ErrosAba from '../ErrosAba';
+import RaioXAba from '../RaioXAba';
 import MarketCards from '../MarketCards';
 import { adaptRelayStatus, adaptRelayTrades, placarBreakeven } from '../../lib/relay-painel';
 import type { RecortesRelatorio, RecorteBalde } from '../../lib/relay-painel';
@@ -1150,6 +1151,7 @@ export function DiagnosticoSection() {
       <SaudeAviso />
       <div className="v7-diag-grid"><MarketCards /></div>
       <ErrosAba />
+      <RaioXAba />
     </div>
   </>;
 }
