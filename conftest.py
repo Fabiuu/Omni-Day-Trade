@@ -229,3 +229,18 @@ def _omni_env_leak_guard():
     for chave, valor in antes.items():
         if _os.environ.get(chave) != valor:
             _os.environ[chave] = valor
+
+
+@pytest.fixture(autouse=True)
+def _cwd_leak_guard():
+    """Restaura o diretorio de trabalho apos cada teste.
+
+    Harness que faz chdir sem restaurar vaza estado para o proximo
+    teste do mesmo worker e gera flaky em paralelo.
+    """
+    import os as _os
+
+    antes = _os.getcwd()
+    yield
+    if _os.getcwd() != antes:
+        _os.chdir(antes)
