@@ -97,3 +97,80 @@ def test_diag_traz_pid_e_commit_lidos_de_git(tmp_path):
     (g / 'packed-refs').write_text('b' * 40 + ' refs/heads/x\n')
     assert d.diagnostico({}, raiz=tmp_path)['commit'] == 'b' * 40
     assert d.diagnostico({}, raiz=tmp_path / 'nada')['commit'] is None
+
+
+def _worktree_detached(tmp_path):
+    main = tmp_path / 'main'
+    main.mkdir()
+    subprocess.run(['git', 'init', '-q', '--template='], cwd=main, check=True,
+                   capture_output=True, timeout=10)
+    subprocess.run(['git', '-c', 'user.email=odt@example.invalid',
+                    '-c', 'user.name=ODT tests', '-c', 'commit.gpgsign=false',
+                    'commit', '-q', '--allow-empty', '-m', 'fixture'], cwd=main,
+                   check=True, capture_output=True, timeout=10)
+    expected = subprocess.run(['git', 'rev-parse', '--verify', 'HEAD'], cwd=main,
+                              capture_output=True, text=True, check=True,
+                              timeout=10).stdout.strip()
+    wt = tmp_path / 'wt'
+    subprocess.run(['git', 'worktree', 'add', '-q', '--detach', '--', str(wt)],
+                   cwd=main, check=True, capture_output=True, timeout=10)
+    assert (wt / '.git').is_file()
+    return wt, expected
+
+
+def test_diag_commit_worktree_detach(tmp_path):
+    from engine.ops import news_boot_diag as d
+    wt, expected = _worktree_detached(tmp_path)
+    antes = d.FALHAS
+    out = d.diagnostico({}, raiz=wt)
+    assert out['commit'] == expected
+    assert out['falhas'] == d.FALHAS == antes
+
+
+def test_diag_commit_worktree_gitdir_relativo(tmp_path):
+    from engine.ops import news_boot_diag as d
+    wt, expected = _worktree_detached(tmp_path)
+    git = wt / '.git'
+    prefixo, _, alvo = git.read_text(encoding='ascii').strip().partition(':')
+    assert prefixo == 'gitdir'
+    relativo = os.path.relpath((git.parent / alvo.strip()).resolve(), git.parent)
+    assert not Path(relativo).is_absolute()
+    git.write_text('gitdir: ' + relativo + '\n', encoding='ascii')
+    antes = d.FALHAS
+    out = d.diagnostico({}, raiz=wt)
+    assert out['commit'] == expected
+    assert out['falhas'] == d.FALHAS == antes
+
+
+def test_diag_commit_checkout_invalido_contador(tmp_path):
+    from engine.ops import news_boot_diag as d
+    wt, _ = _worktree_detached(tmp_path)
+    (wt / '.git').write_text('gitdir: ../ausente\n', encoding='ascii')
+    antes = d.FALHAS
+    out = d.diagnostico({}, raiz=wt)
+    assert out['commit'] is None
+    assert out['falhas'] == d.FALHAS == antes + 1
+
+
+def test_diag_rejeita_ref_e_oid_invalidos(tmp_path):
+    from engine.ops import news_boot_diag as d
+    git = tmp_path / '.git'
+    refs = git / 'refs' / 'heads'
+    refs.mkdir(parents=True)
+    head = git / 'HEAD'
+    (tmp_path / 'fora').write_text('a' * 40, encoding='ascii')
+    (refs / 'main').write_text('b' * 40 + 'texto', encoding='ascii')
+    (git / 'packed-refs').write_text('x' * 40 + ' refs/heads/packed\n', encoding='ascii')
+    for invalid in ('ref: refs/heads/../../../fora', 'ref: refs/heads/.oculto',
+                    'ref: refs/heads/main.lock', 'ref: refs/heads/main',
+                    'ref: refs/heads/packed', 'a' * 40 + 'texto', 'x' * 40):
+        head.write_text(invalid + '\n', encoding='ascii')
+        antes = d.FALHAS
+        out = d.diagnostico({}, raiz=tmp_path)
+        assert out['commit'] is None
+        assert out['falhas'] == d.FALHAS == antes + 1
+    head.write_text('c' * 40 + '\n', encoding='ascii')
+    antes = d.FALHAS
+    out = d.diagnostico({}, raiz=tmp_path)
+    assert out['commit'] == 'c' * 40
+    assert out['falhas'] == d.FALHAS == antes
