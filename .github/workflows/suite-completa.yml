@@ -43,10 +43,50 @@ jobs:
             exit 1
           fi
 
+  # O workflow continua disparando. So poupa os shards quando a arvore
+  # testada pelo PR muda exclusivamente docs; qualquer duvida roda a suite.
+  so-docs:
+    name: detecta PR so de docs
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      docs_only: ${{ steps.check.outputs.docs_only }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@v5
+        continue-on-error: true
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - id: check
+        if: steps.checkout.outcome == 'success'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          docs_only=false
+          paths=$(mktemp)
+          trap 'rm -f -- "$paths"' EXIT
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] &&
+             parents=$(git show -s --format=%P HEAD) &&
+             [[ "$parents" == "$BASE_SHA $HEAD_SHA" ]] &&
+             git diff --no-renames --name-only -z "$BASE_SHA" HEAD -- > "$paths" &&
+             [[ -s "$paths" ]]; then
+            docs_only=true
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                docs/*|*.md) ;;
+                *) docs_only=false; break ;;
+              esac
+            done < "$paths"
+          fi
+          printf 'docs_only=%s\n' "$docs_only" >> "$GITHUB_OUTPUT"
+
   collect:
     name: full nodeid collection
-    needs: verify-ref
-    if: ${{ !cancelled() && (needs.verify-ref.result == 'success' || needs.verify-ref.result == 'skipped') }}
+    needs: [verify-ref, so-docs]
+    if: ${{ !cancelled() && (needs.verify-ref.result == 'success' || needs.verify-ref.result == 'skipped') && needs.so-docs.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
@@ -82,8 +122,8 @@ jobs:
 
   shard:
     name: shard ${{ matrix.shard }}
-    needs: verify-ref
-    if: ${{ !cancelled() && (needs.verify-ref.result == 'success' || needs.verify-ref.result == 'skipped') }}
+    needs: [verify-ref, so-docs]
+    if: ${{ !cancelled() && (needs.verify-ref.result == 'success' || needs.verify-ref.result == 'skipped') && needs.so-docs.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
@@ -211,8 +251,8 @@ jobs:
   full:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [collect, shard]
-    if: always()
+    needs: [so-docs, collect, shard]
+    if: ${{ always() && needs.so-docs.outputs.docs_only != 'true' }}
     steps:
       - uses: actions/checkout@v5
         with:
