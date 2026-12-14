@@ -315,6 +315,10 @@ function Invoke-Probe([string]$Exe, [string[]]$Items, [string]$Stage, [switch]$A
     $start.Environment['PATH'] = "$env:SystemRoot\System32"
     $start.Environment['TEMP'] = $output
     $start.Environment['TMP'] = $output
+    $start.Environment['USERPROFILE'] = $output
+    $start.Environment['APPDATA'] = $output
+    $start.Environment['LOCALAPPDATA'] = $output
+    $start.Environment['PSModulePath'] = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\Modules"
     if (!$AsController) {
         $start.UserName = $RunKey
         $start.Domain = '.'
