@@ -29,3 +29,10 @@ Aceite (dado/quando/entao):
   ele volta em DEMO e o alerta de reinicio aparece.
 - Dado qualquer item reprovado, quando o checklist termina, entao
   a falha fica registrada e a correcao espera decisao do dono.
+
+## Aceite (dado/quando/entao)
+
+- Dado reboot do PC, quando o painel abre, entao mostra o modo
+  atual e o estado do feed sem inventar dado.
+- Dado estado ausente ou corrompido, quando o motor volta, entao
+  cai para DEMO com alerta visivel de reinicio.
