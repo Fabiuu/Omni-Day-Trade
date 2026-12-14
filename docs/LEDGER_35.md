@@ -36,8 +36,7 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 - 31 FEITO (codigo+teste): PR #472 squash c663ab5. Medicao de
   RAM/CPU no PC: NAO existe.
 - 32 FEITO (codigo+teste): PR #481 squash bc94835.
-- 33 NAO FEITO: spec em main PR #458 squash 88a904b; teste na
-  fila #482, ainda nao em main.
+- 33 FEITO (codigo+teste): PR #482 squash 377bdcc.
 - 34 FEITO (codigo+teste): PR #473 squash 34c9199. Instalador
   final entregue: NAO.
 - 35 FEITO: web/tests/item35-avisos-real.test.mjs, PR #447.
@@ -45,6 +44,6 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 ## Contagem verificada
 
 Formal: 18/20 provados, 0/20 campo integrado.
-Nao-motor com codigo+teste em main: 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34, 35
-= 13 de 14. Somando os 18 formais provados: 31/35 verificados.
+Nao-motor com codigo+teste em main: 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35
+= 14 de 14. Somando os 18 formais provados: 32/35 verificados.
 Os 34/35 anteriores contavam spec como feito; corrigido aqui.
