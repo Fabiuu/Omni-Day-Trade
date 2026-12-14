@@ -35,8 +35,8 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
   no PC: NAO existe.
 - 30 NAO FEITO: spec em main PR #454 squash 2a8f8cb; teste na
   fila #480, ainda nao em main.
-- 31 NAO FEITO: spec em main; teste na fila #472, ainda nao em
-  main. Medicao de RAM/CPU no PC: NAO existe.
+- 31 FEITO (codigo+teste): PR #472 squash c663ab5. Medicao de
+  RAM/CPU no PC: NAO existe.
 - 32 NAO FEITO: spec em main PR #459 squash 3f699ca; teste na
   fila #481, ainda nao em main.
 - 33 NAO FEITO: spec em main PR #458 squash 88a904b; teste na
@@ -48,6 +48,6 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 ## Contagem verificada
 
 Formal: 18/20 provados, 0/20 campo integrado.
-Nao-motor com codigo+teste em main: 22, 24, 25, 26, 27, 28, 29, 35
-= 8 de 14. Somando os 18 formais provados: 26/35 verificados.
+Nao-motor com codigo+teste em main: 22, 24, 25, 26, 27, 28, 29, 31, 35
+= 9 de 14. Somando os 18 formais provados: 27/35 verificados.
 Os 34/35 anteriores contavam spec como feito; corrigido aqui.
