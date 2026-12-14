@@ -109,7 +109,13 @@ def test_ci_tem_concorrencia_com_grupo_e_cancelamento_certos():
     assert verify_ref['if'] == "github.event_name == 'workflow_dispatch'"
     assert 'refs/heads/ci-baseline/*' in verify_ref['steps'][0]['run']
     for job in ('collect', 'shard'):
-        assert suite['jobs'][job]['needs'] == 'verify-ref'
+        assert suite['jobs'][job]['needs'] == ['verify-ref', 'so-docs'], (
+            f"{job}: needs deve exigir verify-ref E so-docs"
+        )
+        if_cond = suite['jobs'][job]['if']
+        assert "needs.so-docs.outputs.docs_only != 'true'" in if_cond, (
+            f"{job}: if deve rodar suite pesada apenas quando docs_only != true"
+        )
 
 
 def test_grupo_unifica_push_e_pr_e_separa_workflows_e_branches():
