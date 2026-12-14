@@ -323,7 +323,7 @@ function Invoke-Probe([string]$Exe, [string[]]$Items, [string]$Stage, [switch]$A
         $start.UserName = $RunKey
         $start.Domain = '.'
         $start.Password = $pw
-        $start.LoadUserProfile = $false
+        $start.LoadUserProfile = $true
     }
     foreach ($arg in $Items) { $start.ArgumentList.Add($arg) }
     $principalAlias = if ($AsController) { 'referencia' } else { 'descartavel' }
