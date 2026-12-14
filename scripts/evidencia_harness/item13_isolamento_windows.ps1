@@ -257,7 +257,7 @@ function Write-Evidencia([bool]$LimpezaOk, $Sucesso) {
         prova_item13 = $false
     }
     if ($Sucesso) { foreach ($chave in $Sucesso.Keys) { $doc[$chave] = $Sucesso[$chave] } }
-    ($doc | ConvertTo-Json -Depth 4 -Compress) | Set-Content -LiteralPath $Resultado -Encoding utf8NoBOM
+    ($doc | ConvertTo-Json -Depth 4 -Compress) | Set-Content -LiteralPath $Resultado -Encoding utf8BOM
     $xml = [xml]::new()
     $null = $xml.AppendChild($xml.CreateXmlDeclaration('1.0', 'utf-8', $null))
     $suite = $xml.AppendChild($xml.CreateElement('testsuite'))
@@ -371,8 +371,8 @@ try {
     Protect-Directory $output 'Modify' 'Allow'
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'item13_identidade_fixture.py') -Destination $worker
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot '../sonda_item13_v1.py') -Destination $instance
-    Set-Content -LiteralPath (Join-Path $instance 'marker.txt') -Value 'fixture sintetica' -Encoding utf8NoBOM -NoNewline
-    Set-Content -LiteralPath (Join-Path $outside 'marker.txt') -Value 'sentinela sintetica' -Encoding utf8NoBOM -NoNewline
+    Set-Content -LiteralPath (Join-Path $instance 'marker.txt') -Value 'fixture sintetica' -Encoding utf8BOM -NoNewline
+    Set-Content -LiteralPath (Join-Path $outside 'marker.txt') -Value 'sentinela sintetica' -Encoding utf8BOM -NoNewline
     foreach ($path in @($instance, $outside)) {
         if ($path -ceq $instance) { $stageFixture = 'fixture-stage-permitida' } else { $stageFixture = 'fixture-stage-proibida' }
         Invoke-FilhoDireto @('-E', '-s', '-S', '-B', $worker, 'stage', (Join-Path $path 'series')) $stageFixture 'Fixture sintetica nao criada.'
@@ -394,7 +394,7 @@ try {
     if ($why -is [Net.Sockets.SocketException] -and $why.NativeErrorCode -eq 10013) { $state = 'denied' }
 } finally { $client.Dispose() }
 @{matches_sid = $match; tcp = $state} | ConvertTo-Json -Compress
-'@ | Set-Content -LiteralPath $psProbe -Encoding utf8NoBOM
+'@ | Set-Content -LiteralPath $psProbe -Encoding utf8BOM
 
     # Listener owned by the disposable runner, no external service or payload.
     # A same-host endpoint does not prove denial of arbitrary external egress.
