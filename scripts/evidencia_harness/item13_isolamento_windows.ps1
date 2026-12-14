@@ -397,7 +397,9 @@ try {
     $why = $_.Exception.GetBaseException()
     if ($why -is [Net.Sockets.SocketException] -and $why.NativeErrorCode -eq 10013) { $state = 'denied' }
 } finally { $client.Dispose() }
-@{matches_sid = $match; tcp = $state} | ConvertTo-Json -Compress
+# Sem cmdlet no filho descartavel: ConvertTo-Json dispara autoload de modulo
+# assinado (descoberta + cache frio no LOCALAPPDATA novo + CRL) e estoura o teto.
+[Console]::WriteLine('{"matches_sid":' + $match.ToString().ToLowerInvariant() + ',"tcp":"' + $state + '"}')
 '@ | Set-Content -LiteralPath $psProbe -Encoding utf8BOM
 
     # Listener owned by the disposable runner, no external service or payload.
@@ -416,7 +418,7 @@ try {
     $probeArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $sid.Value, $target.IPAddress, $port)
     $otherArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $psProbe, $sid.Value, $target.IPAddress, $port)
     $controlArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $controller.User.Value, $target.IPAddress, $port)
-    $null = Invoke-Probe $otherExe @('-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','Write-Output aquecimento') -Stage aquecimento-powershell
+    $null = Invoke-Probe $otherExe @('-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','[Console]::WriteLine(''{"matches_sid":true,"tcp":"allowed"}'')') -Stage aquecimento-powershell
     Assert-Result (Invoke-Probe $pythonExe $probeArgs -Stage antes-python) 'allowed' 'antes/python'
     Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage antes-powershell) 'allowed' 'antes/powershell'
 
