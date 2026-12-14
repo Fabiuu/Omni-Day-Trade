@@ -388,7 +388,7 @@ $client = [Net.Sockets.TcpClient]::new()
 $state = 'inconclusive'
 try {
     $connect = $client.BeginConnect($Address, $Port, $null, $null)
-    if ($connect.AsyncWaitHandle.WaitOne(3000)) { $client.EndConnect($connect); $state = 'allowed' }
+    if ($connect.AsyncWaitHandle.WaitOne(10000)) { $client.EndConnect($connect); $state = 'allowed' }
 } catch {
     $why = $_.Exception.GetBaseException()
     if ($why -is [Net.Sockets.SocketException] -and $why.NativeErrorCode -eq 10013) { $state = 'denied' }
