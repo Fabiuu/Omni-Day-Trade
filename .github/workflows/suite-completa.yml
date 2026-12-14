@@ -43,39 +43,45 @@ jobs:
             exit 1
           fi
 
-  # T3 (ordem do dono 00:17): PR que so mexe em docs/** ou *.md nao roda a
-  # suite pesada. O workflow SEMPRE dispara (sem paths-ignore no gatilho, para
-  # check obrigatorio nunca ficar Pending); este job leve detecta e os pesados
-  # sao pulados por condicao (job pulado reporta Success). Duvida => suite roda.
+  # O workflow continua disparando. So poupa os shards quando a arvore
+  # testada pelo PR muda exclusivamente docs; qualquer duvida roda a suite.
   so-docs:
     name: detecta PR so de docs
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     outputs:
       docs_only: ${{ steps.check.outputs.docs_only }}
     steps:
-      - uses: actions/checkout@v5
+      - id: checkout
+        uses: actions/checkout@v5
+        continue-on-error: true
         with:
           persist-credentials: false
-          fetch-depth: 0
+          fetch-depth: 2
       - id: check
+        if: steps.checkout.outcome == 'success'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
           docs_only=false
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            base="${{ github.base_ref }}"
-            if git fetch origin "+refs/heads/$base:refs/remotes/origin/$base" 2>/dev/null; then
-              if files=$(git diff --name-only "origin/$base...HEAD" 2>/dev/null) && [ -n "$files" ]; then
-                docs_only=true
-                while IFS= read -r f; do
-                  case "$f" in
-                    docs/*|*.md) ;;
-                    *) docs_only=false; break ;;
-                  esac
-                done <<< "$files"
-              fi
-            fi
+          paths=$(mktemp)
+          trap 'rm -f -- "$paths"' EXIT
+          if [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] &&
+             parents=$(git show -s --format=%P HEAD) &&
+             [[ "$parents" == "$BASE_SHA $HEAD_SHA" ]] &&
+             git diff --no-renames --name-only -z "$BASE_SHA" HEAD -- > "$paths" &&
+             [[ -s "$paths" ]]; then
+            docs_only=true
+            while IFS= read -r -d '' path; do
+              case "$path" in
+                docs/*|*.md) ;;
+                *) docs_only=false; break ;;
+              esac
+            done < "$paths"
           fi
-          echo "docs_only=$docs_only" | tee -a "$GITHUB_OUTPUT"
+          printf 'docs_only=%s\n' "$docs_only" >> "$GITHUB_OUTPUT"
 
   collect:
     name: full nodeid collection
