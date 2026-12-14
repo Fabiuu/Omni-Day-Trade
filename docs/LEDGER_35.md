@@ -41,13 +41,13 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
   fila #481, ainda nao em main.
 - 33 NAO FEITO: spec em main PR #458 squash 88a904b; teste na
   fila #482, ainda nao em main.
-- 34 NAO FEITO: spec em main; teste na fila #473, ainda nao em
-  main. Instalador final entregue: NAO.
+- 34 FEITO (codigo+teste): PR #473 squash 34c9199. Instalador
+  final entregue: NAO.
 - 35 FEITO: web/tests/item35-avisos-real.test.mjs, PR #447.
 
 ## Contagem verificada
 
 Formal: 18/20 provados, 0/20 campo integrado.
-Nao-motor com codigo+teste em main: 22, 24, 25, 26, 27, 28, 29, 31, 35
-= 9 de 14. Somando os 18 formais provados: 27/35 verificados.
+Nao-motor com codigo+teste em main: 22, 24, 25, 26, 27, 28, 29, 31, 34, 35
+= 10 de 14. Somando os 18 formais provados: 28/35 verificados.
 Os 34/35 anteriores contavam spec como feito; corrigido aqui.
