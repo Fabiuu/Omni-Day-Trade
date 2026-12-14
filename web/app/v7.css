@@ -296,3 +296,11 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-cfg-secao .v7-cat-placeholder{border:1px dashed #b69ad388;border-radius:14px;color:#d1b0f2;background:#35284488;display:flex;flex-direction:column;justify-content:center;font-size:20px}
 .v7-cfg-secao .v7-cat-placeholder small{font-size:5px;line-height:7px}
 .v7-cfg-secao .v7-status-robo{padding:5px 12px;border-radius:10px;background:#31433d;border:1px solid #52695b;font-weight:700;font-size:11px}
+/* ordem do dono 23/11: painel Vercel full-bleed, sem borda branca,
+   responsivo em retrato e paisagem. App do PC segue horizontal fixo.
+   CSS leve, sem animacao pesada. */
+html,body{margin:0;padding:0;background:#060d18}
+@media (orientation:portrait){
+  .v7-stage{position:relative;left:auto;top:auto;width:100vw;height:auto;min-height:100vh;transform:none}
+  .v7-screen{width:100%;height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;overflow:visible}
+}
