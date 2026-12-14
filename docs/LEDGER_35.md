@@ -19,8 +19,7 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 
 - 22 FEITO: web/app/RaioXAba.tsx + web/lib/raiox-painel.ts,
   web/tests/raiox-painel.test.mjs, PR #446.
-- 23 NAO FEITO: so spec docs/SPEC_ITEM23_RAIOX_CAMPOS.md, PR #448.
-  Teste na fila #475, ainda nao em main.
+- 23 FEITO (codigo+teste): PR #475 squash de65d6e.
 - 24 FEITO: analysis/backtest.py, tests/analysis/test_backtest.py.
   Resultado abaixo do breakeven, sem vantagem provada.
 - 25 FEITO: analysis/backtest.py, tests/analysis/test_backtest.py.
@@ -48,6 +47,6 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 ## Contagem verificada
 
 Formal: 18/20 provados, 0/20 campo integrado.
-Nao-motor com codigo+teste em main: 22, 24, 25, 26, 27, 28, 29, 31, 34, 35
-= 10 de 14. Somando os 18 formais provados: 28/35 verificados.
+Nao-motor com codigo+teste em main: 22, 23, 24, 25, 26, 27, 28, 29, 31, 34, 35
+= 11 de 14. Somando os 18 formais provados: 29/35 verificados.
 Os 34/35 anteriores contavam spec como feito; corrigido aqui.
