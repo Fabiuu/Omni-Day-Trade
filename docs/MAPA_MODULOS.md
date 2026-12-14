@@ -43,9 +43,9 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/agents/memory_capacity.py` [sem-import]: P4: capacidade, backup/restauração testada, arquivo mensal e telemetria
 - `engine/agents/memory_consolidation.py` [sem-import]: P3 (fatia 1): consolidação diária versionada e point-in-time, SEM LLM.
 - `engine/agents/memory_context.py`: P2: MemoryContextBuilder determinístico — pacote de memória por papel.
-- `engine/agents/memory_ledger.py`: P1: ledger de memória cumulativa append-only, sem teto global de escrita.
+- `engine/agents/memory_ledger.py`: P1: ledger de memória cumulativa append-only, com lições DEMO por chave determinística.
 - `engine/agents/memory_replay.py` [sem-import]: Replay temporal do scorecard sobre a memória (tarefa 139).
-- `engine/agents/memory_runtime.py`: Finite bridge from confirmed demo settlement evidence to scoped memory.
+- `engine/agents/memory_runtime.py`: Ponte da liquidação DEMO verificada para o ledger; reflexão noturna explícita dos 11 papéis, fora da entrada e sem agenda própria.
 - `engine/agents/model_adapter.py`: Adaptador único de modelos reais para os agentes (frente D).
 - `engine/agents/model_policy.py`: Política de modelo por papel, com provedor trocável (frente D).
 - `engine/agents/paper_reconciler.py`: Reconciliador de decisões paper pelo preço (tarefa 140).
@@ -89,11 +89,12 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/application/forex_demo_monitor_collectors.py` [sem-import]: Coletores do monitor aceite 5 (DEMO): backend /proc (Linux) e backend ctypes (Windows); stdlib puro, sem rede; mesma interface; sem segredos {bloco2 classe E, proposta 28/11: coletores do monitor aceite 5; ferramenta}
 - `engine/application/forex_demo_owner_stop.py`: Opt-in owner-loop STOP command for a future dedicated DEMO UI/session.
 - `engine/application/forex_demo_refusal_log.py`: offline DEMO refusal log; OFF by default; fixed reason codes only; per-reason summary; no IO unless persist_directory opt-in, no secrets, no
-- `engine/application/forex_demo_relay.py`: v22x4 (dono aprovado (a); projeto Supabase NOVO,
+- `engine/application/forex_demo_relay.py`: v22x4 (dono aprovado (a); projeto Supabase NOVO, relay do status DEMO. Ciclo noturno (#342 motor / #349 painel): publica as chaves aditivas cerebro_versao/cerebro_prova/cerebro_troca lidas de cerebro_nocturno.json no work_root e validadas por memory_runtime.build_nightly_contract; sem registro valido de versao as tres chaves sao omitidas (painel oculto, decisao do dono); depois troca nunca null, ultima_troca omitida sem historico).
 - `engine/application/forex_demo_reservation.py`: Default-OFF local intent reservation rehearsal, not an execution bridge.
 - `engine/application/forex_demo_stake_spin.py`: Contador persistido de recusas consecutivas de stake do DEMO; a 3a grava HALT_SISTEMA no formato do launcher; zera so em ciclo bom; fora do REAL.
 - `engine/application/forex_demo_stop_bridge.py`: Ponte dedicada UI v7 -> DemoOwnerStop; OFF por padrao; sem servidor HTTP/IPC proprio; autenticacao UI->dono NAO resolvida (loopback apenas);
 - `engine/application/forex_demo_stop_server.py`: Dedicated DEMO stop server; OFF by default; loopback only; UI->owner authentication NOT solved (loopback only); never alters legacy routes; 
+- `engine/application/forex_demo_side_projection.py`: Captura recibos novos de Forex DEMO sob opt-in e projeta a prova do lado apos liquidacao POC verificada; nao altera compra nem liquidacao.
 - `engine/application/forex_demo_terminal.py`: Explicit atomic DEMO terminal application, no network or auto-retry.
 - `engine/application/forex_observed_cycle.py` [sem-import]: Persistent NO_BUY cycle observations. No host hook or execution eligibility. {bloco2 classe E, proposta 28/11: ciclo NO_BUY observado; ensaio}
 - `engine/application/forex_settle_trio.py`: Canonical settlement evidence shared by recovery paths.
@@ -159,6 +160,8 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/deriv_client.py`: Cliente assíncrono mínimo para o WebSocket da Deriv.
 - `engine/data/deriv_demo_common.py`: Pure validators reused from host demo_common sanitized 20/11 source.
 - `engine/data/deriv_demo_readonly.py`: DEMO-only read-only adaptation of host Session, not a new auth protocol.
+- `engine/data/deriv_demo_purchased_side.py`: Valida a prova do lado comprado a partir de recibo e POC da mesma conta DEMO, contrato e transacao; sem inferencia.
+- `engine/data/deriv_demo_purchased_side_store.py`: Persiste prova aditiva de lado com replay idempotente; aviso sem dados do recibo.
 - `engine/data/deriv_demo_reconciliation.py`: Strict parsers for host new-API response shapes. No transport or writes.
 - `engine/data/deriv_demo_write_boundary.py`: Version-bound STOP/write experiment. NOT wired to Session, host or buy.
 - `engine/data/deriv_janela_oferta.py`: Janela diaria de oferta Deriv (hotfix 5, Driver 16:31 provado): forex <5h bloqueado 21:00:00-23:59:59 UTC todo dia. Regra derivada deterministica, pura, sem IO; epoch invalido = ValueError (fail-closed).
@@ -422,3 +425,5 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/application/par_hora_sombra_ciclo.py`: Parxhora em sombra no ciclo (ligacao 3B, item 3 rev4 + regra 20) - avalia historico, funde tighten-only persistido (sombra_estado) e MARCA candidatos que o bloqueio pegaria (par_hora_sombra=True); NUNCA remove/recusa; store corrompido = nada marca (fail-closed).
 - `engine/application/aplicador_contrato.py`: Aplicador por contrato (ligacao 3B) - UM pedido do reserva_plano pelo MESMO caminho atomico de hoje (prepare_demo_reservation -> snapshot do intent fresco -> kernel default-OFF pronto para dispatch_once na entrada); vinculo cycle_id+symbol conferido fail-closed contra proposal_id e simbolo da decisao. Sem buy/socket/retry proprios.
 - `engine/application/candidatos_borda.py`: Candidatos da borda (ligacao 3B) - selecoes por par do runner -> entrada do orquestrador, com calibracao isotonica quando ha mapa (item 12); forcada=True marcada (cadeia manda para sombra). Pura, sem IO.
+- `web/app/RaioXAba.tsx` + `web/lib/raiox-painel.ts`: aba Raio-X do painel (item 22), le trades/status do relay, refresh 30s com aba aberta.
+- `docs/GUIA_USUARIO_DEMO.md`: guia do usuario DEMO com troubleshooting sintoma/log/acao.

@@ -472,7 +472,9 @@ _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
                                 'limite_perda_diaria_usd_pendente',
                                 'limite_perda_sessao_usd',
                                 'limite_perda_sessao_usd_pendente',
-                                'real_ativo', 'rede', 'rede_desde')
+                                'real_ativo', 'rede', 'rede_desde', 'halt_details',
+                                'cerebro_versao', 'cerebro_prova',
+                                'cerebro_troca', 'licoes')
 
 
 def _exposicao_moeda(db_path):
@@ -623,6 +625,109 @@ def _desempenho_cache(work_root, agora):
     return out
 
 
+# Ciclo noturno (#342 motor / #349 painel): versao, prova e troca do
+# cerebro no status do relay. Fonte: cerebro_nocturno.json no work_root,
+# com os objetos internos do contrato (active/proof/switch); validado por
+# memory_runtime.build_nightly_contract, a MESMA validacao estrita da
+# #342 (datas UTC inteiras, ultima_troca omitida sem historico, metricas
+# pareadas). Decisao do dono: enquanto NAO houver registro valido
+# de versao (arquivo ausente, deformado, leitura falha ou sem active
+# valido), as tres chaves sao OMITIDAS do odt_status - sem null solto e
+# sem sem_dados - e o painel fica oculto (fail-closed; arquivo deformado
+# conta fallback em /saude). A partir do primeiro registro valido,
+# cerebro_troca e obrigatorio e nunca null, no contrato da #342
+# (ultima_troca omitida sem historico). Nunca inventa versao nem prova.
+# Cache de 60 s como os demais.
+_CEREBRO_CACHE = {}
+_LICOES_TETO = 20
+
+
+def _cerebro_nocturno_cache(work_root, agora):
+    chave = str(work_root)
+    ant = _CEREBRO_CACHE.get(chave)
+    if ant is not None and 0 <= agora - ant[0] < 60:
+        return ant[1]
+    pub = {}
+    try:
+        from engine.agents.memory_runtime import build_nightly_contract
+        arq = Path(work_root) / 'cerebro_nocturno.json'
+        if arq.is_file():
+            estado = json.loads(arq.read_text(encoding='utf-8'))
+            if (type(estado) is not dict
+                    or not set(estado) <= {'active', 'proof', 'switch'}):
+                raise ValueError('invalid_cerebro_estado_fields')
+            out = build_nightly_contract(environment='demo',
+                                         active=estado.get('active'),
+                                         proof=estado.get('proof'),
+                                         switch=estado.get('switch'))
+            # Sem registro valido de versao: omite as tres chaves
+            # (painel oculto ate o primeiro registro, decisao do dono).
+            if 'cerebro_versao' in out:
+                pub = {k: out[k] for k in ('cerebro_versao',
+                                           'cerebro_prova',
+                                           'cerebro_troca') if k in out}
+    except Exception as _e:
+        _conta_fallback('cerebro_nocturno', _e)
+        pub = {}
+    _CEREBRO_CACHE[chave] = (agora, pub)
+    return pub
+
+
+def _licoes(db_path):
+    """Ciclo noturno (#340 motor / PR 3 do painel): licoes da reflexao
+    noturna no status do relay. Fonte: tabela nightly_lessons do ledger
+    (a MESMA base do motor), na operacao mais recente com licoes,
+    exportada por memory_runtime._export_nightly_lessons — a MESMA
+    validacao estrita da #340 (11 papeis, allowlist fixa de textos de
+    reflexao, data de criacao UTC inteira). O relay NAO confia no
+    painel para cortar: re-ordena por data desc com desempate
+    deterministico, deduplica por agente+data+texto e corta em 20 aqui.
+    O bloco e reescrito inteiro a cada ciclo: SEM cache — recomputado
+    da base em todo montar_status — e publicado como null quando vazio,
+    porque o upsert merge do PostgREST so atualiza as colunas enviadas:
+    chave omitida deixaria o bloco ANTERIOR persistido (stale); o null
+    apaga e o painel fica oculto (validarLicoes(null) = null).
+    Falha de leitura = None com fallback contado em /saude. Nunca
+    inventa licao."""
+    out = None
+    try:
+        if db_path:
+            from types import SimpleNamespace
+            from engine.agents.memory_runtime import _export_nightly_lessons
+            from scripts.acerto_direcional import _ro
+            conn = _ro(str(db_path))
+            try:
+                row = conn.execute(
+                    "SELECT trade_id FROM nightly_lessons "
+                    "WHERE typeof(created_ts) = 'integer' "
+                    "ORDER BY created_ts DESC, lesson_id ASC LIMIT 1"
+                ).fetchone()
+                if row is not None:
+                    bruto = _export_nightly_lessons(
+                        SimpleNamespace(conn=conn), row[0])
+                    vistos = set()
+                    dedup = []
+                    for item in bruto:
+                        chave_item = (item['agente'], item['data'],
+                                      item['texto'])
+                        if chave_item in vistos:
+                            continue
+                        vistos.add(chave_item)
+                        dedup.append(item)
+                    dedup.sort(key=lambda i: (-i['data'], i['agente'],
+                                              i['texto']))
+                    if dedup:
+                        out = dedup[:_LICOES_TETO]
+            finally:
+                conn.close()
+            if out is not None:
+                out = json.loads(json.dumps(out, allow_nan=False))
+    except Exception as _e:
+        _conta_fallback('licoes_relay', _e)
+        out = None
+    return out
+
+
 def _calibracao_estabilidade_cache(work_root, agora):
     """Item 12: veredito da estabilidade da calibracao confianca x
     acerto (split-half fora da amostra + consistencia com o medidor),
@@ -742,11 +847,11 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # segundos); o runner fica INTOCADO. Arquivo ausente/velho =
     # sem_dado; as sentinelas tem prioridade e NUNCA sao lidas do
     # arquivo (STOP_DONO so o dono cria/remove).
-    from engine.storage.halt_status import halt_reason
-    halt_code = halt_reason(root)
+    from engine.storage.halt_status import halt_diagnostics
     halt = (root / 'HALT_SISTEMA').exists()
     stop = (root / 'STOP_DONO').exists()
     arq = _estado_runner_json(work_root, utc=utc)
+    _conta_launcher = arq.get('conta') if arq is not None else None
     if halt:
         estado_robo = 'halt'
     elif stop:
@@ -946,6 +1051,9 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
         _rl = type(_d) is dict and _d.get('real_somente_leitura') is True
     except (OSError, ValueError):
         _rl = False
+    _demo_halt = not (_rl or _conta_launcher == 'REAL')
+    halt_code, halt_details = halt_diagnostics(root, demo_details=_demo_halt)
+    _cerebro = _cerebro_nocturno_cache(work_root, int(utc()))
     _status = {'ts_epoch': int(utc()),
             'real_somente_leitura': _rl,
             'aprendizado': aprendizado,
@@ -956,6 +1064,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             'stop_dono': stop,
             'estado_robo': estado_robo,
             'halt_reason': halt_code,
+            'halt_details': halt_details if halt and _demo_halt else None,
             'conta': conta,
             'conta_demo_autenticada': True if ultimo else None,
             'contrato_aberto': aberto,
@@ -1011,6 +1120,20 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             # banner sozinho quando a chave chega).
             'rede': _rede_estado(arq)[0],
             'rede_desde': _rede_estado(arq)[1]}
+    # Ciclo noturno (#342/#349): chaves ADITIVAS versao/prova/troca do
+    # cerebro, OMITIDAS ate o primeiro registro valido de versao (painel
+    # oculto, decisao do dono); depois seguem o contrato da #342
+    # (ultima_troca omitida sem historico, troca nunca null). Nunca
+    # inventa numero.
+    _status.update(_cerebro)
+    # Ciclo noturno (#340 motor / PR 3 do painel): chave ADITIVA
+    # licoes, SEMPRE presente: lista valida ou null. O null apaga o
+    # bloco do ciclo anterior no upsert merge (chave omitida deixaria
+    # stale persistido) e o painel fica oculto — fail-closed sem
+    # inventar licao. Bloco reescrito inteiro a cada ciclo, ordenado
+    # por data desc, dedupado por agente+data+texto e cortado em 20
+    # AQUI no relay — nao confia no painel para cortar.
+    _status['licoes'] = _licoes(db_path)
     if warming_up:
         _status['warming_up'] = warming_up
     if os.environ.get('ODT_SALDO_ULTIMO') == '1' and saldo_ts is not None:

@@ -237,3 +237,101 @@ def test_outcome_retry_atrasado_dedup():
     assert a2 == a and a != b
     n = led.conn.execute('SELECT COUNT(*) FROM verified_outcomes').fetchone()[0]
     assert n == 2
+
+
+def test_nightly_lesson_persistence_and_conflict(tmp_path):
+    db_path = str(tmp_path / "ledger_test.db")
+
+    # Write initial record
+    conn1 = sqlite3.connect(db_path)
+    ledger1 = MemoryLedger(conn1)
+    id1 = ledger1.record_nightly_lesson(
+        trade_id="trade-001",
+        agent="agent-alpha",
+        lesson_date="2026-06-06",
+        text="initial lesson text",
+        environment="demo"
+    )
+    conn1.close()
+
+    # Reopen temp SQLite file and write exact same record
+    conn2 = sqlite3.connect(db_path)
+    ledger2 = MemoryLedger(conn2)
+    id2 = ledger2.record_nightly_lesson(
+        trade_id="trade-001",
+        agent="agent-alpha",
+        lesson_date="2026-06-06",
+        text="initial lesson text",
+        environment="demo"
+    )
+
+    assert id2 == id1
+    cursor = conn2.cursor()
+    cursor.execute("SELECT COUNT(*) FROM nightly_lessons")
+    assert cursor.fetchone()[0] == 1
+
+    # Verify conflict with different text leaves first (raises LedgerConflict and preserves original text)
+    with pytest.raises(LedgerConflict):
+        ledger2.record_nightly_lesson(
+            trade_id="trade-001",
+            agent="agent-alpha",
+            lesson_date="2026-06-06",
+            text="conflicting lesson text",
+            environment="demo"
+        )
+
+    cursor.execute("SELECT lesson_text FROM nightly_lessons WHERE lesson_id = ?", (id1,))
+    row = cursor.fetchone()
+    assert row[0] == "initial lesson text"
+    assert ledger2.record_nightly_lesson(
+        trade_id="trade-001", agent="agent-beta", lesson_date="2026-06-06",
+        text="initial lesson text", environment="demo",
+    ) != id1
+    with pytest.raises(ValueError):
+        ledger2.record_nightly_lesson(
+            trade_id="trade-001", agent="agent-alpha", lesson_date="2026-06-06",
+            text="never persisted", environment="unknown",
+        )
+    conn2.close()
+
+
+def test_nightly_lesson_concurrent_writes(tmp_path):
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+
+    db_path = str(tmp_path / "ledger_concurrent.db")
+
+    # Initialize schema / base connection
+    init_conn = sqlite3.connect(db_path)
+    MemoryLedger(init_conn)
+    init_conn.close()
+
+    barrier = threading.Barrier(2)
+
+    def worker():
+        conn = sqlite3.connect(db_path)
+        try:
+            ledger = MemoryLedger(conn)
+            barrier.wait(timeout=5)
+            return ledger.record_nightly_lesson(
+                trade_id="trade-002",
+                agent="agent-beta",
+                lesson_date="2026-06-06",
+                text="concurrent test text",
+                environment="demo"
+            )
+        finally:
+            conn.close()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        futures = [executor.submit(worker), executor.submit(worker)]
+        results = [f.result(timeout=10) for f in futures]
+
+    assert len(results) == 2
+    assert results[0] == results[1]
+
+    verify_conn = sqlite3.connect(db_path)
+    cursor = verify_conn.cursor()
+    cursor.execute("SELECT COUNT(*) FROM nightly_lessons")
+    assert cursor.fetchone()[0] == 1
+    verify_conn.close()

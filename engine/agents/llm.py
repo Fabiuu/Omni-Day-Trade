@@ -4,13 +4,83 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
+import re
 import os
 import time
 from collections import deque
+from contextvars import ContextVar
 from datetime import datetime, timezone
 from typing import Protocol, Callable, Awaitable
 
 import httpx
+
+
+# The runner supplies decision context during collection in either account mode.
+# Task-local so concurrent agents, retries and role clones cannot mix candles.
+OPENROUTER_TRADE_CONTEXT = ContextVar('openrouter_trade_context', default=None)
+_OPENROUTER_SYSTEM = (
+    'Sintetize apenas os votos direcionais disponíveis; não presuma dados '
+    'de mercado nem invente fontes. Sem evidência suficiente ou em empate, '
+    'use direction null. Retorne apenas JSON com direction CALL, PUT ou null, '
+    'confidence numérica de 0 a 1 e rationale curta e não vazia.'
+)
+
+
+class OpenRouterContextUnavailable(RuntimeError):
+    """No authorized, meaningful trade context for this attempt."""
+
+
+def _openrouter_trade_context(raw: dict) -> dict:
+    from engine.agents.directional_contract import AGENT_IDS
+    from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
+
+    par, hora = raw.get('par'), raw.get('hora')
+    if callable(hora):
+        hora = hora()  # trusted decision clock; only evaluated on this route
+    par = par if type(par) is str else ''
+    frx = par if par.startswith('frx') else 'frx' + par
+    if (frx not in FOREX_UNIVERSE_20261112 or type(hora) is not int
+            or not 946684800000 <= hora < 4102444800000):  # UTC ms, 2000..2099
+        raise OpenRouterContextUnavailable('contexto de trade inválido')
+    direcao, resultado = raw.get('direcao'), raw.get('resultado')
+    votos = []
+    rows = raw.get('votos')
+    if type(rows) in (list, tuple) and len(rows) <= len(AGENT_IDS):
+        for row in rows:
+            if type(row) is not dict:
+                continue
+            papel, status, lado = (row.get(k) for k in ('agent', 'status', 'action'))
+            if type(papel) is not str or papel not in AGENT_IDS or papel in (
+                    voto['agente'] for voto in votos):
+                continue
+            lado = lado if (status == 'available' and type(lado) is str
+                            and lado in ('CALL', 'PUT')) else None
+            votos.append({'agente': papel, 'direcao': lado})
+    if not any(voto['direcao'] for voto in votos):
+        raise OpenRouterContextUnavailable('síntese sem votos direcionais')
+    return dict(par=frx[3:], hora=hora,
+                direcao=direcao if type(direcao) is str and direcao in ('CALL', 'PUT') else 'ESPERAR',
+                resultado=resultado if type(resultado) is str and resultado in (
+                    'GANHOU', 'PERDEU', 'EMPATE') else None,
+                votos=votos)
+
+
+def _openrouter_zdr_refused(response) -> bool:
+    """Only explicit provider-policy incompatibility permits one downgrade."""
+    if response.status_code not in (400, 404):
+        return False
+    try:
+        err = response.json().get('error', {})
+        msg = err.get('message', '').lower()
+        field = err.get('param')
+        return (field in ('provider.zdr', 'zdr')
+                or ('no endpoints' in msg and any(term in msg for term in (
+                    'data policy', 'data collection', 'retention', 'zdr')))
+                or ('zdr' in msg and any(term in msg for term in (
+                    'unsupported', 'not supported', 'not available'))))
+    except (AttributeError, TypeError, ValueError):
+        return False
 
 
 class QuotaExceeded(RuntimeError):
@@ -158,6 +228,7 @@ class HttpLlmClient:
         max_tokens: int | None = None,
         reasoning_effort: str | None = None,
         json_response_format: bool | None = None,
+        openrouter_trade_fallback: bool = False,
         _clock: Callable[[], float] | None = None,
         _sleep: Callable[[float], Awaitable[None]] | None = None,
     ) -> None:
@@ -202,6 +273,7 @@ class HttpLlmClient:
         else:
             self._request_timeout_s = 30.0
         self.provider = (provider if provider is not None else os.getenv("AI_PROVIDER", "")).strip().lower()
+        self._openrouter_trade_fallback = openrouter_trade_fallback is True
         self.api_key = api_key if api_key is not None else os.getenv("AI_API_KEY", "")
         self.daily_call_limit = int(daily_call_limit if daily_call_limit is not None else os.getenv("AI_DAILY_CALL_LIMIT", "200"))
         self.base_url = base_url or os.getenv("AI_API_BASE_URL") or self._PROVIDER_URLS.get(self.provider, "")
@@ -254,6 +326,27 @@ class HttpLlmClient:
     def _payload(self, model: str, system: str, user: str) -> dict:
         # v22h: max_tokens/reasoning_effort SO entram quando setados —
         # com os defaults o payload e identico ao legado.
+        if self._openrouter_trade_fallback:
+            raw = OPENROUTER_TRADE_CONTEXT.get()
+            if (self.provider != 'openrouter'
+                    or self.base_url != self._PROVIDER_URLS['openrouter']
+                    or type(model) is not str
+                    or not re.fullmatch(r'[a-z0-9_.-]+/[a-z0-9_.-]+:free', model)
+                    or type(raw) is not dict or raw.get('papel') != 'synthesis'):
+                raise OpenRouterContextUnavailable('rota sem contexto autorizado')
+            # Nunca derive a projeção do prompt antigo, mesmo durante retry.
+            contexto = _openrouter_trade_context(raw)
+            body = {
+                'model': model,
+                'messages': [{'role': 'system', 'content': _OPENROUTER_SYSTEM},
+                             {'role': 'user', 'content': json.dumps(contexto, allow_nan=False,
+                                                                  separators=(',', ':'))}],
+                'provider': {'zdr': True, 'max_price': {'prompt': 0, 'completion': 0,
+                                                       'request': 0}},
+            }
+            if self._max_tokens is not None:
+                body['max_tokens'] = self._max_tokens
+            return body
         if self._system_prefixo:
             system = self._system_prefixo + system
         body = {"model": model, "messages": [{"role": "system", "content": system},
@@ -272,6 +365,13 @@ class HttpLlmClient:
         self._last_400_body = None
         self._last_429_otpm = False
         self.last_http_status = None
+        self.last_ratelimit = None
+        if self._openrouter_trade_fallback:
+            body = self._payload(model, system, user)
+            # O prompt original (e campos livres) foi descartado. Não o
+            # registre, nem em hash, e nunca registre valores descartados.
+            logging.getLogger(__name__).info('openrouter_contexto_redigido')
+            system, user = (msg['content'] for msg in body['messages'])
         key = hashlib.sha256(f"{model}\0{system}\0{user}".encode("utf-8")).hexdigest()
         if self._cache_enabled and key in self._cache:
             return self._cache[key]
@@ -294,8 +394,27 @@ class HttpLlmClient:
                 response = await client.post(
                     self.base_url,
                     headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
-                    json=self._payload(model, system, user),
+                    json=(body if self._openrouter_trade_fallback
+                          else self._payload(model, system, user)),
                 )
+                if self._openrouter_trade_fallback and _openrouter_zdr_refused(response):
+                    logging.getLogger(__name__).info('openrouter_zdr_incompativel')
+                    # Mesmo contrato, teto free e prazo da tentativa, sem
+                    # abrir o corpo legado ou ignorar o limitador local.
+                    body = {**body, 'provider': {'max_price': body['provider']['max_price']}}
+
+                    async def _post_without_zdr():
+                        await limiter.acquire()
+                        return await client.post(
+                            self.base_url,
+                            headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
+                            json=body,
+                        )
+
+                    response = await asyncio.wait_for(
+                        _post_without_zdr(),
+                        timeout=max(0, self._request_timeout_s - (time.monotonic() - _t0_saude)),
+                    )
                 # v22x4 hotfix 9b (decisão registrada): HTTP 400 com JSON
                 # mode (prompt sem a palavra json, param incompativel
                 # com o modelo) refaz a chamada UMA vez sem
@@ -303,7 +422,8 @@ class HttpLlmClient:
                 # do 400 fica REDIGIDO em self._last_400_body para o
                 # diagnostico do Driver (NUNCA chave/URL/token).
                 # getattr: fakes de teste antigos nao tem status_code
-                if getattr(response, 'status_code', None) == 400:
+                if (not self._openrouter_trade_fallback
+                        and getattr(response, 'status_code', None) == 400):
                     self._last_400_body = _redigir_corpo_http(response)
                     if self._json_response_format:
                         body = self._payload(model, system, user)
@@ -324,7 +444,8 @@ class HttpLlmClient:
                 data = response.json()
         except Exception as _exc_http:
             _saude_marca_llm(False, type(_exc_http).__name__, _t0_saude)
-            _erro_pende(_exc_http)
+            if not self._openrouter_trade_fallback:
+                _erro_pende(_exc_http)
             raise
         _saude_marca_llm(True, None, _t0_saude)
 
@@ -332,7 +453,8 @@ class HttpLlmClient:
         # free') escolhem o modelo — registrar o modelo REAL devolvido
         # em cada chamada, senao o p50/p95 mistura modelos. Atributo
         # ADITIVO (None quando o provedor nao devolve o campo).
-        self._last_response_model = data.get("model")
+        self._last_response_model = (model if self._openrouter_trade_fallback
+                                     else data.get("model"))
         # v22x37zz27: uso/forma da chamada (so numeros e hash curto).
         self.last_uso = _diag_uso(data, system, user)
         try:

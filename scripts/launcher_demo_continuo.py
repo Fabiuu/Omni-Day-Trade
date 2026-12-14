@@ -140,19 +140,34 @@ def sentinela_presente(work_root):
     return None
 
 
-def _halt(cfg, motivo, detalhe=None):
+def _halt(cfg, motivo, detalhe=None, *, medicao=None):
     """Parada automatica do sistema: grava HALT_SISTEMA com motivo JSON
     (o Driver pode limpar apos diagnosticar). Erro de gravacao NUNCA
     relanca (o desfecho 'halt' segue reportado)."""
     rec = {'motivo': motivo, 'ts': round(time.time(), 3)}
     if detalhe is not None:
         rec['detalhe'] = detalhe
+    path = Path(cfg.work_root) / 'HALT_SISTEMA'
+    texto = json.dumps(rec, sort_keys=True)
     try:
-        (Path(cfg.work_root) / 'HALT_SISTEMA').write_text(
-            json.dumps(rec, sort_keys=True), encoding='utf-8')
+        path.write_text(texto, encoding='utf-8')
     except OSError:
-        pass
-    _registra(cfg, dict({'evento': 'halt'}, **rec))
+        gravado = False
+    else:
+        gravado = True
+    if gravado and medicao is not None:
+        try:
+            from engine.storage.halt_status import write_halt_measurement
+
+            write_halt_measurement(path, texto, medicao)
+        except Exception:
+            medicao = None
+    if medicao is not None:
+        rec['medicao'] = medicao
+    try:
+        _registra(cfg, dict({'evento': 'halt'}, **rec))
+    except Exception:
+        return 'halt', motivo
     return 'halt', motivo
 
 
@@ -569,10 +584,11 @@ _PERFIL_ENV_FIXA = {
 # Driver 05:31 (ponto 2): pool LLM do DRY, SO SE AUSENTE (o plano B
 # chama o launcher DIRETO, sem o supervisor que as inicializava;
 # nunca presumir env de outro processo, nunca sobrescrever a do op).
+# groq FORA do default: provedor morto para inferencia e removido
+# (ordem expressa do dono) - a cadeia comeca nas rotas free vivas;
+# sem rota viva, sem voto/falha fechada (estado vigente, nao corte).
 _PERFIL_ENV_POOL_LLM = {
-    'AI_PROVIDERS_CHAIN': 'groq,nvidia,gemini,openrouter',
-    'AI_LLM_USERNAMES_GROQ': 'groq-1',
-    'AI_MODELS_GROQ': 'openai/gpt-oss-120b,openai/gpt-oss-20b',
+    'AI_PROVIDERS_CHAIN': 'nvidia,gemini,openrouter',
     'AI_LLM_USERNAMES_GEMINI': 'gemini-1,gemini-2',
     'AI_MODELS_GEMINI': 'gemini-3.1-flash-lite,gemini-3.5-flash-lite',
     'AI_LLM_USERNAMES_OPENROUTER': 'openrouter-1',
@@ -2125,7 +2141,8 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                              'episodio=%d' % episodio)
             if len(_bl_pares) >= 3:
                 return _halt(cfg, 'pares_bloqueados_limite',
-                             ','.join(sorted(_bl_pares)))
+                             ','.join(sorted(_bl_pares)),
+                             medicao=dict(valor=len(_bl_pares), limite=3, unidade='pares'))
             _hoje_sp = time.strftime('%Y-%m-%d',
                                      time.localtime(agora()))
             _bd = estado.get('bloqueios_dia')
@@ -2150,9 +2167,15 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             # testes de prova terminal: borda so avanca com terminal).
             if _mudou_sp:
                 _grava_estado(cfg, estado)
-            if any(int(_n_sp) >= 2 for _n_sp in _bd['pares'].values()):
-                return _halt(cfg, 'par_bloqueado_2x_dia',
-                             json.dumps(_bd['pares'], sort_keys=True))
+            # Mantem o curto-circuito da regra: registra a primeira
+            # contagem que disparou, sem ler as seguintes.
+            for _n_sp in _bd['pares'].values():
+                _contagem_sp = int(_n_sp)
+                if _contagem_sp >= 2:
+                    return _halt(cfg, 'par_bloqueado_2x_dia',
+                                 json.dumps(_bd['pares'], sort_keys=True),
+                                 medicao=dict(valor=_contagem_sp, limite=2,
+                                              unidade='bloqueios_no_dia'))
             # Condicao do dono 20:32: exclusao visivel no log (par +
             # motivo + hora do registro, gravado por _registra).
             _ev_spawn = {'evento': 'spawn', 'episodio': episodio,
@@ -2407,7 +2430,9 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             if len(quedas) > _MAX_RELANCAMENTOS:
                 return _halt(cfg, 'rate_limited',
                              '%d quedas em %.0fs' % (len(quedas),
-                                                     _JANELA_TAXA_S))
+                                                     _JANELA_TAXA_S),
+                             medicao=dict(valor=len(quedas), limite=_MAX_RELANCAMENTOS,
+                                          unidade='quedas_na_janela'))
             dormir(min(2.0 * (2 ** (len(quedas) - 1)), 60.0))
 
 

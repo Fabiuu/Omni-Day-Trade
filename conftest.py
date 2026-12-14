@@ -106,6 +106,14 @@ def pytest_configure(config):
         )
 
 
+def pytest_report_header(config):
+    """Seed do pytest-randomly no header (so quando o plugin esta ativo)."""
+    seed = getattr(config.option, "randomly_seed", None)
+    if seed is None or not config.pluginmanager.hasplugin("randomly"):
+        return None
+    return f"randomly seed: {seed}"
+
+
 def pytest_collection_modifyitems(config, items):
     for item in items:
         if "feed_smoke" in item.nodeid:
@@ -148,6 +156,8 @@ def _higiene_real_config_e_work_root(tmp_path_factory, monkeypatch):
     (base / 'config').mkdir()
     monkeypatch.setenv('OMNI_REAL_CONFIG_ROOT', str(base / 'config'))
     monkeypatch.setenv('ODT_WORK_ROOT', str(base))
+    # Keep relative fallback logs out of the checkout; explicit test overrides still win.
+    monkeypatch.setenv('ODT_HOME', str(base))
     yield
 
 
@@ -161,7 +171,11 @@ def pytest_sessionfinish(session, exitstatus):
         return
     novos = sorted(_lista_arvore(_HIGIENE_ANTES['raiz']) - _HIGIENE_ANTES['lista'])
     if novos:
-        print('\nHIGIENE: teste criou arquivo na arvore do repo: %s' % novos[:20])
+        import sys
+        print('\nHIGIENE: regra=arquivo_novo_no_checkout '
+              f'total={len(novos)} exit_antes={session.exitstatus}', file=sys.stderr)
+        for caminho in novos:
+            print(f'HIGIENE: arquivo={caminho!r}', file=sys.stderr)
         if session.exitstatus == 0:
             session.exitstatus = 1
 
@@ -194,3 +208,24 @@ def _higiene_keyring_falso(monkeypatch):
                         _types_h.ModuleType('keyring.backends'))
     monkeypatch.setitem(sys.modules, 'keyring.backends.Windows', win)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _omni_env_leak_guard():
+    """Restaura variaveis OMNI_* e ODT_* apos cada teste.
+
+    Estado compartilhado entre workers fazia teste flaky em paralelo
+    (regressoes de nodeid): harness gravava os.environ direto sem
+    restaurar e o valor vazava para o proximo teste do mesmo worker.
+    """
+    import os as _os
+
+    antes = {k: v for k, v in _os.environ.items()
+             if k.startswith(('OMNI_', 'ODT_'))}
+    yield
+    for chave in [k for k in _os.environ
+                  if k.startswith(('OMNI_', 'ODT_')) and k not in antes]:
+        del _os.environ[chave]
+    for chave, valor in antes.items():
+        if _os.environ.get(chave) != valor:
+            _os.environ[chave] = valor

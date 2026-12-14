@@ -15,6 +15,9 @@ import pytest
 
 import scripts.aceite_1_live_demo as runner
 import tests.test_update1_item16_hook_runner as hr
+from tests.relogio_fixture_290 import (  # noqa: F401
+    _sem_monotonic_real, estado_relogio_limpo, relogio_fake,
+)
 
 _FD = Path(__file__).with_name('test_aceite1_fixes_driver.py')
 _spec = importlib.util.spec_from_file_location('aceite1_fixes_harness_ordem', _FD)
@@ -71,7 +74,7 @@ async def test_opcao_b_feed_nunca_atrasado_com_broker_atrasado(
 
 @pytest.mark.asyncio
 async def test_opcao_c_feed_nunca_atrasado_com_broker_atrasado(
-        tmp_path, monkeypatch, capsys):
+        tmp_path, monkeypatch, capsys, relogio_fake):
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     feeds, rx, bars = hr._feeds_por_edge(E, E2)
     violacoes = []
@@ -82,7 +85,7 @@ async def test_opcao_c_feed_nunca_atrasado_com_broker_atrasado(
             'frxGBPUSD,frxNZDJPY,frxNZDUSD,frxUSDCAD,frxUSDCHF,'
             'frxUSDJPY,frxUSDMXN,frxUSDPLN')
     _, buy_at, _ = await hr._run_opcao_c(
-        tmp_path, monkeypatch, capsys, feeds=feeds, rx_schedule=rx,
+        tmp_path, monkeypatch, capsys, relogio_fake, feeds=feeds, rx_schedule=rx,
         bar_schedule=bars,
         poc_overrides={804: dict(status='open', is_sold=0),
                        805: dict(status='open', is_sold=0)},

@@ -32,5 +32,5 @@ def test_flush_final_sem_work_root_ou_erro_nao_levanta():
 def test_shutdown_do_runner_chama_o_flush_depois_de_cancelar_o_loop():
     src = pathlib.Path(m.__file__).read_text(encoding='utf-8')
     i = src.index('*[_t for _t in (_stooq_task, _warmup_boot_task,')
-    j = src.index('flush_saude_final(work_root)', i)
+    j = src.index('flush_saude_final(work_root, mono=monotonic())', i)
     assert 0 < j - i < 900

@@ -162,3 +162,40 @@ def test_preferencias_aceitam_os_2_toggles():
     assert config_local._PREFS_PADRAO[
         'demo96_sem_entradas_forcadas'] is False
     assert config_local._PREFS_PADRAO['demo96_vol_extrema_sombra'] is False
+
+
+def test_toggles_invalidos_avisa_sem_vazar_valor_bruto(tmp_path, caplog):
+    fixture_privada = 'fixture-private-value'
+    p = tmp_path / 'config-local.json'
+    p.write_text(json.dumps({'demo96_sem_entradas_forcadas': fixture_privada,
+                             'demo96_vol_extrema_sombra': True}), encoding='utf-8')
+    assert le_toggles(tmp_path) == {'demo96_sem_entradas_forcadas': False,
+                                    'demo96_vol_extrema_sombra': True}
+    assert 'demo96_sem_entradas_forcadas' in caplog.text
+    assert fixture_privada not in caplog.text
+
+
+def test_toggles_arquivo_ausente_silencioso_e_json_invalido_avisa(tmp_path, caplog):
+    assert le_toggles(tmp_path) == dict.fromkeys(CHAVES, False)
+    assert not caplog.records
+    (tmp_path / 'config-local.json').write_text('{fixture-private-value', encoding='utf-8')
+    assert le_toggles(tmp_path) == dict.fromkeys(CHAVES, False)
+    assert 'json_invalido' in caplog.text
+    assert 'fixture-private-value' not in caplog.text
+
+
+
+def test_flag_de_diagnostico_off_nao_altera_toggles(tmp_path, caplog, monkeypatch):
+    p = tmp_path / 'config-local.json'
+    p.write_text(json.dumps({'demo96_sem_entradas_forcadas': 'invalido',
+                             'demo96_vol_extrema_sombra': True,
+                             'chave-externa-ignorada': 'dado-privado'}), encoding='utf-8')
+    esperado = {'demo96_sem_entradas_forcadas': False,
+                'demo96_vol_extrema_sombra': True}
+    monkeypatch.setenv('ODT_FLAG_ITEM21_TOGGLE_DIAG', '0')
+    assert le_toggles(tmp_path) == esperado
+    assert not caplog.records
+    monkeypatch.delenv('ODT_FLAG_ITEM21_TOGGLE_DIAG')
+    assert le_toggles(tmp_path) == esperado
+    assert [r.getMessage() for r in caplog.records] == [
+        'ajustes_demo: booleano_invalido chave=demo96_sem_entradas_forcadas']

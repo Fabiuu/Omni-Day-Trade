@@ -41,7 +41,13 @@ jobs:
         run: npm ci --no-audit --no-fund
         working-directory: web
       - if: github.actor != 'dependabot[bot]'
-        name: pre_pr.sh (falha cedo; mesma checagem que o Driver roda local)
-        run: bash scripts/pre_pr.sh origin/${{ github.base_ref }}
+        name: Instala ripgrep para o seletor do pre_pr
+        run: command -v rg || (sudo apt-get update && sudo apt-get install -y ripgrep)
+      - if: github.actor != 'dependabot[bot]'
+        name: pre_pr.sh (inclui seletor e reproducibilidade do tar do runner)
+        env:
+          PRE_PR_CI_OFICIAL: '1'
+          BASE_REF: ${{ github.base_ref }}
+        run: bash scripts/pre_pr.sh "origin/$BASE_REF"
       - if: github.actor == 'dependabot[bot]'
         run: echo 'pre-pr PR do Dependabot - pre_pr.sh nao se aplica (skip por actor)'
