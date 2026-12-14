@@ -299,4 +299,4 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 /* item 28 acessibilidade: foco visivel, toque minimo, contraste */
 .v7 button:focus-visible,.v7 select:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
 .v7 button{min-height:40px}
-@media (prefers-reduced-motion:reduce){.v7 *{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.v7 *{transition:none!important}}
