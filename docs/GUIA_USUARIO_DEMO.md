@@ -24,10 +24,13 @@ liquidarem. Nada e cancelado a forca.
 
 ## Troubleshooting
 
-- Token Deriv invalido: confira se o token e da conta DEMO e se
-  nao expirou; gere um novo no site da corretora e cole na
-  configuracao. Nunca compartilhe o token.
-- Sem conexao: confira internet e o indicador de feed no painel;
-  o motor nao entra sem feed confirmado.
-- PARAR TUDO nao respondeu: aguarde as abertas liquidarem; se o
-  painel nao atualizar, feche e reabra o painel, sem matar o motor.
+- Token Deriv invalido. Sintoma: painel em DEMO sem operar e
+  aviso de conta. Log esperado: categoria de autorizacao recusada,
+  sem o token. Acao: confira se o token e da conta DEMO e se nao
+  expirou; gere um novo e cole na configuracao.
+- Sem conexao. Sintoma: indicador de feed parado. Log esperado:
+  reconexao do feed. Acao: confira a internet; o motor nao entra
+  sem feed confirmado.
+- PARAR TUDO nao respondeu. Sintoma: botao sem efeito visivel.
+  Log esperado: parada registrada com pendentes. Acao: aguarde as
+  abertas liquidarem; feche e reabra o painel, sem matar o motor.
