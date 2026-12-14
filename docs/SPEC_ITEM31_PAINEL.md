@@ -12,3 +12,13 @@ O painel roda junto do motor num PC de 8 GB. Regras de leveza:
 
 - Abas novas seguem o padrao acima com teste de render; CI full
   green com JUnit B=0.
+
+## Metas mensuraveis (PC de 8 GB)
+
+- RAM do processo do painel: abaixo de 300 MB em regime.
+- CPU ociosa com painel aberto e sem interacao: abaixo de 2%.
+- Tempo de carga da tela principal: abaixo de 2 s na rede local.
+- Como medir: gerenciador de tarefas (RAM/CPU por processo) e
+  cronometro de carga com cache limpo, 3 repeticoes, mediana.
+- Nenhuma funcionalidade do painel e cortada para atingir meta;
+  se estourar, otimiza render/polling, nunca remove recurso.
