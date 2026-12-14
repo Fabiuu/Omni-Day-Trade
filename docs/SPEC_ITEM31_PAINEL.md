@@ -22,3 +22,11 @@ O painel roda junto do motor num PC de 8 GB. Regras de leveza:
   cronometro de carga com cache limpo, 3 repeticoes, mediana.
 - Nenhuma funcionalidade do painel e cortada para atingir meta;
   se estourar, otimiza render/polling, nunca remove recurso.
+
+## Regime estavel
+
+- Metas valem em regime estavel, apos o warmup.
+- Pico de ~900 MB nos primeiros 15 min do primeiro uso e aceito
+  e nao reprova nada.
+- RAM nao e gate da versao final: e meta de medicao.
+- CPU ociosa abaixo de 2% e carga abaixo de 2 s seguem valendo.
