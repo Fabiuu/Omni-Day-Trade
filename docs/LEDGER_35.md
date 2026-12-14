@@ -31,8 +31,8 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
   web/tests/item27-relatorio.test.mjs, PR #470 squash 0691861.
 - 28 FEITO: web/app/v7.css acessibilidade,
   web/tests/item28-acessibilidade.test.mjs, PR #469 squash f00081b.
-- 29 NAO FEITO: spec em main; teste na fila #471, ainda nao em
-  main. Prova 24/7 no PC: NAO existe.
+- 29 FEITO (codigo+teste): PR #471 squash e0bf0b7. Prova 24/7
+  no PC: NAO existe.
 - 30 NAO FEITO: spec em main PR #454 squash 2a8f8cb; teste na
   fila #480, ainda nao em main.
 - 31 NAO FEITO: spec em main; teste na fila #472, ainda nao em
@@ -48,6 +48,6 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 ## Contagem verificada
 
 Formal: 18/20 provados, 0/20 campo integrado.
-Nao-motor com codigo+teste em main: 22, 24, 25, 26, 27, 28, 35
-= 7 de 14. Somando os 18 formais provados: 25/35 verificados.
+Nao-motor com codigo+teste em main: 22, 24, 25, 26, 27, 28, 29, 35
+= 8 de 14. Somando os 18 formais provados: 26/35 verificados.
 Os 34/35 anteriores contavam spec como feito; corrigido aqui.
