@@ -133,21 +133,27 @@ def test_diag_commit_worktree_gitdir_relativo(tmp_path):
     git = wt / '.git'
     prefixo, _, alvo = git.read_text(encoding='ascii').strip().partition(':')
     assert prefixo == 'gitdir'
-    relativo = os.path.relpath((git.parent / alvo.strip()).resolve(), git.parent)
-    assert not Path(relativo).is_absolute()
-    git.write_text('gitdir: ' + relativo + '\n', encoding='ascii')
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    gitdir = (git.parent / alvo.strip()).resolve()
+    relativo = Path(os.path.relpath(gitdir, repo))
+    assert not relativo.is_absolute()
+    (repo / '.git').write_text('gitdir: ' + relativo.as_posix() + '\n',
+                               encoding='ascii', newline='\n')
     antes = d.FALHAS
-    out = d.diagnostico({}, raiz=wt)
+    out = d.diagnostico({}, raiz=repo)
     assert out['commit'] == expected
     assert out['falhas'] == d.FALHAS == antes
 
 
 def test_diag_commit_checkout_invalido_contador(tmp_path):
     from engine.ops import news_boot_diag as d
-    wt, _ = _worktree_detached(tmp_path)
-    (wt / '.git').write_text('gitdir: ../ausente\n', encoding='ascii')
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    (repo / '.git').write_text('gitdir: ../ausente\n', encoding='ascii',
+                               newline='\n')
     antes = d.FALHAS
-    out = d.diagnostico({}, raiz=wt)
+    out = d.diagnostico({}, raiz=repo)
     assert out['commit'] is None
     assert out['falhas'] == d.FALHAS == antes + 1
 
