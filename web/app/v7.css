@@ -300,3 +300,11 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7 button:focus-visible,.v7 select:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
 .v7 button{min-height:40px}
 @media (prefers-reduced-motion:reduce){.v7 *{transition:none!important}}
+/* painel Vercel full-bleed, sem borda branca,
+   responsivo em retrato e paisagem. App do PC segue horizontal fixo.
+   CSS leve, sem animacao pesada. */
+html,body{margin:0;padding:0;background:#060d18}
+@media (orientation:portrait){
+  .v7-stage{position:relative;left:auto;top:auto;width:100vw;height:auto;min-height:100vh;transform:none}
+  .v7-screen{width:100%;height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;overflow:visible}
+}
