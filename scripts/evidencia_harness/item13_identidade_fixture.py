@@ -64,7 +64,7 @@ def probe(args):
         raise SystemExit(23)
     output = {'matches_sid': matches_sid, 'tcp': tcp(args.ip, args.port)}
     if args.fixture is not None:
-        env_keys = {'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'PATH', '__COMPAT_LAYER'}
+        env_keys = {'SYSTEMROOT', 'WINDIR', 'TEMP', 'TMP', 'PATH', '__COMPAT_LAYER', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'PSMODULEPATH'}
         source = args.fixture / 'marker.txt'
         outside = args.outside / 'marker.txt'
         output.update(
