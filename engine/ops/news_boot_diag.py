@@ -6,6 +6,7 @@ count e max(fetched_at) de source_items (sqlite aberto mode=ro). Nunca grava,
 nunca cria pasta, nunca levanta: erro vira nome da classe e contador.
 """
 import os
+import re
 from pathlib import Path
 import sqlite3
 
@@ -50,8 +51,45 @@ def _por_fonte(db_path):
         return dict(error=type(exc).__name__)
 
 
+def _oid(raw):
+    value = raw.strip()
+    if re.fullmatch(r'[0-9a-f]{40}|[0-9a-f]{64}', value) is None:
+        raise ValueError('OID Git invalido')
+    return value
+
+
+def _ref_git(ref):
+    partes = ref.split('/')
+    if (not ref.startswith('refs/') or '@{' in ref or '..' in ref
+            or ref.endswith('.') or any(not p or p.startswith('.')
+            or p.endswith('.lock') for p in partes)
+            or any(ord(c) <= 32 or ord(c) == 127 or c in '~^:?*[' or ord(c) == 92 for c in ref)):
+        raise ValueError('referencia Git invalida')
+    return ref
+
+
+def _ler_head(git):
+    head = (git / 'HEAD').read_text(encoding='ascii').strip()
+    if not head.startswith('ref: '):
+        return _oid(head)
+    ref = _ref_git(head[5:])
+    alvo = git / ref
+    if alvo.is_file():
+        return _oid(alvo.read_text(encoding='ascii'))
+    comum = git / 'commondir'
+    if comum.is_file():
+        git = git / comum.read_text(encoding='ascii').strip()
+        alvo = git / ref
+        if alvo.is_file():
+            return _oid(alvo.read_text(encoding='ascii'))
+    for ln in (git / 'packed-refs').read_text(encoding='ascii').splitlines():
+        if ln.endswith(' ' + ref):
+            return _oid(ln.split(' ', 1)[0])
+    return None
+
+
 def _commit(raiz):
-    """Commit do pacote: arquivo VERSION (gravado no build) ou .git (so leitura, sem subprocesso)."""
+    """Commit do pacote: VERSION ou metadados Git (so leitura, sem subprocesso)."""
     global FALHAS
     try:
         ver = Path(raiz) / 'VERSION'
@@ -60,18 +98,13 @@ def _commit(raiz):
             if len(v) == 40 and all(c in '0123456789abcdef' for c in v):
                 return v
         git = Path(raiz) / '.git'
-        head = (git / 'HEAD').read_text(encoding='ascii').strip()
-        if not head.startswith('ref: '):
-            return head[:40]
-        ref = head[5:]
-        alvo = git / ref
-        if alvo.is_file():
-            return alvo.read_text(encoding='ascii').strip()[:40]
-        for ln in (git / 'packed-refs').read_text(encoding='ascii').splitlines():
-            if ln.endswith(' ' + ref):
-                return ln.split(' ', 1)[0][:40]
-        return None
-    except (OSError, UnicodeDecodeError):
+        if git.is_file():
+            prefixo, _, alvo = git.read_text(encoding='ascii').strip().partition(':')
+            if prefixo != 'gitdir' or not alvo.strip():
+                raise ValueError('gitfile invalido')
+            git = git.parent / alvo.strip()
+        return _ler_head(git)
+    except (OSError, ValueError):
         FALHAS += 1
         return None
 
