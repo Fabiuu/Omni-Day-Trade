@@ -208,3 +208,39 @@ def _higiene_keyring_falso(monkeypatch):
                         _types_h.ModuleType('keyring.backends'))
     monkeypatch.setitem(sys.modules, 'keyring.backends.Windows', win)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _omni_env_leak_guard():
+    """Restaura variaveis OMNI_* e ODT_* apos cada teste.
+
+    Estado compartilhado entre workers fazia teste flaky em paralelo
+    (regressoes de nodeid): harness gravava os.environ direto sem
+    restaurar e o valor vazava para o proximo teste do mesmo worker.
+    """
+    import os as _os
+
+    antes = {k: v for k, v in _os.environ.items()
+             if k.startswith(('OMNI_', 'ODT_'))}
+    yield
+    for chave in [k for k in _os.environ
+                  if k.startswith(('OMNI_', 'ODT_')) and k not in antes]:
+        del _os.environ[chave]
+    for chave, valor in antes.items():
+        if _os.environ.get(chave) != valor:
+            _os.environ[chave] = valor
+
+
+@pytest.fixture(autouse=True)
+def _cwd_leak_guard():
+    """Restaura o diretorio de trabalho apos cada teste.
+
+    Harness que faz chdir sem restaurar vaza estado para o proximo
+    teste do mesmo worker e gera flaky em paralelo.
+    """
+    import os as _os
+
+    antes = _os.getcwd()
+    yield
+    if _os.getcwd() != antes:
+        _os.chdir(antes)
