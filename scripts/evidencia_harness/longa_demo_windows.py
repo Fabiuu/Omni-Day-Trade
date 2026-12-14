@@ -58,8 +58,26 @@ _CATEGORIAS = frozenset({
     'intents_pendentes', 'filho_ativo', 'db_ausente'})
 
 
+
+
+def _pausa_normal_ativa(work_root):
+    """True se PAUSA_NORMAL existe no work_root.
+    Fonte unica para o gate de pausa normal (igual a _motivo_pausa_gate
+    do runner, mas sem as sentinelas STOP/HALT - apenas PAUSA_NORMAL)."""
+    return (Path(work_root) / 'PAUSA_NORMAL').exists()
+
+
 class ParteFalhou(RuntimeError):
+
     """Spawn da parte retornou saida diferente de zero: aborta a cadeia."""
+
+class PausaNormal(Exception):
+    """PAUSA_NORMAL gate ativo: operacao pausada explicitamente.
+    Estado distinto de FALHOU (ParteFalhou). Carrega a parte onde ocorreu."""
+    def __init__(self, parte):
+        self.parte = parte
+        super().__init__("pausa_normal_parte_%s" % parte)
+
 
 
 def mercado_aberto_suficiente(inicio_epoch, fim_epoch, *,
@@ -377,6 +395,10 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
             if log_categorias is not None:
                 saida = {'stdout': subprocess.PIPE,
                          'stderr': subprocess.STDOUT, 'text': True}
+            # PAUSA_NORMAL gate: antes do Popen da prova, trava novas ordens.
+            # O filho ativo e o consumidor sao preservados para dreno/reconexao.
+            if _pausa_normal_ativa(work_root):
+                return 'PAUSADO', met
             try:
                 proc = popen(cmd, cwd=str(runner_root), **saida)
             except OSError:
@@ -482,6 +504,10 @@ def spawn_padrao(*, runner_root, commit, work_root, db_path, service,
                    '--llm-username', llm_username,
                    '--max-minutes', str(minutos),
                    '--stop-port', str(stop_port)]
+            # PAUSA_NORMAL gate: antes de cada subepisodio, trava novos filhos.
+            # Sequencia 2->1->0 antes do STOP: subepisodios drenam ate 0.
+            if _pausa_normal_ativa(work_root):
+                return 'PAUSADO', met
             try:
                 proc = popen(cmd, cwd=str(runner_root))
             except OSError:
@@ -569,6 +595,11 @@ def roda_longa(*, janela_inicio, spawn, agora, work_root, db_path, build,
     O spawn devolve exit_code ou (exit_code, metricas); o amostrador
     injetado (testes) sobrepoe RAM/CPU do spawn quando informado;
     'reconexoes' e SEMPRE medida pelo roteiro (delta do token-probe).
+
+    Retomada: se checkpoint-A.json e resumo-longa.json existirem e forem
+    validos (mesmo build/exe/janela), pula A e inicia em B restaurando
+    contadores do resumo. Checkpoint de outra execucao ou corrompido =
+    ValueError('checkpoint_nao_corresponde_ao_segmento').
     """
     work_root = Path(work_root)
     db_path = Path(db_path)
@@ -576,13 +607,65 @@ def roda_longa(*, janela_inicio, spawn, agora, work_root, db_path, build,
     if not mercado_aberto_suficiente(inicio, inicio
                                      + 2 * PARTE_MINUTOS * 60):
         raise ValueError('janela_mercado_fechado')
+
+    # --- Retomada: detecta checkpoint A valido e restaura estado ---
+    checkpoint_a_path = work_root / 'checkpoint-A.json'
+    resumo_path = work_root / RESUMO_NOME
+    retomar_em_b = False
     hashes = {}
     trades_prev = acertos_prev = rnb_prev = 0
     recon_prev = _reconexoes_token_probe(work_root)
-    for parte in PARTES:
-        if parte != 'A':
+
+    if checkpoint_a_path.exists() and resumo_path.exists():
+        # Tenta validar checkpoint A com os parametros atuais
+        try:
+            raw_a = checkpoint_a_path.read_bytes()
+            if len(raw_a) <= 4096:
+                import hashlib
+                hash_a = hashlib.sha256(raw_a).hexdigest()
+                # Parse checkpoint A para obter fim_utc (inicio de B)
+                obj_a = json.loads(raw_a)
+                fim_a = obj_a.get('fim_utc')
+                if fim_a is None or type(fim_a) is not int:
+                    raise ValueError('checkpoint_nao_corresponde_ao_segmento')
+                # Valida checkpoint A contra o inicio de B (fim_a), nao contra inicio de A
+                valida_checkpoint(checkpoint_a_path, hash_a, build, exe_sha256, fim_a)
+                # Checkpoint valido: le resumo para restaurar contadores
+                resumo = json.loads(resumo_path.read_text())
+                partes = resumo.get('partes', [])
+                if partes and partes[0].get('parte') == 'A':
+                    a = partes[0]
+                    trades_prev = a.get('trades', 0)
+                    acertos_prev = a.get('acertos', 0)
+                    rnb_prev = a.get('resolved_no_buy', 0)
+                    hashes['checkpoint_A'] = a.get('checkpoint', '')
+                    # Se B ja completado, nada a fazer (cadeia finalizada)
+                    if len(partes) > 1 and partes[1].get('parte') == 'B':
+                        # Cadeia ja completa - retorna evidencia existente
+                        hashes['checkpoint_B'] = partes[1].get('checkpoint', '')
+                        hashes['resumo_sha256'] = partes[1].get('checkpoint', '')
+                        return {'partes': ['A', 'B'], 'totais': le_totais(db_path), **hashes}
+                    # Senao, retoma em B: ajusta inicio/fim para a janela de B
+                    retomar_em_b = True
+                    inicio = fim_a
+                    fim = inicio + PARTE_MINUTOS * 60
+        except (ValueError, json.JSONDecodeError, KeyError, OSError):
+            # Checkpoint invalido/corrompido/outra execucao: falha fechada
+            raise ValueError('checkpoint_nao_corresponde_ao_segmento')
+
+    # Define partes a executar: se retomando, so B; senao A e B
+    partes_executar = ('B',) if retomar_em_b else PARTES
+
+    for parte in partes_executar:
+        # PAUSA_NORMAL gate na abertura de A/B: trava novo subepisodio/ordem.
+        # Preserva filho ativo e consumidor para dreno/reconexao da mesma sessao.
+        # Reconciliacao no startup posterior (#437) NAO e confundida com dreno.
+        if _pausa_normal_ativa(work_root):
+            raise PausaNormal(parte)
+        if parte != 'A' or retomar_em_b:
             # Encadeamento por hash: os bytes do checkpoint A precisam
             # bater com o digest anunciado ANTES de rodar B.
+            # Em retomada, hashes['checkpoint_A'] ja foi validado e carregado.
             valida_checkpoint(work_root / 'checkpoint-A.json',
                               hashes['checkpoint_A'], build, exe_sha256,
                               inicio)
@@ -592,6 +675,8 @@ def roda_longa(*, janela_inicio, spawn, agora, work_root, db_path, build,
             r, metricas = r
         if amostrador is not None:
             metricas = amostrador(parte)
+        if r == 'PAUSADO':
+            raise PausaNormal(parte)
         if r != 0:
             raise ParteFalhou('parte_%s_falhou' % parte)
         totais = le_totais(db_path)
@@ -752,6 +837,11 @@ def main(argv=None, *, spawn=None, amostrador=None, agora=None,
                         build=args.runner_commit,
                         exe_sha256=args.pacote_sha256,
                         amostrador=amostrador)
+    except PausaNormal as exc:
+        # PAUSA_NORMAL = saida normal (0), distinto de FALHOU (1)
+        print('decisao=pausa_normal parte=' + exc.parte
+              + ' encerramento=' + _encerramento_final(spawn, args))
+        return 0
     except (ParteFalhou, ValueError, OSError) as exc:
         print('decisao=abortar motivo=' + _categoria(exc)
               + ' encerramento=' + _encerramento_final(spawn, args),
