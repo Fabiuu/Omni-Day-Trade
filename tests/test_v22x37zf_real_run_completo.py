@@ -159,6 +159,7 @@ def _instala(monkeypatch, mock):
 def _clique_pc(work, stake, limite):
     rc.nova_sessao(work)
     import os
+    _antes = os.environ.get('OMNI_REAL_CONFIG_ROOT')
     os.environ['OMNI_REAL_CONFIG_ROOT'] = str(work)
     srv = DemoStopServer(bridge=None, host='127.0.0.1', port=0,
                          stop_file=work / 'STOP_DONO',
@@ -173,6 +174,10 @@ def _clique_pc(work, stake, limite):
             assert r.status == 200
     finally:
         srv.stop()
+        if _antes is None:
+            os.environ.pop('OMNI_REAL_CONFIG_ROOT', None)
+        else:
+            os.environ['OMNI_REAL_CONFIG_ROOT'] = _antes
 
 
 def _clique_site(work, stake, limite):
