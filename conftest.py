@@ -244,3 +244,16 @@ def _cwd_leak_guard():
     yield
     if _os.getcwd() != antes:
         _os.chdir(antes)
+
+
+@pytest.fixture(autouse=True)
+def _syspath_leak_guard():
+    """Restaura sys.path apos cada teste.
+
+    Harness que insere caminho sem remover vaza estado para o
+    proximo teste do mesmo worker e gera flaky em paralelo.
+    """
+    antes = list(sys.path)
+    yield
+    if sys.path != antes:
+        sys.path[:] = antes
