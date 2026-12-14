@@ -1,5 +1,7 @@
 # Notas da versao DEMO
 
+Estado: 29/35 itens nao-motor verdes na main (2026-12-14); fila 30, 32, 33 e docs aguardando a barra de regressao fechar.
+
 - Painel: aba Raio-X, aba Erros com fail-safe, avisos de REAL e
   recusas, responsivo full-bleed em retrato e paisagem.
 - Docs: guia do usuario DEMO com troubleshooting, manual de
