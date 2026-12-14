@@ -15,3 +15,11 @@ walk-forward) sem duplicar calculo.
 
 - Indice gerado dos artefatos existentes, numeros conferem com os
   JSON de origem; CI full green com JUnit B=0.
+
+## Campos do indice
+
+- Por par e por hora (UTC): n, acertos, taxa, Wilson 95%.
+- Separado DEMO e REAL, nunca misturado.
+- Voto de cada agente (CALL/PUT/ESPERAR) e acerto por agente.
+- Agregadores existentes reusados conforme docs/MAPA_MODULOS.md;
+  nenhum modulo novo duplicado.
