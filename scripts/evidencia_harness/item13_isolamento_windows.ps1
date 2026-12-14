@@ -414,7 +414,7 @@ try {
     $listener.Start(64)
     $port = $listener.LocalEndpoint.Port
     $probeArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $sid.Value, $target.IPAddress, $port)
-    $otherArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-File', $psProbe, $sid.Value, $target.IPAddress, $port)
+    $otherArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $psProbe, $sid.Value, $target.IPAddress, $port)
     $controlArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $controller.User.Value, $target.IPAddress, $port)
     Assert-Result (Invoke-Probe $pythonExe $probeArgs -Stage antes-python) 'allowed' 'antes/python'
     Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage antes-powershell) 'allowed' 'antes/powershell'
