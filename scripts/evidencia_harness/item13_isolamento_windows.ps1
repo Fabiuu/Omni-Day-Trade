@@ -406,28 +406,22 @@ try {
 [Console]::WriteLine('{"matches_sid":' + $match.ToString().ToLowerInvariant() + ',"tcp":"' + $state + '"}')
 '@ | Set-Content -LiteralPath $psProbe -Encoding utf8BOM
 
-    # Listener owned by the disposable runner, no external service or payload.
-    # A same-host endpoint does not prove denial of arbitrary external egress.
-    $target = Get-NetIPAddress -AddressFamily IPv4 |
-        Where-Object { $_.AddressState -eq 'Preferred' -and $_.IPAddress -notmatch '^(127\.|169\.254\.)' } |
-        Select-Object -First 1
-    if (!$target) { throw 'Runner sem endereco IPv4 local para o controle sintetico.' }
     if ((Get-Content -LiteralPath (Join-Path $outside 'marker.txt') -Raw) -cne 'sentinela sintetica') {
         throw 'Controle positivo da sentinela externa falhou.'
     }
     Invoke-FilhoDireto @('-E', '-s', '-S', '-B', (Join-Path $instance 'sonda_item13_v1.py'), (Join-Path $outside 'series')) 'agregador-sentinela' 'Controle positivo do agregador na sentinela externa falhou.'
-    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Parse($target.IPAddress), 0)
-    $listener.Start(64)
-    $port = $listener.LocalEndpoint.Port
-    $probeArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $sid.Value, $target.IPAddress, $port)
-    $otherArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $psProbe, $sid.Value, $target.IPAddress, $port)
-    $controlArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $controller.User.Value, $target.IPAddress, $port)
+    # Destino externo anycast: destino local do proprio runner e isento da
+    # filtragem de saida (provado pelo diagnostico externo), entao o controle
+    # local nunca sai denied. O externo discrimina: antes allowed, durante
+    # denied so para o SID descartavel, referencia allowed, depois allowed.
+    $probeArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $sid.Value, '1.1.1.1', '443')
+    $otherArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $psProbe, $sid.Value, '1.1.1.1', '443')
+    $controlArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $controller.User.Value, '1.1.1.1', '443')
     # Regra ativa no ActiveStore nao bloqueia nada com os perfis do firewall
     # desligados (estado possivel do runner): sem enforcement, o controle
     # durante sai allowed mesmo com a regra correta. Liga os perfis nesta VM
-    # descartavel, comprova no ActiveStore e libera so a porta do listener
-    # na entrada; quem discrimina as identidades segue sendo o bloqueio de
-    # saida por SID criado abaixo.
+    # descartavel e comprova no ActiveStore; quem discrimina as identidades
+    # e o bloqueio de saida por SID criado abaixo.
     $perfisAntes = (Get-NetFirewallProfile -PolicyStore ActiveStore |
         ForEach-Object { "$($_.Name):$($_.Enabled)" }) -join ','
     Write-Host "Preflight firewall perfis_antes=$perfisAntes"
@@ -435,18 +429,9 @@ try {
     if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled -ne $true }) {
         throw 'Perfis do firewall nao ativados no ActiveStore.'
     }
-    $null = New-NetFirewallRule -Name $ruleIn -DisplayName $ruleIn -Direction Inbound -Action Allow `
-        -Protocol TCP -LocalPort $port -Profile Any -Enabled True
     $null = Invoke-Probe $otherExe @('-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','[Console]::WriteLine(''{"matches_sid":true,"tcp":"allowed"}'')') -Stage aquecimento-powershell
     Assert-Result (Invoke-Probe $pythonExe $probeArgs -Stage antes-python) 'allowed' 'antes/python'
     Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage antes-powershell) 'allowed' 'antes/powershell'
-    # Diagnostico discriminante (so log, veredito inalterado): destino
-    # externo anycast separa isencao de loopback (destino local nao
-    # filtrado) de LocalUser que nao casa. Antes/durante/referencia.
-    $diagArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $sid.Value, '1.1.1.1', '443')
-    $diagRefArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $controller.User.Value, '1.1.1.1', '443')
-    $diagAntes = Invoke-Probe $pythonExe $diagArgs -Stage antes-externo-diag
-    Write-Host "Preflight diag externo antes tcp=$($diagAntes.tcp)"
 
     $sddl = "D:(A;;CC;;;$($sid.Value))"
     $null = New-NetFirewallRule -Name $rule -DisplayName $rule -Direction Outbound -Action Block `
@@ -464,10 +449,6 @@ try {
     Start-Sleep -Seconds 2
     $wrongIdentityRejected = Invoke-Probe $pythonExe $controlArgs -Stage durante-identidade-incorreta -ExpectIdentityMismatch
     Assert-Result (Invoke-Probe $pythonExe $controlArgs -Stage durante-python-referencia -AsController) 'allowed' 'durante/outra-identidade'
-    $diagDurante = Invoke-Probe $pythonExe $diagArgs -Stage durante-externo-diag
-    Write-Host "Preflight diag externo durante tcp=$($diagDurante.tcp)"
-    $diagRef = Invoke-Probe $pythonExe $diagRefArgs -Stage durante-externo-referencia-diag -AsController
-    Write-Host "Preflight diag externo referencia tcp=$($diagRef.tcp)"
     $observed = Invoke-Probe $pythonExe ($probeArgs + @('--fixture', $instance, '--outside', $outside,
         '--output', (Join-Path $output 'marker.txt'))) -Stage durante-python-fixture
     Assert-Result $observed 'denied' 'durante/python'
@@ -484,7 +465,7 @@ try {
     Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage depois-powershell) 'allowed' 'depois/powershell'
     # Only success after the cleanup and all positive/negative controls passed.
     $sucesso = [ordered]@{
-        network_scope = 'synthetic-same-runner-ipv4-tcp-only'
+        network_scope = 'synthetic-external-anycast-tcp-only'
         read_scope = 'synthetic-ntfs-sentinels-only'
         identity_and_active_rule_ok = $true
         same_identity_tcp_before = @{python = 'allowed'; powershell = 'allowed'}

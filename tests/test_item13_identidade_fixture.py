@@ -226,11 +226,12 @@ def test_ps1_kill_garantido_em_excecao_de_setup():
     assert 'Write-Host' not in corpo[idx_spawn:corpo.index('$proc.Kill($true)')]
 
 
-def test_ps1_diag_externo_discriminante_sem_afrouxar_veredito():
-    # Diagnostico so de log: separa isencao de loopback de LocalUser que
-    # nao casa; os controles do veredito seguem exigindo denied.
-    for etapa in ('antes-externo-diag', 'durante-externo-diag',
-                  'durante-externo-referencia-diag'):
-        assert etapa in PS1
+def test_ps1_controle_externo_sem_afrouxar_veredito():
+    # Destino local do runner e isento da filtragem de saida; o controle do
+    # veredito usa destino externo anycast nos tres probes (python,
+    # powershell e referencia) e segue exigindo denied durante.
+    assert PS1.count("'1.1.1.1', '443'") == 3
+    assert '$target.IPAddress, $port' not in PS1
     assert "Assert-Result $observed 'denied' 'durante/python'" in PS1
     assert "'denied' 'durante/powershell'" in PS1
+    assert "'allowed' 'durante/outra-identidade'" in PS1
