@@ -1,0 +1,131 @@
+name: item13-isolamento-windows
+# Preparação apenas. Sem sonda de latência, corretora ou credenciais.
+"on":
+  pull_request:
+    paths:
+      - '.github/workflows/item13-isolamento-windows.yml'
+      - 'scripts/evidencia_harness/item13_isolamento_windows.ps1'
+      - 'scripts/evidencia_harness/item13_identidade_fixture.py'
+      - 'scripts/sonda_item13_v1.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preflight:
+    name: Preflight Windows por identidade (nao equivale ao Bubblewrap)
+    runs-on: windows-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+            .github/workflows/item13-isolamento-windows.yml
+      - name: Regressao antivazamento da projecao publica (log publico, sempre executada)
+        shell: pwsh
+        run: |
+          python -m pip install pytest==9.2.0 pytest-asyncio==1.4.1.post1 pytest-timeout==2.4.0 websockets==17.4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q -p no:cacheprovider "tests/test_item13_identidade_fixture.py::test_ps1_projecao_antivazamento_executada_no_pwsh" --junitxml="$env:RUNNER_TEMP/item13-antivazamento-junit.xml"
+
+      - name: Prova controles sinteticos da identidade local
+        shell: pwsh
+        run: |
+          $python = (Get-Command python).Source
+          $runKey = "i13-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          ./scripts/evidencia_harness/item13_isolamento_windows.ps1 -Python $python -RunKey $runKey -Resultado (Join-Path $env:RUNNER_TEMP 'item13-preflight-identidade.json')
+      - name: Remove e verifica recursos da tentativa mesmo em falha
+        if: always()
+        shell: pwsh
+        run: |
+          $runKey = "i13-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          ./scripts/evidencia_harness/item13_isolamento_windows.ps1 -Cleanup -RunKey $runKey
+      - name: Confere formato sintetico do item 13
+        shell: pwsh
+        run: |
+          python -m pip install pytest==9.2.0 pytest-asyncio==1.4.1.post1 pytest-timeout==2.4.0 websockets==17.4
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pytest -q -p no:cacheprovider tests/test_sonda_item13_metadados.py --junitxml="$env:RUNNER_TEMP/item13-formato-junit.xml"
+      - name: Remove identificador bruto dos JUnits para staging
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $falhasScrub = 0
+          foreach ($par in @(@('item13-formato-junit.xml', 'item13-formato-junit.sanitizado.xml'),
+                             @('item13-antivazamento-junit.xml', 'item13-antivazamento-junit.sanitizado.xml'))) {
+              # Staging com nome DISTINTO: o upload (inclusive always()) lista
+              # SO os sanitizados; o bruto nunca entra, mesmo se a remocao for
+              # negada. Cada par e independente: uma falha nao afeta o outro.
+              $bruto = Join-Path $env:RUNNER_TEMP $par[0]
+              $staged = Join-Path $env:RUNNER_TEMP $par[1]
+              if (Test-Path -LiteralPath $bruto) {
+                  try {
+                      [xml]$junit = Get-Content -LiteralPath $bruto -Raw
+                      foreach ($node in $junit.SelectNodes('//*[@hostname]')) { $node.RemoveAttribute('hostname') }
+                      $junit.Save($staged)
+                  } catch {
+                      $falhasScrub++
+                  }
+                  try { Remove-Item -LiteralPath $bruto -Force -ErrorAction Stop }
+                  catch { $falhasScrub++ }
+              }
+          }
+          if ($falhasScrub) { throw "Scrub falhou em $falhasScrub tratamento(s); bruto removido ou fora do upload." }
+
+      - name: Valida evidencias proprias do preflight
+        if: always()
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $r = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-preflight-identidade.json') -Raw | ConvertFrom-Json
+          if ($r.veredito -cne 'ok') { throw 'Preflight sem veredito ok (falha ou inconclusivo); ver evidencia parcial no artefato.' }
+          if ($r.schema -cne 'item13-windows-identity-preflight-v1' -or $r.os_family -cne 'Windows' -or
+              $r.network_scope -cne 'synthetic-external-anycast-tcp-only' -or
+              $r.read_scope -cne 'synthetic-ntfs-sentinels-only' -or
+              $r.other_identity_tcp_during -cne 'allowed') {
+              throw 'Escopo ou controle independente de TCP invalido.'
+          }
+          foreach ($key in @('identity_and_active_rule_ok', 'wrong_expected_identity_rejected_without_success', 'cleanup_verified')) {
+            if ($r.$key -isnot [bool] -or !$r.$key) { throw "Controle ausente ou falhou: $key." }
+          }
+          foreach ($key in @('egress_externo_comprovado', 'bloqueio_leitura_host_inteiro_comprovado', 'equivalencia_bubblewrap', 'prova_item13')) {
+            if ($r.$key -isnot [bool] -or $r.$key) { throw "Conclusao indevida: $key." }
+          }
+          foreach ($exe in @('python', 'powershell')) {
+            if ($r.same_identity_tcp_before.$exe -cne 'allowed' -or
+                $r.same_identity_tcp_during.$exe -cne 'denied' -or
+                $r.same_identity_tcp_after.$exe -cne 'allowed') {
+              throw "Controles TCP incompletos: $exe."
+            }
+          }
+          $c = $r.least_privilege_fixture_checks
+          foreach ($key in @('matches_sid', 'env_allowlist', 'fixture_read', 'fixture_write_denied', 'outside_read_denied',
+                             'aggregator_inside_ok', 'aggregator_outside_denied', 'output_writable')) {
+            if ($c.$key -isnot [bool] -or !$c.$key) { throw "Controle de fixture ausente ou falhou: $key." }
+          }
+          [xml]$etapas = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-preflight-etapas.xml') -Raw
+          $suiteEtapas = $etapas.testsuite
+          if (!$suiteEtapas -or [int]$suiteEtapas.tests -le 0 -or [int]$suiteEtapas.failures -ne 0 -or
+              [int]$suiteEtapas.errors -ne 0 -or [int]$suiteEtapas.skipped -ne 0) { throw 'JUnit das etapas do preflight ausente ou nao verde.' }
+          [xml]$junit = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-formato-junit.sanitizado.xml') -Raw
+          $suite = $junit.testsuites.testsuite
+          if (!$suite -or [int]$suite.tests -le 0 -or [int]$suite.failures -ne 0 -or
+              [int]$suite.errors -ne 0 -or [int]$suite.skipped -ne 0) { throw 'JUnit do formato ausente ou nao verde.' }
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: item13-windows-preflight-identidade-sintetica
+          path: |
+            ${{ runner.temp }}/item13-preflight-identidade.json
+            ${{ runner.temp }}/item13-preflight-etapas.xml
+            ${{ runner.temp }}/item13-formato-junit.sanitizado.xml
+            ${{ runner.temp }}/item13-antivazamento-junit.sanitizado.xml
+          if-no-files-found: warn
+          retention-days: 7

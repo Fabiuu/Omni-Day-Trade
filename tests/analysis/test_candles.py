@@ -285,6 +285,25 @@ def test_buraco_fora_de_fim_de_semana_e_recusado(ultimo, proximo):
         dl.resumo_candles(rows)
 
 
+def test_coleta_registra_lacunas_recusadas_sem_gravar(tmp_path, caplog):
+    inicio = _epoch(2026, 11, 18, 12, 0)
+    page = [_pagina(inicio + passo * 900, 1)[0] for passo in (0, 2, 5, 6)]
+    with pytest.raises(ValueError, match='^buraco_fora_de_fim_de_semana$'):
+        asyncio.run(dl.baixa_par('frxEURUSD', tmp_path, dias=1, count=10,
+                                 conectar=_conectar([page]), agora=inicio + 86400))
+    gaps = [r.getMessage() for r in caplog.records
+            if r.getMessage().startswith('buraco_fora_de_fim_de_semana ')]
+    assert gaps == [
+        f'buraco_fora_de_fim_de_semana par=frxEURUSD epoch_inicio={inicio + 900} '
+        f'epoch_fim_exclusivo={inicio + 1800} tamanho_s=900 velas_esperadas=1 velas_recebidas=0',
+        f'buraco_fora_de_fim_de_semana par=frxEURUSD epoch_inicio={inicio + 2700} '
+        f'epoch_fim_exclusivo={inicio + 4500} tamanho_s=1800 velas_esperadas=2 velas_recebidas=0',
+    ]
+    assert caplog.records[-1].getMessage() == (
+        'resumo_lacunas_candles par=frxEURUSD total_lacunas_recusadas=2')
+    assert list(tmp_path.iterdir()) == []
+
+
 def _resposta_429():
     """InvalidStatus com HTTP 429 (o mesmo do nightly 09/12)."""
     from websockets.datastructures import Headers

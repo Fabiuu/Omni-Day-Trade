@@ -61,7 +61,7 @@ def test_lista_efetiva_segredo_so_como_definida(tmp_path):
     # configuracao aparece com valor
     assert lista['ODT_DEBATE_GROQ_PRIMEIRO'] == '1'
     assert lista['ODT_APRENDIZADO_LLM'] == '1'
-    assert 'AI_LLM_USERNAMES_GROQ' in lista and lista['AI_LLM_USERNAMES_GROQ'] != 'definida'
+    assert 'AI_LLM_USERNAMES_GEMINI' in lista and lista['AI_LLM_USERNAMES_GEMINI'] != 'definida'
     assert list(lista) == sorted(lista)
 
 

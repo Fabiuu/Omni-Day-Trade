@@ -8,6 +8,9 @@ coleta = marcador {"status":"sem_sinal",...} no stdout + rc 3
 import json
 
 import pytest
+from websockets.datastructures import Headers
+from websockets.exceptions import InvalidStatus
+from websockets.http11 import Response
 
 from analysis import candles as dl
 from scripts import backtest_m15 as bt15
@@ -142,3 +145,189 @@ def test_sem_coleta_caminho_local_inalterado(tmp_path, capsys):
     rc = bt15.main(['--candles-dir', str(tmp_path), '--json'])
     assert rc == 0
     assert type(json.loads(capsys.readouterr().out)) is dict
+
+
+# --- rate_limited: marcador do HTTP 429 final estruturado (spec 13/12) ---
+# O retry/backoff/Retry-After em si e da #380 (coberto em
+# tests/analysis/test_candles.py, regressao sem edicao); aqui so a
+# classificacao do erro FINAL no CLI e a observacao da espera simulada,
+# sem rede e sem espera real.
+
+def _invalid_status(status, retry_after=None):
+    """InvalidStatus estruturado do websockets 17.4, como o handshake
+    rejeitado real; Retry-After opcional no header da resposta."""
+    cab = Headers() if retry_after is None else Headers(
+        {'Retry-After': retry_after})
+    return InvalidStatus(Response(status_code=status,
+                                  reason_phrase='rejeitado',
+                                  headers=cab, body=b''))
+
+
+def _conectar_que_falha_uma_vez(falha, paginas):
+    """connect falso: primeira chamada levanta `falha`, depois serve as
+    paginas enlatadas (sem rede)."""
+    estado = {'ws': FakeWS(paginas), 'chamadas': 0}
+
+    def conectar(url, **kw):
+        estado['chamadas'] += 1
+        if estado['chamadas'] == 1:
+            raise falha
+        return estado['ws']
+
+    return conectar, estado
+
+
+def test_429_final_com_retry_after_marca_rate_limited(tmp_path, capsys,
+                                                      monkeypatch):
+    exc = _invalid_status(429, retry_after='7')
+
+    async def quebra(symbols, destino):
+        raise exc
+
+    monkeypatch.setattr(bt15, '_coleta', quebra)
+    rc = bt15.main(['--candles-dir', str(tmp_path),
+                    '--coleta-publica', 'frxEURUSD', '--json'])
+    assert rc == bt15.SEM_SINAL_RC == 3
+    assert json.loads(capsys.readouterr().out) == {
+        'mensagem': 'server rejected WebSocket connection: HTTP 429',
+        'motivo': 'rate_limited', 'status': 'sem_sinal'}
+    assert list(tmp_path.iterdir()) == []  # nada parcial gravado
+
+
+def test_429_final_sem_retry_after_marca_rate_limited(tmp_path, capsys,
+                                                      monkeypatch):
+    async def quebra(symbols, destino):
+        raise _invalid_status(429)
+
+    monkeypatch.setattr(bt15, '_coleta', quebra)
+    rc = bt15.main(['--candles-dir', str(tmp_path),
+                    '--coleta-publica', 'frxEURUSD', '--json'])
+    assert rc == 3
+    assert json.loads(capsys.readouterr().out) == {
+        'mensagem': 'server rejected WebSocket connection: HTTP 429',
+        'motivo': 'rate_limited', 'status': 'sem_sinal'}
+
+
+def test_429_final_mensagem_redigida_e_truncada(tmp_path, capsys,
+                                                monkeypatch):
+    """429 estruturado cujo texto carrega PII e detalhe longo (wrapper que
+    enriquece a excecao): o marcador passa pela MESMA redacao/truncamento
+    dos demais erros — 1a linha, [loginid]/[credencial], <= MENSAGEM_MAX.
+    A classificacao rate_limited vem do status estruturado, nao do texto."""
+
+    class InvalidStatusDetalhado(InvalidStatus):
+        def __init__(self, texto):
+            super().__init__(Response(status_code=429,
+                                      reason_phrase='rejeitado',
+                                      headers=Headers(), body=b''))
+            self._texto = texto
+
+        def __str__(self):
+            return self._texto
+
+    # loginid DOT+8 montado em partes p/ nao tripular a guarda de PII.
+    loginid = 'DOT' + '12345678'
+    texto = (f'falha no handshake da conta {loginid} em '
+             'https://usuario:segredo@example.com/x ' + 'x' * 400
+             + '\nsegunda linha com detalhe')
+
+    async def quebra(symbols, destino):
+        raise InvalidStatusDetalhado(texto)
+
+    monkeypatch.setattr(bt15, '_coleta', quebra)
+    rc = bt15.main(['--candles-dir', str(tmp_path),
+                    '--coleta-publica', 'frxEURUSD', '--json'])
+    assert rc == 3
+    marcador = json.loads(capsys.readouterr().out)
+    assert marcador['motivo'] == 'rate_limited'
+    assert marcador['status'] == 'sem_sinal'
+    mensagem = marcador['mensagem']
+    assert len(mensagem) == bt15.MENSAGEM_MAX  # truncado de verdade
+    assert 'segunda linha' not in mensagem     # so a 1a linha
+    assert loginid not in mensagem             # loginid redigido
+    assert 'segredo' not in mensagem           # credencial redigida
+    assert '[loginid]' in mensagem
+    assert '://[credencial]@' in mensagem
+
+
+def test_erros_nao_429_mantem_motivo_anterior(tmp_path, capsys,
+                                              monkeypatch):
+    casos = [(_invalid_status(500), 'InvalidStatus',
+              'server rejected WebSocket connection: HTTP 500'),
+             (TimeoutError('estourou'), 'TimeoutError', 'estourou'),
+             (OSError('sem rota'), 'OSError', 'sem rota')]
+    for exc, motivo, mensagem in casos:
+        async def quebra(symbols, destino, exc=exc):
+            raise exc
+
+        monkeypatch.setattr(bt15, '_coleta', quebra)
+        rc = bt15.main(['--candles-dir', str(tmp_path),
+                        '--coleta-publica', 'frxEURUSD', '--json'])
+        assert rc == 3
+        assert json.loads(capsys.readouterr().out) == {
+            'mensagem': mensagem, 'motivo': motivo, 'status': 'sem_sinal'}
+
+
+def test_429_seguido_de_200_no_retry_cli_sem_marcador(tmp_path, capsys,
+                                                      monkeypatch):
+    """429 na 1a tentativa e 200 na 2a: o CLI conclui a coleta e roda o
+    backtest — rc 0 e NENHUM marcador sem_sinal/rate_limited na saida.
+    Caminho real de coleta (dl.baixa_pares, retry da #380) com conector e
+    relogio simulados, sem rede e sem espera real."""
+    conectar, estado = _conectar_que_falha_uma_vez(
+        _invalid_status(429), [_pagina(BASE, 300)])
+    dormidas = []
+
+    async def dormir(segundos):
+        dormidas.append(segundos)
+
+    async def coleta(symbols, destino):
+        await dl.baixa_pares([s for s in symbols if s], destino,
+                             dias=bt15.DIAS_COLETA, conectar=conectar,
+                             dormir=dormir)
+
+    monkeypatch.setattr(bt15, '_coleta', coleta)
+    monkeypatch.setattr(dl.random, 'uniform', lambda a, b: 1.0)
+    rc = bt15.main(['--candles-dir', str(tmp_path),
+                    '--coleta-publica', 'frxEURUSD', '--json'])
+    assert rc == 0
+    saida = capsys.readouterr().out
+    assert 'sem_sinal' not in saida and 'rate_limited' not in saida
+    assert type(json.loads(saida)) is dict  # relatorio do backtest
+    assert estado['chamadas'] == 2          # 429 e depois 200
+    assert dormidas == [dl.ESPERA_BASE_S]   # uma espera, simulada
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('retry_after, espera_esperada', [
+    (None, dl.ESPERA_BASE_S),   # header ausente: fallback
+    ('abc', dl.ESPERA_BASE_S),  # texto invalido: fallback
+    ('-5', dl.ESPERA_BASE_S),   # negativo: fallback
+    ('NaN', dl.ESPERA_BASE_S),  # NaN: fallback
+    ('inf', dl.ESPERA_BASE_S),  # infinito: fallback
+    ('Wed, 01 Jul 2026 00:00:00 GMT', dl.ESPERA_BASE_S),  # HTTP-date fora
+    ('0', dl.ESPERA_BASE_S),    # valido abaixo do backoff: piso
+    ('0.5', dl.ESPERA_BASE_S),  # piso idem
+    ('7', dl.ESPERA_BASE_S),    # piso idem
+    ('3600', 3600.0),           # finito grande vira o piso (sem teto novo)
+])
+async def test_429_espera_respeita_fallback_e_piso(tmp_path, monkeypatch,
+                                                  retry_after,
+                                                  espera_esperada):
+    """Espera do retry MEDIDA com relogio simulado (jitter fixado em 1.0,
+    entao o backoff da tentativa 0 e exatamente ESPERA_BASE_S): formatos
+    fora do aceito caem no fallback existente da #380; valores validos
+    sobem o piso. Sem rede, sem espera real, sem mudar retry/exit."""
+    conectar, _estado = _conectar_que_falha_uma_vez(
+        _invalid_status(429, retry_after), [_pagina(BASE, 300)])
+    dormidas = []
+
+    async def dormir(segundos):
+        dormidas.append(segundos)
+
+    monkeypatch.setattr(dl.random, 'uniform', lambda a, b: 1.0)
+    out = await dl.baixa_pares(['frxEURUSD'], str(tmp_path),
+                               dias=bt15.DIAS_COLETA, conectar=conectar,
+                               dormir=dormir)
+    assert out == {'frxEURUSD': 299}
+    assert dormidas == [espera_esperada]

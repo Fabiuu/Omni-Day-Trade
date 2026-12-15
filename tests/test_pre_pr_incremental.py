@@ -97,3 +97,70 @@ def test_pii_slug_guarda_so_varre_arquivos_dados(tmp_path):
     cheio = subprocess.run(['bash', script], cwd=repo,
                            capture_output=True, text=True)
     assert cheio.returncode == 1, 'sem args, o scan completo acha o arquivo sujo'
+
+
+def test_pre_pr_dispara_bom_ascii_nos_dois_modos(tmp_path):
+    # Repositorio descartavel: roda o pre_pr real com Git real, mas simula
+    # Python para observar a chamada e seu retorno sem executar outras suites.
+    repo = tmp_path / 'repo'
+    scripts = repo / 'scripts'
+    scripts.mkdir(parents=True)
+    (repo / 'docs').mkdir()
+    (repo / 'docs/INVENTARIO_MODULOS.md').write_text('', encoding='utf-8')
+    shutil.copyfile(RAIZ / 'scripts/pre_pr.sh', scripts / 'pre_pr.sh')
+    for nome in ('pii_slug_guarda.sh', 'checa_flags_tabela.sh'):
+        (scripts / nome).write_text('exit 0\n', encoding='utf-8')
+    (repo / '.gitignore').write_text('.venv/\n', encoding='utf-8')
+    fake = repo / '.venv/bin/python'
+    fake.parent.mkdir(parents=True)
+    fake.write_text('''#!/usr/bin/env bash
+case "$*" in
+  *::test_ps1_bom_ou_ascii) echo 'BOM_ASCII_CHAMADO'; exit "${RETORNO_PS1:-0}" ;;
+  *inventario_modulos.py*) touch "$3" ;;
+esac
+exit 0
+''', encoding='utf-8')
+    fake.chmod(0o755)
+    _git(repo, 'init', '-q')
+    _git(repo, 'config', 'user.name', 'test')
+    _git(repo, 'config', 'user.email', 'test@example.invalid')
+    _git(repo, 'add', '.')
+    _git(repo, 'commit', '-qm', 'base')
+    base = _git(repo, 'rev-parse', 'HEAD').stdout.strip()
+
+    def pre_pr(*args, erro=False):
+        cmd = ['bash', 'scripts/pre_pr.sh', *args]
+        if erro:
+            cmd = ['env', 'RETORNO_PS1=1', *cmd]
+        return subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=60)
+
+    def confere(resultado, *, chamadas, rc):
+        assert resultado.returncode == rc, resultado.stdout + resultado.stderr
+        assert resultado.stdout.count('BOM_ASCII_CHAMADO') == chamadas, resultado.stdout
+
+    (repo / 'nota.txt').write_text('nota\n', encoding='utf-8')
+    confere(pre_pr('--incremental'), chamadas=0, rc=0)
+    _git(repo, 'add', 'nota.txt')
+    _git(repo, 'commit', '-qm', 'nota')
+    confere(pre_pr(base), chamadas=0, rc=0)
+    script = repo / 'script de teste.ps1'
+    script.write_text('# teste\n', encoding='utf-8')
+    confere(pre_pr('--incremental'), chamadas=1, rc=0)
+    _git(repo, 'add', script.name)
+    confere(pre_pr('--incremental', erro=True), chamadas=1, rc=1)
+    _git(repo, 'commit', '-qm', 'powershell')
+    confere(pre_pr(base), chamadas=1, rc=0)
+    confere(pre_pr(base, erro=True), chamadas=1, rc=1)
+    script.unlink()
+    confere(pre_pr('--incremental', erro=True), chamadas=1, rc=1)
+
+    _git(repo, 'restore', script.name)
+    antes_do_move = _git(repo, 'rev-parse', 'HEAD').stdout.strip()
+    movido = repo / 'nova pasta' / 'script movido.ps1'
+    movido.parent.mkdir()
+    _git(repo, 'mv', script.name, movido.relative_to(repo).as_posix())
+    assert _git(repo, 'diff', '--cached', '--name-status', '-M').stdout.startswith('R100\t')
+    confere(pre_pr('--incremental'), chamadas=1, rc=0)
+    _git(repo, 'commit', '-qm', 'move sem mudar bytes')
+    confere(pre_pr(antes_do_move), chamadas=1, rc=0)
+    confere(pre_pr(antes_do_move, erro=True), chamadas=1, rc=1)

@@ -23,3 +23,7 @@ PYTEST_BLOCK_EXTERNAL_SOCKET=1 python -m pytest -q -p no:randomly \
 ```
 
 É uma execução conjunta, não 36 testes adicionais por item. Não prova taxa observada, efeito na sessão integrada em DEMO ou mudanças de defaults posteriores.
+
+## Limiar com memória persistida
+
+Na revisão de motor `65af09fc0ac55e64bca97330837f457057a6ee49`, uma sonda offline com dois candidatos de mesmo payout confirmou a fronteira lendo a memória de pares em disco. EURUSD continuou atrás de AUDJPY com 29 fechamentos válidos; um fechamento com `win` não booleano não contou nem mudou a ordem. O 30º fechamento válido fez EURUSD passar para primeiro. Os fechamentos e feeds são sintéticos. A execução isolada teve 1 teste, zero falhas, erros ou skips (JUnit SHA-256 `4501da0d58abce293f398da5785dbd30503ea9d6bad01e7d44324098a7f2edad`). Não houve conexão com a corretora, alteração de defaults ou teste no PC.

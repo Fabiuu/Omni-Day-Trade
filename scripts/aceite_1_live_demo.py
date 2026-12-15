@@ -85,7 +85,9 @@ from engine.application.forex_demo_owner_stop import create_demo_stop_command
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
 from engine.application.forex_decision_evidence import SourceStamp
 from engine.application.forex_demo_stake_spin import SpinStakeDemo, MOTIVO_PARADA_STAKE, grava_halt_stake
-from engine.data.deriv_demo_write_boundary import StopWriteBoundary
+from engine.data.deriv_demo_write_boundary import (
+    StopWriteBoundary, WEBSOCKETS_REQUIRED_VERSION, websocket_version_supported,
+)
 from engine.data.deriv_demo_reconciliation import DemoSettlementEvidence, achado_unico_na_janela, parse_demo_profit_table, parse_demo_poc_settlement
 from engine.application.forex_demo_dispatch_ledger import stake_kw
 from engine.risk.manager import RiskManager, RiskLimits
@@ -98,6 +100,7 @@ from engine.orchestrator import Orchestrator
 from engine.agents.team import build_team
 from engine.agents.directional_contract import AGENT_IDS
 from engine.agents.llm import (HttpLlmClient, BudgetedLlmClient,
+                                OpenRouterContextUnavailable,
                                 multiround_cadeia_on as
                                 _multiround_cadeia_on)
 from engine.data.ff_calendar import FFCalendarRuntime, high_impact_window
@@ -235,7 +238,40 @@ def _account_from_scope(scope):
             return head
     raise ValueError('invalid_scope')
 STAKE = 1
-MIN_PAYOUT_TOTAL = Decimal('1.75')
+
+
+def _resolve_min_payout_total(env=None, log=None):
+    """Piso de payout do runner = override FOREX_MIN_PAYOUT_TOTAL (a
+    MESMA fonte que Settings/orquestrador), com a MESMA faixa validada
+    do campo (1..100, decimal finito, nunca booleano). Vazio, invalido
+    ou fora de faixa = default com log SO da categoria (nunca o valor).
+    Kill flag ODT_FLAG_ITEM6_PISO_ENV=0 = default fixo, silencioso.
+    """
+    from decimal import InvalidOperation as _Inv
+    default = Settings.model_fields['forex_min_payout_total'].default
+    env = os.environ if env is None else env
+    if env.get('ODT_FLAG_ITEM6_PISO_ENV', '1') != '1':
+        return default
+    bruto = env.get('FOREX_MIN_PAYOUT_TOTAL')
+    if bruto is None:
+        return default
+    if not bruto.strip():
+        (log or (lambda c: None))('piso_payout_env_invalido')
+        return default
+    try:
+        d = Decimal(bruto.strip())
+    except (_Inv, ValueError, TypeError):
+        (log or (lambda c: None))('piso_payout_env_invalido')
+        return default
+    if not d.is_finite() or d < 1 or d > 100:
+        (log or (lambda c: None))('piso_payout_env_invalido')
+        return default
+    return d
+
+
+# Follow-up do item 6: o runner ADOTA o override de ambiente (como
+# Settings e orquestrador); antes mantinha o default fixo.
+MIN_PAYOUT_TOTAL = _resolve_min_payout_total()
 ENTRY_WINDOW_S = 60
 QUOTE_TIMEOUT_S = 15
 # v22x36zy (decisão registrada): teto do PREPARO de cache na borda (fetch +
@@ -1344,6 +1380,7 @@ class _FailoverLlmClient:
                             provider=self.provider, model=model)
                     if _resv_est is not None:
                         _rid = _med.reserva(m, _resv_est)
+                    _redigida = getattr(client, '_openrouter_trade_fallback', False) is True
                     try:
                         # v22x4 (Driver 02:19): rota REAL da tentativa
                         # registrada ANTES da chamada - o sink de
@@ -1377,7 +1414,8 @@ class _FailoverLlmClient:
                         self.calls_t.append((started, time.monotonic()))
                         self._marca_rl(client)
                         self.calls_meta.append(
-                            (agent, len(system) + len(user), ki, m, 'ok'))
+                            (agent, (client.last_uso['prompt_chars'] if _redigida
+                                     else len(system) + len(user)), ki, m, 'ok'))
                         self.route_models.append(
                             (ki, m, getattr(client, '_last_response_model',
                                             None)))
@@ -1385,8 +1423,9 @@ class _FailoverLlmClient:
                         # v22x37zz27: uso da chamada (so numeros/hash).
                         try:
                             from engine.agents.prompts import secoes_chars
-                            self.secoes_por_idx[len(self.calls_log) - 1] = (
-                                secoes_chars(system, user))
+                            if not _redigida:
+                                self.secoes_por_idx[len(self.calls_log) - 1] = (
+                                    secoes_chars(system, user))
                         except Exception:
                             pass  # medicao nunca derruba a chamada
                         self.last_uso = getattr(client, 'last_uso', None)
@@ -1423,6 +1462,15 @@ class _FailoverLlmClient:
                             self.medidor.sincroniza(
                                 m, getattr(client, 'last_ratelimit', None))
                         return result
+                    except OpenRouterContextUnavailable:
+                        # Não gera tráfego, não gasta cota e não mascara falha
+                        # como abstenção com presença no quorum.
+                        last_type = 'OpenRouterContextUnavailable'
+                        last_status = None
+                        self.calls_log.append((ki, m, 0.0, 'skip', last_type, None))
+                        self.calls_t.append((started, time.monotonic()))
+                        self.calls_meta.append((agent, 0, ki, m, 'skip'))
+                        break
                     except Exception as exc:
                         if _rid is not None:
                             _med.libera(_rid)
@@ -1569,6 +1617,8 @@ def _sink_invalid_response(work_root, llm):
 
     def _sink(role, model, raw):
         try:
+            if str(model).startswith('openrouter/'):
+                raw = '[resposta OpenRouter omitida]'
             texto = raw if type(raw) is str else repr(raw)
             for s in segredos:
                 texto = texto.replace(s, '***')
@@ -3412,14 +3462,49 @@ _PAYOUT_COMPRADO_DDL = """CREATE TABLE IF NOT EXISTS payout_comprado_journal (
 )"""
 
 
-def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
-    """Item 11 (aprovacao do dono): payout COTADO na decisao vs
-    payout do CONTRATO COMPRADO (poc['payout']/buy_price do frame POC),
-    1 linha por contrato (INSERT OR IGNORE = idempotente; o poll de
-    settlement repete o mesmo frame). Medicao pura: NUNCA bloqueia nem
-    altera o settlement; lado ausente ou invalido = sem registro
-    (None-esconde); qualquer falha vira registra_falha e o ciclo segue.
-    """
+_PAYOUT_AVISO_DDL = """CREATE TABLE IF NOT EXISTS payout_comprado_aviso (
+    contract_id INTEGER PRIMARY KEY,
+    payload TEXT NOT NULL,
+    entregue INTEGER NOT NULL DEFAULT 0
+)"""
+
+
+def _entrega_aviso_payout_demo(conn, contrato, log_event):
+    # SQLite serializa a emissao do mesmo contrato. O destino recebe uma
+    # chave estavel, mas nao deduplica: queda apos append pode repetir.
+    with _tx(conn):
+        row = conn.execute(
+            'SELECT payload FROM payout_comprado_aviso WHERE contract_id=? AND entregue=0',
+            (contrato,)).fetchone()
+        if row is None:
+            return
+        log_event(json.loads(row[0]))
+        conn.execute('UPDATE payout_comprado_aviso SET entregue=1 WHERE contract_id=?',
+                     (contrato,))
+
+
+def _recupera_avisos_payout_demo(conn, log_event):
+    try:
+        if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                            "AND name='payout_comprado_aviso'").fetchone():
+            return
+        pendentes = conn.execute('SELECT contract_id FROM payout_comprado_aviso '
+                                 'WHERE entregue=0 ORDER BY contract_id').fetchall()
+        for contrato, in pendentes:
+            try:
+                _entrega_aviso_payout_demo(conn, contrato, log_event)
+            except Exception as exc:
+                from engine.data.falha_memoria import registra_falha
+                registra_falha('payout_comprado_recuperacao', exc)
+    except Exception as exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('payout_comprado_recuperacao', exc)
+
+
+def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event,
+                              conta='DEMO', dados_aviso=None):
+    """Uma medicao por contrato; para DEMO, persiste a primeira divergencia
+    antes do aviso e nao interfere na decisao ou no settlement."""
     try:
         poc = json.loads(raw2).get('proposal_open_contract')
         if type(poc) is not dict:
@@ -3438,6 +3523,7 @@ def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
                                  comprado=float(_pay) / float(_buy))
         if m is None:
             return
+        contrato = int(contract_id)
         try:
             with _tx(conn):
                 conn.execute(_PAYOUT_COMPRADO_DDL)
@@ -3449,11 +3535,22 @@ def _registra_payout_comprado(conn, utc, raw2, contract_id, *, log_event):
                      None if row is None else int(row[0]),
                      m['payout_cotado'], m['payout_comprado'],
                      1 if m['divergente'] else 0, int(utc())))
+                if m['divergente'] and conta == 'DEMO':
+                    payload = dict(dados_aviso or {}, **m, contract_id=contrato,
+                                   payout_aviso_id=f'DEMO:payout:{contrato}')
+                    conn.execute(_PAYOUT_AVISO_DDL)
+                    conn.execute(
+                        'INSERT OR IGNORE INTO payout_comprado_aviso (contract_id,payload) VALUES (?,?)',
+                        (contrato, json.dumps(payload, allow_nan=False)))
         except Exception as _exc_j:
             from engine.data.falha_memoria import registra_falha
             registra_falha('payout_comprado_journal', _exc_j)
+            return
         if m['divergente']:
-            log_event(m)
+            if conta == 'DEMO':
+                _entrega_aviso_payout_demo(conn, contrato, log_event)
+            else:
+                log_event(m)
     except Exception as _exc11:
         from engine.data.falha_memoria import registra_falha
         registra_falha('payout_comprado_medicao', _exc11)
@@ -5700,7 +5797,7 @@ def forca_pares_dry(environ, dry_dispatch, conta, symbols, entry_s):
 
 
 def _ordem_borda_ciclo(args, symbols, feeds, *, utc, monotonic,
-                       work_root=None, log_cycle=None, conn=None):
+                       work_root=None, log_cycle=None, conn=None, ranking_borda=None):
     """Ordem da borda do ciclo. Prioridade: par validado do DRY
     (--par-validado-dry, v22x2 Driver 00:30 - fail-closed: so o par
     validado, ausente = sem despacho) > fallback de par (v22w) >
@@ -5715,14 +5812,15 @@ def _ordem_borda_ciclo(args, symbols, feeds, *, utc, monotonic,
         return _ordem_pares_com_fallback(
             symbols, feeds, utc=utc, monotonic=monotonic,
             demo_relax_piso=bool(getattr(args, 'perfil_demo_96', False)),
-            work_root=work_root, log_cycle=log_cycle, conn=conn)
+            work_root=work_root, log_cycle=log_cycle, conn=conn,
+            ranking_borda=ranking_borda)
     return list(symbols)
 
 
 def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                               min_payout=MIN_PAYOUT_TOTAL,
                               demo_relax_piso=False, work_root=None,
-                              log_cycle=None, conn=None):
+                              log_cycle=None, conn=None, ranking_borda=None):
     """v22w (decisão registrada): fallback simples de par (DEMO).
     Se o feed do par operado morrer, a borda tenta os demais pares
     candidatos com snapshot FRESCO e gross_payout comprovado >=
@@ -5869,8 +5967,11 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                         **_diag_a,
                         **(_ranking_payout_dir(candidatos, ranked)
                            if _payout_direcao_on() else {}))
-                return aplica_top_n_real(
+                ordem = aplica_top_n_real(
                     [r['symbol'] for r in ranked], os.environ)
+                if ranking_borda is not None:
+                    ranking_borda.extend(ordem)
+                return ordem
         except Exception as _rank_exc:
             # v22x36k (Driver 17:48): o except externo (fail-closed para a
             # ordem legada) NAO engole o erro em silencio - loga.
@@ -11188,6 +11289,8 @@ def contagem_por_provedor(rotas):
     So nomes de provedor e numeros; nunca chave, prompt ou texto."""
     out = {}
     for e in rotas:
+        if e.get('outcome') == 'skip' and e.get('error') == 'OpenRouterContextUnavailable':
+            continue
         d = out.setdefault(str(e.get('provider')), dict(
             chamadas=0, ok=0, n429=0, rem_req_min=None, rem_tok_min=None,
             papeis={}))
@@ -11243,6 +11346,36 @@ def _conta_contratos_abertos(conn):
         return 2
 
 
+def _disponibilidade_borda_demo96(conn, symbols):
+    abertos = _conta_contratos_abertos(conn)
+    if abertos >= 2:
+        return abertos, set(), 'exposicao_maxima_2'
+    ocupados = {
+        row[0].rsplit(':', 1)[-1]
+        for row in conn.execute("SELECT scope FROM order_intents"
+                               " WHERE state='bought_unrecorded'").fetchall()
+    }
+    motivo = ('nenhum_par_elegivel' if ocupados and
+              not any(s not in ocupados for s in symbols) else None)
+    return abertos, ocupados, motivo
+
+
+async def _reavalia_vaga_demo96(consultar, *, utc, sleep, limite, parou):
+    # A borda precisa de folga para a reserva pre-E. Sem vaga ate o
+    # limite do fallback, pula a borda sem criar uma intent tardia.
+    abertos, ocupados, motivo = consultar()
+    while motivo is not None and not parou():
+        restante = limite - utc()
+        if restante <= 0:
+            break
+        await sleep(min(0.25, restante))
+        if parou() or utc() >= limite:
+            break
+        abertos, ocupados, motivo = consultar()
+    return abertos, ocupados, motivo
+
+
+
 async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                                     args, session, kernel, conn, risk,
                                     work_root, ref, refusals, log_cycle,
@@ -11252,7 +11385,7 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                                     winner_conf, cycle_id, symbol,
                                     direction, row, stop_flag, stopped,
                                     pump_state, drain_report, e4_mem_on,
-                                    e4_mem_ver):
+                                    e4_mem_ver, log_aviso_payout_demo):
     """v22x36zj (decisão registrada, aprovado 00:16): settlement de um
     contrato DEMO do perfil 96/dia em task PARALELA - o ciclo segue
     para a borda seguinte sem esperar a liquidacao (bug 98908c5: a
@@ -11446,10 +11579,9 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
             if _fonte == 'poc':
                 _registra_payout_comprado(
                     conn, utc, raw2, res.contract_id,
-                    log_event=lambda _m: log_cycle(
-                        symbol=symbol, direction=direction, approved=True,
-                        gate_reason='payout_comprado_divergente',
-                        contract_id=res.contract_id, **_m))
+                    conta=_conta_args(args),
+                    dados_aviso=dict(symbol=symbol, direction=direction),
+                    log_event=log_aviso_payout_demo)
 
             # Espelho com identidade DETERMINISTICA por
             # contrato (revisao Driver, v15): o mesmo op:<cid>
@@ -11623,6 +11755,32 @@ def _lado_ultimo_candle_fechado(snapshot):
         return 'CALL' if float(_u.close) >= float(_u.open) else 'PUT'
     except Exception:
         return None
+
+
+def _alvo_demo96_sem_voto(ordem_borda, ranking_borda, *, pares_ocupados=()):
+    ordem_livre = tuple(par for par in ordem_borda if par not in pares_ocupados)
+    if ranking_borda:
+        return next((par for par in ranking_borda if par in ordem_livre), None)
+    alvo = _par_eurusd(ordem_livre)
+    if alvo not in ordem_livre or str(alvo).upper() not in ('EURUSD', 'FRXEURUSD'):
+        return None
+    return alvo
+
+
+def _lado_demo96_sem_voto(args, auth, toggles, records, *, symbol,
+                           ordem_borda, ranking_borda, snapshot, pares_ocupados=()):
+    """Usa o ultimo candle apenas no par elegivel do DEMO verificado."""
+    if (auth.get('environment') != 'demo' or auth.get('verified') is not True
+            or auth.get('account_type') != 'demo'
+            or not _perfil_demo96_ativo(args, 'DEMO')
+            or toggles['demo96_sem_entradas_forcadas']
+            or _votos_disponiveis_demo96(records) != 0):
+        return None
+    alvo = _alvo_demo96_sem_voto(
+        ordem_borda, ranking_borda, pares_ocupados=pares_ocupados)
+    if alvo is None or symbol != alvo:
+        return None
+    return _lado_ultimo_candle_fechado(snapshot)
 
 
 def _db_da_conta(db_path, env):
@@ -11802,6 +11960,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     parser.add_argument('--tokei-fixture-json', default=None)
     parser.add_argument('--llm-model', default='nvidia/nemotron-3-ultra-550b-a55b')
     args = parser.parse_args(argv)
+    if args.aceite1_live_demo and not websocket_version_supported():
+        return _emit('config_invalid', fields=['websockets'], orders_sent=0,
+                     error_diag=f'Versao do websockets incompativel; exigida {WEBSOCKETS_REQUIRED_VERSION}. Reinstale requirements-dev.txt com Python 3.13.')
     if type(args.feed_ready_wait_s) is not float or args.feed_ready_wait_s < 0:
         raise ValueError('feed_ready_wait_s')
     if getattr(args, 'validate_config_only', False):
@@ -12092,7 +12253,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'agentes_erro',
             # v22x36zj (decisão registrada): quantidade de contratos abertos
             # no gate exposicao_maxima_2 do perfil DEMO 96.
-            'contratos_abertos',
+            'contratos_abertos', 'motivo_vaga', 'reavaliando',
             # v22x37a (decisão registrada): origem do FALLBACK_FORCADO
             # (voto_borda / sem_par_aprovado_ultimo_candle).
             'fallback_origem',
@@ -12146,7 +12307,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 'payout_comprado_divergente', 'item6_flag_invalida',
                 'item6_exigida_erro'):
             for _k6 in ('confianca_exigida', 'payout_cotado',
-                        'payout_comprado', 'divergente', 'contract_id'):
+                        'payout_comprado', 'divergente', 'contract_id', 'payout_aviso_id'):
                 if _k6 in fields:
                     safe[_k6] = fields[_k6]
         if (os.environ.get('ODT_RESUMO_FINAL') == '1'
@@ -12177,6 +12338,18 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         cycle_log.flush()
         if _vigia is not None:
             _vigia.beat_ciclo()
+
+    def _log_aviso_payout_demo(payload):
+        # Uma queda pode deixar uma linha parcial; nao colar o aviso novo nela.
+        with (work_root / 'cycle-log.jsonl').open('rb') as _log_leitura:
+            if _log_leitura.seek(0, os.SEEK_END) > 0:
+                _log_leitura.seek(-1, os.SEEK_END)
+                if _log_leitura.read(1) != b'\n':
+                    cycle_log.write('\n')
+        if payload.get('regime') is None:
+            payload = {k: v for k, v in payload.items() if k != 'regime'}
+        log_cycle(gate_reason='payout_comprado_divergente', approved=True, **payload)
+        os.fsync(cycle_log.fileno())
 
     llm_rotas_state = {'n': 0, 'nb': 0}
 
@@ -12214,6 +12387,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             entrada = dict(provider=prov, model=m, latency_s=lat,
                            outcome=outc, error=et, status=st,
                            key_idx=ki)
+            if prov == 'openrouter' and outc != 'skip':
+                entrada['contexto_redigido'] = True
             mi = llm_rotas_state['n'] + idx
             if mi < len(meta):
                 _agent, _pchars, _ki_m, _m_m, _o_m = meta[mi]
@@ -12257,8 +12432,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                    {}).setdefault(
                     str(e.get('provider')),
                     dict(chamadas=0, ok=0, n429=0, lat_s=0.0))
-                if (os.environ.get('ODT_MEDIDOR_SKIP_SEM_HTTP') == '1'
-                        and str(e.get('error')).startswith('MedidorCota:')):
+                if ((e.get('outcome') == 'skip'
+                     and e.get('error') == 'OpenRouterContextUnavailable')
+                        or (os.environ.get('ODT_MEDIDOR_SKIP_SEM_HTTP') == '1'
+                            and str(e.get('error')).startswith('MedidorCota:'))):
                     d['sem_http'] = d.get('sem_http', 0) + 1
                     continue
                 d['chamadas'] += 1
@@ -12332,6 +12509,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         # de binding unico por banco fica intacto.
         conn = _abre_conn_runner(_db_da_conta(
             args.db_path, getattr(args, 'expected_env', 'demo')))
+        if _conta_args(args) == 'DEMO':
+            _recupera_avisos_payout_demo(conn, _log_aviso_payout_demo)
         conn_real_leitura = None
         risk = RiskManager(RiskLimits(), journal_conn=conn, intent_conn=conn, scope=ref,
                            forex_cfg=_forex_cfg_boot())
@@ -12975,6 +13154,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # banco DEMO (o REAL fica aberto: o loop de candles o segura)
             conn_real_leitura = conn
             conn = _abre_conn_runner(args.db_path)
+            _recupera_avisos_payout_demo(conn, _log_aviso_payout_demo)
             # candles: o loop foi iniciado com o db REAL; reinicia no db DEMO
             # (a conta que segue rodando). Falha nunca derruba o run.
             try:
@@ -13325,6 +13505,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         # fallback para leitura por borda no painel.
         _candle_fallback_bordas = set()
         orders_sent = 0
+        _run_contract_ids = set()
         # v22x36zj: total de compras do run (perfil paralelo compra
         # em toda borda; no serial equivale a orders_sent final).
         _compras_borda = 0
@@ -13586,9 +13767,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                    else float(ratio))
                         try:
                             _exig6 = confianca_exigida(
-                                _ratio6, piso=float(
-                                    Settings.model_fields[
-                                        'forex_min_payout_total'].default))
+                                _ratio6, piso=float(MIN_PAYOUT_TOTAL))
                         except Exception as _exc6:
                             log_cycle(symbol=symbol, direction=direction,
                                       **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
@@ -14396,6 +14575,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             orders_sent = 1
                             raw = await session._await_incoming_message(timeout_s=RECEIPT_TIMEOUT_S)
                         receipt = kernel.record_buy_receipt(raw)
+                        if _demo96_paralelo and kernel.contract_id is not None:
+                            _run_contract_ids.add(kernel.contract_id)
                         if _side_receipt_enabled(args) and symbol.startswith('frx'):
                             observe_demo_side(True, session_guard, ref,
                                 capture_forex_demo_buy_copy, conn=conn,
@@ -14576,6 +14757,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     _adop = kernel.adopt_reconciled(
                                         contract_id=_ach['contract_id'],
                                         buy_price=_ach['buy_price'])
+                                    if _demo96_paralelo and kernel.contract_id is not None:
+                                        _run_contract_ids.add(kernel.contract_id)
                                     log_cycle(
                                         symbol=symbol, direction=direction,
                                         **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
@@ -14636,7 +14819,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             cycle_id=cycle_id, symbol=symbol, direction=direction,
                             row=row, stop_flag=stop_flag, stopped=stopped,
                             pump_state=pump_state, drain_report=drain_report,
-                            e4_mem_on=e4_mem_on, e4_mem_ver=e4_mem_ver))
+                            e4_mem_on=e4_mem_on, e4_mem_ver=e4_mem_ver,
+                            log_aviso_payout_demo=_log_aviso_payout_demo))
                         def _fim_settle(t):
                             if t.cancelled():
                                 _settle_desfechos.append('stopped_by_owner')
@@ -14825,7 +15009,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 if _fonte == 'poc':
                                     _registra_payout_comprado(
                                         conn, utc, raw2, res.contract_id,
-                                        log_event=lambda _m: log_cycle(
+                                        conta=_conta_args(args),
+                                        dados_aviso=dict(symbol=symbol, direction=direction,
+                                            regime=_regime_do_ciclo(contexts)),
+                                        log_event=_log_aviso_payout_demo if _conta_args(args) == 'DEMO' else lambda _m: log_cycle(
                                             symbol=symbol, direction=direction,
                                             **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
                                             approved=True,
@@ -16217,8 +16404,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # v21 (registro:35): GATE pos-coleta — se o
                     # candle do ciclo VIROU durante a coleta, os votos
                     # deste ciclo EXPIRAM: sem selecao nem reserva.
-                    _cur_pc = _candle_close_epoch(feeds[symbol].snapshot(
-                        utc(), monotonic()))
+                    _snapshot_pos_coleta = feeds[symbol].snapshot(utc(), monotonic())
+                    _cur_pc = _candle_close_epoch(_snapshot_pos_coleta)
                     _rolou_pc = _cycle_candle_rolled(anchor_candle, _cur_pc)
                     _tol_pc = (_candle_roll_tolerado(
                         anchor_candle, _cur_pc, utc_borda(), entry_s)
@@ -16348,6 +16535,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _quorum_forcado_lado = _ap.get('quorum_forcado')
                         _desempate_motivo = _ap.get('desempate')
                     if getattr(selection, 'result', None) not in ('CALL', 'PUT'):
+                        _lado_sem_voto = None if _fallback_este else (
+                            _lado_demo96_sem_voto(
+                                args, auth, _toggles96, collected.get('records'),
+                                symbol=symbol, ordem_borda=_ordem_borda,
+                                ranking_borda=_pares_rankeados,
+                                snapshot=_snapshot_pos_coleta,
+                                pares_ocupados=(_pares_ocupados
+                                                if _demo96_paralelo else ())))
                         refusals.record(reason='no_quorum')
                         log_cycle(symbol=symbol, approved=False, gate_reason='no_quorum',
                                   **_decision_details(collected, selection, memory_used=mem_used))
@@ -16399,9 +16594,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # candidato e o forcado morria em
                             # fallback_sem_orcamento/sem_voto (evidencia:
                             # trial_20261209-080400, 2 bordas seguidas).
-                            # Zero votos validos: sem candidato (regra
-                            # geral: sem voto nao compra). Painel e a
-                            # persistencia acima seguem intocados.
+                            # Sem voto valido, candidato somente com candle
+                            # DEMO elegivel. O painel nao despacha diretamente.
                             _conta_nq_fb = (
                                 'DEMO'
                                 if (auth.get('environment') == 'demo'
@@ -16413,11 +16607,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         args, _conta_nq_fb)
                                     and not _toggles96[
                                         'demo96_sem_entradas_forcadas']
-                                    and _votos_disponiveis_demo96(
-                                        collected.get('records')) > 0):
-                                (_lado_fb,
-                                 _desempate_fb) = _lado_forcado_demo96(
-                                    collected.get('records'), agents)
+                                    and (_lado_sem_voto is not None
+                                         or _votos_disponiveis_demo96(
+                                             collected.get('records')) > 0)):
+                                if _lado_sem_voto is not None:
+                                    _lado_fb = _lado_sem_voto
+                                    _desempate_fb = 'sem_voto'
+                                else:
+                                    (_lado_fb,
+                                     _desempate_fb) = _lado_forcado_demo96(
+                                        collected.get('records'), agents)
                                 if _lado_fb is not None:
                                     _registra_candidato_forcado(
                                         _aprovados_borda, symbol,
@@ -16499,23 +16698,27 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # decisão registrada: entrada SEMPRE - maioria,
                             # soma de confianca no empate, TimeMachine
                             # no empate total.
-                            # decisão registrada (regra geral: sem voto nao
-                            # compra): com ZERO votos disponiveis nao ha
-                            # entrada (TimeMachine so desempata quando
-                            # ha votos).
                             if _votos_disponiveis_demo96(
                                     collected.get('records')) == 0:
                                 log_cycle(symbol=symbol, approved=False,
-                                          gate_reason=(
-                                              'no_quorum_sem_voto'))
-                                _quorum_forcado_lado = None
-                                _desempate_motivo = 'sem_voto'
+                                          gate_reason='no_quorum_sem_voto',
+                                          **_decision_details(collected, selection,
+                                                              memory_used=mem_used))
+                                if not _fallback_este:
+                                    _quorum_forcado_lado = _lado_sem_voto
+                                    _desempate_motivo = 'sem_voto'
                             else:
                                 (_quorum_forcado_lado,
                                  _desempate_motivo) = (
                                     _lado_forcado_demo96(
                                         collected.get('records'), agents))
                         if _quorum_forcado_lado is None:
+                            if (_desempate_motivo == 'sem_voto'
+                                    and not _pares_rankeados
+                                    and _alvo_demo96_sem_voto(
+                                        _ordem_borda, _pares_rankeados) is None):
+                                log_cycle(symbol=symbol, approved=False,
+                                          gate_reason='sem_voto_eurusd_inelegivel')
                             # v22x37zz25: saida que era silenciosa agora deixa linha.
                             log_cycle(symbol=symbol, approved=False,
                                       gate_reason='forcado_sem_lado')
@@ -16922,6 +17125,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 type(_exc).__name__),
                                 allow_nan=False, sort_keys=True))
                     if _multi_par_ativo and not _fallback_este:
+                        # No DEMO 96, o candidato sem votos fica no fallback
+                        # da borda: nao disputa vaga por confianca inventada,
+                        # nem gera ordem extra se o pipeline votado operar.
+                        if _demo96_paralelo and _desempate_motivo == 'sem_voto':
+                            continue
                         # 3B etapa 3b-runner (Quadro 18:38): multi NAO compra inline -
                         # grava o pacote do tail por contrato e segue a fila; a
                         # orquestracao pos-pipeline executa ate 3 compras + sombras.
@@ -17028,46 +17236,27 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # espera a proxima. Fonte: order_intents
                     # bought_unrecorded (cobre restart; o tracker em
                     # memoria e subconjunto assim que o recibo grava).
-                    _abertos = _conta_contratos_abertos(conn)
-                    if _abertos >= 2:
-                        refusals.record(reason='exposicao_maxima_2')
-                        log_cycle(approved=False,
-                                  gate_reason='exposicao_maxima_2',
-                                  contratos_abertos=_abertos)
-                        _entries_puladas.add(entry_s)
-                        await sleep(min(max(
-                            0.001,
-                            entry_s + DURATION_S - _janela_entrada - utc()),
-                            10.0))
-                        continue
-                    # Pares com contrato aberto tem o escopo ocupado
-                    # (indice one_active_intent_per_scope): a borda
-                    # pula direto para o proximo par do ranking em
-                    # vez de gastar coleta numa reserva condenada.
-                    _pares_ocupados = {
-                        r[0].rsplit(':', 1)[-1]
-                        for r in conn.execute(
-                            "SELECT scope FROM order_intents"
-                            " WHERE state='bought_unrecorded'"
-                        ).fetchall()}
-                    # decisão registrada: sem NENHUM par elegivel o
-                    # edge e pulado com motivo explicito proprio
-                    # (o skip par a par segue valendo quando sobra
-                    # ao menos 1 par - a borda compra o proximo do
-                    # ranking).
-                    if _pares_ocupados and not any(
-                            s2 not in _pares_ocupados
-                            for s2 in symbols):
-                        refusals.record(reason='nenhum_par_elegivel')
-                        log_cycle(approved=False,
-                                  gate_reason='nenhum_par_elegivel',
-                                  contratos_abertos=_abertos)
-                        _entries_puladas.add(entry_s)
-                        await sleep(min(max(
-                            0.001,
-                            entry_s + DURATION_S - _janela_entrada - utc()),
-                            10.0))
-                        continue
+                    _consulta_vaga = lambda: _disponibilidade_borda_demo96(
+                        conn, symbols)
+                    _abertos, _pares_ocupados, _motivo_vaga = _consulta_vaga()
+                    if _motivo_vaga is not None:
+                        log_cycle(approved=False, gate_reason=_motivo_vaga,
+                                  contratos_abertos=_abertos,
+                                  borda_epoch=int(entry_s), reavaliando=True)
+                        _abertos, _pares_ocupados, _motivo_vaga = (
+                            await _reavalia_vaga_demo96(
+                                _consulta_vaga, utc=utc_borda, sleep=sleep,
+                                limite=entry_s - _teto_fallback_s(),
+                                parou=lambda: bool(stop_flag['stop'] or
+                                                    _parada_solicitada(work_root))))
+                        if _motivo_vaga is not None:
+                            refusals.record(reason=_motivo_vaga)
+                            log_cycle(approved=False, gate_reason='sem_reserva_valida_demo96',
+                                      motivo_vaga=_motivo_vaga,
+                                      contratos_abertos=_abertos,
+                                      borda_epoch=int(entry_s))
+                            _entries_puladas.add(entry_s)
+                            continue
                 # v22j (decisão registrada): esperar o feed pronto (timeout)
                 # ANTES de contar recusa — cobre o boot do pump (~15s).
                 if (feeds and args.feed_ready_wait_s
@@ -17097,9 +17286,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # a borda itera operado-primeiro + alternativos com
                 # snapshot fresco e payout>=1.75; sem a flag, `symbols`
                 # segue byte-identico.
+                _pares_rankeados = []
                 _ordem_borda = _ordem_borda_ciclo(
                     args, symbols, feeds, utc=utc, monotonic=monotonic,
-                    work_root=work_root, log_cycle=log_cycle, conn=conn)
+                    work_root=work_root, log_cycle=log_cycle, conn=conn,
+                    ranking_borda=_pares_rankeados)
                 _forca = forca_pares_dry(
                     os.environ, bool(getattr(args, 'dry_dispatch', False)),
                     _conta_par, symbols, entry_s)
@@ -18031,9 +18222,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # SUCESSO tambem leva o feed_diag (reconnect_attempts,
             # last_frames, close_code/pong, resubscribe, gaps, dups) —
             # na (a) v22m2f4 esses campos so saiam no caminho de falha.
-            return _emit('stopped_by_owner', orders_sent=orders_sent,
-                         feed_diag=pump_state['diag'],
-                         startup_drain=drain_report)
+            return _emit('stopped_by_owner',
+                          orders_sent=len(_run_contract_ids) if _demo96_paralelo else orders_sent,
+                          feed_diag=pump_state['diag'],
+                          startup_drain=drain_report)
         if outcome == 'dry_dispatch_validated':
             # t1c: dry NUNCA tem ordem (orders_sent=0 estrutural).
             return _emit('dry_dispatch_validated', orders_sent=0,
@@ -18370,6 +18562,7 @@ def _real_llm_factory(args):
                 # COMPARTILHADOS na conta — o limiter do engine (40)
                 # estouraria; 429 NUNCA se contorna.
                 extra['rpm_limit'] = 20
+                extra['openrouter_trade_fallback'] = True
             if prov == 'groq':
                 # v22x4 (decisão registrada): JSON mode na Groq - a
                 # resposta dos gpt-oss chega como JSON puro (sem

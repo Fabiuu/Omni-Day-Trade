@@ -1,0 +1,99 @@
+name: item2-pos-ensaio-windows
+"on":
+  pull_request:
+    paths:
+      - 'scripts/item2_pos_ensaio.ps1'
+      - 'scripts/item2_snapshot_offline.py'
+      - 'analysis/medicao.py'
+      - 'tests/test_item2_pos_ensaio.py'
+      - '.github/workflows/item2-pos-ensaio-windows.yml'
+permissions:
+  contents: read
+jobs:
+  sintetico:
+    name: item2-sintetico-${{ matrix.shell }}
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shell: powershell
+            exe: powershell.exe
+            major: 5
+            minor: 1
+          - shell: pwsh
+            exe: pwsh.exe
+            major: 7
+            minor: -1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - run: python -m pip install pytest==9.2.0 pytest-timeout==2.4.0 pytest-asyncio==1.4.1.post1 websockets==17.4
+      - name: Jornal sintetico e controles de fechamento (powershell)
+        if: ${{ matrix.shell == 'powershell' }}
+        shell: powershell
+        env:
+          ITEM2_SHELL_EXE: ${{ matrix.exe }}
+          ITEM2_SHELL_MAJOR: ${{ matrix.major }}
+          ITEM2_SHELL_MINOR: ${{ matrix.minor }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne [int]$env:ITEM2_SHELL_MAJOR -or
+              ([int]$env:ITEM2_SHELL_MINOR -ge 0 -and $PSVersionTable.PSVersion.Minor -ne [int]$env:ITEM2_SHELL_MINOR)) { throw 'Versao PowerShell inesperada' }
+          $env:ITEM2_TEST_POWERSHELL = (Get-Command $env:ITEM2_SHELL_EXE -ErrorAction Stop).Source
+          python tests/test_item2_pos_ensaio.py fluxo --artefatos "$env:RUNNER_TEMP/item2-sintetico/fluxo"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Jornal sintetico e controles de fechamento (pwsh)
+        if: ${{ matrix.shell == 'pwsh' }}
+        shell: pwsh
+        env:
+          ITEM2_SHELL_EXE: ${{ matrix.exe }}
+          ITEM2_SHELL_MAJOR: ${{ matrix.major }}
+          ITEM2_SHELL_MINOR: ${{ matrix.minor }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($PSVersionTable.PSVersion.Major -ne [int]$env:ITEM2_SHELL_MAJOR -or
+              ([int]$env:ITEM2_SHELL_MINOR -ge 0 -and $PSVersionTable.PSVersion.Minor -ne [int]$env:ITEM2_SHELL_MINOR)) { throw 'Versao PowerShell inesperada' }
+          $env:ITEM2_TEST_POWERSHELL = (Get-Command $env:ITEM2_SHELL_EXE -ErrorAction Stop).Source
+          python tests/test_item2_pos_ensaio.py fluxo --artefatos "$env:RUNNER_TEMP/item2-sintetico/fluxo"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Hash adulterado deve abortar e preservar a evidencia (powershell)
+        if: ${{ !cancelled() && matrix.shell == 'powershell' }}
+        continue-on-error: false
+        shell: powershell
+        env:
+          ITEM2_SHELL_EXE: ${{ matrix.exe }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:ITEM2_TEST_POWERSHELL = (Get-Command $env:ITEM2_SHELL_EXE -ErrorAction Stop).Source
+          # The harness requires exit 1 and the pending message, then verifies evidence on retry.
+          python tests/test_item2_pos_ensaio.py hash-adulterado --artefatos "$env:RUNNER_TEMP/item2-sintetico/hash-adulterado"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Hash adulterado deve abortar e preservar a evidencia (pwsh)
+        if: ${{ !cancelled() && matrix.shell == 'pwsh' }}
+        continue-on-error: false
+        shell: pwsh
+        env:
+          ITEM2_SHELL_EXE: ${{ matrix.exe }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:ITEM2_TEST_POWERSHELL = (Get-Command $env:ITEM2_SHELL_EXE -ErrorAction Stop).Source
+          # The harness requires exit 1 and the pending message, then verifies evidence on retry.
+          python tests/test_item2_pos_ensaio.py hash-adulterado --artefatos "$env:RUNNER_TEMP/item2-sintetico/hash-adulterado"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Publicar logs e hashes somente sinteticos
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: item2-sintetico-${{ matrix.shell }}
+          path: ${{ runner.temp }}/item2-sintetico/**/*.json
+          if-no-files-found: error

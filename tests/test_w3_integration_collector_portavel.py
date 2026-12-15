@@ -7,7 +7,6 @@ corpo usa closing(...). Mesmas assercoes, mesmos mocks (importados do antigo).
 """
 from __future__ import annotations
 
-import os
 import sqlite3
 import tempfile
 import threading
@@ -27,7 +26,7 @@ from tests.test_w3_integration_collector import (
 
 
 @pytest.mark.asyncio
-async def test_collector_work_um_ciclo_portavel():
+async def test_collector_work_um_ciclo_portavel(monkeypatch):
     """Roda 1 ciclo do collector_work com TODAS as fontes mockadas e verifica linhas no banco."""
     
     # 1) Banco SQLite temporário
@@ -35,18 +34,26 @@ async def test_collector_work_um_ciclo_portavel():
         db_path = str(Path(tmpdir) / "coletor.db")
         
         # 2) Env de escopo DEMO forçado (como engine/coletor.py faz)
-        os.environ["DERIV_API_TOKEN"] = ""
-        os.environ["DERIV_WS_URL"] = "wss://api.derivws.com/trading/v1/options/ws/public"
-        os.environ["DERIV_SYMBOLS"] = "R_100"
-        os.environ["DATABASE_PATH"] = db_path
-        os.environ["ODT_HOME"] = tmpdir
+        monkeypatch.setenv("DERIV_API_TOKEN", "")
+        monkeypatch.setenv("DERIV_WS_URL", "wss://api.derivws.com/trading/v1/options/ws/public")
+        monkeypatch.setenv("DERIV_SYMBOLS", "R_100")
+        monkeypatch.setenv("DATABASE_PATH", db_path)
+        monkeypatch.setenv("ODT_HOME", tmpdir)
         
         # Limpa cache de settings
         from engine.config import get_settings
         get_settings.cache_clear()
         
         # 3) Cria mocks para TODAS as fontes
-        mock_deriv = MockPublicDerivClient(log=None, ticks_to_send=3)
+        banco_pronto = threading.Event()
+
+        class DerivAposBootstrap(MockPublicDerivClient):
+            async def connect(self):
+                # TickRecorder chama connect do cliente apos aplicar o esquema SQLite.
+                banco_pronto.set()
+                await super().connect()
+
+        mock_deriv = DerivAposBootstrap(log=None, ticks_to_send=3)
         mock_http = MockHttpClient()
         
         # 4) Prepara factory para collector_work com Deriv mockado
@@ -61,9 +68,11 @@ async def test_collector_work_um_ciclo_portavel():
             prazo = time.monotonic() + 3.0
             try:
                 while not stop_event.is_set() and time.monotonic() < prazo:
-                    if Path(db_path).is_file():
+                    if banco_pronto.is_set():
                         try:
-                            with closing(sqlite3.connect(db_path, timeout=0)) as conn:
+                            with closing(sqlite3.connect(
+                                Path(db_path).as_uri() + '?mode=ro', uri=True, timeout=0,
+                            )) as conn:
                                 if conn.execute("SELECT 1 FROM ticks LIMIT 1").fetchone():
                                     tick_persistido.set()
                                     return

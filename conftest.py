@@ -156,6 +156,8 @@ def _higiene_real_config_e_work_root(tmp_path_factory, monkeypatch):
     (base / 'config').mkdir()
     monkeypatch.setenv('OMNI_REAL_CONFIG_ROOT', str(base / 'config'))
     monkeypatch.setenv('ODT_WORK_ROOT', str(base))
+    # Keep relative fallback logs out of the checkout; explicit test overrides still win.
+    monkeypatch.setenv('ODT_HOME', str(base))
     yield
 
 
@@ -169,7 +171,11 @@ def pytest_sessionfinish(session, exitstatus):
         return
     novos = sorted(_lista_arvore(_HIGIENE_ANTES['raiz']) - _HIGIENE_ANTES['lista'])
     if novos:
-        print('\nHIGIENE: teste criou arquivo na arvore do repo: %s' % novos[:20])
+        import sys
+        print('\nHIGIENE: regra=arquivo_novo_no_checkout '
+              f'total={len(novos)} exit_antes={session.exitstatus}', file=sys.stderr)
+        for caminho in novos:
+            print(f'HIGIENE: arquivo={caminho!r}', file=sys.stderr)
         if session.exitstatus == 0:
             session.exitstatus = 1
 
@@ -202,3 +208,52 @@ def _higiene_keyring_falso(monkeypatch):
                         _types_h.ModuleType('keyring.backends'))
     monkeypatch.setitem(sys.modules, 'keyring.backends.Windows', win)
     yield
+
+
+@pytest.fixture(autouse=True)
+def _omni_env_leak_guard():
+    """Restaura variaveis OMNI_* e ODT_* apos cada teste.
+
+    Estado compartilhado entre workers fazia teste flaky em paralelo
+    (regressoes de nodeid): harness gravava os.environ direto sem
+    restaurar e o valor vazava para o proximo teste do mesmo worker.
+    """
+    import os as _os
+
+    antes = {k: v for k, v in _os.environ.items()
+             if k.startswith(('OMNI_', 'ODT_'))}
+    yield
+    for chave in [k for k in _os.environ
+                  if k.startswith(('OMNI_', 'ODT_')) and k not in antes]:
+        del _os.environ[chave]
+    for chave, valor in antes.items():
+        if _os.environ.get(chave) != valor:
+            _os.environ[chave] = valor
+
+
+@pytest.fixture(autouse=True)
+def _cwd_leak_guard():
+    """Restaura o diretorio de trabalho apos cada teste.
+
+    Harness que faz chdir sem restaurar vaza estado para o proximo
+    teste do mesmo worker e gera flaky em paralelo.
+    """
+    import os as _os
+
+    antes = _os.getcwd()
+    yield
+    if _os.getcwd() != antes:
+        _os.chdir(antes)
+
+
+@pytest.fixture(autouse=True)
+def _syspath_leak_guard():
+    """Restaura sys.path apos cada teste.
+
+    Harness que insere caminho sem remover vaza estado para o
+    proximo teste do mesmo worker e gera flaky em paralelo.
+    """
+    antes = list(sys.path)
+    yield
+    if sys.path != antes:
+        sys.path[:] = antes
