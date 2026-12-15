@@ -579,6 +579,11 @@ _PERFIL_ENV_FIXA = {
     'ODT_SALDO_JSON': '1',
     'ODT_SALDO_ULTIMO': '1',
     'ODT_COBERTURA_JANELA': '1',
+    # Itens 15 e 16 ligados no perfil do instalador (fabrica tudo ON):
+    # redutor de stake por streak (DEMO, nunca aumenta) e bloqueio por
+    # exposicao de moeda (fail-closed). Default do codigo segue OFF.
+    'ODT_FLAG_STREAK_STAKE': '1',
+    'ODT_FLAG_EXPOSICAO_MOEDA': '1',
 }
 
 # Driver 05:31 (ponto 2): pool LLM do DRY, SO SE AUSENTE (o plano B
