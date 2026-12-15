@@ -53,7 +53,7 @@ jobs:
       docs_only: ${{ steps.check.outputs.docs_only }}
     steps:
       - id: checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         continue-on-error: true
         with:
           persist-credentials: false
@@ -94,7 +94,7 @@ jobs:
       PYTHONFAULTHANDLER: '1'
       RUN_TESTS_TIMEOUT: '2400'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -134,7 +134,7 @@ jobs:
       PYTEST_ADDOPTS: '-n auto --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
       PYTHONFAULTHANDLER: '1'  # dump de stack em sinal fatal (crash de worker xdist)
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -259,7 +259,7 @@ jobs:
     needs: [so-docs, collect, shard]
     if: ${{ always() && needs.so-docs.outputs.docs_only != 'true' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-python@v6
