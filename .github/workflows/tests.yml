@@ -81,7 +81,7 @@ jobs:
             git cat-file -e "$PACOTE_SHA_420^{commit}" || git fetch --no-tags origin "$PACOTE_SHA_420"
             python scripts/pre_pr_reprodutibilidade.py --prova-plataforma "$PACOTE_SHA_420" "runner-reprod/pr420-original-$PLATAFORMA.json"
           fi
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: runner-reprod-${{ runner.os }}
           path: runner-reprod/*.json

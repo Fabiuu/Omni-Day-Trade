@@ -118,7 +118,7 @@ jobs:
           $suite = $junit.testsuites.testsuite
           if (!$suite -or [int]$suite.tests -le 0 -or [int]$suite.failures -ne 0 -or
               [int]$suite.errors -ne 0 -or [int]$suite.skipped -ne 0) { throw 'JUnit do formato ausente ou nao verde.' }
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: item13-windows-preflight-identidade-sintetica
