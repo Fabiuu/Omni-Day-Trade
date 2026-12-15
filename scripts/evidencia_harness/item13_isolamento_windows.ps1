@@ -435,6 +435,7 @@ try {
     }
     # Negative: disposable account as usual, but deliberately expect the other SID.
     # Separate from the reference identity's positive TCP check below.
+    Start-Sleep -Seconds 2
     $wrongIdentityRejected = Invoke-Probe $pythonExe $controlArgs -Stage durante-identidade-incorreta -ExpectIdentityMismatch
     Assert-Result (Invoke-Probe $pythonExe $controlArgs -Stage durante-python-referencia -AsController) 'allowed' 'durante/outra-identidade'
     $observed = Invoke-Probe $pythonExe ($probeArgs + @('--fixture', $instance, '--outside', $outside,
