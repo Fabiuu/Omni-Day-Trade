@@ -87,7 +87,7 @@ jobs:
           $r = Get-Content -LiteralPath (Join-Path $env:RUNNER_TEMP 'item13-preflight-identidade.json') -Raw | ConvertFrom-Json
           if ($r.veredito -cne 'ok') { throw 'Preflight sem veredito ok (falha ou inconclusivo); ver evidencia parcial no artefato.' }
           if ($r.schema -cne 'item13-windows-identity-preflight-v1' -or $r.os_family -cne 'Windows' -or
-              $r.network_scope -cne 'synthetic-same-runner-ipv4-tcp-only' -or
+              $r.network_scope -cne 'synthetic-external-anycast-tcp-only' -or
               $r.read_scope -cne 'synthetic-ntfs-sentinels-only' -or
               $r.other_identity_tcp_during -cne 'allowed') {
               throw 'Escopo ou controle independente de TCP invalido.'
