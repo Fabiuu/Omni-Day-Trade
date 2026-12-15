@@ -44,7 +44,7 @@ jobs:
           PACOTE_SHA: ${{ github.sha }}
           PLATAFORMA: ${{ runner.os }}
         run: python scripts/pre_pr_reprodutibilidade.py --prova-plataforma "$PACOTE_SHA" "runner-$PLATAFORMA.json"
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: repro-build-${{ runner.os }}
           path: runner-${{ runner.os }}.json

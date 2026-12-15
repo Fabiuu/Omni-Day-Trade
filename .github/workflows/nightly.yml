@@ -40,7 +40,7 @@ jobs:
 
       - name: upload nightly result (no PII, 14-day retention)
         if: always()
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: nightly-backtest-${{ github.run_id }}
           path: .nightly/backtest.json

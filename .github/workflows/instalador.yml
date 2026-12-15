@@ -113,7 +113,7 @@ jobs:
           Write-Output "EXE: $($exe.Name) SHA256: $hash"
 
       - name: artefato instalador (retencao 7 dias)
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: instalador-${{ github.sha }}
           path: installer\saida\

@@ -70,7 +70,7 @@ jobs:
           Start-Sleep -Seconds 5
           if(Test-Path (Join-Path $d 'app')){ throw 'app\ sobrou apos desinstalar' }
           L 'SEM_SOBRAS'
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: prova-espaco-log
