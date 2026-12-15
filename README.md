@@ -218,3 +218,10 @@ The money is yours and so are the rules: hard limits, an emergency STOP always a
 <p align="center"><b>Demo first. Proof always.</b></p>
 
 ![Closing](docs/vitrine/assets/omnidt-closing-v2.jpg)
+
+## Documentacao DEMO
+
+- Guia de uso do painel: `docs/GUIA_USO_PAINEL.md`
+- Guia do usuario DEMO: `docs/GUIA_USUARIO_DEMO.md`
+- Notas da versao DEMO: `docs/CHANGELOG_DEMO.md`
+- Mapa de modulos: `docs/MAPA_MODULOS.md`

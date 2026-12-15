@@ -28,6 +28,7 @@ async def run_roles_probe(client, model, *, cycles, clock):
     names = [a.name for a in team]
     times = {name: [] for name in names}
     statuses = {name: {} for name in names}
+    vote_counts = dict.fromkeys(names, 0)
     cycle_times, rows = [], []
     original_guard, original_atlas = pipeline.tokei_context, pipeline.atlas_context
     def timed_guard(**kw):
@@ -71,6 +72,8 @@ async def run_roles_probe(client, model, *, cycles, clock):
                 else:
                     record=collected['records'].get(name,{})
                     status=record.get('status','missing')
+                    if status == 'available' and record.get('action') in ('CALL', 'PUT'):
+                        vote_counts[name] += 1
                     per_status[name]=dict(status=status,reason=record.get('reason_code','missing'))
                 statuses[name][status]=statuses[name].get(status,0)+1
             cycle_times.append(stamp()-start)
@@ -84,5 +87,8 @@ async def run_roles_probe(client, model, *, cycles, clock):
                 live_trading=False,participants=11,directional_agents=9,reading_agents=2,
                 measured_scope='factory_collection_with_role_readings_not_full_runner_or_feed',
                 cycle=summarize_latencies(cycle_times),
-                per_agent={name:summarize_latencies(values) for name,values in times.items()},
-                status_counts=statuses,records=rows)
+                per_agent={name: (summarize_latencies(values) if values else
+                                  dict(n=0, p50_s=None, p95_s=None, max_s=None,
+                                       reason='no_timing_samples'))
+                           for name, values in times.items()},
+                vote_counts=vote_counts,status_counts=statuses,records=rows)

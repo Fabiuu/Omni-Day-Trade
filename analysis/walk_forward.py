@@ -36,9 +36,8 @@ recomecam em cada janela com so 250 candles de aquecimento. A
 diferenca e medida e registrada em 'diferenca_aquecimento' — ela
 mede a sensibilidade ao aquecimento, nao e erro escondido.
 
-Regra de balde (identica a do item 24, `analysis/acerto_breakeven.py`,
-cujo modulo vive na PR #315 ainda nao mergeada — por isso a conta e
-duplicada aqui em vez de importada; breakeven e Wilson sao REUSADOS
+Regra de balde (importada de `analysis.acerto_breakeven`, item 24,
+fonte unica — nada duplicado aqui; breakeven e Wilson sao REUSADOS
 de `engine.storage.medidor_estatistica`, ponto unico de
 normalizacao): breakeven = 1 / payout TOTAL medio do balde; IC de
 Wilson a 95%; conclusao usa o INTERVALO ('acima'/'abaixo' so com o
@@ -62,14 +61,16 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from analysis import candles as dl
+from analysis.acerto_breakeven import (AMOSTRA_MINIMA,
+                                       finaliza_balde as _finaliza,
+                                       novo_balde as _balde,
+                                       soma_op as _soma)
 from engine.backtest.backtest_m15 import (DURACAO_S, candles_de_json,
                                           simula_par)
 from engine.backtest.job import PARES_25
 from engine.backtest.payout_map import PAYOUT_PADRAO
-from engine.storage.medidor_estatistica import breakeven, wilson
 
 SCHEMA_VERSION = 1
-AMOSTRA_MINIMA = 30
 AQUECIMENTO = 250  # candles de historico antes de cada janela
 STAKE_PADRAO = 1.0
 
@@ -137,54 +138,6 @@ def _valida_op(op):
             return None
     return {"symbol": symbol, "resultado": resultado, "payout": payout,
             "pnl": pnl, "epoch": epoch}
-
-
-def _balde() -> dict:
-    return {"n": 0, "wins": 0, "losses": 0, "empates": 0,
-            "profit_total": 0.0, "payout_soma": 0.0}
-
-
-def _soma(balde: dict, op: dict) -> None:
-    if op["resultado"] == "empate":
-        balde["empates"] += 1
-        return
-    balde["n"] += 1
-    if op["resultado"] == "win":
-        balde["wins"] += 1
-    else:
-        balde["losses"] += 1
-    balde["profit_total"] += op["pnl"]
-    balde["payout_soma"] += op["payout"]
-
-
-def _finaliza(balde: dict) -> dict:
-    """Balde -> metricas com IC de Wilson e conclusao por intervalo."""
-    n = balde["n"]
-    wins = balde["wins"]
-    if n:
-        acerto = wins / n
-        be = breakeven(balde["payout_soma"] / n)
-        lo, hi = wilson(wins, n)
-        acima = acerto > be
-        if lo > be:
-            conclusao = "acima"
-        elif hi < be:
-            conclusao = "abaixo"
-        else:
-            conclusao = "inconclusivo"
-    else:
-        acerto = None
-        be = None
-        lo, hi = None, None
-        acima = None
-        conclusao = "sem_amostra"
-    return {"n": n, "wins": wins, "losses": balde["losses"],
-            "empates": balde["empates"],
-            "profit_total": round(balde["profit_total"], 6),
-            "acerto": acerto, "breakeven": be,
-            "ic_inf": lo, "ic_sup": hi,
-            "acima_breakeven": acima, "conclusao": conclusao,
-            "amostra_insuficiente": n < AMOSTRA_MINIMA}
 
 
 def _finaliza_ops(ops: list) -> dict:

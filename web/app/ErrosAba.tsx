@@ -7,7 +7,21 @@ import { agrupaErros, classificaErros, AVISO_VAZIO_NAO_CONFIRMADO, EstadoErros, 
 
 export default function ErrosAba() {
   const [teste,setTeste]=useState('');
-  async function testarLog(){const r=await fetch('/api/forex/relay/log-test',{method:'POST'});const j=await r.json();setTeste(j.persisted?'Teste persistido no Supabase. Nenhum comando ao PC.':'Persistencia nao confirmada. Confira Supabase/env.');}
+  const [testando,setTestando]=useState(false);
+  async function testarLog(){
+    if (testando) return;
+    setTestando(true);
+    try {
+      const r=await fetch('/api/forex/relay/log-test',{method:'POST'});
+      if (!r.ok) throw new Error('unavailable');
+      const j=await r.json();
+      setTeste(j.persisted?'Teste persistido no Supabase. Nenhum comando ao PC.':'Persistencia nao confirmada. Confira Supabase/env.');
+    } catch {
+      setTeste('Falha ao testar a persistencia do log. Nenhum comando ao PC.');
+    } finally {
+      setTestando(false);
+    }
+  }
   const [aberto, setAberto] = useState(false);
   const [lista, setLista] = useState<ErroAgrupado[] | null>(null);
   const [parcial,setParcial]=useState(false);
@@ -35,7 +49,7 @@ export default function ErrosAba() {
       <button type="button" onClick={() => setAberto(!aberto)}>
         {aberto ? 'Fechar Erros' : 'Erros'}
       </button>
-      {aberto && <div className="v7-erros-painel v7-glass"><button type="button" onClick={testarLog}>Testar persistencia do log (sem comando)</button>{teste&&<p role="status">{teste}</p>}{parcial&&<p>Somente diagnosticos temporarios desta instancia web; historico Supabase indisponivel.</p>}{(lista === null
+      {aberto && <div className="v7-erros-painel v7-glass"><button type="button" onClick={testarLog} disabled={testando}>{testando?'Testando...':'Testar persistencia do log (sem comando)'}</button>{teste&&<p role="status">{teste}</p>}{parcial&&<p>Somente diagnosticos temporarios desta instancia web; historico Supabase indisponivel.</p>}{(lista === null
         ? <span className="warn">fonte de erros indisponivel neste painel</span>
         : lista.length === 0
           ? (estado === 'vazio_nao_confirmado'

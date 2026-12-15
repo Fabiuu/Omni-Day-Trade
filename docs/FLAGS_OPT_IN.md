@@ -2,12 +2,12 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 144; no perfil: 33; com nota: 22.
+- flags lidas no codigo: 148; no perfil: 35; com nota: 23.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
 | ODT_ANTI_OVERFIT | - | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +1 | 5 | (sem nota) | (sem nota) |
-| ODT_APRENDIZADO_LLM | `1` | engine/application/forex_demo_relay.py, scripts/aceite_1_live_demo.py +1 | 10 | (sem nota) | (sem nota) |
+| ODT_APRENDIZADO_LLM | `1` | engine/application/forex_demo_relay.py, scripts/aceite_1_live_demo.py +1 | 13 | (sem nota) | (sem nota) |
 | ODT_APRENDIZADO_NUMERICO | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +2 | 15 | (sem nota) | (sem nota) |
 | ODT_ATLAS_CALIBRA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
 | ODT_ATLAS_MOEDAS | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
@@ -21,14 +21,15 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CANDLE_REVISAO_TOL_PIPS | - | engine/data/forex_public_feed.py | 0 | (sem nota) | (sem nota) |
 | ODT_CANDLE_TICKS | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_CFG_ | - | scripts/dry_env_efetivo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
-| ODT_CFG_LLM_SERVICE | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +2 | 7 | (sem nota) | (sem nota) |
-| ODT_CFG_LLM_USERNAME | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +1 | 6 | (sem nota) | (sem nota) |
+| ODT_CFG_LLM_SERVICE | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +2 | 8 | (sem nota) | (sem nota) |
+| ODT_CFG_LLM_USERNAME | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +1 | 7 | (sem nota) | (sem nota) |
 | ODT_CFG_PIN | - | scripts/dry_env_efetivo.py | 10 | (sem nota) | (sem nota) |
 | ODT_CFG_RELAY | - | engine/api/config_local.py, engine/application/forex_demo_relay.py +3 | 3 | (sem nota) | (sem nota) |
 | ODT_CFG_SERVICE | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py | 5 | (sem nota) | (sem nota) |
 | ODT_CFG_USERNAME | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py | 4 | (sem nota) | (sem nota) |
 | ODT_CICLO_PRESO | `1` | engine/ops/ciclo_preso.py, scripts/aceite_1_live_demo.py +1 | 2 | (sem nota) | (sem nota) |
 | ODT_CICLO_PRESO_LIMITE_S | - | engine/ops/ciclo_preso.py | 1 | (sem nota) | (sem nota) |
+| ODT_CI_DEMO_TOKEN | - | scripts/evidencia_harness/segmento_demo_windows.py | 1 | (sem nota) | (sem nota) |
 | ODT_COBERTURA_JANELA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_COLETA_ROOT | - | engine/ops/coleta_publica_deriv.py, engine/ops/coleta_universo.py | 0 | (sem nota) | (sem nota) |
 | ODT_COLETA_UNIVERSO | - | engine/ops/coleta_universo.py, scripts/coletor_universo_launch.py | 1 | (sem nota) | (sem nota) |
@@ -42,6 +43,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CRUZA_USERNAME | - | scripts/cruza_divergencia_producao.py | 1 | (sem nota) | (sem nota) |
 | ODT_DEBATE_GROQ_PRIMEIRO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
 | ODT_DEMO_ACCOUNT_ID | - | engine/api/config_local.py, engine/application/omni_app_bootstrap.py | 1 | (sem nota) | (sem nota) |
+| ODT_DEMO_SIDE_RECEIPT | - | scripts/aceite_1_live_demo.py | 1 | OFF por padrao; com 1 so observa recibos novos e POC terminal de Forex DEMO, sem influir no voto, compra ou liquidacao | Remover do ambiente; sem retroagir nem apagar a prova ja gravada |
 | ODT_DOLAR_AMPLO_MEDICAO | - | engine/data/dolar_contexto_medicao.py | 1 | Medicao pura da forca do dolar (item 18: USD do provider existente + dolar amplo do Fed, serie FRED DTWEXBGS diaria via cache - NAO e o DXY, rotulo dolar_amplo_fed; com fonte e idade_s; so journal/audit/exibicao, zero influencia no voto): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
 | ODT_DRY_FORCA_PARES | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_DXY_SEMENTE | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
@@ -59,14 +61,16 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_FLAG_ENABLE_QUORUM_CHECK | - | engine/storage/flags_episodio.py | 2 | (sem nota) | (sem nota) |
 | ODT_FLAG_ENABLE_RISK_MANAGEMENT | - | engine/storage/flags_episodio.py | 1 | (sem nota) | (sem nota) |
 | ODT_FLAG_ENABLE_TOKEI_GATE | - | engine/storage/flags_episodio.py | 3 | (sem nota) | (sem nota) |
-| ODT_FLAG_EXPOSICAO_MOEDA | - | engine/storage/exposicao_moeda.py, engine/storage/flags_episodio.py | 5 | Bloqueio total por exposicao de moeda com direcao (item 16, ordem registrada 03/12): CALL=+base/-cotada, PUT inverte; mesmo sinal em moeda ja exposta = recusa total (gate_reason exposicao_moeda); fonte unica FOREX_UNIVERSE_20261112; leitura das abertas = leitura do reconnect, falha = recusa fail-closed; DEMO e REAL nunca se somam. EXCECAO ao framework (ordem registrada 03/12): nasce DESLIGADA; valor invalido RECUSA o episodio | Remover a flag |
-| ODT_FLAG_STREAK_STAKE | - | engine/storage/flags_episodio.py, engine/storage/streak_stake.py +1 | 2 | Redutor de stake por streak de perdas (item 15, ordem registrada 03/12): apos 3 perdas consecutivas em ops DEMO liquidadas, metade do stake ate a ULTIMA das duas janelas (1h E 5 edges desde a ativacao); NUNCA aumenta (sem martingale); piso US$0,35 com stake_piso_minimo no journal de->para; vitoria quebra o streak. DEMO only: no REAL quem valida e o guard. EXCECAO ao framework de flags (aprovada 05:52:36, registrada 03/12): nasce DESLIGADA (FLAGS_DEFAULT_DESLIGADA); valor invalido RECUSA o episodio (regra do framework mantida). Erro de leitura das ops = stake base inalterado (fail-closed) | Remover a flag |
+| ODT_FLAG_EXPOSICAO_MOEDA | `1` | engine/storage/exposicao_moeda.py, engine/storage/flags_episodio.py +1 | 6 | Bloqueio total por exposicao de moeda com direcao (item 16, ordem registrada 03/12): CALL=+base/-cotada, PUT inverte; mesmo sinal em moeda ja exposta = recusa total (gate_reason exposicao_moeda); fonte unica FOREX_UNIVERSE_20261112; leitura das abertas = leitura do reconnect, falha = recusa fail-closed; DEMO e REAL nunca se somam. EXCECAO ao framework (ordem registrada 03/12): nasce DESLIGADA; valor invalido RECUSA o episodio | Remover a flag |
+| ODT_FLAG_ITEM21_TOGGLE_DIAG | - | engine/storage/ajustes_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_FLAG_ITEM6_PISO_ENV | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_FLAG_STREAK_STAKE | `1` | engine/storage/flags_episodio.py, engine/storage/streak_stake.py +2 | 3 | Redutor de stake por streak de perdas (item 15, ordem registrada 03/12): apos 3 perdas consecutivas em ops DEMO liquidadas, metade do stake ate a ULTIMA das duas janelas (1h E 5 edges desde a ativacao); NUNCA aumenta (sem martingale); piso US$0,35 com stake_piso_minimo no journal de->para; vitoria quebra o streak. DEMO only: no REAL quem valida e o guard. EXCECAO ao framework de flags (aprovada 05:52:36, registrada 03/12): nasce DESLIGADA (FLAGS_DEFAULT_DESLIGADA); valor invalido RECUSA o episodio (regra do framework mantida). Erro de leitura das ops = stake base inalterado (fail-closed) | Remover a flag |
 | ODT_FOREX_LIMITE_PERDA_DIARIA_USD | - | engine/risk/forex_stake_cfg.py, scripts/dry_3b.py | 9 | Limite manual de perda diaria; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio |
 | ODT_FOREX_LIMITE_PERDA_SESSAO_USD | - | engine/risk/forex_stake_cfg.py, scripts/dry_3b.py | 6 | Limite manual de perda da sessao; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio |
 | ODT_FOREX_NEWS_DB | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 15 | (sem nota) | (sem nota) |
 | ODT_FOREX_NEWS_STATUS | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 7 | (sem nota) | (sem nota) |
 | ODT_FOREX_SO_8_DIRECAO | `1` | engine/agents/directional_selection.py, scripts/launcher_demo_continuo.py | 1 | Seletor forex so com os 8 agentes de direcao (ligado no perfil) | Tirar do perfil |
-| ODT_FOREX_STAKE_USD | - | engine/risk/forex_stake_cfg.py | 13 | Valor por entrada no forex: decimal ate 2 casas, minimo da Deriv, sem teto, congelado na sessao; invalido = recusa da sessao | Tirar do ambiente (volta 1 USD) |
+| ODT_FOREX_STAKE_USD | - | engine/risk/forex_stake_cfg.py | 14 | Valor por entrada no forex: decimal ate 2 casas, minimo da Deriv, sem teto, congelado na sessao; invalido = recusa da sessao | Tirar do ambiente (volta 1 USD) |
 | ODT_FXNEWSBIAS_ENABLED | - | engine/data/saude_fontes.py | 0 | (sem nota) | (sem nota) |
 | ODT_FXNEWSBIAS_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
 | ODT_FXNEWSBIAS_JSON | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py +1 | 3 | (sem nota) | (sem nota) |
@@ -75,12 +79,12 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_GDELT_DOC_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_DB | - | scripts/news_runtime_service.py | 0 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 1 | (sem nota) | (sem nota) |
-| ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 4 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
+| ODT_GOLDEN_REPLAY | - | scripts/aceite_1_live_demo.py | 5 | No-op total da revisao semanal (item C) em replay com relogio injetado (golden 3B e fixtures); NUNCA setar no vivo - so fixtures de replay pinam (ordem 03/12: replay se detecta por flag, nao por relogio, pro relatorio de domingo nao sumir calado se o ciclo vivo atrasar) | Remover a flag do ambiente da fixture |
 | ODT_GRAFICO | `1` | engine/agents/team.py, engine/storage/forex_agent_settlement_json.py +2 | 8 | (sem nota) | (sem nota) |
 | ODT_HEALTH_HOST | - | engine/orchestrator.py | 1 | (sem nota) | (sem nota) |
 | ODT_HOME | - | engine/bridge/odt_logger.py, engine/coletor.py +1 | 7 | (sem nota) | (sem nota) |
 | ODT_ITEM11_PAYOUT_SINAL | - | engine/storage/payout_sinal_medicao.py | 0 | Medicao pura do payout do sinal (cotado do contrato vs usado na decisao, item 11): ligada por padrao, so registra, nunca bloqueia. EXCECAO ao framework de flags (ordem registrada 03/12): medicao pura NAO recusa episodio - valor invalido cai no default ligado com erro logado claro | Remover a flag |
-| ODT_ITEM6_PAYOUT_CONF | - | engine/data/payout_peso.py | 2 | (sem nota) | (sem nota) |
+| ODT_ITEM6_PAYOUT_CONF | - | engine/data/payout_peso.py | 3 | (sem nota) | (sem nota) |
 | ODT_LLM_MODEL_ARG | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_LLM_TOP_N | - | scripts/simula_cota_dia.py | 0 | (sem nota) | (sem nota) |
 | ODT_LLM_TOP_N_REAL | - | scripts/aceite_1_live_demo.py | 3 | Limite de candidatos com LLM no REAL (fora do perfil) | Remover a flag |
@@ -93,7 +97,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_MOTIVO_VOTO | `1` | engine/storage/forex_agent_settlement_json.py, scripts/aceite_1_live_demo.py +1 | 3 | Motivo detalhado por voto indisponivel (ligado no perfil) | Tirar do perfil |
 | ODT_MULTIRROUND_CADEIA | - | engine/agents/llm.py | 1 | (sem nota) | (sem nota) |
 | ODT_MULTIRROUND_TIMEOUT_ROTA_S | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
-| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 23 | (sem nota) | (sem nota) |
+| ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 27 | (sem nota) | (sem nota) |
 | ODT_NETWORK_WATCHDOG_JSON | - | engine/api/painel_estatico.py, engine/api/painel_readonly.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_BOOT_DIAG | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_CADEIA | - | engine/agents/base.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
@@ -105,7 +109,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_PAR_HORA_SOMBRA | - | engine/ops/flags_update1.py | 1 | (sem nota) | (sem nota) |
 | ODT_PAR_TROCA_EXCLUI_OCUPADOS | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PAYOUT_DIRECAO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
-| ODT_POLICY_CADEIA | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py +1 | 4 | (sem nota) | (sem nota) |
+| ODT_POLICY_CADEIA | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py +1 | 5 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_ | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_WORKERS | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PRE_TREINO | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py +1 | 2 | (sem nota) | (sem nota) |

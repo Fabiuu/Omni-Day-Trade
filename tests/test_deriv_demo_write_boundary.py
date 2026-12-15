@@ -162,3 +162,24 @@ async def test_async_guard_is_refused_without_running_body():
     with pytest.raises(WriteBoundaryError,match='awaitable_callback'):
         await StopWriteBoundary().write_once(ws=ws,text='never',final_guard=invalid,persist_unknown=lambda:True)
     assert ran==[] and ws.transport.sent==[]
+
+
+@pytest.mark.asyncio
+async def test_runner_recusa_websockets_fora_do_pino_antes_da_sessao(monkeypatch, capsys):
+    import json
+    import websockets
+    import scripts.aceite_1_live_demo as runner
+
+    def proibido(*args, **kwargs):
+        raise AssertionError('startup nao deve abrir sessao ou consultar rede')
+
+    monkeypatch.setattr(websockets, '__version__', '16.1.1')
+    code = await runner.run(
+        session_factory=proibido, llm_factory=proibido,
+        calendar_factory=proibido, sleep=proibido,
+        market_probe=proibido, argv=['--aceite1-live-demo'],
+    )
+    out = json.loads(capsys.readouterr().out)
+    assert code != 0 and out['status'] == 'config_invalid'
+    assert out['fields'] == ['websockets'] and out['orders_sent'] == 0
+    assert '17.4' in out['error_diag']

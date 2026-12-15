@@ -9,6 +9,7 @@ tempo. O runner recebe o universo sem os pares bloqueados via
 import json
 import sqlite3
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -166,6 +167,26 @@ def test_mesmo_par_2x_no_dia_vira_halt_geral(tmp_path):
 
     d, motivo = _loop(cfg, relogio, spawn, sentinela=sentinela_reconcilia)
     assert (d, motivo) == ('halt', 'par_bloqueado_2x_dia'), (d, motivo)
+
+
+def test_halt_diario_nao_le_contagem_posterior_ao_disparo(tmp_path):
+    from engine.application.forex_demo_relay import montar_status
+    from scripts.launcher_demo_continuo import _grava_estado
+
+    cfg = _cfg(tmp_path)
+    _mkdb(tmp_path / 'db.sqlite', [])
+    relogio = Relogio(1000000.0)
+    work = Path(cfg.work_root)
+    _grava_estado(cfg, {'ultimo_terminal': 0, 'bloqueios_dia': {
+        'dia': time.strftime('%Y-%m-%d', time.localtime(relogio.agora())),
+        'pares': {'frxEURUSD': 2, 'frxGBPNZD': None}, 'pendentes': [],
+    }})
+    spawn = SpawnRc(relogio, [3])
+    assert _loop(cfg, relogio, spawn) == ('halt', 'par_bloqueado_2x_dia')
+    assert spawn.chamadas == []
+    assert montar_status(work)['halt_details'] == {
+        'valor': 2, 'limite': 2, 'unidade': 'bloqueios_no_dia',
+    }
 
 
 def test_tempo_sozinho_nunca_desbloqueia(tmp_path):

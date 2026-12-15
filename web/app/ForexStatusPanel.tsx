@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { haltView } from '../lib/halt-painel';
+import { haltView, haltMeasurement } from '../lib/halt-painel';
 import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll } from '../lib/frescor-painel';
 import { pulaRotasLocais } from '../lib/fonte-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
@@ -26,7 +26,7 @@ import { FaixaRealAtivo, ReinicioAviso } from './ModoRealAvisos';
 type Agent = { id:string; name:string; role:string; status:string; direction:string|null; confidence:number|null; reason_code?:string|null; peso?:number|null };
 type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string; conta:string|null; status:string; age_s:number|null; execution_allowed:boolean; source?:string; agents:Agent[];
   tokei:{status:string;block_new_entries:boolean;reason_code:string}; atlas:{status:string;adjustment:number|null;confidence:number|null;calibrated:boolean};
-  contrato_aberto_informado?:boolean; estado_robo?:string|null; halt_reason?:string|null; conta_demo_autenticada?:boolean|null; contrato_aberto?:any; ultimo_buy?:any; saldo_demo?:number|null; saldo_demo_ts?:number|null;
+  contrato_aberto_informado?:boolean; estado_robo?:string|null; halt_reason?:string|null; halt_details?:unknown; conta_demo_autenticada?:boolean|null; contrato_aberto?:any; ultimo_buy?:any; saldo_demo?:number|null; saldo_demo_ts?:number|null;
   // Estado de rede do launcher (relay, chave ADITIVA); ausente = null (sem aviso).
   rede?:string|null; rede_desde?:number|null;
   decisoes?:Array<{ts:number;symbol:string;acao:string;motivo:string|null}>|null;
@@ -393,6 +393,8 @@ export default function ForexStatusPanel() {
   const ehRelay=data?.source==='relay';
   const estadoRobo=ehRelay?(data?.estado_robo??null):null;
   const haltInfo=haltView(observed?estadoRobo:null,data?.halt_reason,data?.heartbeat_ts_epoch);
+  const haltMeasurementInfo=haltInfo&&!data?.real_somente_leitura&&data?.conta!=='REAL'
+    ? haltMeasurement(haltInfo.code,data?.halt_details) : null;
   // Estado de rede do launcher (relay, chave ADITIVA): banner de aviso
   // quando o launcher esta sem rede e tentando de novo; so com heartbeat
   // vivo (sem conexao com o PC ja tem rotulo proprio). Precedencia do
@@ -593,7 +595,7 @@ export default function ForexStatusPanel() {
         </div>
         <div className="v7-plot">
           <div className="v7-globo" aria-hidden="true" />
-          {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b>{haltInfo.code&&!haltInfo.cause.includes(haltInfo.code)?<span>Motivo: {haltInfo.code}</span>:null}{haltInfo.hora?<span>Atualizado às {haltInfo.hora}</span>:null}<span>Próximo passo: {haltInfo.next}</span></div>
+          {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b>{haltInfo.code&&!haltInfo.cause.includes(haltInfo.code)?<span>Motivo: {haltInfo.code}</span>:null}{haltInfo.hora?<span>Atualizado às {haltInfo.hora}</span>:null}<span>Próximo passo: {haltInfo.next}</span>{haltMeasurementInfo?<span>Valor no disparo: {haltMeasurementInfo.observed}{haltMeasurementInfo.limit?` · Limite: ${haltMeasurementInfo.limit}`:null}</span>:null}</div>
           :data?.real_somente_leitura?<div className="v7-halt-minimal" role="status"><b>CONTA REAL · SOMENTE LEITURA</b><span>Liquidando contrato REAL aberto. Nenhuma compra nova na conta REAL sem clique. Volta sozinho para DEMO.</span></div>
           :mostraRede?<div className="v7-rede-minimal" role="alert"><b>Sem rede, tentando de novo</b><span>{redeTxt}</span></div>
           :offerResume?<div className="v7-halt-minimal" role="alert"><b>MOTOR PAUSADO</b><span>Retome no botão RETOMAR. Nenhuma operação nova é aberta.</span></div>:null}

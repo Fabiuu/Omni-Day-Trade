@@ -124,17 +124,24 @@ def verifica_exposicao_moeda(db_path: str, conta: str, symbol: str, direcao: str
     conn = None
     try:
         conn = _abre_ro(db_path)
+        if incluir_intent:
+            conn.execute('BEGIN')  # Mesma leitura para abertas e pendentes.
         exposicao = _mapa_exposicao(conn, conta, incluir_intent)
+        abertas = (
+            _mapa_exposicao(conn, conta)
+            if incluir_intent and (base not in exposicao or cotada not in exposicao)
+            else {}
+        )
 
-        # Verifica conflito com a nova ordem
-        # Bloqueia apenas se a nova ordem criaria exposição != 0 em moeda que já tem exposição != 0
-        # Se a moeda não tem exposição atual, não bloqueia (mesmo que crie exposição)
-        if base in exposicao and exposicao[base] != 0:
-            if exposicao[base] + delta_base != 0:
+        # Uma moeda ja exposta aceita reducao parcial ou zeragem, mas
+        # nao aumento nem inversao. Uma moeda sem exposicao nao bloqueia.
+        for moeda, delta in ((base, delta_base), (cotada, delta_cotada)):
+            saldo = exposicao.get(moeda, 0)
+            if saldo and (saldo * delta > 0 or saldo * (saldo + delta) < 0):
                 return (False, 'exposicao_moeda')
-
-        if cotada in exposicao and exposicao[cotada] != 0:
-            if exposicao[cotada] + delta_cotada != 0:
+            # Uma reserva que ja zera a posicao comprada nao deixa a
+            # proxima reserva inverter o lado original da moeda.
+            if not saldo and abertas.get(moeda, 0) * delta < 0:
                 return (False, 'exposicao_moeda')
 
         return (True, None)

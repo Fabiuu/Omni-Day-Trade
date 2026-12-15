@@ -24,6 +24,8 @@ ganham sell_time alem do STOP (E+1900): sem poll liquidavel antes do
 STOP, o desfecho nao depende mais da ordem de scheduling.
 """
 import importlib.util
+import time
+import warnings
 from pathlib import Path
 
 import pytest
@@ -63,14 +65,16 @@ async def test_atraso_real_na_cotacao_nao_mata_compra_da_borda(
     # Atraso injetado deterministico: spin de CPU bounded, SEM sleep —
     # ocupa o caminho da cotacao sem congelar o loop por segundos
     # reais (timers reais nao disparam) e sem avancar o relogio fake.
-    atraso = {'total': 0}
+    atraso = {'total': 0, 'spin_s': 0.0}
     ATRASO_SPIN = 400000
 
     async def _lenta(impl, self, *, symbol, direction):
         r = await impl(self, symbol=symbol, direction=direction)
         _acc = 0
+        _t0 = time.perf_counter()
         for _i in range(ATRASO_SPIN):
             _acc += _i * _i
+        atraso['spin_s'] += time.perf_counter() - _t0
         assert _acc > 0
         atraso['total'] += 1
         return r
@@ -92,9 +96,20 @@ async def test_atraso_real_na_cotacao_nao_mata_compra_da_borda(
         bar_schedule=((E2 - 33, E + 780),),
         poc_overrides=tarde, stop_at_clock=E2 + 5,
         extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
+    # tempo REAL do spin (runner lento): se o teste falhar, a mensagem
+    # diz se o atraso foi o spin do harness e nao o motor.
+    spin_info = (f"spin real: {atraso['total']} chamadas, "
+                 f"{atraso['spin_s'] * 1000:.1f}ms total, "
+                 f"{atraso['spin_s'] / max(atraso['total'], 1) * 1000:.1f}"
+                 "ms/chamada (400000 iteracoes fixas)")
+    print(spin_info)
+    # so LOGA: nunca assert (runner lento nao pode virar flake novo);
+    # warning se passar de ~10x o medido (~150ms por chamada).
+    if atraso['spin_s'] / max(atraso['total'], 1) > 0.150:
+        warnings.warn(f"spin do harness lento: {spin_info}")
     assert atraso['total'] > 0, 'o atraso injetado nao entrou no caminho'
-    assert code == 4, out
-    assert len(buy_at) == 2, buy_at
+    assert code == 4, f"{spin_info}\n{out}"
+    assert len(buy_at) == 2, f"{spin_info}\n{buy_at}"
 
 
 @pytest.mark.asyncio

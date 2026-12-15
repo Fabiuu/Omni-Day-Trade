@@ -92,3 +92,13 @@ test('HALT banner: mostra codigo cru e horario, sem duplicar codigo ja no motivo
   assert.ok(src.includes('Atualizado às {haltInfo.hora}'),'banner mostra horario');
   assert.ok(src.includes('haltView(observed?estadoRobo:null,data?.halt_reason,data?.heartbeat_ts_epoch)'),'haltView recebe heartbeat');
 });
+
+test('HALT measurement uses the observed value, unit and limit, never free-form details',()=>{
+  assert.deepEqual(lib.haltMeasurement('rate_limited', {valor:6,limite:5,unidade:'quedas_na_janela'}),
+    {observed:'6 quedas na janela',limit:'5 quedas na janela'});
+  assert.deepEqual(lib.haltMeasurement('rate_limited', {valor:'SECRET',limite:5,unidade:'quedas_na_janela'}),
+    {observed:'indisponível',limit:'5 quedas na janela'});
+  assert.deepEqual(lib.haltMeasurement('rate_limited', {valor:6,limite:5,unidade:'SECRET'}),
+    {observed:'indisponível',limit:null});
+  assert.equal(lib.haltMeasurement('unknown', null).observed,'indisponível');
+});

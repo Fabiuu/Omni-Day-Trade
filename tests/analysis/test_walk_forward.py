@@ -163,6 +163,19 @@ def test_finaliza_conclusao_intervalo():
     assert wf._finaliza(_balde_ops(20, 10))["amostra_insuficiente"] is False
 
 
+def test_regra_balde_compartilhada_com_item24():
+    """Item 25 usa a regra de balde do item 24, nao uma copia.
+
+    Se alguem reduplicar _balde/_soma/_finaliza aqui, este teste
+    quebra — a fonte unica e analysis.acerto_breakeven.
+    """
+    from analysis import acerto_breakeven as ab
+    assert wf._balde is ab.novo_balde
+    assert wf._soma is ab.soma_op
+    assert wf._finaliza is ab.finaliza_balde
+    assert wf.AMOSTRA_MINIMA == ab.AMOSTRA_MINIMA == 30
+
+
 def _balde_ops(n_win, n_loss):
     balde = {"n": 0, "wins": 0, "losses": 0, "empates": 0,
              "profit_total": 0.0, "payout_soma": 0.0}

@@ -15,6 +15,8 @@
 import asyncio
 import importlib.util
 import json
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -342,11 +344,12 @@ async def test_timer_e8_nao_cancela_compra_em_voo(
 @pytest.mark.asyncio
 async def test_fila_esgotada_fallback_imediato_sem_esperar_e8(
         tmp_path, monkeypatch, capsys):
-    # Clock em E-30 SEM trava: LLM fora -> o par sem quorum e a fila
-    # (1 par validado) esgota LONGE do E-8 - o fallback despacha na
-    # hora (prova forte: a direcao do candle e lida com utc << E-8).
-    # Sem a trava o clock mal avanca (falhas rapidas) e a evidencia
-    # da reserva segue fresca (coleta x bind no mesmo instante fake).
+    # Fila de EURUSD sem ranking, LLM indisponivel e candle de alta.
+    # A decisao pode ser preparada antes da borda, o BUY nao.
+    from websockets.frames import Opcode
+    from websockets.protocol import OPEN
+    from websockets.server import ServerProtocol
+
     ws_holder = {}
     clock = {'t': E - 30}
     stop_flag = {'stop': False}
@@ -366,11 +369,35 @@ async def test_fila_esgotada_fallback_imediato_sem_esperar_e8(
     kw = _kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
                  travar=False, llm_factory=lambda args: LlmFalho())
     monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
-    utcs = []
+    buys = []
+    wire_socket = dry._wire_socket
+
+    def socket_com_relogio():
+        ws = wire_socket()
+        wire = ws.transport
+        write = wire.write
+        parser = ServerProtocol(state=OPEN)
+
+        def write_com_relogio(data):
+            envio = clock['t']
+            parser.receive_data(data)
+            for ev in parser.events_received():
+                if getattr(ev, 'opcode', None) == Opcode.TEXT:
+                    req = json.loads(ev.data)
+                    if 'buy' in req:
+                        buys.append((envio, req))
+            return write(data)
+
+        wire.write = write_com_relogio
+        return ws
+
+    monkeypatch.setattr(dry, '_wire_socket', socket_com_relogio)
+    lados = []
     orig_lado = runner._lado_ultimo_candle_fechado
 
     def espia_lado(snapshot):
-        utcs.append(kw['utc']())
+        ultimo = snapshot['candle_batch'].closed[-1]
+        lados.append((ultimo.open, ultimo.close))
         return orig_lado(snapshot)
 
     monkeypatch.setattr(runner, '_lado_ultimo_candle_fechado', espia_lado)
@@ -390,9 +417,47 @@ async def test_fila_esgotada_fallback_imediato_sem_esperar_e8(
     # Fila varrida de verdade (1 par validado, coletado na pre-fase).
     assert chamadas and all(s == 'frxEURUSD' for s in chamadas)
     linhas = _le_ciclo_log(tmp_path)
-    # Regra nova (decisão registrada): sem voto da borda nao ha fallback.
-    assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
-                   for l in linhas), linhas
+    assert (1.0, 1.1) in lados
+    assert buys, linhas
+    janelas = [int((envio - E) // 900) for envio, _ in buys]
+    assert janelas.count(0) == 1 and len(janelas) == len(set(janelas)), buys
+    for (envio, requisicao), janela in zip(buys, janelas):
+        borda = E + janela * 900
+        assert janela >= 0 and borda <= envio <= borda + 5, buys
+        assert requisicao['price'] == 1, requisicao
+
+    decisoes = [l for l in linhas if l.get('approved') and l.get('signal')
+                and l.get('desempate') == 'sem_voto']
+    assert len(decisoes) == 1, linhas
+    decisao = decisoes[0]
+    assert decisao['symbol'] == 'frxEURUSD' and decisao['direction'] == 'CALL'
+    assert decisao['quorum'] == 0 and decisao['quorum_forcado'] == 'sim'
+    assert any(l.get('gate_reason') == 'FALLBACK_FORCADO' and l.get('approved')
+               and l.get('fallback_gatilho') == 'fila_esgotada'
+               and l.get('symbol') == decisao['symbol']
+               and l.get('ts_epoch') == decisao['signal']['epoch']
+               and l.get('candle_ancora_utc') == decisao['candle_ancora_utc']
+               and l.get('cycle_id', '').endswith(f':{E}') for l in linhas)
+    registros = [l for l in linhas if l.get('gate_reason') == 'no_quorum_sem_voto'
+                 and l.get('symbol') == 'frxEURUSD' and l.get('votes')]
+    assert registros, linhas
+    votos = registros[0]['votes']
+    assert set(votos) == {
+        'analyst_context_score', 'analyst_news', 'analyst_technical',
+        'analyst_volatility', 'contra', 'entry_timer', 'favor',
+        'multiround_debate', 'risk_debate', 'synthesis', 'timemachine',
+    }, votos
+    assert all(v['status'] == 'unavailable' and v['action'] is None
+               for v in votos.values()), votos
+    with closing(sqlite3.connect((tmp_path / 'a.sqlite').as_uri() + '?mode=ro',
+                                 uri=True)) as conn:
+        rows = conn.execute(
+            'SELECT reasons, stake, conta FROM decisions WHERE signal_id=?',
+            (decisao['signal']['id'],)).fetchall()
+    assert len(rows) == 1
+    reasons, stake, conta = rows[0]
+    assert {'quorum=nao', 'desempate=sem_voto'} <= set(json.loads(reasons))
+    assert stake == 1 and conta == 'DEMO'
 
 
 @pytest.mark.asyncio
@@ -442,7 +507,8 @@ async def test_fallback_respeita_tokei(tmp_path, monkeypatch, capsys):
                    for l in linhas)
 
 
-async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario):
+async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario, *,
+                              par_validado=None):
     ws_holder = {}
     clock = {'t': E - 8.5 if cenario == 'orcamento' else E - 30}
     stop_flag = {'stop': False}
@@ -472,6 +538,16 @@ async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario):
                  travar=False, monotonic=fake_monotonic,
                  llm_factory=(lambda args: dry.FakeLlm()) if rapido
                  else (lambda args: LlmFalho()))
+    if par_validado is not None:
+        kw['argv'][kw['argv'].index('--par-validado-dry') + 1] = par_validado
+        sleep = kw['sleep']
+
+        async def uma_borda(d):
+            await sleep(d)
+            if clock['t'] >= E + 15:
+                (tmp_path / 'work' / 'STOP').write_text('', encoding='utf-8')
+
+        kw['sleep'] = uma_borda
     monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
     if cenario == 'candle_rolled':
         # O gate pos-coleta (v21) vendo o candle virado: a DETECCAO
@@ -484,9 +560,9 @@ async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario):
             return estado['roladas'] == 1
         monkeypatch.setattr(runner, '_cycle_candle_rolled', rola_uma)
     if cenario == 'excecao':
-        def explode(records, agents):
+        def explode(*args, **kwargs):
             raise RuntimeError('decisao explodiu')
-        monkeypatch.setattr(runner, '_lado_forcado_demo96', explode)
+        monkeypatch.setattr(runner, '_lado_demo96_sem_voto', explode)
     responder = asyncio.ensure_future(
         _responder_buy_lento(ws_holder, stop_flag, clock, atraso=0,
                              estado=estado))
@@ -518,11 +594,8 @@ async def test_saida_sem_dispatch_cai_no_fallback(
     # fila_esgotada (NAO timer_e8), respeitando Tokei e gates.
     code, out, linhas = await _run_cenario_saida(
         tmp_path, monkeypatch, capsys, cenario)
-    # Regra nova (decisão registrada): sem voto da borda nao ha fallback nem
-    # compra pelo fallback. A saida do pipeline sem dispatch loga
-    # fallback_sem_voto (fila_esgotada) e o run encerra no deadline.
-    # Fora da excecao, o par da fila compra pelo caminho normal de
-    # quorum forcado (v22x4, nao e o fallback): settled, 1 ordem.
+    # A tentativa sem voto comprovada pode despachar pelo fallback
+    # DEMO; excecao antes de formar candidato ainda nao compra.
     if cenario == 'excecao':
         assert out.get('orders_sent', 0) == 0, (cenario, out)
         sv = [l for l in linhas
@@ -532,8 +605,13 @@ async def test_saida_sem_dispatch_cai_no_fallback(
     else:
         assert code == 0 and out['status'] == 'settled', (cenario, out)
         assert out['orders_sent'] == 1, (cenario, out)
-    assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
-                   for l in linhas), cenario
+    forcadas = [l for l in linhas if l.get('gate_reason') == 'FALLBACK_FORCADO'
+                and l.get('approved')]
+    if cenario in ('orcamento', 'no_quorum'):
+        assert len(forcadas) == 1 and forcadas[0]['desempate'] == 'sem_voto', cenario
+        assert forcadas[0]['quorum_forcado'] == 'sim'
+    else:
+        assert not forcadas, cenario
     assert not [l for l in linhas
                 if l.get('gate_reason') == 'dispatch_validated'
                 and l.get('symbol') != 'frxEURUSD'], cenario

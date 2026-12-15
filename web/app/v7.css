@@ -233,7 +233,7 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-erros-aba>button{min-height:22px;padding:2px 12px;font-size:10px}
 .v7-erros-painel{position:absolute;right:0;bottom:30px;width:760px;max-height:300px;overflow:auto;padding:10px 12px;background:rgba(8,10,28,.94);font-size:10px}
 .v7-erros-painel table{width:100%;border-collapse:collapse}
-.v7-erros-painel th,.v7-erros-painel td{text-align:left;padding:3px 6px;border-bottom:1px solid #a59ac333;vertical-align:top}
+.v7-erros-painel th,.v7-erros-painel td{text-align:left;padding:3px 6px;border-bottom:1px solid #a59ac333;vertical-align:top;overflow-wrap:anywhere}
 .v7-erros-painel .warn{color:#e5be7d}.v7-erros-painel .ok{color:#68dfab}
 
 /* update1: engrenagem - reabre a Configuracao Inicial a qualquer momento */
@@ -296,3 +296,15 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-cfg-secao .v7-cat-placeholder{border:1px dashed #b69ad388;border-radius:14px;color:#d1b0f2;background:#35284488;display:flex;flex-direction:column;justify-content:center;font-size:20px}
 .v7-cfg-secao .v7-cat-placeholder small{font-size:5px;line-height:7px}
 .v7-cfg-secao .v7-status-robo{padding:5px 12px;border-radius:10px;background:#31433d;border:1px solid #52695b;font-weight:700;font-size:11px}
+/* item 28 acessibilidade: foco visivel, toque minimo, contraste */
+.v7 button:focus-visible,.v7 select:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+.v7 button{min-height:40px}
+@media (prefers-reduced-motion:reduce){.v7 *{transition:none!important}}
+/* painel Vercel full-bleed, sem borda branca,
+   responsivo em retrato e paisagem. App do PC segue horizontal fixo.
+   CSS leve, sem animacao pesada. */
+html,body{margin:0;padding:0;background:#060d18}
+@media (orientation:portrait){
+  .v7-stage{position:relative;left:auto;top:auto;width:100vw;height:auto;min-height:100vh;transform:none}
+  .v7-screen{width:100%;height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;overflow:visible}
+}
