@@ -440,6 +440,13 @@ try {
     $null = Invoke-Probe $otherExe @('-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','[Console]::WriteLine(''{"matches_sid":true,"tcp":"allowed"}'')') -Stage aquecimento-powershell
     Assert-Result (Invoke-Probe $pythonExe $probeArgs -Stage antes-python) 'allowed' 'antes/python'
     Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage antes-powershell) 'allowed' 'antes/powershell'
+    # Diagnostico discriminante (so log, veredito inalterado): destino
+    # externo anycast separa isencao de loopback (destino local nao
+    # filtrado) de LocalUser que nao casa. Antes/durante/referencia.
+    $diagArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $sid.Value, '1.1.1.1', '443')
+    $diagRefArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $controller.User.Value, '1.1.1.1', '443')
+    $diagAntes = Invoke-Probe $pythonExe $diagArgs -Stage antes-externo-diag
+    Write-Host "Preflight diag externo antes tcp=$($diagAntes.tcp)"
 
     $sddl = "D:(A;;CC;;;$($sid.Value))"
     $null = New-NetFirewallRule -Name $rule -DisplayName $rule -Direction Outbound -Action Block `
@@ -457,6 +464,10 @@ try {
     Start-Sleep -Seconds 2
     $wrongIdentityRejected = Invoke-Probe $pythonExe $controlArgs -Stage durante-identidade-incorreta -ExpectIdentityMismatch
     Assert-Result (Invoke-Probe $pythonExe $controlArgs -Stage durante-python-referencia -AsController) 'allowed' 'durante/outra-identidade'
+    $diagDurante = Invoke-Probe $pythonExe $diagArgs -Stage durante-externo-diag
+    Write-Host "Preflight diag externo durante tcp=$($diagDurante.tcp)"
+    $diagRef = Invoke-Probe $pythonExe $diagRefArgs -Stage durante-externo-referencia-diag -AsController
+    Write-Host "Preflight diag externo referencia tcp=$($diagRef.tcp)"
     $observed = Invoke-Probe $pythonExe ($probeArgs + @('--fixture', $instance, '--outside', $outside,
         '--output', (Join-Path $output 'marker.txt'))) -Stage durante-python-fixture
     Assert-Result $observed 'denied' 'durante/python'

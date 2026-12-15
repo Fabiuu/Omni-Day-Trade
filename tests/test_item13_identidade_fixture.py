@@ -224,3 +224,13 @@ def test_ps1_kill_garantido_em_excecao_de_setup():
     assert corpo.index('if ($matarPendente) {') > idx_finally
     # NENHUM Write-Host entre o spawn e o primeiro Kill (caminho de vida)
     assert 'Write-Host' not in corpo[idx_spawn:corpo.index('$proc.Kill($true)')]
+
+
+def test_ps1_diag_externo_discriminante_sem_afrouxar_veredito():
+    # Diagnostico so de log: separa isencao de loopback de LocalUser que
+    # nao casa; os controles do veredito seguem exigindo denied.
+    for etapa in ('antes-externo-diag', 'durante-externo-diag',
+                  'durante-externo-referencia-diag'):
+        assert etapa in PS1
+    assert "Assert-Result $observed 'denied' 'durante/python'" in PS1
+    assert "'denied' 'durante/powershell'" in PS1
