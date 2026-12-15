@@ -69,7 +69,7 @@ def probe(args):
         outside = args.outside / 'marker.txt'
         output.update(
             env_allowlist=set(os.environ) <= env_keys,
-            fixture_read=source.read_text(encoding='utf-8') == 'fixture sintetica',
+            fixture_read=source.read_text(encoding='utf-8-sig') == 'fixture sintetica',
             outside_read_denied=check_denied(outside, lambda: outside.read_bytes()),
             fixture_write_denied=check_denied(source, lambda: source.open('ab').close()),
         )
