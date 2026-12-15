@@ -20,6 +20,7 @@ if (!([Security.Principal.WindowsPrincipal]::new($controller)).IsInRole($admin))
 $system = [Security.Principal.SecurityIdentifier]::new('S-1-5-18')
 $root = Join-Path $env:RUNNER_TEMP "omni-item13-$RunKey"
 $rule = "omni-item13-sid-$RunKey"
+$ruleIn = "omni-item13-entrada-$RunKey"
 $ownership = Join-Path $env:RUNNER_TEMP "omni-item13-$RunKey.created"
 
 function Remove-Preflight {
@@ -30,11 +31,13 @@ function Remove-Preflight {
     $failures = [Collections.Generic.List[string]]::new()
     try {
         # Enumerate with terminating errors; a failed query is not absence.
-        $found = Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object Name -CEQ $rule
-        if ($found) { $found | Remove-NetFirewallRule }
-        if ((Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object Name -CEQ $rule) -or
-            (Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object Name -CEQ $rule)) {
-            throw 'Regra ainda presente.'
+        foreach ($nomeRegra in @($rule, $ruleIn)) {
+            $found = Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object Name -CEQ $nomeRegra
+            if ($found) { $found | Remove-NetFirewallRule }
+            if ((Get-NetFirewallRule -PolicyStore PersistentStore | Where-Object Name -CEQ $nomeRegra) -or
+                (Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object Name -CEQ $nomeRegra)) {
+                throw 'Regra ainda presente.'
+            }
         }
     } catch { $failures.Add('firewall') }
     try {
@@ -53,7 +56,8 @@ function Remove-Preflight {
 
 if ($Cleanup) { Remove-Preflight; return }
 if ((Test-Path -LiteralPath $ownership) -or (Test-Path -LiteralPath $root) -or (Get-LocalUser | Where-Object Name -CEQ $RunKey) -or
-    (Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object Name -CEQ $rule)) {
+    (Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object Name -CEQ $rule) -or
+    (Get-NetFirewallRule -PolicyStore ActiveStore | Where-Object Name -CEQ $ruleIn)) {
     throw 'Colisao de recursos; preflight nao iniciado.'
 }
 
@@ -418,6 +422,21 @@ try {
     $probeArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $sid.Value, $target.IPAddress, $port)
     $otherArgs = @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $psProbe, $sid.Value, $target.IPAddress, $port)
     $controlArgs = @('-E', '-s', '-S', '-B', $worker, 'probe', $controller.User.Value, $target.IPAddress, $port)
+    # Regra ativa no ActiveStore nao bloqueia nada com os perfis do firewall
+    # desligados (estado possivel do runner): sem enforcement, o controle
+    # durante sai allowed mesmo com a regra correta. Liga os perfis nesta VM
+    # descartavel, comprova no ActiveStore e libera so a porta do listener
+    # na entrada; quem discrimina as identidades segue sendo o bloqueio de
+    # saida por SID criado abaixo.
+    $perfisAntes = (Get-NetFirewallProfile -PolicyStore ActiveStore |
+        ForEach-Object { "$($_.Name):$($_.Enabled)" }) -join ','
+    Write-Host "Preflight firewall perfis_antes=$perfisAntes"
+    Set-NetFirewallProfile -All -Enabled True
+    if (Get-NetFirewallProfile -PolicyStore ActiveStore | Where-Object { $_.Enabled -ne $true }) {
+        throw 'Perfis do firewall nao ativados no ActiveStore.'
+    }
+    $null = New-NetFirewallRule -Name $ruleIn -DisplayName $ruleIn -Direction Inbound -Action Allow `
+        -Protocol TCP -LocalPort $port -Profile Any -Enabled True
     $null = Invoke-Probe $otherExe @('-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-Command','[Console]::WriteLine(''{"matches_sid":true,"tcp":"allowed"}'')') -Stage aquecimento-powershell
     Assert-Result (Invoke-Probe $pythonExe $probeArgs -Stage antes-python) 'allowed' 'antes/python'
     Assert-Result (Invoke-Probe $otherExe $otherArgs -Stage antes-powershell) 'allowed' 'antes/powershell'
