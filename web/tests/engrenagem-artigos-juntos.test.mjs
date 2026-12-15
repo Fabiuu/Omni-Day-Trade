@@ -2,8 +2,9 @@
 // não pode apagar o outro em silêncio (trava contra conflito aditivo mal
 // resolvido em relay-painel.ts/config-extras.tsx).
 // Cobre calibracao_estabilidade (item 12) + saude_fontes (item 36) +
-// volatilidade extrema na sombra (item 21): se um merge apagar qualquer
-// um dos tres, quebra aqui.
+// volatilidade extrema na sombra (item 21) + ciclo noturno (PR 2:
+// versao/prova/troca do cerebro; PR 3: licoes): se um merge apagar
+// qualquer um deles, quebra aqui.
 // Como rodar: cd web && bash scripts/run_web_tests.sh
 // (o script compila lib/relay-painel.ts para /tmp/relay-painel-build,
 // caminho que os testes .mjs usam).
@@ -65,6 +66,20 @@ test('fonte: os artigos dos dois itens estao juntos na engrenagem', () => {
   assert.match(src, /data\?\.saude_fontes/, 'render da saude sumiu');
 });
 
+test('fonte: artigo do ciclo noturno (PR 2) junto, atras da engrenagem, nada na tela principal', () => {
+  const src = ler('../app/config/config-extras.tsx');
+  assert.match(src, /CICLO NOTURNO · CÉREBRO/, 'artigo do ciclo noturno sumiu da engrenagem');
+  assert.match(src, /v7-ciclo-noturno v7-glass/, 'classe do artigo do ciclo noturno sumiu');
+  assert.match(src, /data\?\.cerebro_versao/, 'render da versao do cerebro sumiu');
+  assert.match(src, /data\?\.cerebro_prova/, 'render da prova do cerebro sumiu');
+  assert.match(src, /data\?\.cerebro_troca/, 'render da troca do cerebro sumiu');
+  // fail-closed: sem os tres, o artigo some (nunca mostra numero inventado)
+  assert.match(src, /data\?\.(cerebro_versao \|\| data\?\.cerebro_prova \|\| data\?\.cerebro_troca)/, 'condicao de ocultar o artigo sem dados sumiu');
+  const painel = ler('../app/ForexStatusPanel.tsx');
+  assert.doesNotMatch(painel, /CICLO NOTURNO/, 'ciclo noturno nao pode estar na tela principal');
+  assert.doesNotMatch(painel, /cerebro_versao/, 'cerebro_versao nao pode estar na tela principal');
+});
+
 test('fonte: switch da volatilidade extrema (item 21) junto, nasce OFF, nada na tela principal', () => {
   const src = ler('../app/config/config-extras.tsx');
   assert.match(src, /aria-label="Volatilidade extrema na sombra"/, 'switch da vol extrema sumiu da engrenagem');
@@ -76,4 +91,16 @@ test('fonte: switch da volatilidade extrema (item 21) junto, nasce OFF, nada na 
   assert.match(src, /SAÚDE DAS FONTES/, 'artigo da saude sumiu ao lado da vol extrema');
   const painel = ler('../app/ForexStatusPanel.tsx');
   assert.doesNotMatch(painel, /Volatilidade extrema/, 'vol extrema nao pode estar na tela principal');
+});
+
+test('fonte: artigo das licoes do ciclo noturno (PR 3) junto, atras da engrenagem, nada na tela principal', () => {
+  const src = ler('../app/config/config-extras.tsx');
+  assert.match(src, /LIÇÕES DO CICLO NOTURNO/, 'artigo das licoes do ciclo noturno sumiu da engrenagem');
+  assert.match(src, /v7-ciclo-noturno-licoes v7-glass/, 'classe do artigo das licoes sumiu');
+  assert.match(src, /data\?\.licoes/, 'render das licoes sumiu');
+  // fail-closed: sem licoes, o artigo some (nunca mostra texto inventado)
+  assert.match(src, /data\?\.licoes \?/, 'condicao de ocultar o artigo sem licoes sumiu');
+  const painel = ler('../app/ForexStatusPanel.tsx');
+  assert.doesNotMatch(painel, /LIÇÕES DO CICLO NOTURNO/, 'licoes nao podem estar na tela principal');
+  assert.doesNotMatch(painel, /licoes/, 'licoes nao podem estar na tela principal');
 });

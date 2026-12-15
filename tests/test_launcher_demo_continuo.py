@@ -211,6 +211,29 @@ def test_taxa_de_quedas_esgotada_gera_halt(tmp_path):
     assert (d, motivo) == ('halt', 'rate_limited')
     assert len(spawn.chamadas) == 6
     assert (work / 'HALT_SISTEMA').exists()
+    from engine.application.forex_demo_relay import montar_status
+    assert montar_status(work)['halt_details'] == dict(
+        valor=6, limite=5, unidade='quedas_na_janela')
+
+
+def test_launcher_grava_halt_antes_de_telemetria_que_lanca(tmp_path, monkeypatch):
+    from engine.storage import halt_status
+    from scripts import launcher_demo_continuo as launcher
+
+    cfg = _cfg(tmp_path)
+    work = tmp_path / 'work'
+    observed = []
+
+    def falha(path, *_args):
+        observed.append(json.loads(path.read_text())['motivo'])
+        raise RuntimeError('measurement failed')
+
+    monkeypatch.setattr(halt_status, 'write_halt_measurement', falha)
+    monkeypatch.setattr(launcher, '_registra', lambda *_args: falha(work / 'HALT_SISTEMA'))
+    assert launcher._halt(cfg, 'rate_limited', 'existing detail',
+                          medicao={'valor': 6}) == ('halt', 'rate_limited')
+    assert observed == ['rate_limited', 'rate_limited']
+    assert 'medicao' not in json.loads((work / 'HALT_SISTEMA').read_text())
 
 
 def test_intent_incerto_gera_halt_sem_spawn(tmp_path):
@@ -1076,10 +1099,11 @@ def test_env_do_spawn_e_a_do_perfil(tmp_path, monkeypatch):
     assert vistos['ODT_FOREX_NEWS_STATUS'] == 'C:\\news\\status.json'
     assert vistos['ODT_RUN_ID'].startswith('ep-900004-a1-l')
     # Pool LLM do DRY (Driver 05:31 ponto 2), entra SO SE AUSENTE:
-    assert vistos['AI_PROVIDERS_CHAIN'] == 'groq,nvidia,gemini,openrouter'
-    assert vistos['AI_LLM_USERNAMES_GROQ'] == 'groq-1'
-    assert vistos['AI_MODELS_GROQ'] == \
-        'openai/gpt-oss-120b,openai/gpt-oss-20b'
+    # groq FORA do default (ordem expressa do dono): morto para
+    # inferencia e removido; cadeia comeca nas rotas free vivas
+    assert vistos['AI_PROVIDERS_CHAIN'] == 'nvidia,gemini,openrouter'
+    assert 'AI_LLM_USERNAMES_GROQ' not in vistos
+    assert 'AI_MODELS_GROQ' not in vistos
     assert vistos['AI_LLM_USERNAMES_GEMINI'] == 'gemini-1,gemini-2'
     assert vistos['AI_MODELS_GEMINI'] == \
         'gemini-3.1-flash-lite,gemini-3.5-flash-lite'
@@ -1105,7 +1129,7 @@ def test_env_pool_llm_respeita_pre_existente(tmp_path, monkeypatch):
 
     _spawn_default(cfg, 900005, run=run_falso)
     assert vistos['AI_PROVIDERS_CHAIN'] == 'custom-1'
-    assert vistos['AI_LLM_USERNAMES_GROQ'] == 'groq-1'
+    assert 'AI_LLM_USERNAMES_GROQ' not in vistos
 
 
 def test_stop_server_sobe_so_com_porta_livre_e_encerra_so_o_proprio(

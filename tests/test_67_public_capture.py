@@ -478,12 +478,19 @@ def _runner_kwargs(backend=None, limit=None):
 
 
 
-def test_run_public_capture_success_with_fake_backend():
+@pytest.fixture
+def capture_data_root(tmp_path, monkeypatch):
+    root = tmp_path / "readonly_deriv"
+    monkeypatch.setattr("engine.relay.public_capture.DATA_ROOT", root)
+    return root / "test"
+
+
+def test_run_public_capture_success_with_fake_backend(capture_data_root):
     """Sucesso completo: backend de recursos falso e coleta falsa (sem rede)."""
     with patch("engine.relay.public_capture._collect_candles_raw", _ok_collect(10)):
         result_candles, provenance = run_public_capture(
             symbol="R_100", granularity_s=60, count=10,
-            data_root="data/readonly_deriv/test", **_runner_kwargs(),
+            data_root=capture_data_root, **_runner_kwargs(),
         )
     assert len(result_candles) == 10
     assert provenance.received_count == 10
@@ -491,7 +498,7 @@ def test_run_public_capture_success_with_fake_backend():
     assert provenance.read_only is True
 
 
-def test_run_public_capture_memory_trip():
+def test_run_public_capture_memory_trip(capture_data_root):
     """Trip de memoria invalida a saida final."""
     kw = _runner_kwargs()
     backend = kw["backend"]
@@ -506,10 +513,10 @@ def test_run_public_capture_memory_trip():
     with patch("engine.relay.public_capture._collect_candles_raw", _forever_collect):
         with pytest.raises(PublicCaptureError, match="GuardedRunner trip|limite_de_memoria"):
             run_public_capture(symbol="R_100", granularity_s=60, count=10,
-                               data_root="data/readonly_deriv/test", **kw)
+                               data_root=capture_data_root, **kw)
 
 
-def test_run_public_capture_cpu_trip():
+def test_run_public_capture_cpu_trip(capture_data_root):
     """CPU alta sustentada invalida a saida final."""
     kw = _runner_kwargs()
     backend = kw["backend"]
@@ -520,19 +527,19 @@ def test_run_public_capture_cpu_trip():
     with patch("engine.relay.public_capture._collect_candles_raw", _forever_collect):
         with pytest.raises(PublicCaptureError, match="GuardedRunner trip|cpu_alta_sustentada"):
             run_public_capture(symbol="R_100", granularity_s=60, count=10,
-                               data_root="data/readonly_deriv/test", **kw)
+                               data_root=capture_data_root, **kw)
 
 
-def test_run_public_capture_timeout():
+def test_run_public_capture_timeout(capture_data_root):
     """Timeout global vira erro explicito, nunca sucesso."""
     with patch("engine.relay.public_capture._collect_candles_raw", _forever_collect):
         with pytest.raises(PublicCaptureError, match="Timeout global"):
             run_public_capture(symbol="R_100", granularity_s=60, count=10,
-                               data_root="data/readonly_deriv/test", timeout_s=0.05,
+                               data_root=capture_data_root, timeout_s=0.05,
                                **_runner_kwargs())
 
 
-def test_run_public_capture_network_error_one_attempt():
+def test_run_public_capture_network_error_one_attempt(capture_data_root):
     """Teste: erro de rede uma tentativa, sem retry, sem authorize/buy."""
     # O mock de websockets.connect falha
     backend = FakeBackend(rss_bytes=100, cpu_seconds=0.0)
@@ -549,14 +556,14 @@ def test_run_public_capture_network_error_one_attempt():
                 symbol="R_100",
                 granularity_s=60,
                 count=10,
-                data_root="data/readonly_deriv/test",
+                data_root=capture_data_root,
                 backend=backend,
                 clock=clock_fn,
                 sleep=sleep_fn,
             )
 
 
-def test_run_public_capture_secrets_env_not_read():
+def test_run_public_capture_secrets_env_not_read(capture_data_root):
     """Teste: não lê variáveis de ambiente (sem DERIV_API_TOKEN)."""
     import os
     # Garante que não há token no ambiente
@@ -593,7 +600,7 @@ def test_run_public_capture_secrets_env_not_read():
                 symbol="R_100",
                 granularity_s=60,
                 count=1,
-                data_root="data/readonly_deriv/test",
+                data_root=capture_data_root,
                 backend=backend,
                 clock=clock_fn,
                 sleep=sleep_fn,
@@ -608,25 +615,25 @@ def test_run_public_capture_secrets_env_not_read():
         assert "portfolio" not in str(args)
 
 
-def test_run_public_capture_count_reject():
+def test_run_public_capture_count_reject(capture_data_root):
     """Teste: count > 5000 rejeitado."""
     with pytest.raises(ValidationError, match="1..5000"):
         run_public_capture(
             symbol="R_100",
             granularity_s=60,
             count=5001,
-            data_root="data/readonly_deriv/test",
+            data_root=capture_data_root,
         )
 
 
-def test_run_public_capture_symbol_reject():
+def test_run_public_capture_symbol_reject(capture_data_root):
     """Teste: símbolo inválido rejeitado."""
     with pytest.raises(ValidationError, match="não permitido"):
         run_public_capture(
             symbol="XYZ3",
             granularity_s=60,
             count=10,
-            data_root="data/readonly_deriv/test",
+            data_root=capture_data_root,
         )
 
 
@@ -715,19 +722,19 @@ def test_provenance_json_structure():
 # Teste de cancelamento cooperativo (timeout de shutdown)
 # =============================================================================
 
-def test_run_public_capture_cancellation_cleanup():
+def test_run_public_capture_cancellation_cleanup(capture_data_root):
     """Cancelamento do monitor nao pode terminar como sucesso."""
     with patch("engine.relay.public_capture._collect_candles_raw", _forever_collect):
         with pytest.raises((PublicCaptureError, GuardedRunnerError, asyncio.CancelledError)):
             run_public_capture(symbol="R_100", granularity_s=60, count=10,
-                               data_root="data/readonly_deriv/test", **_runner_kwargs(limit=5))
+                               data_root=capture_data_root, **_runner_kwargs(limit=5))
 
 
 # =============================================================================
 # Teste de recurso falha antes de rede (guarda falha na largada)
 # =============================================================================
 
-def test_run_public_capture_resource_fail_before_network():
+def test_run_public_capture_resource_fail_before_network(capture_data_root):
     """Teste: falha de recurso (prioridade) antes de qualquer rede."""
     backend = FakeBackend(rss_bytes=100, cpu_seconds=0.0, fail_priority=True)
 
@@ -744,7 +751,7 @@ def test_run_public_capture_resource_fail_before_network():
             symbol="R_100",
             granularity_s=60,
             count=10,
-            data_root="data/readonly_deriv/test",
+            data_root=capture_data_root,
             backend=backend,
             clock=clock_fn,
             sleep=sleep_fn,

@@ -7,7 +7,6 @@ corpo usa closing(...). Mesmas assercoes, mesmos mocks (importados do antigo).
 """
 from __future__ import annotations
 
-import os
 import sqlite3
 import tempfile
 import threading
@@ -27,7 +26,7 @@ from tests.test_w3_integration_collector import (
 
 
 @pytest.mark.asyncio
-async def test_collector_work_um_ciclo_portavel():
+async def test_collector_work_um_ciclo_portavel(monkeypatch):
     """Roda 1 ciclo do collector_work com TODAS as fontes mockadas e verifica linhas no banco."""
     
     # 1) Banco SQLite temporário
@@ -35,46 +34,70 @@ async def test_collector_work_um_ciclo_portavel():
         db_path = str(Path(tmpdir) / "coletor.db")
         
         # 2) Env de escopo DEMO forçado (como engine/coletor.py faz)
-        os.environ["DERIV_API_TOKEN"] = ""
-        os.environ["DERIV_WS_URL"] = "wss://api.derivws.com/trading/v1/options/ws/public"
-        os.environ["DERIV_SYMBOLS"] = "R_100"
-        os.environ["DATABASE_PATH"] = db_path
-        os.environ["ODT_HOME"] = tmpdir
+        monkeypatch.setenv("DERIV_API_TOKEN", "")
+        monkeypatch.setenv("DERIV_WS_URL", "wss://api.derivws.com/trading/v1/options/ws/public")
+        monkeypatch.setenv("DERIV_SYMBOLS", "R_100")
+        monkeypatch.setenv("DATABASE_PATH", db_path)
+        monkeypatch.setenv("ODT_HOME", tmpdir)
         
         # Limpa cache de settings
         from engine.config import get_settings
         get_settings.cache_clear()
         
         # 3) Cria mocks para TODAS as fontes
-        mock_deriv = MockPublicDerivClient(log=None, ticks_to_send=3)
+        banco_pronto = threading.Event()
+
+        class DerivAposBootstrap(MockPublicDerivClient):
+            async def connect(self):
+                # TickRecorder chama connect do cliente apos aplicar o esquema SQLite.
+                banco_pronto.set()
+                await super().connect()
+
+        mock_deriv = DerivAposBootstrap(log=None, ticks_to_send=3)
         mock_http = MockHttpClient()
         
         # 4) Prepara factory para collector_work com Deriv mockado
         factory = make_test_recorder_factory(db_path, mock_deriv)
         
-        # 5) Stop event que será setado após 1 iteração
+        # Para quando houver um tick persistido, nao por tempo presumido.
         stop_event = threading.Event()
-        
-        # Thread para setar stop após um breve tempo
-        def set_stop_after_delay():
-            time.sleep(0.5)  # Tempo para 1 ciclo completar
-            stop_event.set()
-        
-        stop_thread = threading.Thread(target=set_stop_after_delay, daemon=True)
+        tick_persistido = threading.Event()
+        erros_espera = []
+
+        def espera_primeiro_tick():
+            prazo = time.monotonic() + 3.0
+            try:
+                while not stop_event.is_set() and time.monotonic() < prazo:
+                    if banco_pronto.is_set():
+                        try:
+                            with closing(sqlite3.connect(
+                                Path(db_path).as_uri() + '?mode=ro', uri=True, timeout=0,
+                            )) as conn:
+                                if conn.execute("SELECT 1 FROM ticks LIMIT 1").fetchone():
+                                    tick_persistido.set()
+                                    return
+                        except sqlite3.OperationalError as exc:
+                            if not (str(exc) == 'no such table: ticks'
+                                    or exc.sqlite_errorcode in (sqlite3.SQLITE_BUSY,
+                                                                sqlite3.SQLITE_LOCKED)):
+                                raise
+                    stop_event.wait(0.02)
+            except Exception as exc:
+                erros_espera.append(exc)
+            finally:
+                stop_event.set()
+
+        stop_thread = threading.Thread(target=espera_primeiro_tick, daemon=True)
         stop_thread.start()
-        
-        # 6) Roda collector_work (coleta ticks do Deriv)
-        # Nota: collector_work roda run_forever que roda run_once em loop
-        # O stop event para após a primeira iteração
         try:
-            rc = collector_work(stop_event, factory=factory)
-            # rc pode ser 0 (sucesso) ou StopTimeoutError se demorar muito
-        except Exception as e:
-            # Se der timeout, verificamos mesmo assim se houve escrita
-            pass
-        
-        stop_thread.join(timeout=2)
-        
+            collector_work(stop_event, factory=factory)
+        finally:
+            stop_event.set()
+            stop_thread.join()
+        if erros_espera:
+            raise erros_espera[0]
+        assert tick_persistido.is_set(), 'Nenhum tick simulado persistido em até 3 s'
+
         # 7) Também roda 1 ciclo das fontes HTTP (economic_calendar e myfxbook)
         # Economic Calendar
         conn = sqlite3.connect(db_path)

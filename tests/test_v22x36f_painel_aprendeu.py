@@ -5,6 +5,8 @@ estudo de base e fatores de vol; so sob ODT_APRENDIZADO_NUMERICO=1,
 fail-closed None, legado byte-identico com a flag OFF."""
 import json
 
+import pytest
+
 from engine.application.forex_demo_relay import montar_status
 
 
@@ -62,3 +64,24 @@ def test_aprendizado_fail_closed(tmp_path, monkeypatch):
         '{lixo', encoding='utf-8')
     st2 = montar_status(tmp_path, utc=lambda: 12 * 3600)
     assert st2['aprendizado'] is None
+
+
+@pytest.mark.parametrize('account', ['DEMO', 'REAL'])
+def test_aprendizado_preserves_halt_scope_from_launcher_state(tmp_path, monkeypatch, account):
+    from engine.storage.halt_status import write_halt_measurement
+
+    monkeypatch.setenv('ODT_APRENDIZADO_NUMERICO', '1')
+    _seed(tmp_path)
+    clock = 12 * 3600 + 100
+    (tmp_path / 'state.json').write_text(json.dumps(
+        dict(schema_version=1, ts_epoch=clock, conta=account)))
+    sentinel = tmp_path / 'HALT_SISTEMA'
+    content = '{"motivo":"par_bloqueado_2x_dia"}'
+    sentinel.write_text(content)
+    detail = dict(valor=2, limite=2, unidade='bloqueios_no_dia')
+    write_halt_measurement(sentinel, content, detail)
+    st = montar_status(tmp_path, utc=lambda: clock)
+    assert st['aprendizado']['priors_base'] == {'frxEURUSD': {'rsi_extreme': 0.7}}
+    assert st['estado_robo'] == 'halt'
+    assert st['halt_reason'] == ('par_bloqueado_2x_dia' if account == 'DEMO' else None)
+    assert st['halt_details'] == (detail if account == 'DEMO' else None)

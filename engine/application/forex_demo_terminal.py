@@ -16,7 +16,8 @@ from engine.risk.forex_settlement import observe_forex_settlement_in_tx
 
 DDL='''CREATE TABLE IF NOT EXISTS forex_demo_terminal_outbox (
     intent_key TEXT PRIMARY KEY, contract_id INTEGER NOT NULL UNIQUE,
-    settlement_digest TEXT NOT NULL, payload TEXT NOT NULL)'''
+    settlement_digest TEXT NOT NULL, payload TEXT NOT NULL,
+    settled_at INTEGER)'''
 
 
 # ACK duravel do espelho JSON por operacao (dono): a linha so existe se a
@@ -42,7 +43,56 @@ def install_demo_terminal_outbox(conn):
     _durable(conn)
     with _tx(conn):
         conn.execute(DDL)
+        # Item 343: bancos antigos (ex.: o omni.db do PC) tem a outbox de
+        # 4 colunas. ADD COLUMN idempotente; linhas antigas ficam com
+        # settled_at NULL e NUNCA sao preenchidas com hora de fechamento,
+        # replay ou migracao — a chegada verificavel nao existe para elas.
+        cols={r[1] for r in conn.execute('PRAGMA table_info(forex_demo_terminal_outbox)')}
+        if 'settled_at' not in cols:
+            conn.execute('ALTER TABLE forex_demo_terminal_outbox ADD COLUMN settled_at INTEGER')
         for stmt in ACK_DDL:conn.execute(stmt)
+
+
+def desfaz_settled_at_outbox(conn):
+    """Reversa da migracao do item 343 (ordem do dono): a outbox volta ao
+    schema de 4 colunas. Fail-closed: SOMENTE sem nenhuma chegada gravada
+    (todo settled_at NULL — historico verificavel NUNCA se apaga) e sem
+    nenhum ACK (projecao reconhecida). Atomica: um unico _tx — qualquer
+    falha faz ROLLBACK e o banco fica exatamente como estava. Idempotente:
+    schema ja em 4 colunas = no-op (False)."""
+    _durable(conn)
+    with _tx(conn):
+        cols = {r[1] for r in conn.execute(
+            'PRAGMA table_info(forex_demo_terminal_outbox)')}
+        if 'settled_at' not in cols:
+            return False
+        n = conn.execute(
+            'SELECT count(*) FROM forex_demo_terminal_outbox'
+            ' WHERE settled_at IS NOT NULL').fetchone()[0]
+        if n:
+            raise ValueError('reversa_impossivel_com_chegadas')
+        n = conn.execute(
+            'SELECT count(*) FROM forex_demo_json_ack').fetchone()[0]
+        if n:
+            raise ValueError('reversa_impossivel_com_ack')
+        conn.execute(
+            'CREATE TABLE forex_demo_terminal_outbox_pre343 ('
+            'intent_key TEXT PRIMARY KEY, contract_id INTEGER NOT NULL UNIQUE,'
+            ' settlement_digest TEXT NOT NULL, payload TEXT NOT NULL)')
+        # triggers que referenciam a outbox sao derrubados antes da cirurgia
+        # e recriados depois pelo MESMO DDL oficial (byte-identico)
+        conn.execute('DROP TRIGGER IF EXISTS forex_demo_json_ack_exige_outbox')
+        conn.execute(
+            'INSERT INTO forex_demo_terminal_outbox_pre343'
+            ' SELECT intent_key, contract_id, settlement_digest, payload'
+            ' FROM forex_demo_terminal_outbox')
+        conn.execute('DROP TABLE forex_demo_terminal_outbox')
+        conn.execute(
+            'ALTER TABLE forex_demo_terminal_outbox_pre343'
+            ' RENAME TO forex_demo_terminal_outbox')
+        for stmt in ACK_DDL[1:]:
+            conn.execute(stmt)
+        return True
 
 
 def _record_digest(record):
@@ -163,11 +213,11 @@ def apply_demo_profit_table(*,enabled=False,conn=None,binding=None,context=None,
         if session_guard(_account_ref(binding.scope)) is not True:raise ValueError('terminal_session_changed')
         actual=_row(conn,binding.key)
         terminal=conn.execute('SELECT settle_profit,settle_status,settle_epoch,settle_digest FROM order_intents WHERE idempotency_key=?',(binding.key,)).fetchone()
-        published=conn.execute('SELECT contract_id,settlement_digest,payload FROM forex_demo_terminal_outbox WHERE intent_key=?',(binding.key,)).fetchone()
+        published=conn.execute('SELECT contract_id,settlement_digest,payload,settled_at FROM forex_demo_terminal_outbox WHERE intent_key=?',(binding.key,)).fetchone()
         expected=(profit,status,evidence.sell_time,digest)
         replay=actual==_expected(binding,'settled',cid,stake_usd=risk.forex_cfg.stake_usd)
         if replay:
-            if tuple(terminal)!=expected or published!=(cid,digest,payload):raise ValueError('terminal_replay_conflict')
+            if tuple(terminal)!=expected or published[:3]!=(cid,digest,payload):raise ValueError('terminal_replay_conflict')
         else:
             if actual!=_expected(binding,'bought_unrecorded',cid,stake_usd=risk.forex_cfg.stake_usd) or tuple(terminal)!=(None,None,None,None) or published is not None:
                 raise ValueError('terminal_transition_conflict')
@@ -176,8 +226,12 @@ def apply_demo_profit_table(*,enabled=False,conn=None,binding=None,context=None,
                 pair_scopes=scopes,session_start_ms=context.session_start_ms,day_start_ms=observed_ms//86400000*86400000,
                 symbol=binding.symbol,idempotency_key=binding.key,contract_id=cid,digest=digest,observed_ms=observed_ms,
                 extra_symbols=extra_symbols,forex_symbols=forex_symbols)
-            conn.execute('INSERT INTO forex_demo_terminal_outbox VALUES(?,?,?,?)',(binding.key,cid,digest,payload))
+            # Item 343: settled_at = chegada UTC (observed_ms) da PRIMEIRA
+            # persistencia valida; replays nunca regravam (sem UPDATE).
+            if type(observed_ms) is not int or observed_ms<=0:raise ValueError('terminal_observed_ms_invalido')
+            conn.execute('INSERT INTO forex_demo_terminal_outbox (intent_key,contract_id,settlement_digest,payload,settled_at) VALUES(?,?,?,?,?)',(binding.key,cid,digest,payload,observed_ms))
         if _row(conn,binding.key)!=_expected(binding,'settled',cid,stake_usd=risk.forex_cfg.stake_usd):raise ValueError('terminal_readback_failed')
     if conn.execute('PRAGMA quick_check').fetchall()!=[('ok',)]:raise ValueError('terminal_durability_unconfirmed')
     return dict(status='terminal_applied_outbox_pending',result=evidence.status,profit=profit,
-        replay=replay,memory_json_acknowledged=False,execution_allowed=False,purchase_allowed=False)
+        replay=replay,settled_at=published[3] if replay else observed_ms,
+        memory_json_acknowledged=False,execution_allowed=False,purchase_allowed=False)
