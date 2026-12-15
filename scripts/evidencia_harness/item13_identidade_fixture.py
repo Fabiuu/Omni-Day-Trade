@@ -48,7 +48,7 @@ def check_denied(path, action):
     try:
         action()
     except PermissionError as exc:
-        if exc.winerror in (5, 13):
+        if getattr(exc, 'winerror', None) in (5, 13) or exc.errno == 13:
             return True
         raise
     return False
