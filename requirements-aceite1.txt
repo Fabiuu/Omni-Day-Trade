@@ -20,10 +20,10 @@ jaraco-functools==4.6.0
 jeepney==0.9.0
 keyring==25.7.0
 lazy-importer==0.1.0
-llvmlite==0.50.0
+llvmlite==0.44.0
 more-itertools==11.2.1
-numba==0.68.1
-numpy==2.5.5
+numba==0.61.2
+numpy==2.2.6
 opentelemetry-api==1.46.1
 pandas==2.3.3
 pandas-ta==0.4.71b0
