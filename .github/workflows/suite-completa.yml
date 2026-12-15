@@ -266,13 +266,13 @@ jobs:
         with:
           python-version: '3.13'
       - name: download shard junits
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           pattern: suite-completa-shard-*-attempt-${{ github.run_attempt }}
           path: shards
           merge-multiple: true
       - name: download the independent collection
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: suite-completa-collection-attempt-${{ github.run_attempt }}
           path: full-collection
