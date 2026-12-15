@@ -1,0 +1,49 @@
+# Ledger dos 35 itens
+
+Regra: item sem codigo+teste em main, ou sem prova de campo quando
+exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
+
+## Lista formal (1-19 e 21): 18/20 provados no recorte aceito
+
+- Itens 1, 3-12, 14-19, 21: codigo+teste em main, aceite formal
+  registrado. Prova de campo integrada no PC de teste: NAO existe
+  (0/20).
+- Item 2: NAO FEITO. Falta prova de campo: longa DEMO fechada,
+  minimo 30 operacoes unicas, export agregado.
+- Item 13: NAO FEITO. Falta prova: segunda maquina limpa completa
+  e aceite no PC de teste, p95 residual ate 300 ms.
+- DEMO longa com parada segura: NAO FEITO. Falta prova de parada
+  segura e remarcacao do dono.
+
+## Nao-motor (22-35)
+
+- 22 FEITO: web/app/RaioXAba.tsx + web/lib/raiox-painel.ts,
+  web/tests/raiox-painel.test.mjs, PR #446.
+- 23 FEITO (codigo+teste): PR #475 squash de65d6e.
+- 24 FEITO: analysis/backtest.py, tests/analysis/test_backtest.py.
+  Resultado abaixo do breakeven, sem vantagem provada.
+- 25 FEITO: analysis/backtest.py, tests/analysis/test_backtest.py.
+  Idem item 24.
+- 26 FEITO: analysis/consolidacao_retreino.py,
+  tests/analysis/test_consolidacao_retreino.py, PR #399.
+- 27 FEITO: web/lib/relatorio-offline.ts,
+  web/tests/item27-relatorio.test.mjs, PR #470 squash 0691861.
+- 28 FEITO: web/app/v7.css acessibilidade,
+  web/tests/item28-acessibilidade.test.mjs, PR #469 squash f00081b.
+- 29 FEITO (codigo+teste): PR #471 squash e0bf0b7. Prova 24/7
+  no PC: NAO existe.
+- 30 FEITO (codigo+teste): PR #480 squash 31e8251.
+- 31 FEITO (codigo+teste): PR #472 squash c663ab5. Medicao de
+  RAM/CPU no PC: NAO existe.
+- 32 FEITO (codigo+teste): PR #481 squash bc94835.
+- 33 FEITO (codigo+teste): PR #482 squash 377bdcc.
+- 34 FEITO (codigo+teste): PR #473 squash 34c9199. Instalador
+  final entregue: NAO.
+- 35 FEITO: web/tests/item35-avisos-real.test.mjs, PR #447.
+
+## Contagem verificada
+
+Formal: 18/20 provados, 0/20 campo integrado.
+Nao-motor com codigo+teste em main: 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35
+= 14 de 14. Somando os 18 formais provados: 32/35 verificados.
+Os 34/35 anteriores contavam spec como feito; corrigido aqui.
