@@ -48,7 +48,7 @@ def check_denied(path, action):
     try:
         action()
     except PermissionError as exc:
-        if exc.winerror == 5 and Path(exc.filename) == path:
+        if exc.winerror in (5, 13) and Path(exc.filename or '') == path:
             return True
         raise
     return False
