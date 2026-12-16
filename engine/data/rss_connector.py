@@ -18,10 +18,11 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 from urllib.parse import urljoin
 
-import httpx
+if TYPE_CHECKING:  # import leve: parser nao puxa httpx (NewsRuntime)
+    import httpx
 
 
 # ===================== Constants =====================
@@ -475,6 +476,7 @@ class RssPoller:
             self._feeds[cfg.name] = cfg
     
     def _get_http_client(self) -> httpx.AsyncClient:
+        import httpx
         if self._http_client is None:
             self._http_client = httpx.AsyncClient(
                 timeout=REQUEST_TIMEOUT_S,
@@ -504,6 +506,7 @@ class RssPoller:
     
     async def poll_feed(self, feed_name: str, force: bool = False) -> PollResult:
         """Poll a single feed."""
+        import httpx  # so no poll; importar o parser nao puxa httpx
         cfg = self._feeds.get(feed_name)
         if not cfg:
             return PollResult(
