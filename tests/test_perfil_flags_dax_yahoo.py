@@ -40,7 +40,8 @@ def test_dax_cai_para_yahoo_quando_stooq_falha(tmp_path):
 
     def fetch(url):
         urls.append(url)
-        if 'finance.yahoo.com' in url:
+        from urllib.parse import urlparse
+        if urlparse(url).hostname == 'query1.finance.yahoo.com':
             return _yahoo_json([24000, 24100, 24200, 24300, 24400, 25000])
         return None
 
