@@ -33,7 +33,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/api/primeiro_uso.py | 159 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 2 |
 | engine/api/private_server.py | 47 | ferramenta | entrada propria | 0 | 1 | 2 |
 | engine/application/aplicador_contrato.py | 88 | faltando ligacao | so testes importam | 0 | 3 | 2 |
-| engine/application/composer.py | 175 | faltando ligacao | so testes importam | 0 | 6 | 4 |
+| engine/application/composer.py | 175 | faltando ligacao | so testes importam | 0 | 7 | 4 |
 | engine/application/drive_oauth.py | 87 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/ops/backup_drive.py | 2 | 2 | 3 |
 | engine/application/forex_collection_materializer.py | 149 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 3 | 3 |
 | engine/application/forex_dedicated_demo_session.py | 123 | ativo via script | importado por scripts/aceite_2_harness.py, scripts/aceite_3_harness.py | 3 | 3 | 1 |
@@ -90,7 +90,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/execution/buy_port.py | 768 | incompleto | so testes importam | 0 | 7 | 4 |
 | engine/execution/intent_guard.py | 225 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py, engine/execution/open_prepare.py | 3 | 3 | 2 |
 | engine/execution/open_prepare.py | 109 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 1 | 2 |
-| engine/execution/order_reconcile.py | 223 | incompleto | so testes importam | 0 | 1 | 2 |
+| engine/execution/order_reconcile.py | 281 | incompleto | so testes importam | 0 | 2 | 2 |
 | engine/execution/startup_read.py | 342 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/jobs/backup.py | 403 | incompleto | so outros sem-import importam: engine/jobs/forex_demo_host.py | 1 | 6 | 6 |
 | engine/jobs/ecosystem_health.py | 53 | ativo via script | importado por scripts/ecosystem_health.py | 1 | 1 | 3 |
