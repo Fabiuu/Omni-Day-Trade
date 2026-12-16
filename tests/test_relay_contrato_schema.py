@@ -31,12 +31,19 @@ def test_chaves_do_codigo_cobertas_pela_lista():
     assert not sem, sorted(sem)
 
 
-def test_condicional_sem_coluna_nao_esta_ligada_no_perfil():
+def test_warming_up_tem_coluna_migracao_e_perfil_ligado():
     perfil = (RAIZ / 'scripts' / 'launcher_demo_continuo.py').read_text(
         encoding='utf-8')
     bloco = perfil[perfil.index('_PERFIL_ENV_FIXA = {'):]
     bloco = bloco[:bloco.index('}\n')]
-    assert 'ODT_WARMING_UP_ESTADO' not in bloco
+    assert "'ODT_WARMING_UP_ESTADO': '1'" in bloco
+    assert 'warming_up' in COLS['colunas']
+    assert 'warming_up' not in COLS['condicionais_sem_coluna']
+    migracoes = list((RAIZ / 'supabase' / 'migrations').glob(
+        '*odt_status_warming_up.sql'))
+    assert len(migracoes) == 1
+    assert 'add column if not exists warming_up' in (
+        migracoes[0].read_text(encoding='utf-8'))
 
 
 def test_lista_inclui_as_12_colunas_da_migration():

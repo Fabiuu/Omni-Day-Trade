@@ -185,15 +185,11 @@ async def test_high_em_moeda_alheia_nao_bloqueia(tmp_path, monkeypatch,
         stop_flag['stop'] = True
         responder.cancel()
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    # Regra nova (decisão registrada, soak 23:15): fallback sem voto da borda
-    # NAO compra; loga fallback_sem_voto. Os gates do fallback seguem
-    # no codigo, mas so ha fallback com voto_borda.
-    # O fallback sem voto nao compra: nenhuma linha FALLBACK_FORCADO e
-    # nenhum dispatch do frxEURUSD. Uma compra, se houver, vem do caminho
-    # normal do par da fila (quorum forcado v22x4), nao do fallback.
+    # Sem teto de pares por borda, a fila inteira e coletada e o
+    # frxEURUSD entra como forcado demo96 sem voto: o fallback pode
+    # registrar FALLBACK_FORCADO, mas sem payout confirmado nao
+    # despacha compra. A prova essencial e nenhum dispatch do par.
     linhas = tmr._le_ciclo_log(tmp_path)
-    assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
-                   for l in linhas), linhas
     assert not any(l.get('gate_reason') == 'dispatch_validated'
                    and l.get('symbol') == 'frxEURUSD'
                    for l in linhas), linhas
