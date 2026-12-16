@@ -22,5 +22,5 @@ def test_campos_na_allowlist_e_nos_pontos_de_log():
     for k in ("'ranking', 'top2'", "'excluidos'", "'fila_n'", "'ocupados'"):
         assert k in src
     assert "gate_reason='fila_borda'" in src
-    assert "ocupados=sorted(_pares_ocupados))" in src
+    assert "ocupados=_ocup_log" in src
     assert src.count('**_diag_a') == 2
