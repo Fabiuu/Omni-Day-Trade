@@ -603,6 +603,14 @@ class Executor:
                     symbol=symbol,decision_id=decision_id,proposal_id=proposal_id,
                     created_ms=created_ms,control_session_id=ctx['control_session_id'])
             else:
+                # Buy ambiguo (intent/unknown) no escopo bloqueia
+                # recompra; bought empilha na mesma direcao.
+                if ic.execute(
+                        "SELECT 1 FROM order_intents WHERE scope=?"
+                        " AND state IN ('intent','unknown','bought_unrecorded')",
+                        (scope,)).fetchone():
+                    raise UnresolvedIntent(
+                        "intencao ambigua ativa no escopo; buy nao enviado")
                 with _tx(ic):
                     ic.execute(
                         "INSERT INTO order_intents (idempotency_key, scope, decision_id,"

@@ -28,8 +28,10 @@ def test_f16_empilha_ativas_no_mesmo_scope(conn):
     # projecao conta cada uma.
     seed(conn,'first');seed(conn,'second')
     assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==2
+    conn.execute('BEGIN IMMEDIATE')
     assert project(conn)==dict(net_pnl_usd='0',reserved_count=2,
                                 active_pairs=('frxEURUSD',))
+    conn.rollback()
 
 
 def test_one_active_projection_readonly_and_caller_rollback(conn):

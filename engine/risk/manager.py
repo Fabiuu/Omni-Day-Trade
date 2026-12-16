@@ -467,18 +467,25 @@ class RiskManager:
             if _tem_dec:
                 _drow=conn.execute('SELECT direction FROM decisions WHERE id=?',(decision_id,)).fetchone()
                 if _drow and _drow[0] in ('CALL','PUT'):_dir_nova=_drow[0]
-            _dirs_abertas=[]
-            if symbol in exposure['active_pairs'] and _tem_dec:
-                _dirs_abertas=[r[0] for r in conn.execute(
-                    "SELECT d.direction FROM order_intents i"
-                    " JOIN decisions d ON d.id=i.decision_id"
-                    " WHERE i.scope=? AND i.state IN"
-                    " ('intent','unknown','bought_unrecorded','bought')",
-                    (pair_scopes[symbol],)).fetchall()
-                    if r[0] in ('CALL','PUT')]
+            _dirs_abertas=[];_ambiguo=False
+            if symbol in exposure['active_pairs']:
+                # intent/unknown = buy ambiguo (pode ter executado):
+                # bloqueia recompra no par, qualquer direcao.
+                _ambiguo=conn.execute(
+                    "SELECT 1 FROM order_intents WHERE scope=?"
+                    " AND state IN ('intent','unknown')",
+                    (pair_scopes[symbol],)).fetchone() is not None
+                if _tem_dec:
+                    _dirs_abertas=[r[0] for r in conn.execute(
+                        "SELECT d.direction FROM order_intents i"
+                        " JOIN decisions d ON d.id=i.decision_id"
+                        " WHERE i.scope=? AND i.state IN"
+                        " ('bought_unrecorded','bought')",
+                        (pair_scopes[symbol],)).fetchall()
+                        if r[0] in ('CALL','PUT')]
             _oposta=any(d!=_dir_nova for d in _dirs_abertas)
-            _sem_direcao=(symbol in exposure['active_pairs']
-                          and (_dir_nova is None or not _dirs_abertas))
+            _sem_direcao=(_ambiguo or (symbol in exposure['active_pairs']
+                          and (_dir_nova is None or not _dirs_abertas)))
             reason=('forex_kill_switch' if ctrl['kill']
                     else 'direcao_oposta_par' if _oposta
                     else 'active_pair' if _sem_direcao

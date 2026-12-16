@@ -285,12 +285,10 @@ async def test_timer_e8_cancela_pipeline_lento_e_fallback_despacha(
     # trava a decisao) - quem distingue o corte e o gatilho, nao a
     # ausencia do no_quorum.
     assert fb[0]['fallback_gatilho'] == 'timer_e8'
-    # Borda 2: fallback sem voto da borda nao compra, gatilho
-    # fila_esgotada; a compra (orders_sent=1) vem do caminho normal
-    # (quorum forcado) da borda 2.
-    fsv = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
-    assert fsv, linhas
-    assert fsv[0]['fallback_gatilho'] == 'fila_esgotada', linhas
+    # Borda 2: compra pelo caminho normal (quorum forcado); analise
+    # continua nas bordas seguintes empilhando na mesma direcao.
+    assert any(l.get('gate_reason') == 'dispatch_validated'
+               for l in linhas), linhas
 
 
 @pytest.mark.asyncio

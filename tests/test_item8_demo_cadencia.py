@@ -354,8 +354,9 @@ async def test_multi_a1_grava_recusa_e_retorna_na_borda_seguinte(
             'SELECT s.symbol, oi.created_ms, oi.contract_id FROM order_intents oi '
             'JOIN decisions d ON d.id=oi.decision_id JOIN signals s ON s.id=d.signal_id '
             'ORDER BY oi.created_ms').fetchall()
-    esperados = [alvo] if par_unico else [alternativo, alvo]
-    bordas = (proxima,) if par_unico else (e, proxima)
+    # Empilha: alternativo compra de novo na borda seguinte.
+    esperados = [alvo] if par_unico else [alternativo, alvo, alternativo]
+    bordas = (proxima,) if par_unico else (e, proxima, proxima)
     assert [s for s, _, _ in intents] == esperados, diag
     assert all((edge - 5) * 1000 <= ms < (edge + 5) * 1000 and cid is not None
                for edge, (_, ms, cid) in zip(bordas, intents)), diag
