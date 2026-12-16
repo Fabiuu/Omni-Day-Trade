@@ -188,7 +188,12 @@ class DerivClient:
                     sym = tick.get("symbol")
                     queue = self._tick_queues.get(sym)
                     if queue is not None and self._tick_gen.get(sym) == gen:
-                        queue.put_nowait(tick)
+                        try:
+                            queue.put_nowait(tick)
+                        except asyncio.QueueFull:
+                            # consumidor lento: canal morre com Disconnect
+                            # explicito, nunca perda silenciosa nem fila sem teto
+                            self._notify_eof(queue)
                 req_id = msg.get("req_id")
                 queue = self._sub_queues.get(req_id)
                 if queue is not None and self._sub_gen.get(req_id) != gen:
@@ -316,7 +321,7 @@ class DerivClient:
     def _require_clean(self) -> None:
         if self._closing:
             raise RuntimeError("cliente Deriv em close(): aguarde o fim do close antes de usar")
-        if self._dirty:
+        if self._dirty or self._cleanup_pending:
             raise RuntimeError("cliente Deriv com cleanup pendente: chame close() ate concluir antes de usar")
 
     def auth_state(self):
@@ -375,7 +380,7 @@ class DerivClient:
 
     async def subscribe_ticks(self, symbol: str):
         self._require_clean()
-        queue: asyncio.Queue = asyncio.Queue()
+        queue: asyncio.Queue = asyncio.Queue(maxsize=256)
         replaced = self._tick_queues.get(symbol)
         if replaced is not None:
             self._notify_eof(replaced)         # consumidor da fila substituida termina, nao fica pendurado
@@ -383,19 +388,20 @@ class DerivClient:
         self._tick_gen[symbol] = self._conn_gen
         try:
             await self.call({"ticks": symbol, "subscribe": 1})
-        except BaseException:
-            if self._tick_queues.get(symbol) is queue:      # subscribe falhou/transicao: nao deixa fila orfa registrada
+            while True:
+                tick = await queue.get()
+                if "error" in tick:  # EOF/erro do socket: o iterador TERMINA
+                    return
+                yield Tick(
+                    symbol=tick["symbol"], epoch=tick["epoch"], quote=tick["quote"],
+                    pip_size=tick["pip_size"], received_ms=time.time_ns() // 1_000_000,
+                )
+        finally:
+            # saida do consumidor (break/cancel/aclose/EOF): a fila sai do
+            # registro; sem isto ela acumulava ticks sem teto para sempre
+            if self._tick_queues.get(symbol) is queue:
                 self._tick_queues.pop(symbol, None)
                 self._tick_gen.pop(symbol, None)
-            raise
-        while True:
-            tick = await queue.get()
-            if "error" in tick:  # EOF/erro do socket: o iterador TERMINA
-                return
-            yield Tick(
-                symbol=tick["symbol"], epoch=tick["epoch"], quote=tick["quote"],
-                pip_size=tick["pip_size"], received_ms=time.time_ns() // 1_000_000,
-            )
 
     async def close(self) -> None:
         async with self._lock():
@@ -424,10 +430,12 @@ class DerivClient:
             try:
                 await self._retire(g)
             except asyncio.CancelledError:
+                self._dirty = True             # close interrompido: inutilizavel ate close() concluir
                 raise
             except Exception as exc:
                 failed = failed or exc
         if failed is not None:
+            self._dirty = True                 # geracao nao confirmada: inutilizavel ate close() concluir
             raise failed                        # as nao confirmadas seguem no registry (cleanup_pending)
         # reader/ws correntes SEMPRE estao registrados e ja foram aposentados acima (um unico close por socket):
         self._reader = None
@@ -612,19 +620,19 @@ class PublicDerivClient(DerivClient):
         if count <= 0:
             return []
 
-        # Rate limiting: enforce 1 req/2s
-        now = time.monotonic()
-        elapsed = now - self._history_last_call
-        if elapsed < self._history_min_interval:
-            await asyncio.sleep(self._history_min_interval - elapsed)
-
         candles_by_epoch: dict[int, Candle] = {}
         remaining = count
         end: str | int = "latest"
         while remaining > 0:
             page_count = min(remaining, 5000)
-            # Update rate limit timestamp before each request
-            self._history_last_call = time.monotonic()
+            # Rate limiting 1 req/intervalo com reserva ATOMICA do slot:
+            # ler-e-dormir sem reservar deixava chamadas concorrentes (e
+            # paginas seguintes) partirem juntas no mesmo instante
+            now = time.monotonic()
+            slot = max(now, self._history_last_call + self._history_min_interval)
+            self._history_last_call = slot
+            if slot > now:
+                await asyncio.sleep(slot - now)
             response = await self._public_call({
                 "ticks_history": symbol,
                 "adjust_start_time": 1,
@@ -662,7 +670,7 @@ class PublicDerivClient(DerivClient):
         # Rejeita não-str e símbolo fora de PUBLIC_APPROVED_SYMBOLS ANTES de qualquer log/send
         if type(symbol) is not str or symbol not in PUBLIC_APPROVED_SYMBOLS:
             raise ValueError("symbol not approved")
-        queue = asyncio.Queue()
+        queue = asyncio.Queue(maxsize=256)
         previous = self._tick_queues.get(symbol)
         if previous is not None:
             self._notify_eof(previous)
