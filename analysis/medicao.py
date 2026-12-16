@@ -5,6 +5,10 @@ o relatorio com os 4 cortes. Nunca escreve no banco, nunca toca no
 motor, nunca opera, nunca le segredo. So stdlib; sem rede.
 
 Fontes (todas leitura, todas ja existiam no motor):
+- order_intents state='settled' (caminho forex DEMO/ledger atual):
+  settle_profit/settle_epoch, ligado por decision_id a decisions ->
+  signals para simbolo e direcao. Contrato ja contado pelo journal
+  nao entra de novo (dedupe por contract_id).
 - journal kind='result' (payload: contract_id, epoch_close, profit,
   won, status), ligado por contract_id a orders -> decisions ->
   signals para simbolo e direcao. E a evidencia canonica do
@@ -108,7 +112,7 @@ class Medicao:
                 " ORDER BY j.id"
             ).fetchall()
         except sqlite3.Error:
-            return [], 0
+            return [], 0, set()
         agentes = self._mapa_agentes(conn)
         vistos = set()
         for payload_txt, signal_id, symbol, direcao in rows:
@@ -142,7 +146,65 @@ class Medicao:
             )
         # Ignoradas = toda linha 'result' que nao virou operacao (sem
         # ordem, payload invalido, duplicata, profit/epoch invalidos).
-        return operacoes, total - len(operacoes)
+        return operacoes, total - len(operacoes), vistos
+
+    def _ler_intents(self, conn: sqlite3.Connection, ja_vistos: set) -> tuple:
+        """Operacoes order_intents settled nao contadas pelo journal.
+
+        Retorna (operacoes, ignoradas). Linha settled sem contrato,
+        lucro/epoch invalidos ou sem decisao/sinal e ignorada
+        (fail-closed, contada); duplicata do journal nao e ignorada,
+        ja foi contada na fonte journal.
+        """
+        try:
+            total = conn.execute(
+                "SELECT COUNT(*) FROM order_intents WHERE state = 'settled'"
+            ).fetchone()[0]
+            rows = conn.execute(
+                "SELECT oi.contract_id, oi.settle_profit, oi.settle_epoch,"
+                " s.id, s.symbol, d.direction"
+                " FROM order_intents oi"
+                " JOIN decisions d ON d.id = oi.decision_id"
+                " JOIN signals s ON s.id = d.signal_id"
+                " WHERE oi.state = 'settled'"
+                " ORDER BY oi.created_ms, oi.contract_id"
+            ).fetchall()
+        except sqlite3.Error:
+            return [], 0
+        agentes = self._mapa_agentes(conn)
+        operacoes = []
+        duplicadas = 0
+        vistos = set(ja_vistos)
+        for contract_id, profit_txt, epoch, signal_id, symbol, direcao in rows:
+            if type(contract_id) is int and contract_id in ja_vistos:
+                duplicadas += 1
+                continue
+            try:
+                profit = float(profit_txt)
+                epoch_i = int(epoch)
+            except (TypeError, ValueError):
+                continue
+            if type(contract_id) is not int or contract_id in vistos:
+                continue
+            if not math.isfinite(profit) or epoch_i <= 0:
+                continue
+            if not symbol or not direcao:
+                continue
+            vistos.add(contract_id)
+            operacoes.append(
+                {
+                    "id": "ledger:%d" % contract_id,
+                    "symbol": symbol,
+                    "direction": direcao,
+                    "profit": profit,
+                    "epoch": epoch_i,
+                    "hora": self._extrai_hora(epoch_i),
+                    "resultado": "win" if profit > 0 else "loss",
+                    "origem": ORIGEM_LEDGER,
+                    "agentes": list(agentes.get(signal_id, [])),
+                }
+            )
+        return operacoes, total - len(operacoes) - duplicadas
 
     def _ler_paper(self, conn: sqlite3.Connection) -> tuple:
         """Operacoes paper resolvidas (sem atribuicao por agente).
@@ -191,9 +253,11 @@ class Medicao:
 
     def ler_operacoes(self, conn: sqlite3.Connection) -> tuple:
         """Todas as operacoes liquidadas + total de linhas ignoradas."""
-        ops_ledger, ign_ledger = self._ler_ledger(conn)
+        ops_ledger, ign_ledger, vistos = self._ler_ledger(conn)
+        ops_intents, ign_intents = self._ler_intents(conn, vistos)
         ops_paper, ign_paper = self._ler_paper(conn)
-        return ops_ledger + ops_paper, ign_ledger + ign_paper
+        return (ops_ledger + ops_intents + ops_paper,
+                ign_ledger + ign_intents + ign_paper)
 
 
 def _balde() -> dict:
@@ -259,7 +323,8 @@ def cortes(operacoes: list, ignoradas: int = 0) -> dict:
         "por_direcao": {k: _finaliza(v) for k, v in sorted(por_direcao.items())},
         "por_agente": {k: _finaliza(v) for k, v in sorted(por_agente.items())},
         "notas": [
-            "origem 'real' = journal kind='result' (caminho de ordem/ledger);"
+            "origem 'real' = order_intents settled e/ou journal kind='result'"
+            " (caminho de ordem/ledger, dedupe por contrato);"
             " 'paper' = paper_positions resolvidas.",
             "soma dos baldes por agente != total de operacoes: um sinal pode"
             " ter varios aprovadores e o paper nao tem atribuicao por agente.",
