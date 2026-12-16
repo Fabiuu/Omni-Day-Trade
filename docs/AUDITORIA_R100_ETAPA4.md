@@ -84,6 +84,38 @@ apagaria milhares de casos da suite e funcionalidade fiada.
   (`shadow/structure?symbol=R_100`, coerente com o dominio binario
   que o endpoint aceita). Registram decisoes e ensaios passados.
 
+## Decisao final (autonomia concedida)
+
+1. Coletor publico sintetico: MANTER. Sem token, sem ordem, frente
+   Windows fiada (bandeja/manifesto); nao e caminho de compra.
+2. Caminho sintetico do motor: MANTER como ferramenta/paper/
+   backtest provada. Cortar apagaria milhares de casos da suite,
+   incompativel com o rito de nao perder casos; producao viva e
+   forex e sintetico e recusado na politica multi-par.
+3. Visao `focused` da API: MANTER como escopo legado explicito
+   (nao contaminar placar); visao viva do painel e o relay forex.
+4. Simbolo de fixture dos testes: MANTER. E o alvo das provas de
+   rejeicao/isolamento de sintetico; troca em massa e churn sem
+   ganho.
+5. Default vivo removido: `deriv_symbols` em `engine/config.py`
+   passa de `R_100` para `frxEURUSD` (universo vivo); sintetico so
+   por opt-in explicito de ferramenta/ensaio.
+
+## Modulos (164 classificados)
+
+- Funcao real ativa via script/ferramenta/ativo fora das raizes:
+  ja ligados pelo consumidor real (classificacao em
+  `docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md`); nada a fiar.
+- MANTER PREPARADO sem consumidor seguro: bridge/UI Windows,
+  caminho de compra, setup/primeiro uso e frente de memoria sem
+  consumidor. Ligar as cegas (principalmente caminho de compra)
+  seria pior que manter preparado e testado; ficam listados na
+  classificacao, por frente, para a etapa propria de cada um.
+- Lixo candidato: os 29 listados na classificacao (26 legado
+  parado + 3 coberto/duplicado), SOMENTE lista: nenhum apagado
+  sem conferencia modulo a modulo, porque apagar perde os testes
+  deles e contradiz o rito de nao perder casos.
+
 ## Decisoes pendentes do dono (fora desta etapa)
 
 1. Aposentar o coletor publico sintetico (frente Windows) ou manter
