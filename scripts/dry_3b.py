@@ -161,6 +161,8 @@ class _Dry:
         out = await executar_borda_async(
             mc['candidatos'], [], cycle_id='borda3b:%d' % EPOCH,
             calibrada=mc['calibrada'], gate=self.gate, aplicar=aplicar,
+            # seam explicito do dry: prova a sombra de recusados
+            # (regra 20); producao usa o default = universo inteiro.
             registrar_sombra=self.registrar_sombra, max_pares=3,
             limite_diario_usd=limite_diario_usd,
             perda_acumulada_usd=perda_acumulada_usd)

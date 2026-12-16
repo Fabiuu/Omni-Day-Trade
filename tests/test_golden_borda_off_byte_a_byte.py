@@ -112,8 +112,17 @@ T0 = float(BORDA - 960)
 # divergencia = /db/forex_demo_terminal_outbox/cols: len 4 vs 5.
 # Deterministico: digest_a == digest_b entre runs. Digest
 # 44fbbd06... -> 65135846....
-DIGEST_ESPERADO = ('6513584615fd56f1ae0fbfeee85d593c4d24c9b7e05a053aa71'
-                   '64997b29ade30')
+# Re-pin votos dos 11 papeis (ordem expressa): a decisao de compra
+# passa a gravar os votos dos 11 papeis na mesma transacao (antes
+# sem_agente no export) e o boot do runner aplica as migracoes
+# aditivas por user_version (colunas abstain em votes, tabelas
+# episodio_flags/medidor_acertos vazias). Diff conferido via
+# _digest_run: unica divergencia de conteudo = votes 0 -> 11 linhas
+# (abstencoes marcadas) + schema aditivo das migracoes; decisions,
+# order_intents, outbox, journal e stdout identicos. Digest
+# 65135846... -> 6e1b9d4a....
+DIGEST_ESPERADO = ('6e1b9d4aee166e1d5e4a9bfadbae634d7a70b485755a1c462459'
+                   '930d085c62b3')
 
 
 class FeedFixture:

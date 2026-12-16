@@ -166,7 +166,7 @@ async def medir_episodio(fixture, tmp_path, monkeypatch, capsys,
     monkeypatch.setattr(BordaFases, '_espera_relogio', aguardar_relogio)
     monkeypatch.setattr(BordaFases, 'b_inicio', marcar_b)
     monkeypatch.setattr(fixture.dry.Wire, 'write', registrar)
-    caso = fixture.test_e2e_4_pares_pernas_disjuntas_3_compras_e_teto
+    caso = fixture.test_e2e_4_pares_pernas_disjuntas_4_compras_sem_teto
     if pinado:
         from engine.data import deriv_demo_readonly
 
@@ -188,8 +188,9 @@ async def medir_episodio(fixture, tmp_path, monkeypatch, capsys,
     if any(any(k in str(row.get('gate_reason', '')).casefold() for k in late)
            for row in rows):
         raise AssertionError('recusa por atraso no episodio')
-    if len(envios) != 3 or len({e.simbolo for e in envios}) != 3:
-        raise AssertionError('esperados tres envios distintos em DEMO simulado')
+    # Sem teto por borda: os 4 pares de pernas disjuntas enviam.
+    if len(envios) != 4 or len({e.simbolo for e in envios}) != 4:
+        raise AssertionError('esperados quatro envios distintos em DEMO simulado')
     for envio in envios:
         envio.tempos_ns()
     return envios
