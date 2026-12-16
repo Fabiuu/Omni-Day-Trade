@@ -125,6 +125,9 @@ def _fetch_indices(url):
         return _csv_fechamentos([100, 101, 102, 103, 104, 110])
     if 's=dx.f' in url:
         return _csv_fechamentos([100, 101, 102, 103, 104, 90])
+    if 'VIXCLS' in url:
+        # VIX caindo = risk-on (vies -1, invertido no score)
+        return _fred_csv([30, 29, 28, 27, 26, 20])
     if 'DTWEXBGS' in url:
         # fallback FRED do DXY (o Stooq dx.f foi removido): serie caindo
         return _fred_csv([100, 101, 102, 103, 104, 90])
@@ -140,8 +143,8 @@ def test_indices_vies_e_risk_score(tmp_path, monkeypatch):
     monkeypatch.setattr(sf, '_get_diaria', _fetch_indices)
     vies = sf.stooq_indices_vies(tmp_path, agora=1000.0)
     assert vies == {'SP500': 1, 'NASDAQ100': 1, 'DAX': 1,
-                    'NIKKEI225': 1, 'DXY': -1}
-    # DXY invertido: todos os 5 contribuem +1 = score 1.0
+                    'NIKKEI225': 1, 'DXY': -1, 'VIX': -1}
+    # DXY/VIX invertidos: os seis contribuem +1 = score 1.0
     assert sf.risk_on_score(tmp_path, agora=1000.0) == 1.0
     # sem nenhum dado = None (fail-closed)
     assert sf.risk_on_score(tmp_path / 'vazio', agora=1000.0,

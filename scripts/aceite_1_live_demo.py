@@ -7339,12 +7339,18 @@ _fetch_nulo.somente_cache = True
 
 def _fetch_stooq_respeita_stop(stop_flag):
     """v22x36zz: fetch_fn do refresh stooq em background - antes de
-    CADA request (<=5s) verifica o stop; stop = falha neutra e o item
-    e pulado, entao o exit nunca espera mais que um request."""
+    CADA request verifica o stop; stop = falha neutra e o item e
+    pulado, entao o exit nunca espera mais que um request (Stooq 5s;
+    serie diaria FRED/Nikkei 20s, so no refresh de fundo)."""
     def fetch(url, **_kw):
         if type(stop_flag) is dict and stop_flag.get('stop'):
             return None
+        from urllib.parse import urlparse
         from engine.data.stooq_fng import _get as _stooq_get
+        from engine.data.stooq_fng import _get_diaria
+        if urlparse(url).hostname in ('fred.stlouisfed.org',
+                                       'indexes.nikkei.co.jp'):
+            return _get_diaria(url)
         return _stooq_get(url)
     return fetch
 
@@ -7511,8 +7517,9 @@ async def _stooq_fng_refresco_loop(work_root, stop_flag, *,
 
 def _risk_context_texto(work_root, *, somente_cache=False):
     """v22x36f (assistente): texto curto do contexto risk-on/off
-    GLOBAL para as 5 LLMs de direcao: vies diario dos indices Stooq
-    (SP500/NASDAQ100/DAX/NIKKEI225/DXY) e score medio (DXY invertido).
+    GLOBAL para as 5 LLMs de direcao: vies diario dos seis indices
+    (SP500/NASDAQ100/DAX/NIKKEI225/DXY/VIX) e score medio (DXY e VIX
+    invertidos).
     Opt-in ODT_STOOQ_FNG=1; fail-closed None (sem chave).
     v22x36zz (decisão registrada): somente_cache=True = NENHUM fetch (a
     borda le so o cache; o refresh roda em background no

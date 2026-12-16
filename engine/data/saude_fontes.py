@@ -35,7 +35,8 @@ FALHA_IMEDIATA = frozenset(('backup_restauracao',))
 # Calendarios oficiais so sao lidos pelo runner com o mercado aberto.
 AO_VIVO = frozenset(('feed', 'payout', 'dxy', 'llm', 'calendario_ecb',
                      'calendario_fomc', 'calendario_bea', 'ack_espelho'))
-DIARIAS = frozenset(('vix', 'sp500', 'nikkei225', 'dxy_diario'))
+DIARIAS = frozenset(('vix', 'sp500', 'nasdaq100', 'dax', 'nikkei225',
+                     'dxy_diario'))
 DIARIA_DIAS_UTEIS = 2
 _ARQ = 'saude_fontes.json'
 
@@ -373,7 +374,8 @@ def avalia_acesso_host(caminho, *, agora=None):
 
 
 FONTES_PAINEL = ('feed', 'payout', 'dxy', 'llm', 'news', 'calendario',
-                 'vix', 'sp500', 'nikkei225', 'dxy_diario', 'fxnewsbias', 'gdelt_doc',
+                 'vix', 'sp500', 'nasdaq100', 'dax', 'nikkei225', 'dxy_diario',
+                 'fxnewsbias', 'gdelt_doc',
                  'calendario_ecb', 'calendario_fomc', 'calendario_bea',
                  'gdelt_events', 'gdelt_gkg', 'cot', 'backup', 'backup_restauracao', 'ack_espelho', 'coletor',
                  'trading_times', 'news_servico')
