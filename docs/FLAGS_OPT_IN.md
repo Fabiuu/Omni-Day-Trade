@@ -2,12 +2,12 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 148; no perfil: 35; com nota: 23.
+- flags lidas no codigo: 149; no perfil: 36; com nota: 24.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
 | ODT_ANTI_OVERFIT | - | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +1 | 5 | (sem nota) | (sem nota) |
-| ODT_APRENDIZADO_LLM | `1` | engine/application/forex_demo_relay.py, scripts/aceite_1_live_demo.py +1 | 13 | (sem nota) | (sem nota) |
+| ODT_APRENDIZADO_LLM | `1` | engine/application/forex_demo_relay.py, scripts/aceite_1_live_demo.py +1 | 14 | (sem nota) | (sem nota) |
 | ODT_APRENDIZADO_NUMERICO | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +2 | 15 | (sem nota) | (sem nota) |
 | ODT_ATLAS_CALIBRA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
 | ODT_ATLAS_MOEDAS | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
@@ -27,6 +27,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CFG_RELAY | - | engine/api/config_local.py, engine/application/forex_demo_relay.py +3 | 3 | (sem nota) | (sem nota) |
 | ODT_CFG_SERVICE | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py | 5 | (sem nota) | (sem nota) |
 | ODT_CFG_USERNAME | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py | 4 | (sem nota) | (sem nota) |
+| ODT_CICLO_NOTURNO | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | Ciclo noturno completo (issue 342): launcher agenda reflexao, treino, prova walk-forward e troca so se melhor entre episodios; runner compoe pesos da versao ativa e aplica piso 0,90 em todas as rotas. Ligada de fabrica no perfil | ODT_CICLO_NOTURNO=0 no processo do launcher desliga a agenda; tirar do perfil desliga o consumo no runner |
 | ODT_CICLO_PRESO | `1` | engine/ops/ciclo_preso.py, scripts/aceite_1_live_demo.py +1 | 2 | (sem nota) | (sem nota) |
 | ODT_CICLO_PRESO_LIMITE_S | - | engine/ops/ciclo_preso.py | 1 | (sem nota) | (sem nota) |
 | ODT_CI_DEMO_TOKEN | - | scripts/evidencia_harness/segmento_demo_windows.py | 1 | (sem nota) | (sem nota) |

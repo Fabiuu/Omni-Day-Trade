@@ -9624,24 +9624,67 @@ def _policy_weights_selecao(work_root, *, extra_symbols=None,
     teto 2.0) no select quando
     ODT_APRENDIZADO_LLM=1 (default OFF = 'fixed1' byte-identico).
     Sem amostra = neutro '1' com versao 'fixed1' (proveniencia
-    honesta). Fail-closed: qualquer falha = fixo."""
+    honesta). Fail-closed: qualquer falha = fixo.
+
+    Ciclo noturno (issue 342): com ODT_CICLO_NOTURNO=1, os pesos da
+    versao ativa do cerebro compoem sobre a base (produto com piso
+    0,90) e a versao ganha o sufixo '-cerebro'. Sem versao ativa
+    valida, a base sai byte-identica."""
     if os.environ.get('ODT_APRENDIZADO_LLM') != '1':
-        return tuple((a, '1') for a in AGENT_IDS), 'fixed1'
+        base, versao = tuple((a, '1') for a in AGENT_IDS), 'fixed1'
+    else:
+        try:
+            from engine.data.agent_learning import (
+                pesos_versao, policy_weights_aprendidos_par)
+            # v22x36f item 3 (decisão registrada): peso por agente POR PAR
+            # (mistura w=(1-a)*global+a*par, a=n/(n+20)) quando ha symbol.
+            if type(symbol) is str and symbol:
+                base, versao = policy_weights_aprendidos_par(
+                    Path(work_root) / 'agents-memory', AGENT_IDS, symbol,
+                    extra_symbols=extra_symbols)
+            else:
+                base, versao = pesos_versao(
+                    Path(work_root) / 'agents-memory', AGENT_IDS,
+                    extra_symbols=extra_symbols)
+        except Exception as _exc:
+            from engine.data.falha_memoria import registra_falha
+            registra_falha('peso_politica_neutro', _exc)
+            base, versao = tuple((a, '1') for a in AGENT_IDS), 'fixed1'
+    if os.environ.get('ODT_CICLO_NOTURNO') != '1':
+        return base, versao
     try:
-        from engine.data.agent_learning import (
-            pesos_versao, policy_weights_aprendidos_par)
-        # v22x36f item 3 (decisão registrada): peso por agente POR PAR
-        # (mistura w=(1-a)*global+a*par, a=n/(n+20)) quando ha symbol.
-        if type(symbol) is str and symbol:
-            return policy_weights_aprendidos_par(
-                Path(work_root) / 'agents-memory', AGENT_IDS, symbol,
-                extra_symbols=extra_symbols)
-        return pesos_versao(Path(work_root) / 'agents-memory', AGENT_IDS,
-                            extra_symbols=extra_symbols)
+        from engine.agents.memory_runtime import (
+            compose_nightly_brain_weights, load_nightly_active_weights)
+        cerebro = load_nightly_active_weights(work_root,
+                                              environment='demo')
+        if cerebro is None:
+            return base, versao
+        return (compose_nightly_brain_weights(base, cerebro,
+                                              environment='demo'),
+                versao + '-cerebro')
     except Exception as _exc:
         from engine.data.falha_memoria import registra_falha
-        registra_falha('peso_politica_neutro', _exc)
-        return tuple((a, '1') for a in AGENT_IDS), 'fixed1'
+        registra_falha('peso_cerebro_neutro', _exc)
+        return base, versao
+
+
+def _aplica_piso_cerebro_ciclo(policy_weights, versao):
+    """Piso de peso 0,90 depois de todas as rotas (issue 342).
+
+    Com ODT_CICLO_NOTURNO=1, nenhum papel entra no select abaixo de
+    0,90, venha o peso da rota Beta, do fator numerico, do scorecard
+    ou do regime. Sem a flag, a policy sai byte-identica. Fail-closed:
+    qualquer falha devolve a policy recebida."""
+    if os.environ.get('ODT_CICLO_NOTURNO') != '1':
+        return policy_weights, versao
+    try:
+        from engine.agents.memory_runtime import apply_nightly_weight_floor
+        return (apply_nightly_weight_floor(policy_weights,
+                                           environment='demo'), versao)
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('peso_piso_cerebro_neutro', _exc)
+        return policy_weights, versao
 
 
 def _candle_asof_ms(feeds, symbol, now_ms):
@@ -15852,6 +15895,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _pw, _wv = _aplica_peso_regime_ciclo(
                         _pw, _wv, conn, work_root, contexts=contexts,
                         conta=_conta_args(args), extra_symbols=extra_syms)
+                    # Ciclo noturno (issue 342): piso 0,90 no peso final
+                    # de todas as rotas, antes do select.
+                    _pw, _wv = _aplica_piso_cerebro_ciclo(_pw, _wv)
                     _prep_marks['prep_numerico_s'] = round(
                         monotonic() - _pm_t, 3)
                     _loop_close_t0 = monotonic()

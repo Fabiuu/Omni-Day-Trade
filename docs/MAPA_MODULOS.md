@@ -45,7 +45,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/agents/memory_context.py`: P2: MemoryContextBuilder determinístico — pacote de memória por papel.
 - `engine/agents/memory_ledger.py`: P1: ledger de memória cumulativa append-only, com lições DEMO por chave determinística.
 - `engine/agents/memory_replay.py` [sem-import]: Replay temporal do scorecard sobre a memória (tarefa 139).
-- `engine/agents/memory_runtime.py`: Ponte da liquidação DEMO verificada para o ledger; reflexão noturna explícita dos 11 papéis, fora da entrada e sem agenda própria.
+- `engine/agents/memory_runtime.py`: Ponte da liquidação DEMO verificada para o ledger; reflexão noturna dos 11 papéis e ciclo noturno completo (issue 342): agenda local entre episódios via launcher, treino do candidato, prova walk-forward contra a versão ativa, troca automática só se melhor pelo critério explícito, pesos do cérebro com piso 0,90 e auditoria append-only no work_root.
 - `engine/agents/model_adapter.py`: Adaptador único de modelos reais para os agentes (frente D).
 - `engine/agents/model_policy.py`: Política de modelo por papel, com provedor trocável (frente D).
 - `engine/agents/paper_reconciler.py`: Reconciliador de decisões paper pelo preço (tarefa 140).

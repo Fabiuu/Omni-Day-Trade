@@ -12,6 +12,7 @@ Todas valem `'1'` no perfil. Sem a env o codigo e byte-identico ao legado.
 | ODT_PRE_TREINO | playbook M15 / pre-treino no contexto dos agentes (aceite ~10960) | Nao |
 | ODT_GRAFICO | estudo de grafico (velas OHLC, sinais, H1, resumo do estudo de base) no contexto das LLMs de direcao (aceite ~5025, ~5060, ~6055) | Nao |
 | ODT_STOOQ_FNG | contexto risk-on/off global (indices Stooq + Fear & Greed) nas 5 LLMs, informativo | Nao |
+| ODT_CICLO_NOTURNO | ciclo noturno completo (issue 342): launcher agenda reflexao+treino+prova walk-forward+troca so se melhor entre episodios; runner compoe os pesos da versao ativa do cerebro sobre a base e aplica piso 0,90 no peso final de todas as rotas | Pesos mudam o score; nao mudam presenca no quorum; nada travado por taxa de acerto |
 
 Notas para o soak (HIPOTESES, nao medidas):
 - O contrafactual do quorum e do gate usa pesos todos 1; com ODT_APRENDIZADO_LLM

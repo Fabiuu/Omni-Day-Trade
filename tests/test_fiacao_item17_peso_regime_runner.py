@@ -222,9 +222,14 @@ def test_ast_chamada_logo_apos_scorecard_e_antes_de_prep_numerico():
             and isinstance(t.slice, ast.Constant)
             and t.slice.value == 'prep_numerico_s' for t in n.targets))
     assert len(marcas) == 1 and rg[0] < marcas[0]
+    # Issue 342: depois do regime entra o piso 0,90 do ciclo noturno,
+    # ainda antes da marca de prep; nada mais entre scorecard e a marca.
+    piso = _linhas_chamada(fn, '_aplica_piso_cerebro_ciclo')
+    assert len(piso) == 1 and rg[0] < piso[0] < marcas[0]
     entre = [n for n in ast.walk(fn) if isinstance(n, ast.stmt)
              and sc[0] < n.lineno < marcas[0]]
-    assert [type(s).__name__ for s in entre if s.lineno > sc[0]] == ['Assign']
+    assert [type(s).__name__ for s in entre if s.lineno > sc[0]] == [
+        'Assign', 'Assign']
 
 
 def test_ast_flag_e_a_primeira_guarda_da_funcao():
