@@ -31,6 +31,7 @@ def build_team(
     memory_enabled: bool = True,
     debate_rounds: int = 0,
     debate_max_calls: int = 8,
+    debate_active: bool = True,
     risk_debate_rounds: int = 0,
     risk_debate_max_calls: int = 5,
     memory_store=None,
@@ -42,12 +43,14 @@ def build_team(
     pre_treino_enabled: bool = False,  # v22x36f item 13a/b (decisão registrada): playbook M15 + checklist nos 6 LLMs
     grafico_enabled: bool = False,  # v22x36f grafico 3/4 (decisão registrada): LLMs recebem 20 velas OHLC + sinais do estudo
 ) -> list:
-    """Time padrão; debate multi-rodada é opcional e entra sempre em sombra.
+    """Time padrão; debate multi-rodada é opcional e o voto dele conta.
 
     debate_rounds=0 (padrão) mantém o time idêntico ao original — nenhuma
     chamada de IA a mais. Com debate_rounds>=1, acrescenta o agente
-    multiround_debate (sombra), com orçamento finito de chamadas por
-    candidato e memória persistente opcional (evidência + resultados).
+    multiround_debate ativo (debate_active=False só para pesquisa em
+    sombra), sempre com no mínimo 2 rodadas para a rodada 2 responder ao
+    oponente; 2 rodadas + síntese = 5 chamadas, dentro do orçamento
+    padrão debate_max_calls=8. No perfil forex_v1 o debate entra sempre.
     """
     if type(memory_enabled) is not bool:raise ValueError("memory_enabled must be bool")
     if type(directional_enabled) is not bool:
@@ -68,11 +71,15 @@ def build_team(
         raise ValueError("pre_treino_enabled must be bool")
     if type(grafico_enabled) is not bool:
         raise ValueError("grafico_enabled must be bool")
+    if type(debate_active) is not bool:
+        raise ValueError("debate_active must be bool")
     if profile not in ("legacy", "forex_v1"):
         raise ValueError("invalid team profile")
     if profile == "forex_v1":
-        debate_rounds = max(1, debate_rounds)
+        debate_rounds = max(2, debate_rounds)
         risk_debate_rounds = max(1, risk_debate_rounds)
+    elif debate_rounds > 0:
+        debate_rounds = max(2, debate_rounds)
     team = [
         FavorAgent(client, model), ContraAgent(client, model),
         ShadowAgent(TechnicalAnalyst()), ShadowAgent(VolatilityAnalyst()),
@@ -81,15 +88,17 @@ def build_team(
         ShadowAgent(SynthesisAgent(client, model)),
     ]
     if debate_rounds > 0:
-        team.insert(
-            -1,
-            ShadowAgent(MultiRoundDebateAgent(
-                client, model,
-                rounds=debate_rounds,
-                max_calls=debate_max_calls,
-                memory_store=memory_store,
-            )),
+        debate_agent = MultiRoundDebateAgent(
+            client, model,
+            rounds=debate_rounds,
+            max_calls=debate_max_calls,
+            memory_store=memory_store,
         )
+        if debate_active:
+            debate_agent.shadow = False
+            team.insert(-1, debate_agent)
+        else:
+            team.insert(-1, ShadowAgent(debate_agent))
     if risk_debate_rounds > 0:
         team.insert(
             -1,
@@ -166,5 +175,6 @@ def build_shadow_research_team(client,model,conn,*,rounds=2,max_calls=5,risk_rou
     from engine.agents.memory import AgentMemoryStore
     memory=AgentMemoryStore(conn)
     return build_team(client,model,debate_rounds=rounds,debate_max_calls=max_calls,
+                      debate_active=False,
                       risk_debate_rounds=risk_rounds,risk_debate_max_calls=risk_max_calls,
                       memory_store=memory),memory

@@ -165,7 +165,7 @@ async def _serve_with_fakes(monkeypatch, tmp_path, model):
     client_ref = FakeLlmClient()
     calls = []
     monkeypatch.setattr("engine.agents.llm.HttpLlmClient", lambda **kwargs: client_ref)
-    monkeypatch.setattr("engine.agents.team.build_team", lambda client, model: calls.append((client, model)) or [FakeAgent()])
+    monkeypatch.setattr("engine.agents.team.build_team", lambda client, model, **kwargs: calls.append((client, model, kwargs)) or [FakeAgent()])
     class Http:
         async def __aenter__(self):return self
         async def __aexit__(self,*args):await self.aclose()
@@ -201,6 +201,7 @@ async def test_serve_builds_observe_team_and_closes_connection(monkeypatch, tmp_
     assert built["executor"] is None
     assert built["http_closed"] is True
     assert calls[0][1] == "cheap-model"
+    assert calls[0][2] == {"debate_rounds": 2, "debate_max_calls": 8}
     # Frente D2: o time recebe o ModelAdapter envolvendo o cliente HTTP.
     from engine.agents.model_adapter import ModelAdapter
     assert isinstance(calls[0][0], ModelAdapter)

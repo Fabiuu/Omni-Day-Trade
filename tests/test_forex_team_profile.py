@@ -29,7 +29,8 @@ def test_forex_eleven_active_isolated_instances():
         assert getattr(agent, "shadow", False) is False
         assert not isinstance(agent, ShadowAgent)
         assert agent.role_knowledge == get_role_knowledge(name)
-    assert by_id["multiround_debate"].rounds == 1
+    assert by_id["multiround_debate"].rounds == 2
+    assert by_id["multiround_debate"].max_calls == 8
     assert by_id["risk_debate"].rounds == 1
     legacy = build_team(client, "fake")
     assert sum(getattr(a, "shadow", False) for a in legacy) == 7
