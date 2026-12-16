@@ -7345,9 +7345,11 @@ def _fetch_stooq_respeita_stop(stop_flag):
     def fetch(url, **_kw):
         if type(stop_flag) is dict and stop_flag.get('stop'):
             return None
+        from urllib.parse import urlparse
         from engine.data.stooq_fng import _get as _stooq_get
         from engine.data.stooq_fng import _get_diaria
-        if 'fred.stlouisfed.org' in url or 'indexes.nikkei' in url:
+        if urlparse(url).hostname in ('fred.stlouisfed.org',
+                                       'indexes.nikkei.co.jp'):
             return _get_diaria(url)
         return _stooq_get(url)
     return fetch
