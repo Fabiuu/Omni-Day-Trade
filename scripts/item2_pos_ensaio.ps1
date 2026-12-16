@@ -86,9 +86,9 @@ try {
     foreach ($p in @($py,$repo,$gerador,$medidor)) { SemLink $p }
     $hashGerador = HashFile $gerador
     $hashMedidor = HashFile $medidor
-    # Exact bytes validated in #430 and #429. Fail if either revision differs.
+    # Exact bytes validated for item 2. Fail if either revision differs.
     Guard ($hashGerador -ceq '2156acfe84f2e358323aa54629133bd39856746afe943dc3ee89221802db0e62')
-    Guard ($hashMedidor -ceq '2c43aea17f06fc0c6bb6583f14c2925bb16df23579986ebb78449568623fb8ae')
+    Guard ($hashMedidor -ceq '2e76cac44666fbfffeaae3a63711698f2d6d8784f74f80c54f465cc84e1477ec')
     Gate $etapa $true @{gerador=$hashGerador; medidor=$hashMedidor}
 
     $etapa = 'encerramento_demo'
