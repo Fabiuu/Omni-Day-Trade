@@ -713,18 +713,19 @@ def validate_nightly_shadow_artifact(artifact):
     return True
 
 
-def fit_nightly_runner_demo_shadow(conn, directory, *, environment, account_ref,
-                                   clock=None, extra_symbols=None):
-    """Treina só no instante da leitura; nunca atribui hora histórica ao rótulo.
+def nightly_runner_demo_cases(conn, directory, *, environment, account_ref,
+                              as_of, extra_symbols=None):
+    """Casos DEMO verificados do runner conhecidos ate ``as_of``.
 
-    Fontes existentes: outbox canônica e memória formada a partir do export de
-    votos do ciclo vinculado. Este recorte é para treino atual em sombra, não
-    fornece amostra para replay walk-forward (chegada histórica desconhecida).
+    Mesmas fontes e validacoes do treino em sombra: outbox canonica
+    vinculada a conta e memoria de votos do ciclo. Cada caso expoe so
+    tempos relativos ao ciclo, stake, payout, lucro observado do lado
+    comprado e features; nenhum identificador interno sai daqui. O
+    lado nao comprado nunca e inferido.
     """
     from decimal import Decimal, InvalidOperation
     import hashlib
     import re
-    import time
 
     from engine.agents.directional_contract import AGENT_IDS
     from engine.agents.directional_selection import DIRECAO_FOREX
@@ -735,8 +736,7 @@ def fit_nightly_runner_demo_shadow(conn, directory, *, environment, account_ref,
         raise ValueError('nightly_train_demo_only')
     if type(account_ref) is not str or re.fullmatch(r'dot-[a-f0-9]{32}', account_ref) is None:
         raise ValueError('nightly_train_requires_account')
-    now = clock or time.time
-    start = _utc_epoch(int(now()))
+    start = _utc_epoch(as_of)
     verified = {}
     try:
         items = conn.execute('''
@@ -753,7 +753,7 @@ def fit_nightly_runner_demo_shadow(conn, directory, *, environment, account_ref,
         ''', (start, read_cut_signal_id(conn), account_ref)).fetchall()
     except sqlite3.OperationalError as exc:
         if 'no such table' in str(exc):
-            return dict(status='sem_dados', n=0)
+            return ()
         raise
     for cid, digest, data, profit, status, closed, did, sid, direction, payout, duration, stake, sym, decided, key in items:
         try:
@@ -773,11 +773,11 @@ def fit_nightly_runner_demo_shadow(conn, directory, *, environment, account_ref,
                     Decimal(st['profit']) != Decimal(profit)):
                 continue
             verified[cid] = (status, decided, direction, sym, closed, Decimal(profit),
-                             payout, duration)
+                             payout, duration, stake)
         except (AttributeError, KeyError, TypeError, ValueError, InvalidOperation):
             continue
     rows = []
-    for cid, (status, decided, direction, sym, closed, profit, payout, duration) in verified.items():
+    for cid, (status, decided, direction, sym, closed, profit, payout, duration, stake) in verified.items():
         records = {}
         for role in AGENT_IDS:
             try:
@@ -815,7 +815,31 @@ def fit_nightly_runner_demo_shadow(conn, directory, *, environment, account_ref,
                 elif role not in DIRECAO_FOREX and record['agent_kind'] == 'vote':
                     # Raiden em export legado: somente telemetria, nunca direção.
                     snapshot['role_readings'][role] = record['vote'].get('reason_detail')
-            rows.append((decided, _nightly_features(snapshot, votes), int(status == 'won')))
+            rows.append((decided, cid, dict(
+                decided=decided, expires=closed, known=closed,
+                stake=float(stake), payout=float(payout),
+                profit=float(profit), won=status == 'won',
+                features=_nightly_features(snapshot, votes))))
+    return tuple(case for _decided, _cid, case in sorted(rows))
+
+
+def fit_nightly_runner_demo_shadow(conn, directory, *, environment, account_ref,
+                                   clock=None, extra_symbols=None):
+    """Treina só no instante da leitura; nunca atribui hora histórica ao rótulo.
+
+    Fontes existentes: outbox canônica e memória formada a partir do export de
+    votos do ciclo vinculado. Este recorte é para treino atual em sombra, não
+    fornece amostra para replay walk-forward (chegada histórica desconhecida).
+    """
+    import time
+
+    now = clock or time.time
+    start = _utc_epoch(int(now()))
+    cases = nightly_runner_demo_cases(
+        conn, directory, environment=environment, account_ref=account_ref,
+        as_of=start, extra_symbols=extra_symbols)
+    rows = [(case['decided'], case['features'], int(case['won']))
+            for case in cases]
     return _fit_nightly_shadow_rows(sorted(rows), max(start, _utc_epoch(int(now()))))
 
 
@@ -922,3 +946,511 @@ def evaluate_nightly_ledger_walk_forward(ledger, *, environment, account_ref,
             'trained_through','test_start','test_end','as_of')}, 'cases': cases})
     return compare_nightly_demo_walk_forward(verified, environment=environment,
         embargo_s=embargo_s, min_paired=min_paired, min_coverage=min_coverage)
+
+
+# Ciclo noturno completo (item 1 da etapa de automacao; contrato da
+# issue 342): agenda local, reflexao, treino do candidato, prova
+# walk-forward contra a versao ativa e troca automatica somente se a
+# prova vencer pelo criterio explicito abaixo. Sem LLM, sem rede, sem
+# servico pago: modelo linear local ja existente neste modulo, DEMO.
+NIGHTLY_HORA_LOCAL = (2, 30)
+NIGHTLY_PESO_MINIMO = 0.90
+NIGHTLY_MIN_CASOS_PROVA = 20
+NIGHTLY_MIN_COBERTURA_PROVA = 0.5
+NIGHTLY_MARGEM_TROCA = 0.005
+NIGHTLY_EMBARGO_S = 900
+NIGHTLY_JANELAS_PROVA = 3
+NIGHTLY_ESTADO_ARQUIVO = 'cerebro_estado.json'
+NIGHTLY_CONTRATO_ARQUIVO = 'cerebro_nocturno.json'
+NIGHTLY_AUDITORIA_ARQUIVO = 'cerebro_auditoria.jsonl'
+
+
+def _nightly_tz():
+    from datetime import timedelta, timezone
+    try:
+        from zoneinfo import ZoneInfo
+        return ZoneInfo('America/Sao_Paulo')
+    except Exception:
+        return timezone(timedelta(hours=-3))
+
+
+def nightly_local_date(now_epoch):
+    """Data local (America/Sao_Paulo) do instante, em ISO."""
+    from datetime import datetime
+    return datetime.fromtimestamp(_utc_epoch(now_epoch),
+                                  _nightly_tz()).date().isoformat()
+
+
+def nightly_due(now_epoch, last_run_date):
+    """Vencido quando ja passou da hora local e ainda nao rodou na data.
+
+    Lancamento depois da hora no mesmo dia executa em atraso (catch-up
+    uma vez); dia inteiro perdido nao acumula execucoes: a proxima data
+    roda uma vez, com o historico inteiro disponivel.
+    """
+    from datetime import datetime
+    agora = datetime.fromtimestamp(_utc_epoch(now_epoch), _nightly_tz())
+    if last_run_date == agora.date().isoformat():
+        return False
+    return (agora.hour, agora.minute) >= NIGHTLY_HORA_LOCAL
+
+
+def nightly_next_run(now_epoch):
+    """Proximo instante agendado (hora local) estritamente apos agora."""
+    from datetime import datetime, time, timedelta
+    tz = _nightly_tz()
+    agora = datetime.fromtimestamp(_utc_epoch(now_epoch), tz)
+    alvo = datetime.combine(agora.date(), time(*NIGHTLY_HORA_LOCAL), tz)
+    if alvo <= agora:
+        alvo += timedelta(days=1)
+    return int(alvo.timestamp())
+
+
+def nightly_account_ref(pin):
+    """Referencia pseudonima da conta DEMO, mesma derivacao do runner.
+
+    O valor nunca e gravado no estado, na auditoria ou em log; serve so
+    para vincular a leitura da outbox a conta da sessao.
+    """
+    import hashlib
+    import hmac
+    if type(pin) is not str or not pin:
+        raise ValueError('nightly_requires_pin')
+    local_key = hmac.new(b'omnidayt-demo-local-key-v1',
+                         ('deriv:demo:' + pin).encode(),
+                         hashlib.sha256).digest()
+    return 'dot-' + hmac.new(local_key, ('deriv:demo:' + pin).encode(),
+                             hashlib.sha256).hexdigest()[:32]
+
+
+def nightly_predict_prob(artifact, features):
+    """Probabilidade de vitoria do lado comprado segundo o artefato."""
+    validate_nightly_shadow_artifact(artifact)
+    if len(features) != len(artifact['coeficientes']):
+        raise ValueError('invalid_nightly_feature_shape')
+    z = artifact['vies']
+    for coef, media, escala, valor in zip(
+            artifact['coeficientes'], artifact['media'],
+            artifact['escala'], features):
+        if type(valor) not in (int, float) or not math.isfinite(valor):
+            raise ValueError('invalid_nightly_feature_value')
+        z += coef * max(-12.0, min(12.0, (valor - media) / escala))
+    return 1.0 / (1.0 + math.exp(-max(-30.0, min(30.0, z))))
+
+
+def nightly_weights_from_artifact(artifact, *, environment):
+    """Pesos por papel derivados dos coeficientes do cerebro ativo.
+
+    Papeis de direcao somam os coeficientes de voto CALL, voto PUT e
+    confianca; papeis de controle somam leitura ok (menos nao-ok) e os
+    escores numericos. O peso e 1 + 0,5*tanh(soma), sempre com o piso
+    de 0,90: nenhum papel perde voz e nada trava por taxa de acerto.
+    """
+    from engine.agents.directional_contract import AGENT_IDS
+    from engine.agents.directional_selection import DIRECAO_FOREX
+    from engine.signals.indicators import INDICATOR_NAMES
+
+    validate_nightly_shadow_artifact(artifact)
+    coef = artifact['coeficientes']
+    # Cabecalho de _nightly_features: direcao/regime, campos da decisao,
+    # indicadores (valor+presenca) e contexto numerico (valor+presenca).
+    offset = 5 + 4 + 2 * len(INDICATOR_NAMES) + 10
+    proposed = []
+    for role in AGENT_IDS:
+        if role in DIRECAO_FOREX:
+            score = coef[offset] + coef[offset + 1] + coef[offset + 4]
+            offset += 6
+        else:
+            score = (coef[offset] - coef[offset + 1] + coef[offset + 2]
+                     + coef[offset + 4] + coef[offset + 6])
+            offset += 8
+        weight = 1.0 + 0.5 * math.tanh(score)
+        proposed.append((role, format(min(2.0, max(0.5, weight)), '.12f')))
+    return normalize_nightly_demo_weight_proposal(
+        tuple(proposed), environment=environment)
+
+
+def apply_nightly_weight_floor(weights, *, environment):
+    """Piso de 0,90 no peso final, depois de todas as rotas de peso."""
+    from decimal import Decimal
+    from engine.agents.directional_contract import AGENT_IDS
+    from engine.agents.directional_selection import _weights
+
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_weights_demo_only')
+    floor, cap = Decimal('0.90'), Decimal('2')
+    validated = _weights(weights, profile='forex_v1')
+    return tuple((agent, format(min(cap, max(floor, weight)), '.12f'))
+                 for agent, weight in zip(AGENT_IDS, validated))
+
+
+def compose_nightly_brain_weights(base_weights, brain_weights, *,
+                                  environment):
+    """Compoe o peso do cerebro sobre o peso base, com piso de 0,90."""
+    from decimal import Decimal
+    from engine.agents.directional_contract import AGENT_IDS
+    from engine.agents.directional_selection import _weights
+
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_weights_demo_only')
+    base = _weights(base_weights, profile='forex_v1')
+    brain = _weights(brain_weights, profile='forex_v1')
+    floor, cap = Decimal('0.90'), Decimal('2')
+    return tuple(
+        (agent, format(min(cap, max(floor, b * c)), '.12f'))
+        for agent, b, c in zip(AGENT_IDS, base, brain))
+
+
+def _nightly_case_ok(case, feature_len):
+    if type(case) is not dict:
+        return False
+    decided, known = case.get('decided'), case.get('known')
+    stake, payout, profit = (case.get(k) for k in ('stake', 'payout', 'profit'))
+    features = case.get('features')
+    return (
+        type(decided) is int and type(known) is int
+        and 0 < decided < known
+        and type(case.get('won')) is bool
+        and all(type(v) in (int, float) and math.isfinite(v)
+                for v in (stake, payout, profit))
+        and stake > 0 and payout > 1 and profit >= -stake
+        and type(features) is tuple and len(features) == feature_len
+        and all(type(v) in (int, float) and math.isfinite(v)
+                for v in features))
+
+
+def prove_nightly_walk_forward(cases, *, environment, active_artifact,
+                               candidate_artifact, as_of,
+                               min_paired=NIGHTLY_MIN_CASOS_PROVA,
+                               min_coverage=NIGHTLY_MIN_COBERTURA_PROVA,
+                               margin=NIGHTLY_MARGEM_TROCA,
+                               embargo_s=NIGHTLY_EMBARGO_S,
+                               folds=NIGHTLY_JANELAS_PROVA):
+    """Prova walk-forward do candidato contra a versao ativa.
+
+    Criterio explicito de troca, sem excecao: nos mesmos casos de teste
+    (decididos depois do corte de dados da versao ativa, conhecidos ate
+    ``as_of``), divididos em janelas cronologicas disjuntas, o candidato
+    de cada janela e retreinado so com casos conhecidos ate o inicio da
+    janela menos o embargo. Cada politica e um porteiro sobre o lado
+    comprado observado: aceita quando a probabilidade prevista atinge o
+    breakeven do payout (1/payout) e abstem caso contrario; retorno por
+    stake e o lucro observado/stake ao aceitar e zero ao abster. Sem
+    versao ativa, a referencia e aceitar tudo (comportamento vigente).
+    Troca somente com amostra e cobertura minimas e retorno medio do
+    candidato acima do atual por mais que ``margin``; qualquer duvida
+    mantem a versao ativa e a proxima noite tenta de novo. O lado nao
+    comprado nunca e inferido.
+    """
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_proof_demo_only')
+    _utc_epoch(as_of)
+    validate_nightly_shadow_artifact(candidate_artifact)
+    if active_artifact is not None:
+        validate_nightly_shadow_artifact(active_artifact)
+        if active_artifact['id'] == candidate_artifact['id']:
+            raise ValueError('nightly_proof_same_version')
+    if (type(min_paired) is not int or min_paired < 1
+            or type(min_coverage) not in (int, float)
+            or not 0 < min_coverage <= 1
+            or type(margin) not in (int, float) or margin < 0
+            or type(embargo_s) is not int or embargo_s < 0
+            or type(folds) is not int or not 2 <= folds <= 8):
+        raise ValueError('invalid_nightly_proof_criterion')
+    feature_len = len(candidate_artifact['coeficientes'])
+    known_cases = sorted(
+        (case for case in cases
+         if _nightly_case_ok(case, feature_len) and case['known'] <= as_of),
+        key=lambda case: (case['decided'], case['known']))
+    cutoff = active_artifact['dados_ate'] if active_artifact else 0
+    eligible = [case for case in known_cases if case['decided'] > cutoff]
+    chunks = [eligible[i * len(eligible) // folds:
+                        (i + 1) * len(eligible) // folds]
+              for i in range(folds)]
+    measured = []
+    fold_deltas = []
+    for chunk in chunks:
+        if not chunk:
+            continue
+        test_start = chunk[0]['decided']
+        train_rows = [(case['decided'], case['features'], int(case['won']))
+                      for case in known_cases
+                      if case['known'] <= test_start - embargo_s
+                      and case['decided'] < test_start - embargo_s]
+        fold_model = _fit_nightly_shadow_rows(
+            train_rows, max(test_start - embargo_s, 1))
+        if fold_model.get('status') != 'sombra':
+            continue
+        fold_pairs = []
+        for case in chunk:
+            breakeven = 1.0 / case['payout']
+            new_accept = (nightly_predict_prob(fold_model, case['features'])
+                          >= breakeven)
+            if active_artifact is None:
+                current_accept = True
+            else:
+                current_accept = (
+                    nightly_predict_prob(active_artifact, case['features'])
+                    >= breakeven)
+            ret = case['profit'] / case['stake']
+            fold_pairs.append((
+                ret if new_accept else 0.0,
+                ret if current_accept else 0.0,
+                new_accept == case['won'],
+                current_accept == case['won']))
+        measured.extend(fold_pairs)
+        fold_deltas.append(
+            math.fsum(p[0] - p[1] for p in fold_pairs) / len(fold_pairs))
+    n = len(measured)
+    coverage = n / len(eligible) if eligible else 0.0
+    new_return = math.fsum(p[0] for p in measured) / n if n else None
+    current_return = math.fsum(p[1] for p in measured) / n if n else None
+    stability = (max(fold_deltas) - min(fold_deltas)
+                 if len(fold_deltas) >= 2 else None)
+    if n < min_paired or coverage < min_coverage or len(fold_deltas) < 2:
+        status, troca, motivo = 'amostra_insuficiente', False, 'amostra_insuficiente'
+    elif new_return > current_return + margin:
+        status, troca, motivo = 'melhor', True, 'retorno_acima_da_margem'
+    elif new_return > current_return:
+        status, troca, motivo = 'melhor', False, 'margem_insuficiente'
+    elif new_return < current_return:
+        status, troca, motivo = 'pior', False, 'retorno_abaixo_do_atual'
+    else:
+        status, troca, motivo = 'empate', False, 'empate'
+    proof = dict(
+        data=as_of, status=status, cobertura=coverage,
+        estabilidade=stability,
+        nova=dict(versao=candidate_artifact['id'],
+                  acuracia=(math.fsum(p[2] for p in measured) / n
+                            if n else None),
+                  n=n, retorno_liquido_por_stake=new_return),
+        atual=dict(versao=(active_artifact['id'] if active_artifact
+                           else 'cerebro-base'),
+                   acuracia=(math.fsum(p[3] for p in measured) / n
+                             if n else None),
+                   n=n, retorno_liquido_por_stake=current_return))
+    _export_nightly_proof(proof)
+    return dict(proof=proof, troca=troca, motivo=motivo, n=n,
+                cobertura=coverage, estabilidade=stability,
+                janelas_validas=len(fold_deltas),
+                retorno_nova=new_return, retorno_atual=current_return)
+
+
+def _nightly_estado_path(work_root):
+    from pathlib import Path
+    return Path(work_root) / NIGHTLY_ESTADO_ARQUIVO
+
+
+def _load_nightly_estado(work_root):
+    """(estado, erro): ausente = estado inicial; deformado = erro."""
+    path = _nightly_estado_path(work_root)
+    if not path.is_file():
+        return dict(schema=1, active=None, pesos=None, proof=None,
+                    switch={'status': 'sem_dados'}, ultima_troca=None,
+                    ultima_execucao_data=None, ultima_execucao_ts=None), None
+    try:
+        estado = json.loads(path.read_text(encoding='utf-8'))
+        _strict_fields(estado, ('schema', 'active', 'pesos', 'proof',
+                                'switch', 'ultima_troca',
+                                'ultima_execucao_data',
+                                'ultima_execucao_ts'))
+        if estado['schema'] != 1:
+            raise ValueError('invalid_nightly_estado_schema')
+        if estado['active'] is not None:
+            validate_nightly_shadow_artifact(estado['active'])
+        if estado['proof'] is not None:
+            _export_nightly_proof(estado['proof'])
+        build_nightly_contract(
+            environment='demo',
+            active=(dict(id=estado['active']['id'],
+                         treinado_desde=estado['active']['treinado_desde'],
+                         treinado_ate=estado['active']['treinado_ate'],
+                         dados_ate=estado['active']['dados_ate'])
+                    if estado['active'] else None),
+            proof=estado['proof'], switch=estado['switch'])
+        return estado, None
+    except Exception as exc:
+        return None, type(exc).__name__
+
+
+def nightly_last_run_date(work_root):
+    estado, erro = _load_nightly_estado(work_root)
+    if erro or estado is None:
+        return None
+    value = estado.get('ultima_execucao_data')
+    return value if type(value) is str else None
+
+
+def load_nightly_active_weights(work_root, *, environment):
+    """Pesos da versao ativa para o runner; None sem versao valida.
+
+    Fail-closed: estado deformado, artefato invalido ou pesos gravados
+    divergentes dos derivados do artefato devolvem None e o runner usa
+    a rota de pesos vigente, sem inventar peso do cerebro.
+    """
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_weights_demo_only')
+    estado, erro = _load_nightly_estado(work_root)
+    if erro or estado is None or estado['active'] is None:
+        return None
+    try:
+        derived = nightly_weights_from_artifact(
+            estado['active'], environment=environment)
+    except Exception:
+        return None
+    stored = estado.get('pesos')
+    if stored is not None and [list(pair) for pair in derived] != stored:
+        return None
+    return derived
+
+
+def _write_nightly_json_atomic(path, payload):
+    import os
+    tmp = path.with_suffix(path.suffix + '.tmp')
+    tmp.write_text(json.dumps(payload, allow_nan=False, sort_keys=True),
+                   encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def _append_nightly_audit(work_root, record):
+    from pathlib import Path
+    path = Path(work_root) / NIGHTLY_AUDITORIA_ARQUIVO
+    with path.open('a', encoding='utf-8') as handle:
+        handle.write(json.dumps(record, allow_nan=False, sort_keys=True)
+                     + '\n')
+
+
+def run_nightly_cycle(work_root, db_path, *, environment, account_ref,
+                      now_epoch, extra_symbols=None, force=False):
+    """Uma execucao completa do ciclo: reflexao, treino, prova e troca.
+
+    Roda entre episodios, sem rede e sem LLM. Idempotente por data
+    local salvo ``force``. Falha de reflexao degrada o registro sem
+    bloquear treino/prova; estado deformado ou leitura de casos com
+    erro nao troca nada e fica auditado para a proxima noite. O estado
+    interno guarda artefato ativo e pesos; o arquivo de contrato da
+    issue 342 alimenta o painel pelo relay; a auditoria append-only
+    registra cada execucao sem identificador de conta ou contrato.
+    """
+    from datetime import datetime, timedelta, timezone
+    from pathlib import Path
+    from engine.agents.memory_ledger import MemoryLedger
+
+    if type(environment) is not str or environment != 'demo':
+        raise ValueError('nightly_cycle_demo_only')
+    now = _utc_epoch(now_epoch)
+    work = Path(work_root)
+    hoje = nightly_local_date(now)
+    estado, erro = _load_nightly_estado(work)
+    base_audit = dict(data_local=hoje, ts=now, ambiente='demo')
+    if erro:
+        record = dict(base_audit, status='erro_estado', troca=False,
+                      motivo=erro)
+        _append_nightly_audit(work, record)
+        return record
+    if not force and estado['ultima_execucao_data'] == hoje:
+        return dict(base_audit, status='ja_executado', troca=False,
+                    motivo='ja_executado_na_data')
+    agents_dir = work / 'agents-memory'
+    conn = sqlite3.connect(str(db_path), timeout=5.0)
+    try:
+        # Reflexao do dia UTC anterior: a mesma semantica de data da
+        # funcao de reflexao existente (settled_at em UTC).
+        ontem = (datetime.fromtimestamp(now, timezone.utc).date()
+                 - timedelta(days=1)).isoformat()
+        try:
+            reflection = run_nightly_demo_reflection(
+                agents_dir, MemoryLedger(conn), day=ontem,
+                environment='demo', extra_symbols=extra_symbols)
+            reflexao = dict(
+                status=reflection['status'],
+                licoes=sum(role['lessons']
+                           for role in reflection['roles'].values()),
+                erros=sum(role['errors']
+                          for role in reflection['roles'].values()))
+        except Exception as exc:
+            reflexao = dict(status='erro', licoes=0, erros=1,
+                            erro=type(exc).__name__)
+        try:
+            cases = nightly_runner_demo_cases(
+                conn, agents_dir, environment='demo',
+                account_ref=account_ref, as_of=now,
+                extra_symbols=extra_symbols)
+        except Exception as exc:
+            record = dict(base_audit, status='erro_casos', troca=False,
+                          motivo=type(exc).__name__, reflexao=reflexao)
+            _append_nightly_audit(work, record)
+            return record
+    finally:
+        conn.close()
+    active = estado['active']
+    candidate = _fit_nightly_shadow_rows(
+        [(case['decided'], case['features'], int(case['won']))
+         for case in cases], now)
+    proof = None
+    prova_resumo = None
+    troca = False
+    if candidate.get('status') != 'sombra':
+        motivo = 'sem_dados_treino'
+        candidate_id = None
+    elif active is not None and candidate['id'] == active['id']:
+        motivo = 'candidato_igual_ativa'
+        candidate_id = candidate['id']
+    else:
+        result = prove_nightly_walk_forward(
+            cases, environment='demo', active_artifact=active,
+            candidate_artifact=candidate, as_of=now)
+        proof = result['proof']
+        troca = result['troca']
+        motivo = result['motivo']
+        candidate_id = candidate['id']
+        prova_resumo = dict(status=proof['status'], n=result['n'],
+                            cobertura=result['cobertura'],
+                            estabilidade=result['estabilidade'],
+                            retorno_nova=result['retorno_nova'],
+                            retorno_atual=result['retorno_atual'])
+    new_active = candidate if troca else active
+    ultima_troca = (dict(versao=candidate['id'], data=now) if troca
+                    else estado['ultima_troca'])
+    switch = dict(status=('trocou' if troca else
+                          'sem_troca' if new_active else 'sem_dados'))
+    if ultima_troca is not None:
+        switch['ultima_troca'] = ultima_troca
+    kept_proof = proof if proof is not None else estado['proof']
+    weights = (nightly_weights_from_artifact(new_active, environment='demo')
+               if new_active else None)
+    new_estado = dict(
+        schema=1, active=new_active,
+        pesos=[list(pair) for pair in weights] if weights else None,
+        proof=kept_proof, switch=switch, ultima_troca=ultima_troca,
+        ultima_execucao_data=hoje, ultima_execucao_ts=now)
+    if new_active:
+        contrato = dict(
+            active=dict(id=new_active['id'],
+                        treinado_desde=new_active['treinado_desde'],
+                        treinado_ate=new_active['treinado_ate'],
+                        dados_ate=new_active['dados_ate'],
+                        hash=new_active['hash']),
+            switch=switch)
+        if kept_proof is not None:
+            contrato['proof'] = kept_proof
+        if troca and active is not None:
+            contrato['active']['versao_anterior'] = active['id']
+        build_nightly_contract(environment='demo',
+                               active=contrato['active'],
+                               proof=contrato.get('proof'),
+                               switch=switch)
+        _write_nightly_json_atomic(work / NIGHTLY_CONTRATO_ARQUIVO, contrato)
+    _write_nightly_json_atomic(_nightly_estado_path(work), new_estado)
+    record = dict(
+        base_audit,
+        status=('trocou' if troca else
+                'sem_troca' if new_active else 'sem_dados'),
+        troca=troca, motivo=motivo, reflexao=reflexao,
+        n_casos=len(cases), candidato=candidate_id,
+        ativa=new_active['id'] if new_active else None,
+        prova=prova_resumo,
+        peso_minimo=(min(float(weight) for _agent, weight in weights)
+                     if weights else None))
+    _append_nightly_audit(work, record)
+    return record

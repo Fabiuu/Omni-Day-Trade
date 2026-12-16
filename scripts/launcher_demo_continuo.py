@@ -542,6 +542,11 @@ _PERFIL_ENV_FIXA = {
     # audit sujo = halt manual como antes.
     'ODT_RECONCILIA_NO_BOOT': '1',
     'ODT_MEMORIA_CONSOLIDADA': '1',
+    # Ciclo noturno completo (issue 342): reflexao, treino, prova
+    # walk-forward e troca so se melhor, com piso de peso 0,90 em
+    # todas as rotas. Ligado de fabrica no perfil; o launcher agenda
+    # entre episodios e o runner consome os pesos da versao ativa.
+    'ODT_CICLO_NOTURNO': '1',
     # assistente 30/11: model = rota real por voto; Raiden como controle.
     'ODT_VOTOS_LOG_REAL': '1',
     'ODT_USO_POR_AGENTE': '1',
@@ -1238,6 +1243,43 @@ def _registra(cfg, evento):
     alvo = Path(cfg.work_root) / 'launcher-continuo.jsonl'
     from engine.ops.jsonl_seguro import append_linha
     append_linha(alvo, evento)
+
+
+def _data_local_ciclo(agora_s):
+    """Data local do ciclo noturno (issue 342), sem importar o motor."""
+    from datetime import datetime, timedelta, timezone
+    try:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo('America/Sao_Paulo')
+    except Exception:
+        tz = timezone(timedelta(hours=-3))
+    return datetime.fromtimestamp(agora_s, tz).date().isoformat()
+
+
+def _ciclo_noturno_default(cfg, agora_s):
+    """Agenda do ciclo noturno completo (issue 342), entre episodios.
+
+    Ligado de fabrica: so o opt-out explicito ODT_CICLO_NOTURNO=0 no
+    processo do launcher desliga. Sem banco ou sem memoria de agentes
+    ainda nao ha o que refletir/treinar: devolve None sem registrar e
+    a proxima iteracao do loop reavalia. Vencido na data local, roda
+    uma vez (idempotente no estado) e devolve o registro auditavel.
+    """
+    if os.environ.get('ODT_CICLO_NOTURNO') == '0':
+        return None
+    work = Path(cfg.work_root)
+    if not Path(cfg.db_path).is_file() \
+            or not (work / 'agents-memory').is_dir():
+        return None
+    from engine.agents.memory_runtime import (
+        nightly_account_ref, nightly_due, nightly_last_run_date,
+        run_nightly_cycle)
+    agora_i = int(agora_s)
+    if not nightly_due(agora_i, nightly_last_run_date(work)):
+        return None
+    return run_nightly_cycle(
+        work, cfg.db_path, environment='demo',
+        account_ref=nightly_account_ref(cfg.pin), now_epoch=agora_i)
 
 
 def _estado_path(cfg):
@@ -1938,7 +1980,7 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                   git_head=None, audit_limpo=None,
                   manifesto=None, stop_server=None,
                   status_final=None, prova_terminal=None,
-                  state_writer=None):
+                  state_writer=None, ciclo_noturno=None):
     """Loop continuo. Desfechos: 'stop' (sentinela/stopped_by_owner),
     'gate_evidencia', 'runner_commit_diverge', 'halt' (parada
     automatica com HALT_SISTEMA gravado), 'exit_after_current'
@@ -1957,6 +1999,8 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
         prova_terminal = _prova_terminal_db
     if audit_limpo is None:
         audit_limpo = _audit_episodio_limpo
+    if ciclo_noturno is None:
+        ciclo_noturno = _ciclo_noturno_default
     # Recusa REAL por construcao (forma do loginid; a prova autenticada
     # e do runner a cada spawn).
     assert_demo_loginid(cfg.pin)
@@ -2012,6 +2056,7 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
         rede_falhas = 0
         rede_longa_avisada = False
         episodio = 0
+        ciclo_tentativas = set()  # issue 342: uma tentativa por data/processo
         piso = None  # 9d4: market_closed reagenda a borda SEM gravar terminal
         terminou_episodio = False  # v22x24: saida versionada so ENTRE episodios
         while True:
@@ -2020,6 +2065,27 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                 _registra(cfg, {'evento': 'stop', 'sentinela': nome,
                                 'episodios': episodio})
                 return 'stop', nome
+            # Ciclo noturno completo (issue 342): entre episodios, uma
+            # tentativa por data local neste processo. Nao vencido =
+            # None e nada e marcado (reavalia na proxima iteracao).
+            # Falha do ciclo nunca derruba o loop nem troca versao: o
+            # registro fica na auditoria e a proxima noite tenta de novo.
+            _data_ciclo = _data_local_ciclo(agora())
+            if _data_ciclo not in ciclo_tentativas:
+                try:
+                    _resultado_ciclo = ciclo_noturno(cfg, agora())
+                except Exception as _exc_ciclo:
+                    ciclo_tentativas.add(_data_ciclo)
+                    _registra(cfg, {'evento': 'ciclo_noturno_erro',
+                                    'erro': type(_exc_ciclo).__name__})
+                else:
+                    if _resultado_ciclo is not None:
+                        ciclo_tentativas.add(_data_ciclo)
+                        _registra(cfg, {
+                            'evento': 'ciclo_noturno',
+                            'status': _resultado_ciclo.get('status'),
+                            'troca': _resultado_ciclo.get('troca'),
+                            'motivo': _resultado_ciclo.get('motivo')})
             # Anomalia de espera de contrato: nenhum spawn novo, saida
             # limpa e visivel (nada e morto; o episodio ja retornou).
             if anomalia_espera:

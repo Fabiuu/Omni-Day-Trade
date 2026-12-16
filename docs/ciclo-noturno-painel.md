@@ -1,6 +1,6 @@
 # Ciclo noturno de evolução — spec do painel + contrato de dados
 
-**Status:** contrato do motor DEMO reconciliado; painel da PR 2 implementado (#349); o motor publica versão/prova/troca pelo relay (chaves aditivas em odt_status) a partir de `cerebro_nocturno.json` no work_root, validado por `build_nightly_contract`; enquanto não houver registro válido de versão o relay omite as três chaves (sem null, sem `sem_dados`) e a seção do painel fica oculta. Automação (agenda, prova e troca reais) não muda nesta etapa.
+**Status:** contrato do motor DEMO reconciliado; painel da PR 2 implementado (#349); o motor publica versão/prova/troca pelo relay (chaves aditivas em odt_status) a partir de `cerebro_nocturno.json` no work_root, validado por `build_nightly_contract`; enquanto não houver registro válido de versão o relay omite as três chaves (sem null, sem `sem_dados`) e a seção do painel fica oculta. Automação completa ligada (issue 342): o launcher agenda o ciclo entre episódios na hora local, uma vez por data, com catch-up no mesmo dia; a execução faz reflexão, treina o candidato, prova walk-forward contra a versão ativa e troca automaticamente só se melhor pelo critério explícito da seção 6; senão mantém a ativa e tenta na noite seguinte. Registro auditável append-only em `cerebro_auditoria.jsonl` e estado interno em `cerebro_estado.json`, ambos no work_root.
 **Ordem:** 14:08 BRT 10/12/2026. **Divisão:** motor = Instinct; analysis/web (painel) = Muse. Sem cruzar trabalho.
 **Base:** main `6f35c5d` (merge da #338, item 14).
 
@@ -143,3 +143,41 @@ Ordem: PR 1 (este spec) → PR 2 e PR 3 depois do contrato fechado com o motor (
 - PRs pequenas, uma por vez; **full green + JUnit B=0** (lido no junit, nunca só o status da CI); `MAPA_MODULOS.md` checado; **sem módulo duplicado** (estender o existente, nunca criar `_v2`).
 - **Só DEMO, só free tier, nunca REAL.** Nada de plano pago, nada de login novo pago.
 - O ciclo noturno não para o item 13/14 em andamento.
+
+## 6. Automação completa (issue 342)
+
+Implementação em `engine/agents/memory_runtime.py` (`run_nightly_cycle`),
+agendada pelo launcher contínuo entre episódios e consumida pelo runner
+via `ODT_CICLO_NOTURNO=1` no perfil de fábrica (opt-out explícito
+`ODT_CICLO_NOTURNO=0` só no processo do launcher). Só DEMO, modelo
+linear local, sem LLM e sem serviço pago.
+
+- **Agenda:** 02:30 America/Sao_Paulo, uma execução por data local;
+  lançamento depois da hora no mesmo dia executa em atraso uma vez;
+  falha não derruba o loop e a próxima noite tenta de novo.
+- **Reflexão + treino:** lições do dia anterior no ledger e candidato
+  retreinado com os casos DEMO verificados da outbox vinculada.
+- **Prova walk-forward:** casos de teste decididos depois do corte de
+  dados da versão ativa, em 3 janelas cronológicas disjuntas; o
+  candidato de cada janela é retreinado só com casos conhecidos até o
+  início da janela menos embargo de 900 s. Cada política é um porteiro
+  sobre o lado comprado observado: aceita quando a probabilidade
+  prevista atinge o breakeven do payout (1/payout), abstém caso
+  contrário; retorno por stake é lucro observado/stake ao aceitar e
+  zero ao abster. Sem versão ativa, a referência é aceitar tudo. O
+  lado não comprado nunca é inferido.
+- **Critério de troca (explícito, sem exceção):** amostra pareada
+  mínima de 20 casos, cobertura mínima de 0,5, ao menos 2 janelas
+  válidas e retorno médio do candidato acima do atual por mais de
+  0,005 por stake. Fora disso mantém a ativa (`sem_troca`) e tenta na
+  noite seguinte; amostra insuficiente nunca troca.
+- **Pesos:** os pesos do cérebro derivam dos coeficientes por papel e
+  compõem sobre a rota vigente; peso mínimo 0,90 em todas as rotas
+  (Beta, fator numérico, scorecard, regime e cérebro), aplicado de
+  novo no peso final antes do select. Nenhum papel perde voz e nada
+  trava por taxa de acerto.
+- **Auditoria:** uma linha JSON por execução em
+  `cerebro_auditoria.jsonl` (data local, reflexão, n de casos,
+  candidato, ativa, prova, troca e motivo), sem identificador de conta
+  ou contrato; `cerebro_estado.json` guarda artefato ativo e pesos;
+  `cerebro_nocturno.json` segue o contrato da seção 3 para o painel.
