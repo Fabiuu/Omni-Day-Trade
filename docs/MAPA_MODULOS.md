@@ -41,11 +41,11 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/agents/memory.py`: Memória persistente dos agentes: decisões, resultados e lições aprendidas.
 - `engine/agents/memory_archive_index.py` [sem-import]: Leitura PAGINADA e bounded do archive mensal (contrato 4f05b8fa).
 - `engine/agents/memory_capacity.py` [sem-import]: P4: capacidade, backup/restauração testada, arquivo mensal e telemetria
-- `engine/agents/memory_consolidation.py` [sem-import]: P3 (fatia 1): consolidação diária versionada e point-in-time, SEM LLM.
+- `engine/agents/memory_consolidation.py`: P3: consolidação diária versionada e point-in-time, SEM LLM; ligada de fábrica no ciclo noturno (issue 342), que consolida o dia UTC anterior de todos os escopos do ledger; leitura pelo pacote de contexto; descritiva, nunca gate por taxa de acerto nem entrada de peso.
 - `engine/agents/memory_context.py`: P2: MemoryContextBuilder determinístico — pacote de memória por papel.
 - `engine/agents/memory_ledger.py`: P1: ledger de memória cumulativa append-only, com lições DEMO por chave determinística.
 - `engine/agents/memory_replay.py` [sem-import]: Replay temporal do scorecard sobre a memória (tarefa 139).
-- `engine/agents/memory_runtime.py`: Ponte da liquidação DEMO verificada para o ledger; reflexão noturna dos 11 papéis e ciclo noturno completo (issue 342): agenda local entre episódios via launcher, treino do candidato, prova walk-forward contra a versão ativa, troca automática só se melhor pelo critério explícito, pesos do cérebro com piso 0,90 e auditoria append-only no work_root.
+- `engine/agents/memory_runtime.py`: Ponte da liquidação DEMO verificada para o ledger; reflexão noturna dos 11 papéis e ciclo noturno completo (issue 342): agenda local entre episódios via launcher, treino do candidato, prova walk-forward contra a versão ativa, troca automática só se melhor pelo critério explícito, pesos do cérebro com piso 0,90, consolidação diária da memória (memory_consolidation) e auditoria append-only no work_root.
 - `engine/agents/model_adapter.py`: Adaptador único de modelos reais para os agentes (frente D).
 - `engine/agents/model_policy.py`: Política de modelo por papel, com provedor trocável (frente D).
 - `engine/agents/paper_reconciler.py`: Reconciliador de decisões paper pelo preço (tarefa 140).

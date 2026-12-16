@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 358; alcancaveis das raizes: 218; sem import alcancavel: 140.
+- modulos engine: 358; alcancaveis das raizes: 219; sem import alcancavel: 139.
 
 ## Modulos sem import alcancavel
 
@@ -18,7 +18,6 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/forex_shadow_baselines.py | 109 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/agents/forex_candle_shadow_settlement.py, engine/jobs/forex_demo_host.py | 3 | 2 | 3 |
 | engine/agents/memory_archive_index.py | 467 | faltando ligacao | so testes importam | 0 | 1 | 3 |
 | engine/agents/memory_capacity.py | 438 | faltando ligacao | so outros sem-import importam: engine/agents/memory_archive_index.py | 1 | 7 | 2 |
-| engine/agents/memory_consolidation.py | 354 | faltando ligacao | so testes importam | 0 | 3 | 2 |
 | engine/agents/memory_replay.py | 68 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
 | engine/agents/pipeline_trace.py | 530 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 2 | 3 | 1 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
@@ -153,7 +152,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 140; o calculo acima achou 140.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 139; o calculo acima achou 139.
 - so na lista (hoje alcancaveis ou removidos): nenhum
 - so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
@@ -161,11 +160,11 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 ## Contagem por classe mecanica
 
 - ativo via script: 34
-- faltando ligacao: 74
+- faltando ligacao: 73
 - ferramenta: 18
 - incompleto: 14
 
 ## Modulos alcancaveis (resumo)
 
-218 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
+219 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
 

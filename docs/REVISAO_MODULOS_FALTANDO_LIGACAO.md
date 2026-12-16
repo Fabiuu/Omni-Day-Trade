@@ -2,13 +2,15 @@
 
 Decisao por modulo, a partir de docs/INVENTARIO_MODULOS.md (codigo) e docs/MAPA_MODULOS.md. As decisoes sao PROPOSTA/HIPOTESE do Dev; a decisao final e do dono. Nada foi ligado as cegas.
 
-Totais: ATIVO fora das 3 raizes 8, COBERTO 3, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 42
+Totais: ATIVO fora das 3 raizes 8, COBERTO 3, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, MANTER PREPARADO 42
 
 Saida da lista: engine/jobs/rss_recovery.py (09/12, issue #269): ligado ao servico de news de producao (scripts/news_runtime_service.py chama rss_recovery.unlatch_http_cooldown entre rodadas); virou alcancavel da raiz e saiu do inventario.
 
 Saida da lista: engine/api/config_local.py (validacao Windows DEMO): o ensaio segmentado reutiliza o validador da conta virtual antes de chamar o launcher instalado.
 
 Saida da lista (etapa 3, rss/modulos parados): engine/data/rss_connector.py ligado como parser unico do NewsRuntime (fontes aprovadas gratuitas, sem chave); engine/storage/criterio_desligar.py, engine/storage/carimbo_flags.py, engine/storage/medidor_flags.py, engine/storage/raiox_operacao.py e engine/storage/relatorio_breakeven.py ligados como secoes somente-leitura da revisao semanal (engine/data/revisao_semanal.py:secoes_medicao, gravadas no journal pelo runner; nada aplicado, criterio so avisa), com engine/storage/flags_episodio.py alcancavel via carimbo_flags. Classificacao completa dos 171 em docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md; nenhum modulo apagado.
+
+Saida da lista (issue 342): engine/agents/memory_consolidation.py ligado de fabrica no ciclo noturno (memory_runtime.run_nightly_cycle consolida o dia UTC anterior de todos os escopos do ledger; leitura pelo pacote de contexto; descritiva, sem gate por taxa de acerto).
 
 Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o dono concordar. "LIGAR" so entra como opt-in com teste depois que o dono escolher o consumidor.
 
@@ -19,7 +21,6 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/agents/forex_shadow_baselines.py | faltando ligacao | so outros sem-import importam: engine/agents/forex_candle_sh | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
 | engine/agents/memory_archive_index.py | faltando ligacao | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
 | engine/agents/memory_capacity.py | faltando ligacao | so outros sem-import importam: engine/agents/memory_archive_ | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
-| engine/agents/memory_consolidation.py | faltando ligacao | so testes importam | LIGAR (depende de decisao) | consolidacao diaria sem LLM da memoria dos agentes; candidato a opt-in ODT_MEMORIA_CONSOLIDA; precisa decisao de onde grava e quem le |
 | engine/agents/research_budget.py | faltando ligacao | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
 | engine/agents/speech_balloons.py | incompleto | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
 | engine/api/atualizacao.py | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | ATIVO fora das 3 raizes | CONFIRMADO por leitura: GET de status montado sempre por engine.api.painel_readonly.create_app (botao visivel na tela principal); disparo 1 clique por engine.api.config_local.add_rotas, gated, comando fixo do updater existente em modo zip; teste tests/test_atualizacao_botao_painel.py |

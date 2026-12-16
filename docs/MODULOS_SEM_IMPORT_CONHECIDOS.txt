@@ -7,6 +7,8 @@
 # 25 que ja eram alcancaveis das raizes (lista desatualizada).
 # Classificacao dos 171: docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md.
 # Nada foi apagado: lixo candidato e so lista, aguardando conferencia.
+# memory_consolidation saiu: ligado no ciclo noturno (issue 342),
+# alcancavel da raiz do launcher via memory_runtime.
 engine/agents/directional_adapter.py
 engine/agents/directional_scoreboard.py
 engine/agents/evidence_context.py
@@ -15,7 +17,6 @@ engine/agents/forex_candle_shadow_settlement.py
 engine/agents/forex_shadow_baselines.py
 engine/agents/memory_archive_index.py
 engine/agents/memory_capacity.py
-engine/agents/memory_consolidation.py
 engine/agents/memory_replay.py
 engine/agents/pipeline_trace.py
 engine/agents/research_budget.py
