@@ -132,8 +132,9 @@ def create_app(*, database_path=None, host_root=None):
         # escondida, para a tela principal mostrar a entrada do
         # assistente. Nenhuma rota de escrita entra neste ramo; o
         # ensaio readonly segue sem POST de configuracao.
-        from . import primeiro_uso
+        from . import atualizacao, primeiro_uso
         primeiro_uso.add_rota_status(app)
+        atualizacao.add_rota_status(app)
     estatico_dir = os.getenv("OMNIDAYT_PAINEL_ESTATICO_DIR")
     if estatico_dir:
         # f9s (decisão registrada): painel estatico + rotas /api/* na

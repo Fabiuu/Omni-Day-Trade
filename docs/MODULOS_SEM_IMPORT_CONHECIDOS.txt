@@ -20,6 +20,7 @@ engine/agents/memory_replay.py
 engine/agents/pipeline_trace.py
 engine/agents/research_budget.py
 engine/agents/speech_balloons.py
+engine/api/atualizacao.py
 engine/api/config_local.py
 engine/api/continuo_readonly.py
 engine/api/forex_readonly.py
