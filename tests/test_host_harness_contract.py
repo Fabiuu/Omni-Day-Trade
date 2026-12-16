@@ -212,7 +212,9 @@ def test_smoke_boundaries_flag_e_gate_dos_sete_retornos():
     src = runner.read_text()
     assert "parser.add_argument('--smoke-boundaries', type=int, default=1)" \
         in src
-    assert src.count('return _v20_smoke_done()') == 7
+    # Item 1 (#500): fases do pipeline devolvem ('return', codigo)
+    # ao driver, que retorna o codigo; os 7 sites seguem gated.
+    assert src.count("return ('return', _v20_smoke_done())") == 7
     assert src.count('if _v20_smoke_pronto():') == 7
     assert "_smoke_timeout = min(_ate_janela + 90.0, 17.0 * 60.0)" \
         in src
@@ -223,7 +225,7 @@ def test_smoke_boundaries_flag_e_gate_dos_sete_retornos():
     i = src.index("outcome='v20_smoke_no_order'")
     trecho = src[i:i + 1400]
     assert 'if _v20_smoke_pronto():' in trecho
-    assert '\n' + ' ' * 24 + 'continue\n' in trecho
+    assert '\n' + ' ' * 24 + "return ('continue', None)\n" in trecho
 
 
 def test_cleanup_espera_regras_e_tarefa_no_mesmo_deadline():
@@ -322,7 +324,7 @@ def test_smoke_estaciona_entre_ciclos_com_evento_observavel():
     # cada estacionamento vem logo apos um gate _v20_smoke_pronto
     import re
     gates = list(re.finditer(
-        r'if _v20_smoke_pronto\(\):\n[ \t]+return _v20_smoke_done\(\)\n',
+        r"if _v20_smoke_pronto\(\):\n[ \t]+return \('return', _v20_smoke_done\(\)\)\n",
         src))
     est = [m for m in gates
            if src[m.end():m.end() + 900].lstrip().startswith(

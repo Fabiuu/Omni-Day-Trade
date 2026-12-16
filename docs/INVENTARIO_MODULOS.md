@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 358; alcancaveis das raizes: 219; sem import alcancavel: 139.
+- modulos engine: 358; alcancaveis das raizes: 220; sem import alcancavel: 138.
 
 ## Modulos sem import alcancavel
 
@@ -43,7 +43,6 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/omni_app_bootstrap.py | 322 | ferramenta | entrada propria | 0 | 6 | 8 |
 | engine/application/session_binding.py | 76 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 2 | 3 |
 | engine/application/sources_runner.py | 125 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/application/votacao_paralela_borda.py | 60 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/application/windows_credential.py | 120 | ativo via script | importado por installer/guarda_token_repo.py, installer/update_inplace.py | 9 | 8 | 1 |
 | engine/backtest/capture_confidence.py | 256 | ativo via script | importado por scripts/validate_capture.py | 1 | 1 | 2 |
 | engine/backtest/collector_sqlite_harness.py | 50 | ferramenta | citado em ops/doc | 0 | 1 | 5 |
@@ -152,7 +151,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 139; o calculo acima achou 139.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 138; o calculo acima achou 138.
 - so na lista (hoje alcancaveis ou removidos): nenhum
 - so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
@@ -160,11 +159,11 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 ## Contagem por classe mecanica
 
 - ativo via script: 34
-- faltando ligacao: 73
+- faltando ligacao: 72
 - ferramenta: 18
 - incompleto: 14
 
 ## Modulos alcancaveis (resumo)
 
-219 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
+220 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
 

@@ -24,7 +24,10 @@ Contrato do chamador: `votar(symbol)` deve usar estado PROPRIO por
 par (orchestrator/agentes/contextos do par). Estado compartilhado
 mutavel entre pares (ex.: deadline global do cliente LLM, dicts de
 fases/marcas do ciclo) nao pode ser escrito dentro de `votar` sem
-isolamento, ou a concorrencia o corrompe.
+isolamento, ou a concorrencia o corrompe. Ligado no pipeline da
+borda: a onda dos pares pre-coletados vota em paralelo com prep e
+estado proprios por par (deadline LLM por refcount, reconnect/sonda
+serializados) e o consumo segue sequencial na ordem do ranking.
 """
 import asyncio
 
