@@ -20,9 +20,9 @@ function tsxFiles(dir) {
 
 function textosVisiveis() {
   const achados = new Set();
-  const decode = (s) => s.replace(/&amp;/g, '&').replace(/&apos;/g, "'")
+  const decode = (s) => s.replace(/&apos;/g, "'")
     .replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
-    .replace(/&bull;/g, '•');
+    .replace(/&bull;/g, '•').replace(/&amp;/g, '&');
   for (const f of tsxFiles(appDir)) {
     const src = readFileSync(f, 'utf8');
     for (const m of src.matchAll(/>([^<>{}]+)</g)) {
