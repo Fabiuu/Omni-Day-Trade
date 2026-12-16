@@ -93,11 +93,25 @@ def _backup(conn: sqlite3.Connection, db_path: Path, de_versao: int) -> Path:
     dst = sqlite3.connect(str(destino))
     try:
         src.backup(dst)  # API de backup do SQLite: consistente com WAL
-    finally:
+    except BaseException:
         dst.close()
         src.close()
-    _poda_backups(pasta, db_path.name)
+        destino.unlink(missing_ok=True)  # parcial nao conta nem poda os bons
+        raise
+    dst.close()
+    src.close()
+    # poda SO depois da migracao confirmada (quem chama decide): podar
+    # antes apagava backups bons mesmo se a migracao falhasse em seguida
     return destino
+
+
+def backup_antes_da_migracao(db_path: str, de_versao: int) -> Path:
+    return _backup(None, Path(db_path), de_versao)
+
+
+def poda_backups(db_path: str) -> None:
+    path = Path(db_path)
+    _poda_backups(path.parent / PASTA_BACKUPS, path.name)
 
 
 def _poda_backups(pasta: Path, nome_db: str) -> None:
@@ -133,25 +147,28 @@ def aplica_migracoes(conn: sqlite3.Connection, db_path: Optional[str] = None,
     """Sobe o banco ate versao_atual(); devolve o user_version final."""
     alvo = versao_atual()
     atual = conn.execute('PRAGMA user_version').fetchone()[0]
-    if atual > alvo:
-        raise MigracaoErro(f'user_version {atual} maior que o conhecido {alvo}')
+    if atual < 0 or atual > alvo:
+        raise MigracaoErro(f'user_version {atual} fora do conhecido 0..{alvo}')
     if atual == alvo:
         return atual
     if conn.in_transaction:
-        conn.commit()
+        # nunca commitar trabalho do chamador para migrar: ele decide
+        raise MigracaoErro('conexao com transacao aberta; migracao recusada')
     conn.execute(f'PRAGMA busy_timeout = {int(busy_timeout_ms)}')
     _begin_com_retry(conn, tentativas, backoff_s)
     try:
         # relê DEPOIS do lock: quem perdeu a corrida ve a versao nova e vira no-op
         atual = conn.execute('PRAGMA user_version').fetchone()[0]
-        if atual > alvo:
-            raise MigracaoErro(f'user_version {atual} maior que o conhecido {alvo}')
+        if atual < 0 or atual > alvo:
+            raise MigracaoErro(f'user_version {atual} fora do conhecido 0..{alvo}')
         if atual == alvo:
             conn.rollback()
             return atual
+        fez_backup = False
         if backup and db_path:
             # .backup() sob o lock de escrita: copia consistente do estado pre-migracao
             _backup(conn, Path(db_path), atual)
+            fez_backup = True
         for versao, passo in MIGRACOES:
             if versao > atual:
                 passo(conn)
@@ -160,4 +177,6 @@ def aplica_migracoes(conn: sqlite3.Connection, db_path: Optional[str] = None,
     except BaseException:
         conn.rollback()
         raise
+    if fez_backup:
+        poda_backups(db_path)  # so com a migracao confirmada
     return conn.execute('PRAGMA user_version').fetchone()[0]
