@@ -170,7 +170,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/evidence_contract.py`: Canonical local evidence gate. No fetch, provider execution or authority grants.
 - `engine/data/extra_data_adapters.py` [sem-import]: Bounded typed public-data adapters, disabled until host explicitly selects.
 - `engine/data/falha_memoria.py`: Falha de writer/leitor de memoria e licao: log de erro com motivo + contador por writer (alerta quando sobe); sem HALT; fail-open preservado.
-- `engine/data/fed_demo_window.py` [sem-import]: Offline DEMO helper for Fed statement window evaluation.
+- `engine/data/fed_demo_window.py`: Offline DEMO helper for Fed statement window evaluation.
 - `engine/data/fed_policy.py`: FOMC statement time policy — pure function, no I/O.
 - `engine/data/ff_calendar.py`: Calendário FF: contexto DEMO, atualização explícita e fallback auditável.
 - `engine/data/fontes_trilhob.py` [sem-import]: Trilho B2: parser puro da fonte publica CBOE VIX. PREPARADO, NAO
@@ -195,7 +195,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/forex_universe_20261112.py`: Universo forex real derivado do recibo público autorizado de 12/11 10:48.
 - `engine/data/forex_universe_contract.py` [sem-import]: Inert bounded parser for CURRENT Deriv public active_symbols schema.
 - `engine/data/fxnewsbias_fetch.py`: Fetcher do FXNewsBias (decisão registrada).
-- `engine/data/gdelt_doc.py` [sem-import]: GDELT DOC 2.0 API client for news context queries (Forex/macroeconomics).
+- `engine/data/gdelt_doc.py`: GDELT DOC 2.0 API client for news context queries (Forex/macroeconomics).
 - `engine/data/gdelt_events.py`: GDELT Events/GKG client via lastupdate (15-min cycle).
 - `engine/data/history_normalization.py` [sem-import]: Read-only CSV OHLC normalization. Schema is explicit, never guessed as DTrader.
 - `engine/data/history_repository.py`: Repositório histórico somente leitura (perfil contract120, desenho dev A).
@@ -218,7 +218,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/provider_budget.py`: Durable offline attempt budget. No requests, reset, refund or pruning API.
 - `engine/data/public_research_contract.py` [sem-import]: Prepared larger public-history contract. Pure parsing, no activation. [Catalogo bloco 1 marca B sem "duplica X" (sem canonico nomeado): nao removo por regra. Consumidor: tests/test_140. Fica (reclassificado 28/11, regra decisão registrada).]
 - `engine/data/rate_calendars.py` [sem-import]: Official policy calendars, date-level research context, never precise blackout. [NAO e duplicata de economic_calendar: o Copom (BCB) so existe aqui e o canonico nao o cobre; consumidor: scripts/normalize_rate_calendar.py + tests/test_145. Fica (reclassificado 28/11, regra decisão registrada).]
-- `engine/data/rss_connector.py` [sem-import]: Generic RSS Engine (Wave 1) - Public feeds, no API key.
+- `engine/data/rss_connector.py`: Parser RSS 2.0/RDF/Atom das fontes aprovadas gratuitas (sem chave), ligado como parser unico do NewsRuntime; poller proprio segue disponivel.
 - `engine/data/rss_fixtures.py` [sem-import]: Fixtures for RSS engine tests - NO REAL DATA, offline XML only. [Catalogo bloco 1 marca B sem canonico (so "mover para tests"); 3 testes antigos importam (test_w3_rss, test_w3_integration_collector e _portavel). Fica (reclassificado 28/11, regra decisão registrada).]
 - `engine/data/saude_fontes.py`: Painel de saude das fontes de dados (decisão registrada).
 - `engine/data/saude_linhas_fontes.py`: Linhas de saude proprias por fonte (BLS, Eurostat, FRED reserva, Myfxbook contexto, Nasdaq, DAX, BOC, SNB, BOJ, RBA, RBNZ); so leitura, fail-closed, atras de ODT_SAUDE_LINHAS (OFF por padrao; assistente 30/11 BRT).
@@ -272,7 +272,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/jobs/paper_cycle.py`: Ciclo paper por preço (tarefa 141): decisão simulada -> reconciliação -> memória/placar.
 - `engine/jobs/retencao.py` [sem-import]: Retenção de dados: apaga ticks antigos. Completo: sem dependências externas.
 - `engine/jobs/rss_continuous.py` [sem-import]: Runner contínuo de RSS: encadeia rodadas limitadas do NewsRuntime até parada. [NAO e duplicata comprovada: o canonico do catalogo (news_runtime_service) nao existe no repo; news_runtime.py faz 1 rodada e nao tem ledger de rodadas, recovery, backoff nem stop-file, que so este modulo tem (docs/frente-C-rss-continuo.md). Consumidor: tests/test_C2 e rss_recovery (contrato). Fica (reclassificado 28/11, regra decisão registrada).]
-- `engine/jobs/rss_recovery.py` [sem-import]: Recuperação local da ingestão RSS: classificação de crash, quarentena e retenção.
+- `engine/jobs/rss_recovery.py`: Recuperação local da ingestão RSS: classificação de crash, quarentena e retenção.
 - `engine/jobs/source_context_cycle.py`: Finite local-news consumer: real shadow analyst, no orders or external calls.
 
 ## engine/launcher
@@ -292,7 +292,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/ops/backup_rotacao.py` [sem-import]: Rotacao do backup: mantem os ultimos 7 diarios + 4 semanais (v22x37u). {bloco2 classe C, proposta 28/11: 7 diarios + 4 semanais sobrepoe backup_retention; aposentar um dos dois apos o DONO escolher a politica}
 - `engine/ops/backup_schedule.py` [sem-import]: Agendamento DIÁRIO do backup (decisão registrada FORA do repo). {classe A, reclassificado 28/11: alcancavel de scripts/run_backup_daily.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
 - `engine/ops/backup_status.py` [sem-import]: Estado simples do backup para o painel (v22x37u). {classe A, reclassificado 28/11: alcancavel de scripts/run_backup_daily.py, engine/api/painel_readonly.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
-- `engine/ops/ciclo_preso.py` [sem-import]: Vigia de ciclo preso (30/11, ordem do usuario): thread daemon que compara batimento do loop asyncio e do cycle-log (dentro da janela da borda) com o relogio; ao detectar registra UM erro por episodio (CICLO_PRESO/LOOP_PRESO, canal Erros com solucao) e despeja a pilha das threads em ciclo-preso-pilhas.log. Nunca cancela tarefa nem toca ordem/risco. Opt-in ODT_CICLO_PRESO=1 (ON no perfil do launcher); chamado so por scripts/aceite_1_live_demo.py. {classe A}
+- `engine/ops/ciclo_preso.py`: Vigia de ciclo preso (30/11, ordem do usuario): thread daemon que compara batimento do loop asyncio e do cycle-log (dentro da janela da borda) com o relogio; ao detectar registra UM erro por episodio (CICLO_PRESO/LOOP_PRESO, canal Erros com solucao) e despeja a pilha das threads em ciclo-preso-pilhas.log. Nunca cancela tarefa nem toca ordem/risco. Opt-in ODT_CICLO_PRESO=1 (ON no perfil do launcher); chamado so por scripts/aceite_1_live_demo.py. {classe A}
 - `engine/ops/backup_espaco.py` [sem-import]: Guarda de espaco do backup (sem apagar nada). {classe A: alcancavel de scripts/run_backup_daily.py; opt-in por ODT_BACKUP_TETO_MB / ODT_BACKUP_MARGEM_LIVRE_MB, sem as envs = legado}
 - `engine/ops/buy_sentinel.py` [sem-import]: Sentinela "sem caminho de compra" do ensaio caçador (fase 0). {bloco2 classe E, proposta 28/11: sentinela do ensaio cacador; ferramenta}
 - `engine/ops/coletor_fontes.py` [sem-import]: Coletor agendado das fontes APROVADAS (offline/demo, fila local). {classe A, reclassificado 28/11: alcancavel de scripts/run_coletor.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
@@ -342,7 +342,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/relay/guarded_runner.py` [sem-import]: Trabalho async com latch síncrono e cancelamento limitado; sem processos filhos. {classe A, reclassificado 28/11: alcancavel de portable/launcher.py, scripts/capture_deriv_public.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
 - `engine/relay/public_api_diagnostic.py`: One-shot current public endpoint diagnostic. Never invoked at import.
 - `engine/relay/public_capture.py` [sem-import]: Coletor público somente-leitura de candles da Deriv (público, sem token). {classe A, reclassificado 28/11: alcancavel de portable/launcher.py, scripts/capture_deriv_public.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
-- `engine/relay/resource_guard.py` [sem-import]: Autovigilância da ponte: amostrada, não é hard cap do sistema. {classe A, reclassificado 28/11 (HIP confirmado por leitura): importado por engine/jobs/news_runtime.py (resource_compat) e engine/jobs/local_ecosystem_cycle.py; backend Windows proprio, shim de resource so no Linux; sem-import era import lazy}
+- `engine/relay/resource_guard.py`: Autovigilância da ponte: amostrada, não é hard cap do sistema. {classe A, reclassificado 28/11 (HIP confirmado por leitura): importado por engine/jobs/news_runtime.py (resource_compat) e engine/jobs/local_ecosystem_cycle.py; backend Windows proprio, shim de resource so no Linux; sem-import era import lazy}
 
 ## engine/risk
 
@@ -375,17 +375,17 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 
 - `engine/storage/continuo_status.py` [sem-import]: Leitor SOMENTE-LEITURA dos registros REAIS do runner continuo {classe A, reclassificado 28/11: alcancavel de engine/api/painel_readonly.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
 - `engine/storage/db.py`: Acesso ao SQLite. Completo: helpers prontos para todas as camadas.
-- `engine/storage/criterio_desligar.py` [sem-import]: Criterio PURO de desligamento de flag (fase 0, F3); sem wiring, sem DDL, sem IO; so padroniza decisao + aviso. {so testes importam; liga na F4 com decisao do dono}
-- `engine/storage/flags_episodio.py` [sem-import]: Framework de flags ODT_FLAG por episodio, SOMENTE LEITURA; flags so registram por episodio, nao mudam comportamento ainda (fase 0). {so testes importam; liga quando o dono escolher o consumidor}
+- `engine/storage/criterio_desligar.py`: Criterio PURO de desligamento de flag; ligado na revisao semanal como decisao/aviso ao dono, sem switching automatico.
+- `engine/storage/flags_episodio.py`: Framework de flags ODT_FLAG por episodio, SOMENTE LEITURA; alcancavel via carimbo_flags na revisao semanal.
 - `engine/storage/migracoes.py`: Runner de migracao do omni.db por PRAGMA user_version (#96): aditivo, backup + transacao, fail-closed se versao maior; chamado por engine/storage/db.py connect().
-- `engine/storage/medidor_acerto.py` [sem-import]: Medidor de acerto sinal x resultado, SOMENTE LEITURA do omni.db (fase 0). {alcancavel de engine/api/continuo_readonly.py (rota /continuo/medidor-acerto) quando a API sobe; sem raiz de script}
-- `engine/storage/carimbo_flags.py` [sem-import]: (a) carimbo das FLAGS_VALIDAS por episodio a partir do env; fail-closed em flag desconhecida/valor invalido; sem wiring. {F2; so testes importam}
-- `engine/storage/medidor_estatistica.py` [sem-import]: Estatistica pura do medidor: breakeven(payout)=1/(1+payout), intervalo de Wilson, payout observado. {F2 (i); so testes importam}
-- `engine/storage/medidor_flags.py` [sem-import]: (F2) medidor por flag, SOMENTE LEITURA; junta order_intents a episodio_flags; falha aberta, nunca levanta. {so testes importam}
+- `engine/storage/medidor_acerto.py`: Medidor de acerto sinal x resultado, SOMENTE LEITURA do omni.db (fase 0). {alcancavel de engine/api/continuo_readonly.py (rota /continuo/medidor-acerto) quando a API sobe; sem raiz de script}
+- `engine/storage/carimbo_flags.py`: Carimbo das FLAGS_VALIDAS a partir do env, fail-closed; ligado na revisao semanal.
+- `engine/storage/medidor_estatistica.py`: Estatistica pura do medidor: breakeven(payout)=1/(1+payout), intervalo de Wilson, payout observado. {F2 (i); so testes importam}
+- `engine/storage/medidor_flags.py`: Medidor por flag, SOMENTE LEITURA; ligado na revisao semanal.
 - `engine/storage/payout_sinal_medicao.py`: Medicao pura do payout do sinal (item 11): compara cotado do contrato com o usado na decisao (convencao TOTAL), tolerancia 0,05 constante, flag ODT_ITEM11_PAYOUT_SINAL ligada por padrao; so registra no journal/audit, NUNCA bloqueia. {classe A: importada por engine/orchestrator.py no ciclo forex}
 - `engine/storage/ajustes_demo.py`: Leitura fail-closed dos 2 toggles DEMO 96 do Ajustes (itens 1/21): config-local.json ausente/invalido = OFF; diff para o journal de quem/quando. {classe A: importada pelo runner no ciclo}
-- `engine/storage/raiox_operacao.py` [sem-import]: (g)+(h) raio-x imutavel por operacao (hash sha256 canonico), versao por operacao e verificador (campo ausente, dado futuro, payout divergente, duplicada). {F2; so testes importam}
-- `engine/storage/relatorio_breakeven.py` [sem-import]: (i) relatorio acerto vs breakeven 1/(1+payout) com IC de Wilson; vereditos acima/abaixo/inconclusivo/amostra_curta/sem_payout; SOMENTE LEITURA. {F2; so testes importam}
+- `engine/storage/raiox_operacao.py`: Raio-x por operacao (hash canonico) e verificador; ligado na revisao semanal so com contagens/hash agregado, sem identificadores.
+- `engine/storage/relatorio_breakeven.py`: Relatorio acerto vs breakeven com IC de Wilson, SOMENTE LEITURA; ligado na revisao semanal.
 - `engine/storage/forex_agent_settlement_json.py`: Per-agent settlement memory mirror; never fabricates votes or outcomes.
 - `engine/storage/forex_demo_memory_json.py`: Snapshot JSON atomico da memoria DEMO (recusas e stats do supervisor); espelho local, nao substitui ledger nem autoriza ordens.
 - `engine/storage/forex_demo_state.py` [sem-import]: Read-only restored DEMO host history, not live broker state or prompt memory. {bloco2 classe E, proposta 28/11: historico DEMO restaurado, readonly; ferramenta}

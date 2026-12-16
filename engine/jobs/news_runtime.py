@@ -15,11 +15,11 @@ except ImportError:
 import shutil
 import sqlite3
 import time
-import xml.etree.ElementTree as ET
 from urllib.parse import urlencode
 from engine.ops.durable_json import (OwnerLease, StatusOwnerBusy, read_text_com_retry,  # noqa: F401
                                      lock_for, write_text_durable)
-from engine.data.news_sentiment import _clean_title,_epoch
+from engine.data.news_sentiment import _clean_title
+from engine.data.rss_connector import parse_rss_xml
 from engine.data.source_registry import APPROVED_SOURCES, DataSource
 
 BATCH_TWO = (
@@ -335,14 +335,17 @@ class NewsRuntime:
                     if len(body)+len(chunk)>1024*1024:
                         st['status']='latched_response_size';return
                     body.extend(chunk)
-            root=ET.fromstring(body);rows=[];now=int(self.clock())
-            for item in root.iter():
-                if item.tag.split('}')[-1].lower()!='item':continue
-                fields={c.tag.split('}')[-1].lower():''.join(c.itertext()).strip() for c in list(item)}
-                title=_clean_title(fields.get('title',''))[:1000];link=_link_https_mesmo_host(fields.get('link',''),source.url)
-                # RDF/RSS 1.0 (RBA, BOC) traz a data em <dc:date> (tag 'date'), nao em <pubDate>.
-                epoch=_epoch(fields.get('pubdate','') or fields.get('date',''))
-                if not title or not link.startswith('https://') or len(link)>2048 or epoch is None or epoch>now:continue
+            # Parser unico das fontes aprovadas: rss_connector (RSS 2.0,
+            # RDF/RSS 1.0 com dc:date e Atom; gratuito, sem chave). Os
+            # filtros do runtime seguem valendo por cima: https (com
+            # promocao http do mesmo host), data valida e nao futura,
+            # titulo limpo e teto de 100 linhas por fonte/rodada.
+            now=int(self.clock());rows=[]
+            for entry in parse_rss_xml(bytes(body),source.id,source.url,now):
+                title=_clean_title(entry.title)[:1000]
+                link=_link_https_mesmo_host(entry.link,source.url)
+                epoch=entry.published_at
+                if not title or not link.startswith('https://') or len(link)>2048 or epoch<=0 or epoch>now:continue
                 rows.append((source.id,link,title,epoch,now,source.attribution))
                 if len(rows)>=100:break
             if not rows:st['status']='latched_no_valid_items';return
