@@ -22,6 +22,7 @@ def pf(*cs, **kw):
 
 
 def rec(db, p, **kw):
+    kw.setdefault("db_intents", [])
     return reconcile_orders(db, p, now=NOW, expected_session=EXP, **kw)
 
 
@@ -122,8 +123,8 @@ def test_error_row_without_contract_ok_but_bad_cid_malformed():
 def test_session_binding():
     assert "session_mismatch" in rec([], pf(account_ref="other"))["input_errors"]
     assert "session_mismatch" in rec([], pf(environment="real"))["input_errors"]
-    r = reconcile_orders([], pf(), now=NOW, expected_session={"account_ref": "acc1",
-                                                              "environment": "real"})
+    r = reconcile_orders([], pf(), now=NOW, db_intents=[],
+                         expected_session={"account_ref": "acc1", "environment": "real"})
     assert "bad_expected_session" in r["input_errors"] and not r["safe_to_submit_new_order"]
 
 
@@ -140,7 +141,7 @@ def test_garbage_inputs_fail_closed_never_raise():
                   ([1, 2], pf()), ([], pf(contracts=None)), ([], pf(contracts="x"))):
         r = rec(db, p)
         assert not r["safe_to_submit_new_order"] and not r["reconciliation_consistent"]
-    r = reconcile_orders([], pf(), now="x", expected_session=EXP)
+    r = reconcile_orders([], pf(), now="x", expected_session=EXP, db_intents=[])
     assert not r["safe_to_submit_new_order"]
     r = rec([], pf(), grace_s=-1)
     assert not r["safe_to_submit_new_order"]
