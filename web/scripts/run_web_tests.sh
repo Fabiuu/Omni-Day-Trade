@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 OUT="${RELAY_BUILD:-/tmp/relay-painel-build}"
 # tsc >= 5.9 exige --ignoreConfig com arquivos na linha de comando
-IC=""; npx tsc --help 2>/dev/null | grep -q ignoreConfig && IC="--ignoreConfig"
+IC="--ignoreConfig"
 npx tsc lib/relay-painel.ts $IC --outDir "$OUT" --module commonjs --target es2022 --skipLibCheck
 export RELAY_BUILD="$OUT"
 T="npx tsc $IC --module commonjs --target es2022 --skipLibCheck"
