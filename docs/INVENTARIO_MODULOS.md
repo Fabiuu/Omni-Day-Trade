@@ -103,7 +103,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/jobs/macro_runtime.py | 47 | ativo via script | importado por scripts/run_macro_runtime.py | 1 | 2 | 1 |
 | engine/jobs/metric_context_cycle.py | 143 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/local_ecosystem_cycle.py | 1 | 5 | 3 |
 | engine/jobs/paper_calibration_cycle.py | 239 | ativo via script | importado por scripts/run_paper_cycle.py | 1 | 4 | 1 |
-| engine/jobs/retencao.py | 83 | ferramenta | entrada propria | 0 | 1 | 2 |
+| engine/jobs/retencao.py | 109 | ferramenta | entrada propria | 0 | 2 | 2 |
 | engine/jobs/rss_continuous.py | 327 | ferramenta | entrada propria | 0 | 1 | 3 |
 | engine/launcher/__main__.py | 169 | incompleto | so outros sem-import importam: engine/coletor.py | 1 | 3 | 4 |
 | engine/launcher/controller.py | 317 | faltando ligacao | so outros sem-import importam: engine/launcher/__main__.py | 1 | 2 | 2 |
