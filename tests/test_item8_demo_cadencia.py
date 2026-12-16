@@ -10,7 +10,7 @@ from tests import test_v22x36zj_cadencia_paralela as base
 
 
 @pytest.mark.asyncio
-async def test_cadencia_demo_quatro_bordas_sem_furar_teto(tmp_path, monkeypatch, capsys):
+async def test_cadencia_demo_quatro_bordas_sem_teto_global(tmp_path, monkeypatch, capsys):
     e = base.E
     bordas = tuple(e + i * 900 for i in range(4))
     ordem = ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY')
@@ -48,7 +48,7 @@ async def test_cadencia_demo_quatro_bordas_sem_furar_teto(tmp_path, monkeypatch,
     logs = [json.loads(l) for l in path.read_text().splitlines()]
     disp = [r for r in logs if r.get('gate_reason') == 'dispatch_validated']
     diag = (code, buys, out, base._resumo_cycle_log(path.read_text()))
-    assert len(buys) == len(disp) == 3, diag
+    assert len(buys) == len(disp) == 4, diag
     assert all(edge <= sent <= edge + 5 for edge, sent in zip(bordas, buys)), diag
     assert disp[0].get('symbol') == ordem[0], diag
     assert disp[1].get('symbol') == ordem[1], diag
@@ -57,13 +57,10 @@ async def test_cadencia_demo_quatro_bordas_sem_furar_teto(tmp_path, monkeypatch,
                for r in logs), diag
     forcada = [r for r in logs if r.get('approved') and r.get('signal')
                and r.get('desempate') == 'sem_voto']
-    assert len(forcada) == 2 and all(r.get('quorum') == 0 for r in forcada), diag
-    assert any(r.get('gate_reason') == 'exposicao_maxima_2' and
-               r.get('borda_epoch') == bordas[3] and r.get('reavaliando')
-               for r in logs), diag
-    assert any(r.get('gate_reason') == 'sem_reserva_valida_demo96' and
-               r.get('borda_epoch') == bordas[3] and
-               r.get('motivo_vaga') == 'exposicao_maxima_2' for r in logs), diag
+    assert len(forcada) == 3 and all(r.get('quorum') == 0 for r in forcada), diag
+    # sem teto global: nenhuma borda pulada por exposicao maxima
+    assert not any(r.get('gate_reason') == 'exposicao_maxima_2'
+                   for r in logs), diag
 
 
 @pytest.mark.asyncio

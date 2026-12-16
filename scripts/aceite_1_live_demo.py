@@ -11404,9 +11404,10 @@ def _conta_contratos_abertos(conn):
 
 
 def _disponibilidade_borda_demo96(conn, symbols):
+    # Sem teto global de posicoes abertas (requisito da versao final):
+    # agentes abrem quantas operacoes simultaneas quiserem, maximo 1
+    # por par (ocupados abaixo) e protecoes configuradas intactas.
     abertos = _conta_contratos_abertos(conn)
-    if abertos >= 2:
-        return abertos, set(), 'exposicao_maxima_2'
     ocupados = {
         row[0].rsplit(':', 1)[-1]
         for row in conn.execute("SELECT scope FROM order_intents"
@@ -12313,7 +12314,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # que falharam (alerta de maioria falha).
             'agentes_erro',
             # v22x36zj (decisão registrada): quantidade de contratos abertos
-            # no gate exposicao_maxima_2 do perfil DEMO 96.
+            # no gate de disponibilidade do perfil DEMO 96.
             'contratos_abertos', 'motivo_vaga', 'reavaliando',
             # v22x37a (decisão registrada): origem do FALLBACK_FORCADO
             # (voto_borda / sem_par_aprovado_ultimo_candle).
@@ -17999,7 +18000,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         cycle_id='borda3b:%d' % entry_s,
                         calibrada=_mc3['calibrada'],
                         gate=_gate_3b, aplicar=_aplicar_contrato_3b,
-                        registrar_sombra=_reg_sombra_3b, max_pares=3,
+                        registrar_sombra=_reg_sombra_3b, max_pares=25,
                         em_fases=dict(utc=utc, sleep=sleep, entry_s=entry_s,
                                       fechar_pendentes=_fechar_pendentes_3b))
                     if _out_3b['execucao']['executadas']:
