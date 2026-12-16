@@ -42,7 +42,6 @@ engine/application/forex_observed_cycle.py
 engine/application/omni_app_bootstrap.py
 engine/application/session_binding.py
 engine/application/sources_runner.py
-engine/application/votacao_paralela_borda.py
 engine/application/windows_credential.py
 engine/backtest/capture_confidence.py
 engine/backtest/collector_sqlite_harness.py

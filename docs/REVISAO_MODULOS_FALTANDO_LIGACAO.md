@@ -35,7 +35,6 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/application/forex_observed_cycle.py | faltando ligacao | so outros sem-import importam: engine/jobs/forex_context_dem | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
 | engine/application/session_binding.py | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | MANTER PREPARADO | preparatorio de relay/composer; sem consumidor no runner atual |
 | engine/application/sources_runner.py | faltando ligacao | so testes importam | MANTER PREPARADO | preparatorio de relay/composer; sem consumidor no runner atual |
-| engine/application/votacao_paralela_borda.py | faltando ligacao | so testes importam | MANTER PREPARADO | votacao LLM multi-par em paralelo (item 1); fiacao no pipeline exige prep por par fora do loop sequencial e isolamento do estado compartilhado do cliente LLM |
 | engine/backtest/paper_rise_fall.py | faltando ligacao | so testes importam | FERRAMENTA de teste | backtest offline |
 | engine/backtest/runner.py | faltando ligacao | importado fora da lista por engine/backtest/__init__.py | FERRAMENTA de teste | backtest offline |
 | engine/bridge/agent_view.py | faltando ligacao | so outros sem-import importam: engine/bridge/panel_display_a | MANTER PREPARADO | frente nuvem/UI/Windows; ligar e decisao do dono e teste so no Windows pelo Driver |

@@ -106,7 +106,6 @@ flags_episodio ficou alcancavel junto, via carimbo_flags.
 - `engine/application/omni_app_bootstrap.py` — ferramenta
 - `engine/application/session_binding.py` — faltando ligacao; MANTER PREPARADO
 - `engine/application/sources_runner.py` — faltando ligacao; MANTER PREPARADO
-- `engine/application/votacao_paralela_borda.py` — faltando ligacao; MANTER PREPARADO
 - `engine/application/windows_credential.py` — ativo via script
 - `engine/backtest/capture_confidence.py` — ativo via script
 - `engine/backtest/collector_sqlite_harness.py` — ferramenta

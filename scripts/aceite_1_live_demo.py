@@ -11,6 +11,7 @@ settlement, memoria JSON conta=DEMO. Sem sinal em --max-minutes: recusas
 documentadas e saida 2.
 """
 from contextlib import closing, nullcontext
+import contextvars
 import argparse
 import asyncio
 import dataclasses
@@ -69,6 +70,7 @@ from engine.application.forex_demo_reservation import prepare_quote_multi, reser
 from engine.application.borda_fases import reservar_em_fases
 from engine.application.dispatch_multi_ciclo import executar_borda_async
 from engine.application.coleta_paralela_borda import coletar_top_n
+from engine.application.votacao_paralela_borda import votar_top_n
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.confidence_calibration import mapa_isotonic
 from engine.config import Settings
@@ -12178,6 +12180,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         _vigia.iniciar()
 
     _marca_ciclo = {}
+    # Item 1 (#500): marca do ciclo POR PAR na votacao paralela;
+    # None = dict compartilhado legado (consumo sequencial/tail).
+    _marca_ctx = contextvars.ContextVar('odt_marca_ciclo',
+                                        default=None)
     _rank_borda = {}   # simbolo -> posicao 1-based na ordem da borda
 
     def log_cycle(**fields):
@@ -12381,7 +12387,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 safe['restam_borda_s'] = round(entry_s - utc_borda(), 3)
             except (NameError, TypeError):
                 _FASES_LOG_FALHAS['n'] += 1
-        safe.update(_marca_ciclo)
+        try:
+            _marca_atual = _marca_ctx.get()
+        except NameError:
+            _marca_atual = None
+        safe.update(_marca_atual or _marca_ciclo)
         safe.update(_cycle_line_identity())
         # v22x36d (decisão registrada): epoch UTC do ciclo p/ o Diario ao vivo
         # do painel (hora real por decisao; o ts textual nao trafega).
@@ -15145,20 +15155,125 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
 
                 _aplicador_3b['fn'] = _tail_compra_borda
 
-                while True:
-                    # v22x37b (decisão registrada): o gatilho sequencial do fallback
-                    # saiu daqui: o pipeline roda sob asyncio.wait ate E-8;
-                    # esgotada a fila, o despacho do fallback e POS-LOOP,
-                    # imediato (mais margem de reserva+compra ate o entry).
-                    if _idx_borda >= len(_fila_borda):
-                        break
-                    symbol = _fila_borda[_idx_borda]
-                    _idx_borda += 1
-                    _fallback_este = (_fallback_pendente is not None
-                                      and symbol == _fallback_pendente)
-                    _fallback_pendente = None
+                # Item 1 fiacao da votacao paralela (#500): o corpo do
+                # loop da borda vira duas fases com estado PROPRIO por
+                # par. _prep_voto_par = gates baratos + prep + votacao
+                # LLM (sem comprar); _consome_par = selecao/quorum/
+                # gates/staging/tail, SEMPRE sequencial na ordem do
+                # ranking (protecoes intactas). Sem lote, as fases
+                # rodam em sequencia por par (legado). Com lote
+                # (multi-par + universo 25 + pares pre-coletados na
+                # #498), votar_top_n vota a onda em paralelo: teto de
+                # CONCORRENCIA, nao de posicoes; caps existentes
+                # (coletas/politica) e 1 posicao por par intactos.
+                # Estado compartilhado isolado/serializado: fases e
+                # marcas por par, deadline do cliente LLM por
+                # refcount (maximo da onda), reconnect/sonda/refresh
+                # oficial serializados por lock. Erro de um par do
+                # lote nao derruba os demais (isolamento do
+                # votar_top_n); cancelamento externo propaga (compra
+                # em voo nunca esta nesta fase).
+                _c = _decisao_ts = _demo96_sem_veto = None
+                _desempate_motivo = _override_log = None
+                _override_piso = _quorum_forcado_lado = None
+                _quote_s = direction = mem_used = ratio = None
+                selection = anchor_candle = anchor_utc = None
+                collected = contexts = cycle_id = _og = None
+                scope = now = candidate = None
+                _lock_reconnect_borda = asyncio.Lock()
+                _lock_sonda_borda = asyncio.Lock()
+                _lock_oficial_borda = asyncio.Lock()
+                _deadline_llm_lote = {'n': 0, 'valor': None}
+                _sleep_pacing = sleep
+
+                async def _sleep_zero(_s):
+                    return None
+
+                async def _reconecta_serializado():
+                    async with _lock_reconnect_borda:
+                        return await _reconecta_e_concilia()
+
+                async def _sonda_payout(_sym):
+                    async with _lock_sonda_borda:
+                        return await session.proposal(
+                            symbol=_sym, direction='CALL')
+
+                async def _refresca_oficial_serializado():
+                    async with _lock_oficial_borda:
+                        return await _refresca_calendario_oficial(
+                            official_cal, work_root)
+
+                def _llm_deadline_adquire(_valor):
+                    _deadline_llm_lote['n'] += 1
+                    _atual = _deadline_llm_lote['valor']
+                    _novo = (_valor if _atual is None
+                             else max(_atual, _valor))
+                    _deadline_llm_lote['valor'] = _novo
+                    if hasattr(llm, 'set_deadline'):
+                        llm.set_deadline(_novo)
+
+                def _llm_deadline_libera():
+                    if _deadline_llm_lote['n'] > 1:
+                        _deadline_llm_lote['n'] -= 1
+                        return
+                    _deadline_llm_lote['n'] = 0
+                    _deadline_llm_lote['valor'] = None
+                    if hasattr(llm, 'set_deadline'):
+                        llm.set_deadline(None)
+
+                def _llm_deadline_reset_lote():
+                    _deadline_llm_lote['n'] = 0
+                    _deadline_llm_lote['valor'] = None
+                    if hasattr(llm, 'set_deadline'):
+                        llm.set_deadline(None)
+
+                def _lote_votacao_borda():
+                    # Onda paralela a partir do par atual: pares
+                    # consecutivos do ranking ja pre-coletados (#498,
+                    # slots proprios), ate o cap de coletas restante.
+                    # Fora disso (fallback/smoke/tokei/sem pre-coleta/
+                    # cap de 1/prazo estourado) = [] e o par segue o
+                    # caminho sequencial legado, gates e logs iguais.
+                    if (not _multi_par_ativo or _fallback_este
+                            or _fallback_pendente is not None
+                            or not getattr(args, 'universo_forex_25',
+                                           False)
+                            or getattr(args, 'v20_smoke', False)
+                            or getattr(args, 'aceite2_tokei_live',
+                                       False)
+                            or stop_flag['stop'] or traded
+                            or len(set(_fila_borda)) != len(_fila_borda)
+                            or (_coletas_borda >= 1
+                                and utc_borda() > entry_s - 5)):
+                        return []
+                    _restam = _cap_coletas_borda - _coletas_borda
+                    if _restam < 2:
+                        return []
+                    _onda = []
+                    for _s in _fila_borda[_idx_borda - 1:]:
+                        if len(_onda) >= _restam:
+                            break
+                        if _s not in _role_inputs_borda:
+                            break
+                        _onda.append(_s)
+                    return _onda if len(_onda) >= 2 else []
+
+                async def _prep_voto_par(symbol, _fallback_este,
+                                         _lote=False,
+                                         _timing_prev=(None, None, None)):
+                    nonlocal _coletas_borda, _sondas_borda
+                    nonlocal _divergencia_reconnect, _idx_borda
+                    nonlocal outcome, feed_down
+                    # Snapshot do legado: fases/marca do par anterior
+                    # valem ate o clear na ancora (logs de gate).
+                    _fases_par = dict(_fases)
+                    _marca_par = dict(_marca_ciclo)
+                    _marca_ctx.set(_marca_par)
+                    # Timing do par anterior (so relatorio smoke le
+                    # antes da ancora deste par; legado verbatim).
+                    anchor_mono, coleta_t0, coleta_fim = _timing_prev
                     if stop_flag['stop'] or traded:
-                        break
+                        return ('break', None)
                     # v22x38 hotfix 5 (Driver 16:31, provado no incidente
                     # das 18:00 BRT): a Deriv bloqueia forex <5h das
                     # 21:00:00 as 23:59:59 UTC todo dia - o BUY cairia em
@@ -15178,13 +15293,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   borda_epoch=int(entry_s))
                         _entries_puladas.add(entry_s)
                         _idx_borda = len(_fila_borda)
-                        continue
+                        return ('continue', None)
                     if (_demo96_paralelo
                             and symbol in _pares_ocupados):
                         log_cycle(symbol=symbol, approved=False,
                                   gate_reason='par_ocupado_contrato_aberto',
                                   ocupados=sorted(_pares_ocupados))
-                        continue
+                        return ('continue', None)
                     # v22x36h (decisão registrada item 4): com o
                     # universo de 25 os LLMs rodam no maximo nos 2
                     # primeiros do ranking da borda - o ranking
@@ -15192,11 +15307,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # chegam a coleta nesta borda.
                     # 3B item 1: modo multi coleta ate 4 (3 aprovados +
                     # 1 sombra do dry); OFF = cap 2 legado verbatim.
-                    if (not _fallback_este
+                    if (not _lote and not _fallback_este
                             and getattr(args, 'universo_forex_25', False)
                             and _coletas_borda >= _cap_coletas_borda):
                         _idx_borda = len(_fila_borda)
-                        continue
+                        return ('continue', None)
                     # v22x36h (decisão registrada): guard de prazo
                     # ANTES de cada par - sem tempo restante (marco
                     # E-5s) o proximo par NAO comeca e a borda segue
@@ -15204,7 +15319,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # tentou o proximo par ja atrasado). So dispara
                     # depois de ao menos 1 coleta: o 1o par passa pelos
                     # gates normais (diagnostico de recusa preservado).
-                    if (_coletas_borda >= 1
+                    if (not _lote and _coletas_borda >= 1
                             and utc_borda() > entry_s - 5):
                         refusals.record(
                             reason='collection_deadline_missed')
@@ -15213,7 +15328,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   cycle_id=None)
                         _entries_puladas.add(entry_s)
                         _idx_borda = len(_fila_borda)
-                        continue
+                        return ('continue', None)
                     # v22x38b (o dono/assistente): o gate olha a hora de
                     # INICIO do contrato (entry_s da borda), NAO a hora da
                     # sonda/coleta - sonda dentro da janela NAO veta borda
@@ -15229,7 +15344,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   cycle_id=None, janela_de='21:00:00',
                                   janela_ate='23:59:59',
                                   janela_campo='duration')
-                        continue
+                        return ('continue', None)
                     # v22x38b (19:08): idem - janela cacheada avaliada no
                     # entry_s do contrato, nao no instante da sonda.
                     if _janela_contrato_ativa(
@@ -15245,7 +15360,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   cycle_id=None, janela_de=_jd,
                                   janela_ate=_ja, janela_cacheada=True,
                                   janela_campo=_jc)
-                        continue
+                        return ('continue', None)
                     if not broker_status(symbol):
                         refusals.record(reason='feed_unavailable')
                         # v22x37e (decisão registrada): so log - idades por
@@ -15278,7 +15393,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   symbol=symbol, feed_snap=_snap_diag,
                                   s_desde_queda_feed=_s_queda)
                         feed_down += 1
-                        continue
+                        return ('continue', None)
                     now = now_ms()
                     role_inputs = None
                     # v22x37a (decisão registrada item 1): par ja coletado na
@@ -15319,7 +15434,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 symbol=symbol, approved=False,
                                 gate_reason='context_inputs_failed',
                                 cycle_id=None, **_diag_exc(_ri_coleta))
-                            continue
+                            return ('continue', None)
                         if _st_coleta == 'ok':
                             role_inputs = _ri_coleta
                         # 'timeout': role_inputs segue None = contexto
@@ -15403,7 +15518,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             log_cycle(symbol=symbol, approved=False,
                                       gate_reason='context_inputs_failed',
                                       cycle_id=None, **_diag_exc(_ctx_exc))
-                            continue
+                            return ('continue', None)
                     if role_inputs is None:
                         # v22x36zz: coleta abandonada no teto composto =
                         # contexto NEUTRO e o par SEGUE (decisão registrada).
@@ -15413,7 +15528,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             log_cycle(symbol=symbol, approved=False,
                                       gate_reason='context_inputs_failed',
                                       cycle_id=None)
-                            continue
+                            return ('continue', None)
                         role_inputs = {}
                     if args.aceite2_tokei_live:
                         # Modo exclusivo Tokei: pares livres sao pulados ANTES
@@ -15427,7 +15542,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         if not guard.get('block_new_entries'):
                             log_cycle(symbol=symbol, approved=False,
                                       gate_reason='tokei_live_skipped_clear')
-                            continue
+                            return ('continue', None)
                     _pw, _wv = _policy_weights_selecao(
                         work_root, extra_symbols=extra_syms, symbol=symbol)
                     scope = _scope(symbol, now, 0, 0, memory_version=e4_mem_ver,
@@ -15520,9 +15635,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             and callable(_socket_aberto_fn)
                             and not _socket_aberto_fn()):
                         _gate, _parou = await _await_com_stop(
-                            _reconecta_e_concilia(), stop_flag)
+                            _reconecta_serializado(), stop_flag)
                         if _parou:
-                            break
+                            return ('break', None)
                         if _gate == 'ok':
                             log_cycle(
                                 symbol=symbol, approved=False,
@@ -15531,7 +15646,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         else:
                             outcome = 'manual_review_reconnect_diverged'
                             _divergencia_reconnect = True
-                            break
+                            return ('break', None)
                     _sondar = _sondas_borda < 5
                     _sonda_task = None
                     _sonda_t0 = None
@@ -15552,8 +15667,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _sondas_borda += 1
                         _sonda_t0 = monotonic()
                         _sonda_task = asyncio.ensure_future(
-                            session.proposal(symbol=symbol,
-                                             direction='CALL'))
+                            _sonda_payout(symbol))
                     if (_sonda_task is None
                             and not _fallback_este):
                         try:
@@ -15561,7 +15675,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 raise _SondaLimiteBorda()
                             _sondas_borda += 1
                             probe = await asyncio.wait_for(
-                                session.proposal(symbol=symbol, direction='CALL'),
+                                _sonda_payout(symbol),
                                 QUOTE_TIMEOUT_S)
                             feeds[symbol]._odt_gross_payout = float(
                                 Decimal(str(probe['payout'])) /
@@ -15622,9 +15736,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 # c/ backoff sob cooperacao do stop_flag -
                                 # ENCERRAR durante a cadeia cancela e sai.
                                 _gate, _parou = await _await_com_stop(
-                                    _reconecta_e_concilia(), stop_flag)
+                                    _reconecta_serializado(), stop_flag)
                                 if _parou:
-                                    break
+                                    return ('break', None)
                                 if _gate == 'ok':
                                     # v22x36g: o continue pos-reconcilia 'ok'
                                     # era MUDO (giro de ~2s sem rastro).
@@ -15650,10 +15764,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         # do ws ANTES do abort/Stop.
                                         probe_ws_estado=getattr(
                                             probe_exc, 'ws_estado', None))
-                                    continue
+                                    return ('continue', None)
                                 outcome = 'manual_review_reconnect_diverged'
                                 _divergencia_reconnect = True
-                                break
+                                return ('break', None)
                             try:
                                 feeds[symbol]._odt_gross_payout = None
                             except Exception:
@@ -15795,9 +15909,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 # c/ backoff sob cooperacao do stop_flag -
                                 # ENCERRAR durante a cadeia cancela e sai.
                                 _gate, _parou = await _await_com_stop(
-                                    _reconecta_e_concilia(), stop_flag)
+                                    _reconecta_serializado(), stop_flag)
                                 if _parou:
-                                    break
+                                    return ('break', None)
                                 if _gate == 'ok':
                                     # v22x36g: o continue pos-reconcilia 'ok'
                                     # era MUDO (giro de ~2s sem rastro).
@@ -15823,10 +15937,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         # do ws ANTES do abort/Stop.
                                         probe_ws_estado=getattr(
                                             probe_exc, 'ws_estado', None))
-                                    continue
+                                    return ('continue', None)
                                 outcome = 'manual_review_reconnect_diverged'
                                 _divergencia_reconnect = True
-                                break
+                                return ('break', None)
                             try:
                                 feeds[symbol]._odt_gross_payout = None
                             except Exception:
@@ -15850,7 +15964,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _og = _gate_oficial_do_ciclo(official_cal, symbol, utc)
                     if official_cal is not None:
                         await _prep_cache_com_preco_teto(
-                            _refresca_calendario_oficial(official_cal, work_root),
+                            _refresca_oficial_serializado(),
                             teto_s=_PREP_CACHE_TETO_S,
                             restante_s=entry_s - 5 - utc_borda(),
                             etapa='calendario_oficial', symbol=symbol,
@@ -15972,7 +16086,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             break
                         await sleep(0.5)
                     if anchor_candle is None and stop_flag['stop']:
-                        break
+                        return ('break', None)
                     if anchor_candle is None:
                         # Candle fix 1.1.0 (DEMO): a confirmacao do close
                         # atrasou alem do _limite_close — fecha a vela do
@@ -16043,7 +16157,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _rep['feed_eventos'] = feed_eventos
                             _rep['timing_etapas_s'] = _timing_etapas(
                                 ciclo_t0, anchor_mono, coleta_t0, coleta_fim,
-                                decisao_t0, decisao_fim, _fases)
+                                decisao_t0, decisao_fim, _fases_par)
                             print(json.dumps(_rep, ensure_ascii=False,
                                              indent=1, sort_keys=True))
                             _feed_pub(phase='cycle_done', entry_s=entry_s,
@@ -16053,15 +16167,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # ciclo fecha SEM ordem e o laco segue (pacing/continue
                             # normais) para o ciclo seguinte pos-reconexao.
                             if _v20_smoke_pronto():
-                                return _v20_smoke_done()
+                                return ('return', _v20_smoke_done())
                         # Pacing: sem a fatia de sono o laco externo
                         # giraria quente (wait_s ja negativo) ate a
                         # proxima janela, inundando o log de recusas.
-                        await sleep(min(max(
+                        await (_sleep_pacing if not _lote else _sleep_zero)(min(max(
                             0.001,
                             entry_s + DURATION_S - _janela_entrada
                             - utc()), 10.0))
-                        continue
+                        return ('continue', None)
                     # v22x37i (decisão registrada): no ciclo FALLBACK_FORCADO
                     # a coleta e REUSADA (votos da borda, recebidos ~60 s
                     # antes). A ancora NAO pode ser reiniciada: com ancora
@@ -16096,24 +16210,24 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # sintese, favor/contra (orchestrator), decisao e
                     # dispatch (abaixo). ADITIVO no relatorio do smoke.
                     _coletas_borda += 1
-                    _fases.clear()
+                    _fases_par.clear()
                     # decisão registrada: recibo UTC de chegada do candle e
                     # tempo de cada etapa de preparo (separa feed de
                     # preparo). So log, nao altera decisao.
-                    _marca_ciclo.clear()
-                    _marca_ciclo['candle_ancora_utc'] = round(utc(), 3)
+                    _marca_par.clear()
+                    _marca_par['candle_ancora_utc'] = round(utc(), 3)
                     _rx_feed = getattr(feeds[symbol], 'last_candles_rx', None)
                     if (type(_rx_feed) in (int, float)
                             and not isinstance(_rx_feed, bool)
                             and math.isfinite(_rx_feed)):
-                        _marca_ciclo['candle_rx_utc'] = round(_rx_feed, 3)
-                    _fases.update(_prep_marks)
-                    _fases['espera_close_loop_s'] = round(
+                        _marca_par['candle_rx_utc'] = round(_rx_feed, 3)
+                    _fases_par.update(_prep_marks)
+                    _fases_par['espera_close_loop_s'] = round(
                         monotonic() - _loop_close_t0, 3)
                     if _sonda_dur_s is not None:
                         # v22x37a: sonda medida no breakdown por etapa
                         # (aditivo dentro de timing_etapas_s).
-                        _fases['sonda_s'] = _sonda_dur_s
+                        _fases_par['sonda_s'] = _sonda_dur_s
                     _ss = getattr(llm, 'seletor_sombra', None)
                     if _ss is not None:
                         _ss.tick(cycle_id, symbol)  # sombra: nunca espera; par atual p/ concordancia
@@ -16125,7 +16239,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     if getattr(args, 'universo_forex_25', False) and \
                             hasattr(llm, 'set_deadline') and \
                             type(anchor_candle) in (int, float):
-                        llm.set_deadline(monotonic() + _prazo_llm_s(
+                        _llm_deadline_adquire(monotonic() + _prazo_llm_s(
                             anchor_candle, entry_s, utc()))
                     try:
                         # v22x36zk (decisão registrada): coleta
@@ -16186,7 +16300,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 feeds=feeds),
                             tokei_factor=_tokei_fator_leitura(work_root, extra_syms),
                             extra_symbols=extra_syms,
-                            phase_timing=_fases,
+                            phase_timing=_fases_par,
                             # v22u (assistente item 1): timeout POR
                             # AGENTE — estouro vira abstencao
                             # (collect_timeout, conta presenca, motivo
@@ -16216,10 +16330,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                if getattr(args, 'universo_forex_25',
                                           False) else {})),
                             stop_flag)
-                        if hasattr(llm, 'set_deadline'):
-                            llm.set_deadline(None)
+                        _llm_deadline_libera()
                         if _parou:
-                            break
+                            return ('break', None)
                         coleta_fim = monotonic()
                         # v22x36zi (decisão registrada): agente que deu
                         # excecao conta como abstencao (registro no
@@ -16269,7 +16382,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   candle_anchor_offset_ms=candle_anchor_offset_ms,
                                   timing_etapas_s=_timing_etapas(
                                       ciclo_t0, anchor_mono, coleta_t0,
-                                      coleta_fim, None, None, _fases),
+                                      coleta_fim, None, None, _fases_par),
                                   coleta_span_s=(round(coleta_fim - coleta_t0, 3)
                                                  if type(coleta_t0) in (int, float)
                                                  and type(coleta_fim) in (int, float)
@@ -16319,7 +16432,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _rep['feed_eventos'] = feed_eventos
                                 _rep['timing_etapas_s'] = _timing_etapas(
                                     ciclo_t0, anchor_mono, coleta_t0, coleta_fim,
-                                    decisao_t0, decisao_fim, _fases)
+                                    decisao_t0, decisao_fim, _fases_par)
                                 print(json.dumps(_rep, ensure_ascii=False,
                                                  indent=1, sort_keys=True))
                                 _feed_pub(phase='cycle_done', entry_s=entry_s,
@@ -16329,12 +16442,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 # ciclo fecha SEM ordem e o laco segue (pacing/continue
                                 # normais) para o ciclo seguinte pos-reconexao.
                                 if _v20_smoke_pronto():
-                                    return _v20_smoke_done()
-                            await sleep(min(max(
+                                    return ('return', _v20_smoke_done())
+                            await (_sleep_pacing if not _lote else _sleep_zero)(min(max(
                                 0.001,
                                 entry_s + DURATION_S - _janela_entrada
                                 - utc()), 10.0))
-                            continue
+                            return ('continue', None)
                     except Exception as exc:
                         refusals.record(reason='vote_collection_failed')
                         # v20 (decisão registrada): nunca cego — tipo, agente e
@@ -16355,7 +16468,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 timing_etapas_s=_timing_etapas(
                                     ciclo_t0, anchor_mono, coleta_t0,
                                     coleta_fim, decisao_t0, decisao_fim,
-                                    _fases),
+                                    _fases_par),
                                 routes=_smoke_routes(getattr(llm, 'calls_log', []))),
                                 ensure_ascii=False, indent=1, sort_keys=True))
                             _feed_pub(phase='cycle_done', entry_s=entry_s,
@@ -16365,7 +16478,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # ciclo fecha SEM ordem e o laco segue (pacing/continue
                             # normais) para o ciclo seguinte pos-reconexao.
                             if _v20_smoke_pronto():
-                                return _v20_smoke_done()
+                                return ('return', _v20_smoke_done())
                             # v22m2e (Driver 20:44): ciclo concluido SEM sair
                             # (bordas pendentes) NAO recoleta na MESMA borda —
                             # estaciona ate a proxima janela (entry_s distinto)
@@ -16375,7 +16488,59 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _entries_puladas.add(entry_s)
                             _feed_pub(phase='waiting_next_edge', entry_s=entry_s,
                                       next_entry_s=entry_s + DURATION_S)
-                        continue
+                        return ('continue', None)
+                    return ('ok', dict(
+                        symbol=symbol, _fallback_este=_fallback_este,
+                        _pw=_pw, _wv=_wv, agents=agents,
+                        anchor_candle=anchor_candle,
+                        anchor_mono=anchor_mono, anchor_utc=anchor_utc,
+                        candle_anchor_offset_ms=candle_anchor_offset_ms,
+                        coleta_fim=coleta_fim, coleta_t0=coleta_t0,
+                        collected=collected, contexts=contexts,
+                        cycle_id=cycle_id, mem_ctx=mem_ctx,
+                        role_inputs=role_inputs, scope=scope,
+                        smoke_timing=smoke_timing, _og=_og, now=now,
+                        candidate=candidate, _fases_par=_fases_par,
+                        _marca_par=_marca_par))
+
+                async def _consome_par(_estado):
+                    nonlocal symbol, role_inputs, _fallback_este
+                    nonlocal anchor_candle, anchor_mono, anchor_utc
+                    nonlocal collected, contexts, cycle_id, _og, scope
+                    nonlocal now, candidate, coleta_t0, coleta_fim
+                    nonlocal decisao_t0, decisao_fim, outcome
+                    nonlocal _divergencia_reconnect, _c, _conta_nq
+                    nonlocal _decisao_ts, _demo96_sem_veto
+                    nonlocal _desempate_motivo, _override_log
+                    nonlocal _override_piso, _quorum_forcado_lado
+                    nonlocal _quote_s, direction, mem_used, ratio
+                    nonlocal selection
+                    symbol = _estado['symbol']
+                    _fallback_este = _estado['_fallback_este']
+                    _pw = _estado['_pw']
+                    _wv = _estado['_wv']
+                    agents = _estado['agents']
+                    anchor_candle = _estado['anchor_candle']
+                    anchor_mono = _estado['anchor_mono']
+                    anchor_utc = _estado['anchor_utc']
+                    candle_anchor_offset_ms = _estado[
+                        'candle_anchor_offset_ms']
+                    coleta_fim = _estado['coleta_fim']
+                    coleta_t0 = _estado['coleta_t0']
+                    collected = _estado['collected']
+                    contexts = _estado['contexts']
+                    cycle_id = _estado['cycle_id']
+                    mem_ctx = _estado['mem_ctx']
+                    role_inputs = _estado['role_inputs']
+                    scope = _estado['scope']
+                    smoke_timing = _estado['smoke_timing']
+                    _og = _estado['_og']
+                    now = _estado['now']
+                    candidate = _estado['candidate']
+                    _fases.clear()
+                    _fases.update(_estado['_fases_par'])
+                    _marca_ciclo.clear()
+                    _marca_ciclo.update(_estado['_marca_par'])
                     # v20 (decisão registrada): R_100 sintetico NAO tem pacote
                     # de noticias — abstencao EXPLICITA do analyst_news
                     # ('no_news_for_synthetic'), nunca confundida com stale.
@@ -16448,7 +16613,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # ciclo fecha SEM ordem e o laco segue (pacing/continue
                             # normais) para o ciclo seguinte pos-reconexao.
                             if _v20_smoke_pronto():
-                                return _v20_smoke_done()
+                                return ('return', _v20_smoke_done())
                             # v22m2e (Driver 20:44): ciclo concluido SEM sair
                             # (bordas pendentes) NAO recoleta na MESMA borda —
                             # estaciona ate a proxima janela (entry_s distinto)
@@ -16458,7 +16623,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _entries_puladas.add(entry_s)
                             _feed_pub(phase='waiting_next_edge', entry_s=entry_s,
                                       next_entry_s=entry_s + DURATION_S)
-                        continue
+                        return ('continue', None)
                     # v21 (registro:35): GATE pos-coleta — se o
                     # candle do ciclo VIROU durante a coleta, os votos
                     # deste ciclo EXPIRAM: sem selecao nem reserva.
@@ -16505,7 +16670,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # ciclo fecha SEM ordem e o laco segue (pacing/continue
                             # normais) para o ciclo seguinte pos-reconexao.
                             if _v20_smoke_pronto():
-                                return _v20_smoke_done()
+                                return ('return', _v20_smoke_done())
                             # v22m2e (Driver 20:44): ciclo concluido SEM sair
                             # (bordas pendentes) NAO recoleta na MESMA borda —
                             # estaciona ate a proxima janela (entry_s distinto)
@@ -16515,7 +16680,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _entries_puladas.add(entry_s)
                             _feed_pub(phase='waiting_next_edge', entry_s=entry_s,
                                       next_entry_s=entry_s + DURATION_S)
-                        continue
+                        return ('continue', None)
                     from engine.agents.directional_selection import select
                     decisao_t0 = monotonic()
                     try:
@@ -16557,7 +16722,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                  and type(coleta_fim) in (int, float)
                                                  else None))
                         _entries_puladas.add(entry_s)
-                        continue
+                        return ('continue', None)
                     _quorum_forcado_lado = None
                     _desempate_motivo = None
                     # Itens 1/21: toggles DEMO 96 do Ajustes (relidos
@@ -16628,7 +16793,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                               collected, selection,
                                               memory_used=mem_used))
                                 _entries_puladas.add(entry_s)
-                                continue
+                                return ('continue', None)
                             _persist_panel_cycle(
                                 conn, symbol=symbol, epoch=anchor_candle,
                                 collected=collected, selection=selection)
@@ -16686,7 +16851,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         anchor_mono=anchor_mono,
                                         anchor_utc=anchor_utc)
                             _entries_puladas.add(entry_s)
-                            continue
+                            return ('continue', None)
                         if getattr(args, 'v20_smoke', False):
                             # 0 sinais: o relatorio traz o motivo da
                             # abstencao POR AGENTE (qual limiar falhou).
@@ -16713,7 +16878,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # ciclo fecha SEM ordem e o laco segue (pacing/continue
                             # normais) para o ciclo seguinte pos-reconexao.
                             if _v20_smoke_pronto():
-                                return _v20_smoke_done()
+                                return ('return', _v20_smoke_done())
                             # v22m2e (Driver 20:44): ciclo concluido SEM sair
                             # (bordas pendentes) NAO recoleta na MESMA borda —
                             # estaciona ate a proxima janela (entry_s distinto)
@@ -16752,7 +16917,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                           gate_reason=(
                                               'no_quorum_toggle_ajustes'))
                                 _entries_puladas.add(entry_s)
-                                continue
+                                return ('continue', None)
                             # decisão registrada: entrada SEMPRE - maioria,
                             # soma de confianca no empate, TimeMachine
                             # no empate total.
@@ -16781,7 +16946,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             log_cycle(symbol=symbol, approved=False,
                                       gate_reason='forcado_sem_lado')
                             _entries_puladas.add(entry_s)
-                            continue
+                            return ('continue', None)
                         # lado majoritario definido: cai no fluxo de
                         # ordem abaixo com a marca de quorum forcado.
                     # v22x37h (decisão registrada): DEMO = alerta + quorum
@@ -16792,7 +16957,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         log_cycle(symbol=symbol, approved=False,
                                   gate_reason='maioria_abstida')
                         _entries_puladas.add(entry_s)
-                        continue
+                        return ('continue', None)
                     decisao_fim = monotonic()
                     _decisao_ts = utc_borda()
                     direction = (selection.result
@@ -16824,7 +16989,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   approved=False,
                                   gate_reason='vol_extrema_sombra')
                         _entries_puladas.add(entry_s)
-                        continue
+                        return ('continue', None)
                     if (getattr(args, 'export_votes_jsonl', False)
                             and direction in ('CALL', 'PUT')):
                         # update1 (passo 3, Quadro 30/11): export com o
@@ -16877,7 +17042,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                           collected, selection,
                                           memory_used=mem_used))
                             _entries_puladas.add(entry_s)
-                            continue
+                            return ('continue', None)
                         _persist_panel_cycle(
                             conn, symbol=symbol, epoch=anchor_candle,
                             collected=collected, selection=selection)
@@ -16900,7 +17065,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                       collected, selection,
                                       memory_used=mem_used))
                         _entries_puladas.add(entry_s)
-                        continue
+                        return ('continue', None)
                     if getattr(args, 'v20_smoke', False):
                         # v20 (decisão registrada): smoke de 1 ciclo REAL — votos
                         # + gate Tokei + Atlas registrados no BANCO pelo
@@ -16932,7 +17097,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # ciclo fecha SEM ordem e o laco segue (pacing/continue
                         # normais) para o ciclo seguinte pos-reconexao.
                         if _v20_smoke_pronto():
-                            return _v20_smoke_done()
+                            return ('return', _v20_smoke_done())
                         # v22m2e (Driver 20:44): ciclo concluido SEM sair
                         # (bordas pendentes) NAO recoleta na MESMA borda —
                         # estaciona ate a proxima janela (entry_s distinto)
@@ -16942,7 +17107,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _entries_puladas.add(entry_s)
                         _feed_pub(phase='waiting_next_edge', entry_s=entry_s,
                                   next_entry_s=entry_s + DURATION_S)
-                        continue
+                        return ('continue', None)
                     if _e4_reopen_blocks_buy(args):
                         # v19 (registro:50): reabertura = REANALISE
                         # SOMENTE; BUY novo NUNCA e despachado na
@@ -16951,7 +17116,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   approved=False, gate_reason='e4_reopen_no_buy',
                                   **_decision_details(collected, selection,
                                                       memory_used=mem_used))
-                        continue
+                        return ('continue', None)
                     if (not _fallback_este) and _ja_decidiu_borda(
                             conn, symbol=symbol,
                             epoch_ini=entry_s - 3, epoch_fim=entry_s + 1):
@@ -16967,7 +17132,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   **_decision_details(collected, selection,
                                                       memory_used=mem_used))
                         _entries_puladas.add(entry_s)
-                        continue
+                        return ('continue', None)
                     _quote_t0 = monotonic()
                     try:
                         quote = await asyncio.wait_for(
@@ -16983,10 +17148,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                DemoReadOnlyError)):
                             _gate = await _reconecta_e_concilia()
                             if _gate == 'ok':
-                                continue
+                                return ('continue', None)
                             outcome = 'manual_review_reconnect_diverged'
                             _divergencia_reconnect = True
-                            break
+                            return ('break', None)
                         refusals.record(reason='quote_failed')
                         # v22x4 hotfix 9b (decisão registrada): diag da
                         # excecao do quote na linha do gate.
@@ -16994,7 +17159,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   approved=False, gate_reason='quote_failed',
                                   **_diag_exc(quote_exc))
                         _entries_puladas.add(entry_s)
-                        continue
+                        return ('continue', None)
                     try:
                         ratio = Decimal(str(quote['payout'])) / Decimal(str(quote['ask_price']))
                     except Exception:
@@ -17004,7 +17169,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   approved=False, gate_reason='quote_invalid',
                                   quote_s=_quote_s)
                         _entries_puladas.add(entry_s)
-                        continue
+                        return ('continue', None)
                     _abaixo_piso = ratio < MIN_PAYOUT_TOTAL
                     _override_piso = False
                     # v22x4 (Driver gate 01:33): conta confirmada em
@@ -17157,7 +17322,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # v22x3 (DRY 00:45): recusa e DECISAO da borda
                         # - sem recoleta do mesmo par/cycle_id.
                         _entries_puladas.add(entry_s)
-                        continue
+                        return ('continue', None)
                     if _override_piso:
                         # v22x3 (decisão registrada): entrada marcada; a
                         # reserva usa piso 1.0 (sem piso) SO neste
@@ -17187,7 +17352,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # da borda: nao disputa vaga por confianca inventada,
                         # nem gera ordem extra se o pipeline votado operar.
                         if _demo96_paralelo and _desempate_motivo == 'sem_voto':
-                            continue
+                            return ('continue', None)
                         # 3B etapa 3b-runner (Quadro 18:38): multi NAO compra inline -
                         # grava o pacote do tail por contrato e segue a fila; a
                         # orquestracao pos-pipeline executa ate 3 compras + sombras.
@@ -17196,10 +17361,87 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _ap3['pk_3b'] = dict(_pk_atual_3b(), multi_3b=True)
                         if symbol not in _staged_3b:
                             _staged_3b.append(symbol)
-                        continue
+                        return ('continue', None)
                     _r_tail_3b = await _tail_compra_borda()
                     if _r_tail_3b == 'retry_borda':
+                        return ('continue', None)
+                    return ('break', None)
+
+                _votos_lote_borda = {}
+                while True:
+                    # v22x37b (decisão registrada): o gatilho sequencial do fallback
+                    # saiu daqui: o pipeline roda sob asyncio.wait ate E-8;
+                    # esgotada a fila, o despacho do fallback e POS-LOOP,
+                    # imediato (mais margem de reserva+compra ate o entry).
+                    if _idx_borda >= len(_fila_borda):
+                        break
+                    symbol = _fila_borda[_idx_borda]
+                    _idx_borda += 1
+                    _fallback_este = (_fallback_pendente is not None
+                                      and symbol == _fallback_pendente)
+                    _fallback_pendente = None
+                    if symbol in _votos_lote_borda:
+                        _acao_par, _estado_par = (
+                            _votos_lote_borda.pop(symbol))
+                    else:
+                        _onda_borda = _lote_votacao_borda()
+                        if _onda_borda:
+                            # Item 1 (#500): votacao LLM da onda em
+                            # paralelo; consumo abaixo segue na ordem
+                            # do ranking, um par por vez.
+                            try:
+                                _res_lote = await votar_top_n(
+                                    _onda_borda,
+                                    lambda _s: _prep_voto_par(
+                                        _s, False, _lote=True,
+                                        _timing_prev=(
+                                            anchor_mono, coleta_t0,
+                                            coleta_fim)))
+                            finally:
+                                _llm_deadline_reset_lote()
+                            for _s_lote, (_st_lote, _val_lote) in (
+                                    _res_lote.items()):
+                                if _st_lote == 'ok':
+                                    _votos_lote_borda[_s_lote] = (
+                                        _val_lote)
+                                else:
+                                    # Erro/timeout isolado por par:
+                                    # mesmo diagnostico da coleta
+                                    # sequencial, demais pares seguem.
+                                    refusals.record(
+                                        reason='vote_collection_failed')
+                                    log_cycle(
+                                        symbol=_s_lote, approved=False,
+                                        gate_reason=(
+                                            'vote_collection_failed'),
+                                        error=_vote_collection_diag(
+                                            _val_lote
+                                            if _st_lote == 'erro'
+                                            else TimeoutError()))
+                                    _votos_lote_borda[_s_lote] = (
+                                        'continue', None)
+                            _acao_par, _estado_par = (
+                                _votos_lote_borda.pop(symbol))
+                        else:
+                            _acao_par, _estado_par = (
+                                await _prep_voto_par(
+                                    symbol, _fallback_este,
+                                    _timing_prev=(
+                                        anchor_mono, coleta_t0,
+                                        coleta_fim)))
+                    if _acao_par == 'continue':
                         continue
+                    if _acao_par == 'break':
+                        break
+                    if _acao_par == 'return':
+                        return _estado_par
+                    _marca_ctx.set(None)
+                    _acao_par, _ret_par = await _consome_par(
+                        _estado_par)
+                    if _acao_par == 'continue':
+                        continue
+                    if _acao_par == 'return':
+                        return _ret_par
                     break
             # ---- fim de _pipeline_pares; o ciclo de bordas segue ----
             while not stop_flag['stop'] and not _divergencia_reconnect:
