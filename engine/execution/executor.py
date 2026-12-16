@@ -617,8 +617,10 @@ class Executor:
                         ic.execute(
                             "UPDATE order_intents SET state = 'resolved_no_buy'"
                             " WHERE idempotency_key = ? AND state = 'intent'", (key,))
-                except Exception:
-                    pass  # intencao segue ativa (bloqueia): fail-closed
+                except Exception as resolve_exc:
+                    # intencao segue ativa (bloqueia): fail-closed, com rastro
+                    self._log("error", {"step": "pre_buy_guard_resolve",
+                                        "message": str(resolve_exc)})
                 raise
         try:
             buy_response = await self.client.call({"buy": proposal_id, "price": ask_price})
