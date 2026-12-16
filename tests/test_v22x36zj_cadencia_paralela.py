@@ -115,11 +115,10 @@ async def test_dois_edges_duas_compras_sem_esperar_liquidacao(
 
 
 @pytest.mark.asyncio
-async def test_teto_dois_contratos_pula_borda_com_motivo(
+async def test_sem_teto_global_terceira_borda_compra_com_dois_abertos(
         tmp_path, monkeypatch, capsys):
-    # (ii) com 2 contratos ABERTOS (liquidam so em E+1900) a 3a borda
-    # (E+1800) NAO compra: gate_reason proprio no cycle-log, com a
-    # quantidade de contratos abertos. Os 2 liquidam na saida.
+    # (ii) sem teto global: com 2 contratos ABERTOS a 3a borda compra
+    # tambem (maximo 1 por par segue). Todos liquidam na saida.
     tarde = {804: dict(sell_time=E + 1900),
              805: dict(sell_time=E + 1900)}
     code, buy_at, out = await fx._run_opcao_b(
@@ -130,13 +129,12 @@ async def test_teto_dois_contratos_pula_borda_com_motivo(
         extra_argv=('--perfil-demo-96', '--max-minutes', '32'))
     clog = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
     # diagnostico permanente (#165, #211): na falha mostra o resumo do cycle-log.
-    if len(buy_at) != 2:
+    if len(buy_at) != 3:
         pytest.fail('buy_at=%r motivos: %s\n%s' % (
             buy_at, _motivos_cycle_log(clog), _resumo_cycle_log(clog)))
     assert E <= buy_at[0] < E + 2
     assert E2 <= buy_at[1] < E2 + 2
-    assert 'exposicao_maxima_2' in clog
-    assert '"contratos_abertos": 2' in clog
+    assert 'exposicao_maxima_2' not in clog
     intents = _intents(tmp_path / 'a.sqlite')
     assert intents.get(804) == 'settled' and intents.get(805) == 'settled', intents
 
