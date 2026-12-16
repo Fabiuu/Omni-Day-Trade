@@ -474,7 +474,7 @@ _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
                                 'limite_perda_sessao_usd_pendente',
                                 'real_ativo', 'rede', 'rede_desde', 'halt_details',
                                 'cerebro_versao', 'cerebro_prova',
-                                'cerebro_troca', 'licoes')
+                                'cerebro_troca', 'licoes', 'warming_up')
 
 
 def _exposicao_moeda(db_path):

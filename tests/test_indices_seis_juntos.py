@@ -94,8 +94,10 @@ def test_sem_coleta_automatizada_cboe():
             assert 'cboe' not in url.lower()
     assert 'id=VIXCLS&cosd={cosd}' in sf.FONTES_DIARIAS['VIX'][0][0][0]
     assert 'id=SP500&cosd={cosd}' in sf.FONTES_DIARIAS['SP500'][0][0][0]
-    # DAX: nenhuma serie diaria inventada no FRED
-    assert 'DAX' not in sf.FONTES_DIARIAS
+    # DAX: nenhuma serie diaria inventada no FRED; fallback e o chart
+    # publico do Yahoo (^GDAXI), Stooq segue primario
+    assert sf.FONTES_DIARIAS['DAX'][0][0][2] == 'yahoo_chart'
+    assert 'fred' not in sf.FONTES_DIARIAS['DAX'][0][0][0]
 
 
 def test_vix_subindo_e_risk_off(tmp_path):

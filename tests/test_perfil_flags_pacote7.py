@@ -17,9 +17,12 @@ def test_flags_do_pacote7_no_perfil_do_dry():
         assert "'%s': '1'" % f in BLOCO, f
 
 
-def test_sem_flag_de_ordem_real_e_sem_warming_up():
-    for proibida in ('ODT_WARMING_UP_ESTADO', 'ODT_REAL', 'ODT_E105'):
+def test_sem_flag_de_ordem_real_e_com_warming_up():
+    for proibida in ('ODT_REAL', 'ODT_E105'):
         assert proibida not in BLOCO
+    # Nada desligado no perfil de fabrica: warming-up ligado com a
+    # migracao da coluna (relay tolera a ausencia via PGRST204).
+    assert "'ODT_WARMING_UP_ESTADO': '1'" in BLOCO
 
 
 def test_cada_flag_nova_existe_no_codigo_e_default_off():
