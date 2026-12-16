@@ -18000,7 +18000,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         cycle_id='borda3b:%d' % entry_s,
                         calibrada=_mc3['calibrada'],
                         gate=_gate_3b, aplicar=_aplicar_contrato_3b,
-                        registrar_sombra=_reg_sombra_3b, max_pares=25,
+                        registrar_sombra=_reg_sombra_3b, max_pares=3,
                         em_fases=dict(utc=utc, sleep=sleep, entry_s=entry_s,
                                       fechar_pendentes=_fechar_pendentes_3b))
                     if _out_3b['execucao']['executadas']:

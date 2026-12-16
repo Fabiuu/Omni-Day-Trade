@@ -94,12 +94,13 @@ async def test_parallel_runner_correlates_exact_receipt_per_contract(tmp_path, m
         poc_overrides={
             804: dict(contract_type='PUT', transaction_ids=dict(buy=901, sell=902)),
             805: dict(contract_type='CALL', transaction_ids=dict(buy=903, sell=904)),
+            806: dict(contract_type='PUT', transaction_ids=dict(buy=905, sell=906)),
         },
-        buy_transaction_ids={804: 901, 805: 903},
+        buy_transaction_ids={804: 901, 805: 903, 806: 905},
         extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
-    assert code == 0 and len(buys) == 2 and out['status'] == 'settled', out
+    assert code == 0 and len(buys) == 3 and out['status'] == 'settled', out
     with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
         assert conn.execute('SELECT contract_id,buy_transaction_id,purchased_direction '
             'FROM demo_purchased_side_proof ORDER BY contract_id').fetchall() == [
-                (804, 901, 'PUT'), (805, 903, 'CALL')]
-        assert conn.execute("SELECT COUNT(*) FROM order_intents WHERE state='settled'").fetchone() == (2,)
+                (804, 901, 'PUT'), (805, 903, 'CALL'), (806, 905, 'PUT')]
+        assert conn.execute("SELECT COUNT(*) FROM order_intents WHERE state='settled'").fetchone() == (3,)
