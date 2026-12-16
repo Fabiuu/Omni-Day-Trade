@@ -83,13 +83,17 @@ def _stooq_symbol(symbol):
     return symbol[3:].lower()
 
 
-# v22x36f (assistente): indices globais para o contexto risk-on/off.
-# DXY entra INVERTIDO no score (dolar forte = risk-off).
+# Indices globais do contexto risk-on/off: os SEIS juntos (S&P, Nasdaq,
+# DAX, Nikkei, DXY e VIX), cada um fail-closed por fonte.
+# DXY e VIX entram INVERTIDOS no score (dolar forte / VIX subindo =
+# risk-off).
+INDICES_SEIS = ('SP500', 'NASDAQ100', 'DAX', 'NIKKEI225', 'DXY', 'VIX')
 INDICES_STOOQ = {'SP500': '^spx', 'NASDAQ100': '^ndq', 'DAX': '^dax',
-                 'NIKKEI225': '^nkx', 'DXY': None}
+                 'NIKKEI225': '^nkx', 'DXY': None, 'VIX': None}
 # DXY: sem simbolo Stooq (dx.f morto, JS challenge). Primaria = fechamento
 # diario do feed (dxy_fechamentos); fallback = FRED DTWEXBGS (< 3 dias).
-_INDICES_INVERTIDOS = frozenset(('DXY',))
+# VIX: sem simbolo Stooq; serie diaria FRED VIXCLS (FONTES_DIARIAS).
+_INDICES_INVERTIDOS = frozenset(('DXY', 'VIX'))
 
 
 def _vies_de_closes(closes):
@@ -111,7 +115,8 @@ def _vies_de_closes(closes):
     return 1 if ultimo > media else -1
 
 
-def _stooq_closes(work_root, stq, *, agora=None, fetch_fn=None):
+def _stooq_closes(work_root, stq, *, agora=None, fetch_fn=None,
+                  saude_nome=None):
     """Fechamentos diarios de um simbolo Stooq qualquer (cache 24h)."""
     if type(stq) is not str or not stq:
         return None
@@ -126,6 +131,10 @@ def _stooq_closes(work_root, stq, *, agora=None, fetch_fn=None):
         return None
     corpo = fetch(_STOOQ_URL % stq)
     closes = _parse_csv_stooq(corpo) if corpo is not None else None
+    if saude_nome and not so_cache:
+        _saude(work_root, saude_nome, bool(closes),
+               None if closes else 'sem dado da fonte',
+               time.time() if agora is None else agora)
     if not closes:
         # cache negativo 30min: fonte morta (HTML/JS challenge, 403) nao
         # e re-buscada a cada passada; modo somente_cache nao grava.
@@ -141,17 +150,22 @@ def _stooq_closes(work_root, stq, *, agora=None, fetch_fn=None):
     return closes
 
 
-_CBOE = 'https://cdn.cboe.com/api/global/us_indices/daily_prices/%s_History.csv'
-_FRED = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=%s'
+# Janela curta (cosd): o CSV historico inteiro e grande/lento e estoura
+# o timeout; 40 dias bastam para os ultimos 10 fechamentos.
+_FRED = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=%s&cosd={cosd}'
 _NIKKEI_URL = ('https://indexes.nikkei.co.jp/nkave/historical/'
                'nikkei_stock_average_daily_en.csv')
 # serie -> ([(url, coluna do close, nome)], faixa valida). Mesma serie de
 # 2 provedores conta UMA vez: o 1o que responde vale, o outro substitui.
+# Sem coleta automatizada da Cboe (termos nao permitem): VIX e S&P vem
+# do FRED publico sem chave. DAX nao tem serie diaria no FRED: a unica
+# fonte gratuita sem chave e o Stooq (^dax); sem ela o DAX fica fora
+# (fail-closed), nunca substituido por outro indice.
 FONTES_DIARIAS = {
-    'VIX': ([(_CBOE % 'VIX', 4, 'cboe'), (_FRED % 'VIXCLS', 1, 'fred')],
-            (3.0, 200.0)),
-    'SP500': ([(_CBOE % 'SPX', 1, 'cboe'), (_FRED % 'SP500', 1, 'fred')],
-              (100.0, 100000.0)),
+    'VIX': ([(_FRED % 'VIXCLS', 1, 'fred')], (3.0, 200.0)),
+    'SP500': ([(_FRED % 'SP500', 1, 'fred')], (100.0, 100000.0)),
+    'NASDAQ100': ([(_FRED % 'NASDAQ100', 1, 'fred')],
+                  (100.0, 500000.0)),
     'NIKKEI225': ([(_NIKKEI_URL, 1, 'nikkei'),
                    (_FRED % 'NIKKEI225', 1, 'fred')],
                   (1000.0, 500000.0)),
@@ -168,9 +182,11 @@ _DIARIA_MAX_BYTES = 4 * 1048576
 _DIARIA_STALE_DIAS = 10
 
 
-def _get_diaria(url, *, timeout_s=5.0):
+def _get_diaria(url, *, timeout_s=20.0):
     """GET read-only (segue redirect) com teto de 4 MiB; None em qualquer
-    falha (403, timeout, reset...)."""
+    falha (403, timeout, reset...). Timeout maior que o do Stooq: serie
+    diaria so e buscada no refresh de fundo (cache 24h; a borda le so
+    cache) e o FRED publico responde devagar."""
     try:
         req = urllib.request.Request(url, headers=_headers(url))
         with urllib.request.urlopen(req, timeout=timeout_s) as resp:
@@ -245,6 +261,7 @@ def serie_diaria(work_root, chave, *, agora=None, fetch_fn=None,
         agora_t = time.time() if agora is None else agora
         doc = _le_cache(pasta, nome, _DIARIA_MAX_AGE_S, agora=agora)
         rows = doc.get('rows') if type(doc) is dict else None
+        buscou = False
         if not rows:
             fetch = fetch_fn or _get_diaria
             so_cache = bool(getattr(fetch, 'somente_cache', False))
@@ -252,8 +269,10 @@ def serie_diaria(work_root, chave, *, agora=None, fetch_fn=None,
             if _le_cache(pasta, falha, _FALHA_AGE_S, agora=agora):
                 return None
             rows = None
+            cosd = _dt.datetime.fromtimestamp(
+                agora_t - 40 * 86400, _dt.timezone.utc).strftime('%Y-%m-%d')
             for url, col, _n in fontes:
-                corpo = fetch(url)
+                corpo = fetch(url.replace('{cosd}', cosd))
                 if corpo is None:
                     continue
                 rows = _parse_diaria_csv(corpo, col, faixa)
@@ -267,22 +286,27 @@ def serie_diaria(work_root, chave, *, agora=None, fetch_fn=None,
                 return None
             _grava_cache(pasta, nome, {'fetched_epoch': agora_t,
                                        'rows': rows})
-            _saude(work_root, _SAUDE_SERIE.get(chave, chave.lower()), True, None,
-                   agora_t)
+            buscou = not so_cache
         ult = _dt.datetime.strptime(rows[-1][0], '%Y-%m-%d').replace(
             tzinfo=_dt.timezone.utc).timestamp()
         limite = (_STALE_DIAS_SERIE.get(chave, _DIARIA_STALE_DIAS)
                   if stale_dias is None else stale_dias)
         if agora_t - ult > limite * 86400:
+            if buscou:
+                _saude(work_root, _SAUDE_SERIE.get(chave, chave.lower()),
+                       False, 'dado velho das fontes', agora_t)
             return None
+        if buscou:
+            _saude(work_root, _SAUDE_SERIE.get(chave, chave.lower()),
+                   True, None, agora_t)
         return rows
     except Exception:
         return None
 
 
 def vix_referencia(work_root, *, agora=None, fetch_fn=None):
-    """{'nivel','data','vies'} do VIX (fechamento oficial Cboe, FRED
-    substitui); None sem dado. SO texto, nunca gate."""
+    """{'nivel','data','vies'} do VIX (fechamento diario FRED VIXCLS);
+    None sem dado. SO texto, nunca gate."""
     rows = serie_diaria(work_root, 'VIX', agora=agora, fetch_fn=fetch_fn)
     if not rows:
         return None
@@ -461,6 +485,7 @@ def dxy_seed_deriv(work_root, candles_por_par, now_epoch):
                 return 0
             doc['seed_deriv'] = dict(sorted(seed.items())[-_DXY_FECH_MAX:])
             doc['seed_rotulo'] = 'seed historico Deriv'
+            _saude(work_root, 'dxy_diario', True, None, now_epoch)
             doc.setdefault('closes', {})
             write_text_durable(arq, json.dumps(doc, allow_nan=False,
                                                sort_keys=True))
@@ -528,10 +553,13 @@ def vix_texto(ref):
 
 
 def stooq_indices_vies(work_root, *, agora=None, fetch_fn=None):
-    """{indice: vies -1/0/1} dos indices globais (1 fetch/dia cada);
-    indice sem dado fica de fora (fail-closed parcial)."""
+    """{indice: vies -1/0/1} dos SEIS indices globais juntos (1
+    fetch/dia cada); indice sem dado fica de fora e registra falha na
+    saude da fonte (fail-closed por fonte, nunca inventa). Modo
+    somente_cache nao registra saude (leitura da borda)."""
     out = {}
-    for nome, stq in INDICES_STOOQ.items():
+    for nome in INDICES_SEIS:
+        stq = INDICES_STOOQ[nome]
         if nome == 'DXY':
             # Primaria: fechamentos diarios do DXY aprox do feed (fresco, sem
             # rede, >= 6 fechamentos). Sem eles segue direto o FRED
@@ -541,21 +569,29 @@ def stooq_indices_vies(work_root, *, agora=None, fetch_fn=None):
                 out[nome] = v_p
                 continue
         vies = (None if stq is None else _vies_de_closes(_stooq_closes(
-            work_root, stq, agora=agora, fetch_fn=fetch_fn)))
+            work_root, stq, agora=agora, fetch_fn=fetch_fn,
+            saude_nome=_SAUDE_SERIE.get(nome, nome.lower()))))
         if vies not in (-1, 0, 1) and nome in FONTES_DIARIAS:
-            # Stooq morto (JS challenge): serie oficial diaria (Cboe SPX,
-            # Nikkei). Sem dado = fora (fail-closed).
+            # Stooq morto (JS challenge): serie diaria gratuita sem
+            # chave (FRED / oficial Nikkei). Sem dado = fora.
             rows = serie_diaria(work_root, nome, agora=agora,
                                 fetch_fn=fetch_fn)
             vies = _vies_de_closes([c for _d, c in rows]) if rows else None
         if vies in (-1, 0, 1):
             out[nome] = vies
+    fetch = fetch_fn
+    if not bool(getattr(fetch, 'somente_cache', False)):
+        agora_t = time.time() if agora is None else agora
+        for nome in INDICES_SEIS:
+            if nome not in out:
+                _saude(work_root, _SAUDE_SERIE.get(nome, nome.lower()),
+                       False, 'sem dado das fontes', agora_t)
     return out
 
 
 def risk_on_score(work_root, *, agora=None, fetch_fn=None):
-    """Score risk-on/off em [-1,1]: media dos vies dos indices (DXY
-    invertido); None sem nenhum indice. INFORMATIVO."""
+    """Score risk-on/off em [-1,1]: media dos vies dos seis indices
+    (DXY e VIX invertidos); None sem nenhum indice. INFORMATIVO."""
     vies = stooq_indices_vies(work_root, agora=agora, fetch_fn=fetch_fn)
     if not vies:
         return None

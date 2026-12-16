@@ -64,7 +64,7 @@ def test_serie_diaria_alimenta_o_painel(tmp_path):
     sf.serie_diaria(tmp_path, 'VIX', agora=agora, fetch_fn=lambda u, **k: None)
     r = sa.avalia(tmp_path, ['vix'], agora=agora + 1)
     assert r['vix']['estado'] == 'FALHA'
-    csv = b'DATE,OPEN,HIGH,LOW,CLOSE\n11/25/2026,1,1,1,28.29\n11/26/2026,1,1,1,26.8\n'
+    csv = b'observation_date,VIXCLS\n2026-11-25,28.29\n2026-11-26,26.8\n'
     sf.serie_diaria(tmp_path / 'b', 'VIX', agora=agora, fetch_fn=lambda u, **k: csv)
     assert sa.avalia(tmp_path / 'b', ['vix'], agora=agora + 1)['vix']['estado'] == 'OK'
     # somente_cache nao registra nada

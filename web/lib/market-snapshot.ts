@@ -47,10 +47,11 @@ export async function marketSnapshot():Promise<MarketItem[]> {
     // permit automated third-party use, review 2026-11-30); the others are daily
     // fallbacks. DTWEXBGS is deliberately never substituted for DXY.
     await Promise.all(items.filter(x=>x.state==='unavailable'&&['VIX','SP500','NASDAQ100','NIKKEI225'].includes(x.id)).map(async item=>{
-      const series=({VIX:'VIXCLS',SP500:'SP500',NASDAQ100:'NASDAQCOM',NIKKEI225:'NIKKEI225'} as Record<string,string>)[item.id];
-      const url=`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${series}`;
-      try{const r=await fetch(url,{signal:AbortSignal.timeout(5000),cache:'no-store'});if(!r.ok)return;const rows=(await r.text()).trim().split(/\r?\n/).slice(1);
-        for(let i=rows.length-1;i>=0;i--){const [date,text]=rows[i].split(',');const value=Number(text);const asOf=Date.parse(date+'T00:00:00Z')/1000;if(text!=='.'&&Number.isFinite(value)&&value>0&&now-asOf>=0&&now-asOf<=5*86400){Object.assign(item,{value,asOf,state:'observed',...(item.id==='VIX'?{source:'FRED (St. Louis Fed) · VIXCLS · fechamento diario',url:FRED_VIX_SERIES,note:'Volatilidade implicita, nao Fear & Greed e nao voto. Serie do St. Louis Fed; fonte primaria Cboe.'}:{source:'FRED · reserva diaria',url,note:item.id==='NASDAQ100'?'NASDAQ Composite (reserva), nao Nasdaq 100':'Fechamento diario, nao intradiario'})});break;}}
+      const series=({VIX:'VIXCLS',SP500:'SP500',NASDAQ100:'NASDAQ100',NIKKEI225:'NIKKEI225'} as Record<string,string>)[item.id];
+      const cosd=new Date((now-40*86400)*1000).toISOString().slice(0,10);
+      const url=`https://fred.stlouisfed.org/graph/fredgraph.csv?id=${series}&cosd=${cosd}`;
+      try{const r=await fetch(url,{signal:AbortSignal.timeout(20000),cache:'no-store'});if(!r.ok)return;const rows=(await r.text()).trim().split(/\r?\n/).slice(1);
+        for(let i=rows.length-1;i>=0;i--){const [date,text]=rows[i].split(',');const value=Number(text);const asOf=Date.parse(date+'T00:00:00Z')/1000;if(text!=='.'&&Number.isFinite(value)&&value>0&&now-asOf>=0&&now-asOf<=5*86400){Object.assign(item,{value,asOf,state:'observed',...(item.id==='VIX'?{source:'FRED (St. Louis Fed) · VIXCLS · fechamento diario',url:FRED_VIX_SERIES,note:'Volatilidade implicita, nao Fear & Greed e nao voto. Serie do St. Louis Fed; fonte primaria Cboe.'}:{source:'FRED · reserva diaria',url,note:'Fechamento diario, nao intradiario'})});break;}}
       }catch{/* Explicit unavailable state is retained. */}
     }));
     await Promise.all(items.filter(x=>x.state==='unavailable').map(x=>recordPanelError('WEB_SOURCE_'+x.id,'painel_fontes',`${x.id}: fonte sem dado valido nesta consulta.`,'Verifique a fonte e o horario do mercado. Aguarde o proximo cache (5 min); nao use dado ausente como sinal.')));

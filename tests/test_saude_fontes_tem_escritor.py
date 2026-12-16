@@ -64,10 +64,10 @@ def _escritores():
                       and isinstance(a.left, ast.Constant)
                       and isinstance(a.left.value, str)):
                     literais.add(a.left.value.lower())
-    # stooq_fng itera INDICES_STOOQ chamando serie_diaria(work_root, nome): dinamico.
-    # serie_diaria so grava saude para series de FONTES_DIARIAS (DXY nao esta).
-    from engine.data.stooq_fng import INDICES_STOOQ, FONTES_DIARIAS
-    literais |= {k.lower() for k in INDICES_STOOQ if k in FONTES_DIARIAS}
+    # stooq_fng itera INDICES_SEIS registrando saude por indice
+    # (stooq_indices_vies/_stooq_closes/serie_diaria): dinamico.
+    from engine.data.stooq_fng import INDICES_SEIS
+    literais |= {k.lower() for k in INDICES_SEIS}
     return literais
 
 
