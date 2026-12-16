@@ -441,3 +441,6 @@ def add_rotas(app: FastAPI, host: str) -> None:
     # primeiro uso: estado por etapa com prova (SetupState)
     from engine.api import primeiro_uso
     primeiro_uso.add_rotas(app)
+    # atualizacao 1 clique: botao do painel dispara o updater existente
+    from engine.api import atualizacao
+    atualizacao.add_rotas(app)
