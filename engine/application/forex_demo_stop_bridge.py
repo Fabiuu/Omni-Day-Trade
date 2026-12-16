@@ -18,7 +18,8 @@ class DemoStopBridge:
                 environment='demo',
                 error='stop_bridge_error'
             )
-        if not isinstance(result, dict) or result.get('stopped') is not True:
+        if not isinstance(result, dict) or result.get('stopped') is not True \
+                or result.get('persistent_kill') is not True:
             return dict(
                 stopped=False,
                 ack=False,
@@ -28,7 +29,7 @@ class DemoStopBridge:
         return dict(
             stopped=True,
             ack=True,
-            persistent_kill=bool(result.get('persistent_kill')),
+            persistent_kill=True,
             environment='demo',
             execution_allowed=False,
             purchase_allowed=False

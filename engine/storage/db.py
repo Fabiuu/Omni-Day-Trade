@@ -18,13 +18,30 @@ def connect(db_path: str) -> sqlite3.Connection:
     existia = path.is_file() and path.stat().st_size > 0
     conn = sqlite3.connect(str(path))
     conn.row_factory = sqlite3.Row
+    # Versao ANTES de qualquer escrita: banco mais novo que o conhecido e
+    # recusado sem tocar no arquivo (schema/cut_epoch escreviam antes do
+    # fail-closed), e o backup de banco antigo e do estado pre-schema.
+    from engine.storage.migracoes import (MigracaoErro, aplica_migracoes,
+                                          backup_antes_da_migracao,
+                                          poda_backups, versao_atual)
+    fez_backup = False
+    if existia:
+        atual = conn.execute('PRAGMA user_version').fetchone()[0]
+        if atual < 0 or atual > versao_atual():
+            conn.close()
+            raise MigracaoErro(
+                f'user_version {atual} fora do conhecido 0..{versao_atual()}')
+        if atual < versao_atual():
+            backup_antes_da_migracao(str(path), atual)
+            fez_backup = True
     from engine.ops.cut_epoch import ensure_cut_epoch
     ensure_cut_epoch(conn)  # banco antigo: marca o legado ANTES do seed 0
     conn.executescript(SCHEMA_PATH.read_text(encoding="utf-8"))
-    # Migracoes por PRAGMA user_version (#96): backup + transacao; fail-closed
-    # se o banco for de versao mais nova. Banco que ja existia ganha backup.
-    from engine.storage.migracoes import aplica_migracoes
-    aplica_migracoes(conn, str(path), backup=existia)
+    # Migracoes por PRAGMA user_version (#96): transacao; fail-closed se o
+    # banco for de versao mais nova. Backup ja feito acima (pre-schema).
+    aplica_migracoes(conn, str(path), backup=False)
+    if fez_backup:
+        poda_backups(str(path))  # so com a migracao confirmada
     return conn
 
 
