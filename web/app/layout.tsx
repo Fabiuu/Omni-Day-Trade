@@ -1,6 +1,7 @@
 import './style.css';
 import './globals.css';
 import './v7.css';
+import I18nProvider from './I18nProvider';
 
 export const metadata = {
   title: 'Omni Day Trade',
@@ -19,5 +20,5 @@ export const viewport = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="pt-BR"><body>{children}</body></html>;
+  return <html lang="pt-BR"><body><I18nProvider>{children}</I18nProvider></body></html>;
 }
