@@ -2,10 +2,10 @@
 #   pip install -r requirements-aceite1.txt -r requirements-drive.txt
 # So as libs Google do upload; nada do runner muda. Versoes resolvidas
 # para win_amd64 py3.12 (somente wheels) sem conflito com aceite1.
-google-api-python-client==2.187.0
-google-auth-oauthlib==1.2.3
-google-api-core==2.44.0
-google-auth==2.41.1
+google-api-python-client==2.204.1
+google-auth-oauthlib==1.5.0
+google-api-core==2.46.1
+google-auth==2.63.5
 google-auth-httplib2==0.4.4
 googleapis-common-protos==1.76.0
 httplib2==0.32.1
@@ -18,4 +18,4 @@ pyasn1==0.6.5
 pyasn1_modules==0.4.2
 requests-oauthlib==2.0.0
 oauthlib==4.0.1
-cachetools==6.2.6
+cachetools==8.0.5
