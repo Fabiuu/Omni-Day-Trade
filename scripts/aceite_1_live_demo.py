@@ -72,6 +72,7 @@ from engine.application.dispatch_multi_ciclo import executar_borda_async
 from engine.application.coleta_paralela_borda import coletar_top_n
 from engine.application.votacao_paralela_borda import votar_top_n
 from engine.application.candidatos_borda import montar_candidatos
+from engine.data.multi_par_politica import MAX_PARES_BORDA
 from engine.data.confidence_calibration import mapa_isotonic
 from engine.config import Settings
 from engine.data.payout_peso import confianca_exigida, le_flag_item6
@@ -3370,9 +3371,10 @@ def _motivo_pausa_gate(work_root):
     return None
 
 
-# Regra 20 (Quadro, o dono/assistente): o candidato cortado por
-# DECISAO da politica multi-par e MEDIDO como sombra (3 aprovados + 1
-# sombra; mesma perna, o 2o vira sombra). Proibido/invalido NUNCA vira
+# Regra 20: o candidato cortado por DECISAO da politica multi-par e
+# MEDIDO como sombra (mesma perna, o 2o vira sombra; teto_pares_borda
+# so aparece em seam explicito de teste/dry e em historico). Proibido/
+# invalido NUNCA vira
 # sombra: sintetico proibido e fora do universo nao se medem.
 _MOTIVOS_SOMBRA_DECISAO_3B = frozenset(
     {'teto_pares_borda', 'perna_repetida', 'par_ja_em_operacao',
@@ -3382,9 +3384,9 @@ _MOTIVOS_SOMBRA_DECISAO_3B = frozenset(
 
 
 def _registrar_sombra_recusados_3b(recusados):
-    """Filtra os recusados por DECISAO da borda multi (teto de 3 pares,
-    perna repetida, par ja em operacao) para registro como sombra da
-    regra 20. So registro, ZERO efeito em dinheiro: o recusado nunca
+    """Filtra os recusados por DECISAO da borda multi (perna repetida,
+    par ja em operacao; teto so em seam/historico) para registro
+    como sombra da regra 20. So registro, ZERO efeito em dinheiro: o recusado nunca
     vira reserva nem BUY (invariante travada na lib por
     test_recusados_e_sombras_nao_viram_reserva). Proibido/invalido
     NUNCA entra. Retorna [{'symbol','direction','motivo'}]."""
@@ -3402,9 +3404,8 @@ def _persist_sombra_decisao_3b(conn, *, symbol, direction, epoch, motivo):
     """Sombra de DECISAO 3B no MESMO livro do medidor de acerto
     (scripts/acerto_direcional.py): 1 signal + 1 decision approved=1,
     stake 0, reasons '<VERSION>:sombra_3b_<motivo>' - contada SEPARADA
-    POR MOTIVO (assistente: medir se o teto de 3 deixa dinheiro na
-    mesa). Idempotente por (par, borda): decisao ja gravada na janela
-    nao duplica (mesma trava de reabertura do dispatch). NUNCA
+    POR MOTIVO. Idempotente por (par, borda): decisao ja gravada na
+    janela nao duplica (mesma trava de reabertura do dispatch). NUNCA
     reserva/ordem; conta SEMPRE explicita DEMO (runner DEMO-only)."""
     if motivo not in _MOTIVOS_SOMBRA_DECISAO_3B:
         raise ValueError('motivo_sombra_invalido')
@@ -13658,11 +13659,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # (fail-closed).
             from engine.ops.flags_update1 import ligada as _ligada_u1
             _multi_par_ativo = _ligada_u1('ODT_MULTI_PAR')
-            # cap de COLETAS da borda: 2 serial (legado) / 4 multi (dry
-            # 3 aprovados + 1 sombra). NAO e teto de compras - o teto
-            # de 3 compras/janela mora na politica
-            # (multi_par_politica.seleciona, max_pares=3).
-            _cap_coletas_borda = 4 if _multi_par_ativo else 2
+            # cap de COLETAS da borda: 2 serial (rollback legado) /
+            # universo inteiro no multi. Sem teto numerico de compras
+            # por janela (requisito da versao final): a politica
+            # (multi_par_politica.seleciona) usa o universo como
+            # default e o cap de coletas acompanha, senao ele viraria
+            # o teto de compras. Timing gates (E-8/E-5), 1 por par,
+            # perna repetida e protecoes configuradas seguem.
+            _cap_coletas_borda = MAX_PARES_BORDA if _multi_par_ativo else 2
             async def _pipeline_pares():
                 """v22x37b (decisão registrada): pipeline da borda inteiro
                 (ranking de pares) como UMA task. O driver espera com
@@ -15217,8 +15221,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # rodam em sequencia por par (legado). Com lote
                 # (multi-par + universo 25 + pares pre-coletados na
                 # #498), votar_top_n vota a onda em paralelo: teto de
-                # CONCORRENCIA, nao de posicoes; caps existentes
-                # (coletas/politica) e 1 posicao por par intactos.
+                # CONCORRENCIA, nao de posicoes; sem teto numerico de
+                # coletas/politica no multi e 1 posicao por par.
                 # Estado compartilhado isolado/serializado: fases e
                 # marcas por par, deadline do cliente LLM por
                 # refcount (maximo da onda), reconnect/sonda/refresh
@@ -15358,8 +15362,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # primeiros do ranking da borda - o ranking
                     # numerico escolhe antes; os demais pares NAO
                     # chegam a coleta nesta borda.
-                    # 3B item 1: modo multi coleta ate 4 (3 aprovados +
-                    # 1 sombra do dry); OFF = cap 2 legado verbatim.
+                    # 3B item 1: modo multi coleta ate o universo
+                    # inteiro (sem teto numerico); OFF = cap 2 legado.
                     if (not _lote and not _fallback_este
                             and getattr(args, 'universo_forex_25', False)
                             and _coletas_borda >= _cap_coletas_borda):
@@ -17408,7 +17412,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             return ('continue', None)
                         # 3B etapa 3b-runner (Quadro 18:38): multi NAO compra inline -
                         # grava o pacote do tail por contrato e segue a fila; a
-                        # orquestracao pos-pipeline executa ate 3 compras + sombras.
+                        # orquestracao pos-pipeline executa as compras aprovadas
+                        # (sem teto numerico; 1 por par) + sombras.
                         # OFF/fallback: verbatim (tail inline abaixo).
                         _ap3 = _aprovados_borda.setdefault(symbol, {})
                         _ap3['pk_3b'] = dict(_pk_atual_3b(), multi_3b=True)
@@ -17720,12 +17725,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 _role_inputs_borda = {}
                 _slots_borda = {}
                 if getattr(args, 'universo_forex_25', False):
-                    # v22x37a (decisão registrada item 1): coleta PARALELA
-                    # dos 3 primeiros do ranking (gather), ja a partir
-                    # do inicio da janela - no dry 9883762b a coleta
-                    # sequencial gastou ~11,4s por par e o 3o par
-                    # comecava sem prazo. O 3o e BACKUP: o cap de LLM
-                    # top-2 (v22x36h) segue intacto. Pre-filtro so
+                    # v22x37a (item 1): coleta PARALELA dos 3 primeiros
+                    # do ranking (gather) como PREFETCH, ja a partir do
+                    # inicio da janela. Prefetch nao e teto de compras:
+                    # a fila inteira segue no pipeline (cap de coletas
+                    # = universo no multi), com timing gates intactos.
+                    # Pre-filtro so
                     # pelos gates baratos (ocupado/janela/feed); os
                     # demais gates rodam no loop como antes. Atlas 1x
                     # (nao e por par). Teto individual ate o marco
@@ -18052,7 +18057,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         cycle_id='borda3b:%d' % entry_s,
                         calibrada=_mc3['calibrada'],
                         gate=_gate_3b, aplicar=_aplicar_contrato_3b,
-                        registrar_sombra=_reg_sombra_3b, max_pares=3,
+                        registrar_sombra=_reg_sombra_3b,
                         em_fases=dict(utc=utc, sleep=sleep, entry_s=entry_s,
                                       fechar_pendentes=_fechar_pendentes_3b))
                     if _out_3b['execucao']['executadas']:

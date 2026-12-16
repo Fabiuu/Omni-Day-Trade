@@ -15,6 +15,7 @@ intent -> buy numa tx, kernel default-OFF); aqui nada abre socket,
 reserva ou compra. UM caminho de decisao DEMO/REAL (15:26) - a conta
 so entra no aplicador injetado.
 """
+from engine.data.multi_par_politica import MAX_PARES_BORDA
 from engine.data.plano_borda import plano_borda
 from engine.application.reserva_plano import reservas_do_plano
 from engine.application.execucao_plano import executar_reservas
@@ -24,7 +25,7 @@ def executar_borda(candidatos, ativos, *, cycle_id, calibrada, gate,
                    aplicar, registrar_sombra=None, kelly_apto=False,
                    saldo=None, mult_streak=1.0, limite_diario_usd=None,
                    perda_acumulada_usd=0.0, reservado_usd=0.0,
-                   max_pares=3):
+                   max_pares=MAX_PARES_BORDA):
     """Retorna {'plano', 'reservas', 'execucao', 'recusados'}.
     registrar_sombra(entrada) e chamado UMA vez por plano em sombra
     ANTES de qualquer reserva (registro primeiro, dinheiro depois)."""
@@ -54,7 +55,7 @@ async def executar_borda_async(candidatos, ativos, *, cycle_id, calibrada,
                                kelly_apto=False, saldo=None, mult_streak=1.0,
                                limite_diario_usd=None,
                                perda_acumulada_usd=0.0, reservado_usd=0.0,
-                               max_pares=3, em_fases=None):
+                               max_pares=MAX_PARES_BORDA, em_fases=None):
     """Variante async de executar_borda (ligacao 3B no runner): mesmo
     plano, mesmas sombras registradas ANTES de qualquer reserva; a
     execucao segue por executar_reservas_async com o aplicador do

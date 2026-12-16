@@ -9,7 +9,7 @@ controlam a variavel explicitamente. Valor ausente = DEFAULT DO BUILD
 
 # Defaults do build do 1o update (15:23): ligado por padrao.
 DEFAULTS_BUILD = {
-    'ODT_MULTI_PAR': True,     # item 1: ate 3 pares por borda
+    'ODT_MULTI_PAR': True,     # item 1: multi-par sem teto numerico (1/par)
     'ODT_STAKE_CADEIA': True,  # itens 2/9/10/15: cadeia do stake final
     'ODT_PAR_HORA_SOMBRA': True,  # item 3: bloqueio par×hora em sombra
 }
