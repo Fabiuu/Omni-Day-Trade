@@ -261,8 +261,9 @@ def _parse_date(date_str: str) -> int:
         "%a, %d %b %Y %H:%M:%S %z",  # RFC 822/2822
         "%a, %d %b %Y %H:%M:%S %Z",
         "%Y-%m-%dT%H:%M:%S%z",  # ISO 8601
-        "%Y-%m-%dT%H:%M:%SZ",
+        "%Y-%m-%dT%H:%M%z",  # ISO 8601 sem segundos (dc:date RDF)
         "%Y-%m-%dT%H:%M:%S.%f%z",
+        "%Y-%m-%dT%H:%M:%SZ",
         "%Y-%m-%dT%H:%M:%S.%fZ",
         "%Y-%m-%d %H:%M:%S",
         "%Y-%m-%d",
