@@ -315,3 +315,99 @@ def test_cli(tmp_path):
     assert "frxEURUSD" in md and "Hikari" in md
     assert medicao.main(["--db", str(tmp_path / "falta.db"),
                          "--saida", str(saida)]) == 1
+
+
+def _intent_settled(conn, symbol, direcao, contract, profit, epoch,
+                    votos=()):
+    cur = conn.execute(
+        "INSERT INTO signals (symbol, epoch, regime, indicators, conta)"
+        " VALUES (?, ?, ?, ?, ?)", (symbol, epoch, "teste", "{}", "DEMO"))
+    signal_id = cur.lastrowid
+    cur = conn.execute(
+        "INSERT INTO decisions (signal_id, direction, payout, duration_s,"
+        " approved, stake, reasons, conta) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (signal_id, direcao, 1.9, 300, 1, 1.0, "[]", "DEMO"))
+    decision_id = cur.lastrowid
+    conn.execute(
+        "INSERT INTO order_intents (idempotency_key, scope, decision_id,"
+        " proposal_id, ask_price, created_ms, state, contract_id,"
+        " settle_profit, settle_status, settle_epoch)"
+        " VALUES (?, ?, ?, ?, ?, ?, 'settled', ?, ?, ?, ?)",
+        ("k-%s" % contract, "DEMO", decision_id, "p-%s" % contract, 1.0,
+         epoch * 1000, contract, str(profit),
+         "won" if profit > 0 else "lost", epoch))
+    for agente, aprova in votos:
+        conn.execute(
+            "INSERT INTO votes (signal_id, agent_name, approve, confidence,"
+            " rationale, conta) VALUES (?, ?, ?, ?, ?, ?)",
+            (signal_id, agente, aprova, 0.8, "teste", "DEMO"))
+    return decision_id
+
+
+def test_intents_settled_sem_journal(tmp_path):
+    """Item 2: longa grava em order_intents, journal/orders vazios.
+
+    O export nao pode sair vazio: settled vira operacao com par, hora
+    UTC, direcao e agente; resolved_no_buy nao conta.
+    """
+    db = tmp_path / "intents.db"
+    conn = sqlite3.connect(str(db))
+    conn.executescript(SCHEMA_VIVO.read_text(encoding="utf-8"))
+    _intent_settled(conn, "frxEURUSD", "CALL", 1001, 0.80,
+                    _epoch(2023, 11, 14, 9, 15), votos=[("Hikari", 1)])
+    _intent_settled(conn, "frxEURUSD", "PUT", 1002, -1.0,
+                    _epoch(2023, 11, 14, 10, 15))
+    did = _intent_settled(conn, "frxGBPUSD", "CALL", 1003, 0.90,
+                          _epoch(2023, 11, 14, 10, 20))
+    conn.execute(
+        "UPDATE order_intents SET state='resolved_no_buy',"
+        " contract_id=NULL, settle_profit=NULL, settle_epoch=NULL"
+        " WHERE decision_id=?", (did,))
+    conn.commit()
+    conn.close()
+    rel = medicao.gerar_relatorio(str(db))
+    r = rel["resumo"]
+    assert (r["operacoes"], r["wins"], r["losses"]) == (2, 1, 1)
+    assert r["profit_total"] == pytest.approx(-0.20)
+    assert r["origens"] == {"real": 2, "paper": 0}
+    assert r["ignoradas"] == 0 and r["sem_agente"] == 1
+    assert rel["por_par"]["frxEURUSD"]["n"] == 2
+    assert rel["por_hora"]["09"]["wins"] == 1
+    assert rel["por_direcao"]["PUT"]["losses"] == 1
+    assert rel["por_agente"]["Hikari"]["n"] == 1
+
+
+def test_intent_e_journal_mesmo_contrato_nao_duplica(tmp_path):
+    """Contrato presente nas duas fontes conta uma vez, sem ignorada."""
+    db = _db_com_operacoes(tmp_path)
+    conn = sqlite3.connect(str(db))
+    did = conn.execute(
+        "SELECT decision_id FROM orders WHERE contract_id=111").fetchone()[0]
+    conn.execute(
+        "INSERT INTO order_intents (idempotency_key, scope, decision_id,"
+        " proposal_id, ask_price, created_ms, state, contract_id,"
+        " settle_profit, settle_status, settle_epoch)"
+        " VALUES ('k-111', 'DEMO', ?, 'p-111', 1.0, ?, 'settled', 111,"
+        " '0.95', 'won', ?)",
+        (did, _epoch(2023, 11, 14, 9) * 1000, _epoch(2023, 11, 14, 9, 15)))
+    conn.commit()
+    conn.close()
+    rel = medicao.gerar_relatorio(str(db))
+    assert rel["resumo"]["operacoes"] == 5
+    assert rel["resumo"]["ignoradas"] == 0
+
+
+def test_intent_settled_invalida_ignorada_e_contada(tmp_path):
+    """Settled com lucro ilegivel nao vira operacao; conta ignorada."""
+    db = tmp_path / "intent-invalida.db"
+    conn = sqlite3.connect(str(db))
+    conn.executescript(SCHEMA_VIVO.read_text(encoding="utf-8"))
+    _intent_settled(conn, "frxEURUSD", "CALL", 2001, 0.80,
+                    _epoch(2023, 11, 14, 9, 15))
+    conn.execute(
+        "UPDATE order_intents SET settle_profit='abc' WHERE contract_id=2001")
+    conn.commit()
+    conn.close()
+    rel = medicao.gerar_relatorio(str(db))
+    assert rel["resumo"]["operacoes"] == 0
+    assert rel["resumo"]["ignoradas"] == 1

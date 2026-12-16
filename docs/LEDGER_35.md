@@ -3,17 +3,25 @@
 Regra: item sem codigo+teste em main, ou sem prova de campo quando
 exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 
-## Lista formal (1-19 e 21): 18/20 provados no recorte aceito
+## Lista formal (1-19 e 21): 19/20 provados no recorte aceito
 
 - Itens 1, 3-12, 14-19, 21: codigo+teste em main, aceite formal
   registrado. Prova de campo integrada no PC de teste: NAO existe
   (0/20).
-- Item 2: NAO FEITO (reconciliacao). Criterios do ledger/prep
-  fechados na longa DEMO: 30 operacoes unicas liquidadas
-  (13W/17L, P/L DEMO -US$ 6,44), export agregado sem
-  identificadores. Falta o protocolo do roteiro do item 2:
-  par backup+manifesto ou copia destacada vinculada, com
-  checkpoints reconciliados. Sem isso nao conta.
+- Item 2: FEITO (campo, PC de teste). Copia destacada autorizada
+  pelo dono incluindo WAL, com zero escritor do runner, hashes dos
+  originais (banco+WAL+SHM) iguais antes/depois e consolidacao do
+  WAL somente na copia. Gerador offline publicou o par
+  backup+manifesto (verified=sqlite_integrity_ok+sha256,
+  sha256_par conferido); export analysis/medicao.py sobre a copia
+  expandida (integrity ok, mode=ro): 30 operacoes liquidadas
+  (13W/17L, P/L DEMO -US$ 6,44, ignoradas 0), recortes por par,
+  hora UTC e direcao somando 30 cada; por agente vazio com
+  sem_agente=30 (a longa nao gravou votos). Checkpoints A/B de
+  aquisicao reconciliados e encadeados por hash (antes/depois);
+  nao sao checkpoints do orquestrador da longa, que nao existiam
+  neste ensaio. Manifesto de export com hashes e contagens
+  gravado no PC de teste; banco/copia nao publicados.
 - Item 13: NAO FEITO. Falta prova: segunda maquina limpa completa
   e aceite no PC de teste, p95 residual ate 300 ms.
 - DEMO longa com parada segura: FEITO. 30 operacoes unicas
@@ -51,7 +59,7 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 
 ## Contagem verificada
 
-Formal: 18/20 provados, 0/20 campo integrado.
+Formal: 19/20 provados, 0/20 campo integrado.
 Nao-motor com codigo+teste em main: 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35
-= 14 de 14. Somando os 18 formais provados e a DEMO longa: 33/35 verificados.
+= 14 de 14. Somando os 19 formais provados e a DEMO longa: 34/35 verificados.
 Os 34/35 anteriores contavam spec como feito; corrigido aqui.
