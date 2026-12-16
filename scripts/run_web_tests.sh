@@ -4,5 +4,5 @@
 set -e
 cd "$(dirname "$0")/../web"
 OUT=/tmp/relay-painel-build
-npx --no-install tsc lib/relay-painel.ts --outDir "$OUT" --module commonjs --target es2022 --skipLibCheck
+npx --no-install tsc --ignoreConfig lib/relay-painel.ts --outDir "$OUT" --module commonjs --target es2022 --skipLibCheck
 RELAY_BUILD="$OUT" node --test tests/relay-painel.test.mjs tests/relay-painel-real.test.mjs tests/relay-painel-acerto.test.mjs
