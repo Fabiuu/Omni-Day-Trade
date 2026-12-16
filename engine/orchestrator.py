@@ -1833,7 +1833,16 @@ class Orchestrator:
                 if self.decision_logger:
                     self.decision_logger.log_stage(decision_id=decision_id, stage="simulacao_execdemo", details={})
 
-                order = await self.executor.execute(decision)
+                if getattr(self.executor, "supports_pre_buy_guard", False):
+                    # running revalidado sincrono imediatamente antes do buy
+                    # (STOP durante o await da proposta ainda barra a ordem)
+                    def _pre_buy_guard():
+                        if not self._read_running():
+                            raise RuntimeError("engine_stopped_during_debate")
+                    order = await self.executor.execute(
+                        decision, pre_buy_guard=_pre_buy_guard)
+                else:
+                    order = await self.executor.execute(decision)
                 result = await self.executor.wait_result(order)
                 self._log("cycle_result", {"decision_id": decision_id, "won": result.won,
                                             "profit": result.profit})
