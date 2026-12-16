@@ -17,9 +17,9 @@ class TestDomainDefaults:
         assert settings.market_domain == MarketDomain.BINARY
 
     def test_default_symbols_are_binary_only(self):
-        """Símbolos padrão são apenas binários (R_100, R_75, R_50)."""
+        """Default vivo e forex; binarios so por opt-in explicito."""
         settings = get_settings()
-        assert set(settings.symbols) == {"R_100"}
+        assert set(settings.symbols) == {"frxEURUSD"}
         assert "XYZ1" not in settings.symbols
         assert "XYZ2" not in settings.symbols
 

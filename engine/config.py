@@ -15,7 +15,9 @@ class Settings(BaseSettings):
     deriv_app_id: int = 1089
     deriv_api_token: str = ""
     deriv_ws_url: str = "wss://ws.derivws.com/websockets/v3"
-    deriv_symbols: str = "R_100"
+    # Universo vivo e forex; sintetico so por opt-in explicito de
+    # ferramenta/ensaio (nunca default de producao).
+    deriv_symbols: str = "frxEURUSD"
     database_path: str = "data/robo.db"
     ai_provider: str = ""
     ai_api_key: str = ""
