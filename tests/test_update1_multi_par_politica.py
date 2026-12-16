@@ -1,7 +1,9 @@
 """Guardas do item 1+16 rev4 (multi-par por borda + regra de pernas)."""
 import pytest
 
-from engine.data.multi_par_politica import (conflito_pernas, pernas,
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
+from engine.data.multi_par_politica import (MAX_PARES_BORDA,
+                                            conflito_pernas, pernas,
                                             seleciona)
 
 
@@ -30,7 +32,7 @@ def test_sintetico_proibido_recusado_nunca_aprovado_nunca_teto():
                    _c('frxAUDNZD', 'CALL'), _c('frxGBPCHF', 'CALL')], [])
     aprov = [c['symbol'] for c in r['aprovados']]
     assert 'R_100' not in aprov
-    assert len(aprov) == 3  # os 3 forex reais entram; R_100 NUNCA conta no teto
+    assert len(aprov) == 3  # os 3 forex reais entram; R_100 nunca entra
     sint = [x for x in r['recusados'] if x.get('symbol') == 'R_100']
     assert sint and sint[0]['motivo'] == 'sintetico_proibido'
 
@@ -65,13 +67,25 @@ def test_um_por_par():
     assert r['recusados'][0]['motivo'] == 'par_ja_em_operacao'
 
 
-def test_teto_de_3_contando_ativos():
+def test_sem_teto_contando_ativos_aprova_todos():
+    # Sem teto numerico: 1 ativo + 3 candidatos de pernas compativeis
+    # = 4 posicoes; nenhum recusado por quantidade.
     ativos = [{'symbol': 'frxEURUSD', 'direction': 'CALL'}]
     cand = [_c('frxAUDNZD', 'CALL'), _c('frxGBPCHF', 'CALL'),
             _c('frxUSDMXN', 'CALL')]
     r = seleciona(cand, ativos)
-    assert len(r['aprovados']) == 2  # 1 ativo + 2 = 3
-    assert r['recusados'][0]['motivo'] == 'teto_pares_borda'
+    assert len(r['aprovados']) == 3
+    assert r['recusados'] == []
+
+
+def test_default_e_o_universo_inteiro_sem_corte_por_quantidade():
+    assert MAX_PARES_BORDA == len(FOREX_UNIVERSE_20261112)
+    ativos = [{'symbol': 'frxUSDPLN', 'direction': 'CALL'}]
+    cand = [_c('frxEURCHF', 'CALL', 0.95), _c('frxGBPJPY', 'CALL', 0.9),
+            _c('frxAUDCAD', 'CALL', 0.85), _c('frxNZDUSD', 'CALL', 0.8)]
+    r = seleciona(cand, ativos)
+    assert len(r['aprovados']) == 4  # 4 novos + 1 ativo, acima do teto antigo
+    assert r['recusados'] == []
 
 
 def test_prioridade_confianca():

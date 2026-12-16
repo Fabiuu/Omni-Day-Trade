@@ -1,7 +1,9 @@
 """Politica multi-par por borda (item 1 rev4) + regra de pernas (item 16).
 
-Aprovado (Quadro 30/11 14:39-14:41): maximo 3 pares por borda, 1 operacao
-por par, sem duas apostas na mesma PERNA (moeda, mesmo sinal):
+Sem teto numerico de pares por borda (requisito da versao final):
+agentes abrem quantas operacoes quiserem em pares diferentes, maximo
+1 operacao por par, sem duas apostas na mesma PERNA (moeda, mesmo
+sinal; item 16, protecao de exposicao mantida):
 EURUSD CALL = EUR+ USD-; se uma moeda repetir com o MESMO sinal em outra
 aposta, a 2a e recusada (ex.: EURUSD CALL x GBPUSD CALL = USD- repetido).
 Prioridade entre candidatos = confianca ajustada (maior primeiro).
@@ -20,7 +22,12 @@ from collections import Counter
 
 from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
-MAX_PARES_BORDA = 3
+# Default = tamanho do universo elegivel: com 1 operacao por par e
+# simbolo fora do universo recusado, nenhum candidato valido e
+# cortado por quantidade. max_pares explicito menor so existe como
+# seam de teste/dry da sombra de recusados (regra 20); nenhum
+# chamador de producao passa valor menor que o universo.
+MAX_PARES_BORDA = len(FOREX_UNIVERSE_20261112)
 _DIRECOES = ('CALL', 'PUT')
 
 
@@ -79,11 +86,13 @@ def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *, sombra_sem_dispu
     candidatos: [{'symbol','direction','confianca'}] (qualquer ordem).
     ativos: [{'symbol','direction'}] das operacoes ja abertas.
     Retorna {'aprovados': [...], 'recusados': [{...,'motivo'}]}; aprovados
-    em ordem de prioridade (confianca desc). Teto conta ativos+aprovados,
+    em ordem de prioridade (confianca desc). No default (universo
+    inteiro) nao ha corte por quantidade: so par ja em operacao e
+    perna repetida recusam. Teto explicito conta ativos+aprovados,
     exceto a sombra de auditoria indicada pelo chamador (item 14).
     """
     if type(max_pares) is not int or isinstance(max_pares, bool) \
-            or not 1 <= max_pares <= 25:
+            or not 1 <= max_pares <= MAX_PARES_BORDA:
         raise ValueError('max_pares invalido')
     cand = [c for c in (candidatos if type(candidatos) is list else [])
             if _candidato_valido(c)]

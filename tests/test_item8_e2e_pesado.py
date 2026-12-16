@@ -222,7 +222,7 @@ def _llm_por_simbolo(monkeypatch, tabela, vistos):
 
 
 @pytest.mark.asyncio
-async def test_e2e_4_pares_pernas_disjuntas_3_compras_e_teto(
+async def test_e2e_4_pares_pernas_disjuntas_4_compras_sem_teto(
         tmp_path, monkeypatch, capsys, relogio_fake):
     monkeypatch.setenv('ODT_FLAG_EXPOSICAO_MOEDA', '1')
     vistos = []
@@ -244,25 +244,26 @@ async def test_e2e_4_pares_pernas_disjuntas_3_compras_e_teto(
         avanca_nao_principal=False)
     diag = repr((set(vistos), len(buy_at), out))
     assert code == 4 and out['status'] == 'stopped_by_owner', diag
-    assert len(buy_at) == 3 and all(E <= t < E + 3 for t in buy_at), diag
+    # Sem teto numerico por janela: os 4 pares de pernas disjuntas
+    # compram na mesma borda (1 por par segue).
+    assert len(buy_at) == 4 and all(E <= t < E + 5 for t in buy_at), diag
     comprados = {r['buy'].removeprefix('p-') for r in buys_req}
-    assert len(buys_req) == 3 and comprados == {
-        'frxEURCHF', 'frxGBPJPY', 'frxAUDCAD'}, diag
+    assert len(buys_req) == 4 and comprados == set(SIMBOLOS4), diag
     with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
         linhas = conn.execute(
             'SELECT s.symbol, oi.state, oi.contract_id FROM order_intents oi '
             'JOIN decisions d ON d.id=oi.decision_id '
             'JOIN signals s ON s.id=d.signal_id '
             'WHERE oi.contract_id IS NOT NULL').fetchall()
-    assert len(linhas) == 3, (linhas, diag)
+    assert len(linhas) == 4, (linhas, diag)
     assert {l[1] for l in linhas} == {'bought_unrecorded'}, linhas
-    assert len({l[2] for l in linhas}) == 3, linhas
+    assert len({l[2] for l in linhas}) == 4, linhas
     clog = [json.loads(l) for l in (
         tmp_path / 'work' / 'cycle-log.jsonl').read_text().splitlines()
         if l.strip()]
     disp = [r for r in clog if r.get('gate_reason') == 'dispatch_validated']
-    assert len(disp) == 3, (len(disp), diag)
-    assert 'frxNZDUSD' not in {r.get('symbol') for r in disp}, diag
+    assert len(disp) == 4, (len(disp), diag)
+    assert {r.get('symbol') for r in disp} == set(SIMBOLOS4), diag
 
 
 SIMBOLOS2 = ('frxEURCHF', 'frxGBPJPY')
