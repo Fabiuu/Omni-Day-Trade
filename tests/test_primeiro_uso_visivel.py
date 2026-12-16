@@ -8,6 +8,7 @@ import pathlib
 import pytest
 from fastapi.testclient import TestClient
 
+from engine.api import primeiro_uso
 from engine.application import windows_credential as cred
 
 RAIZ = pathlib.Path(__file__).resolve().parents[1]
@@ -30,6 +31,7 @@ def _rotas(app):
 
 
 def test_status_visivel_sem_chave_escondida(painel):
+    assert callable(primeiro_uso.add_rota_status)
     app = painel()
     rotas = _rotas(app)
     assert ('/config/primeiro-uso/status', ('GET',)) in rotas
