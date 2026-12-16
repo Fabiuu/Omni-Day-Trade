@@ -430,6 +430,8 @@ def resolve_intent_adopt(ic, key: str, *, contract_id: int, buy_price: float,
 
 
 class Executor:
+    supports_pre_buy_guard = True  # GuardedExecutor/orquestrador rechecando STOP antes do buy
+
     def __init__(self, client, conn=None, scoreboard: Scoreboard | None = None,
                  intent_conn=None, *, forex_settlement_context=None) -> None:
         self.client = client
@@ -546,7 +548,7 @@ class Executor:
         _key(ctx['control_session_id'],'control_session_id');_time(ctx['session_start_ms'],'session_start_ms')
         return ctx['pair_scopes'][symbol]
 
-    async def execute(self, decision: Decision) -> Order:
+    async def execute(self, decision: Decision, pre_buy_guard=None) -> Order:
         """Obtém proposta, compra uma vez e persiste os dados retornados pela Deriv."""
         if not decision.approved:
             raise ValueError("somente decisões aprovadas podem ser executadas")
@@ -602,6 +604,22 @@ class Executor:
         except sqlite3.IntegrityError:
             raise UnresolvedIntent("escopo com intenção ativa ou decisão já "
                                    "tentada; buy não enviado")
+        if pre_buy_guard is not None:
+            # STOP pode ter vencido durante o await da proposta: recheca de
+            # forma sincrona imediatamente antes do buy. Recusou = nenhum
+            # byte de buy saiu; a reserva vira resolved_no_buy (nunca
+            # unknown, que travaria o escopo sem contrato).
+            try:
+                pre_buy_guard()
+            except BaseException:
+                try:
+                    with _tx(ic):
+                        ic.execute(
+                            "UPDATE order_intents SET state = 'resolved_no_buy'"
+                            " WHERE idempotency_key = ? AND state = 'intent'", (key,))
+                except Exception:
+                    pass  # intencao segue ativa (bloqueia): fail-closed
+                raise
         try:
             buy_response = await self.client.call({"buy": proposal_id, "price": ask_price})
         except BaseException as exc:
@@ -706,6 +724,10 @@ class Executor:
             raise ValueError("ordem sem contract_id")
         if deadline_s is None:
             deadline_s = float(order.duration_s or 0) + 120.0
+        if (type(deadline_s) not in (int, float) or isinstance(deadline_s, bool)
+                or not math.isfinite(deadline_s) or deadline_s <= 0
+                or deadline_s > 7 * 86400):
+            raise ValueError("deadline_s deve ser finito, positivo e limitado")
         loop = asyncio.get_running_loop()
         deadline = loop.time() + deadline_s
         req_id, queue = await self.client.subscribe_channel({
@@ -762,6 +784,20 @@ class Executor:
         profit = float(profit_d)
         if not math.isfinite(profit):
             raise DerivError("InvalidProfit", "profit não finito: indisponível")
+        # Evidencia terminal precisa contar a MESMA historia: status
+        # won/lost/sold com is_sold/is_expired explicitamente nao-terminais,
+        # ou sinal do profit contra o status, e conflito: nada e gravado e
+        # a intencao segue 'bought' (escopo bloqueado, fail-closed).
+        status_raw = contract.get("status")
+        if status_raw in ("won", "lost", "sold") and (
+                "is_sold" in contract or "is_expired" in contract) and \
+                contract.get("is_sold") != 1 and contract.get("is_expired") != 1:
+            raise DerivError("SettlementEvidenceConflict",
+                             "status terminal sem is_sold/is_expired")
+        if (status_raw == "won" and profit_d <= 0) or \
+                (status_raw == "lost" and profit_d > 0):
+            raise DerivError("SettlementEvidenceConflict",
+                             "profit contradiz o status terminal")
         won = profit_d > 0
         epoch_final = contract.get("sell_time") or contract.get("date_expiry")
         epoch_close = int(epoch_final or contract.get("current_time") or 0)
