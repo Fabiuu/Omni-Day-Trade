@@ -527,7 +527,6 @@ class PublicDerivClient(DerivClient):
             raise DerivError("InvalidPublicTick", "symbol")
         if expected.get("ticks") != tick_symbol:
             raise DerivError("InvalidPublicTick", "symbol")
-        # Allow any symbol, not just R_100
         if type(tick.get("epoch")) is not int or tick["epoch"] <= 0:
             raise DerivError("InvalidPublicTick", "epoch")
         for name in ("quote", "pip_size"):

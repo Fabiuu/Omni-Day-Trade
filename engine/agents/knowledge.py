@@ -51,7 +51,7 @@ ROLE_KNOWLEDGE={
  'news':RoleKnowledge('news','Relacionar eventos ao mercado apropriado, com proveniência.',(
     'Guardar fonte, URL, publicação e coleta; separar fato, opinião, rumor e propaganda.',
     'Priorizar comunicados oficiais, confirmar eventos relevantes e sinalizar calendário ausente.',
-    'Síntéticos Deriv não refletem causalmente notícias reais; macro contextual não é gatilho de R_100.',
+    'Síntéticos Deriv não refletem causalmente notícias reais; macro contextual não é gatilho de sintético.',
     'Léxico inglês neutro/desconhecido não é análise semântica portuguesa; notícia sem data não é fresca.',
  ),(TA+'analysts/news_analyst.py',TA+'analysts/sentiment_analyst.py',DS+'trader-news/SKILL.md'),'deterministic_reference'),
  'entry':RoleKnowledge('entry','Aguardar confirmação sem perseguir preço.',(
@@ -65,7 +65,7 @@ ROLE_KNOWLEDGE={
     'Exigir walk-forward sem vazamento e resultados separados por ativo/regime/prazo.',
  ),(DS+'trader-timemachine/SKILL.md',DS+'trader-budget/SKILL.md'),'deterministic_reference'),
  'contextscore':RoleKnowledge('contextscore','Confrontar contexto sem transferir sinais de outro mercado.',(
-    'Usar apenas dados correspondentes ao ativo; dado de outro ativo não é contexto quantitativo de R_100.',
+    'Usar apenas dados correspondentes ao ativo; dado de outro ativo não é contexto quantitativo do ativo operado.',
     'Distinguir influência econômica plausível de correlação não validada; geopolítica sem vínculo é só contexto.',
     'Checar frescor, fonte, missing e conflitos; ausência não recebe prêmio.',
  ),(TA+'analysts/sentiment_analyst.py',TA+'analysts/fundamentals_analyst.py',DS+'trader-news/SKILL.md'),'deterministic_reference'),
