@@ -308,3 +308,11 @@ html,body{margin:0;padding:0;background:#060d18}
   .v7-stage{position:relative;left:auto;top:auto;width:100vw;height:auto;min-height:100vh;transform:none}
   .v7-screen{width:100%;height:auto;grid-template-columns:minmax(0,1fr);grid-template-rows:auto;overflow:visible}
 }
+/* i18n (etapa 2): seletor PT/EN/ES em pilula glass, canto inferior
+   direito acima dos avisos; nao entra no fluxo do palco v7. */
+.v7-lang{position:fixed;right:8px;bottom:68px;z-index:70;display:flex;gap:2px;padding:3px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:radial-gradient(120% 90% at 0% 0%,rgba(255,255,255,.16),transparent 55%),rgba(8,10,28,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -1px 0 rgba(255,255,255,.08);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.v7-lang button{min-height:36px;min-width:44px;padding:4px 10px;border:1px solid transparent;border-radius:999px;background:transparent;color:#a7aac5;font:700 11px OmniInter,system-ui,sans-serif;letter-spacing:.06em;cursor:pointer}
+.v7-lang button:hover{color:#fff}
+.v7-lang button.on{color:#fff;border-color:rgba(168,85,247,.65);background:rgba(168,85,247,.28)}
+.v7-lang button:focus-visible{outline:2px solid #22d3ee;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.v7-lang{transition:none!important}}
