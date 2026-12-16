@@ -203,7 +203,7 @@ def test_runner_consume_pesos_da_ativa_e_piso_final(tmp_path, monkeypatch):
     monkeypatch.delenv('ODT_APRENDIZADO_LLM', raising=False)
     monkeypatch.setenv('ODT_CICLO_NOTURNO', '1')
     pw, versao = _policy_weights_selecao(tmp_path, symbol='frxEURUSD')
-    assert versao == 'fixed1+cerebro'
+    assert versao == 'fixed1-cerebro'
     assert all(float(peso) >= 0.90 for _agente, peso in pw)
     # Piso final depois das rotas; sem a flag, byte-identico.
     baixo = tuple((agente, '0.5') for agente in AGENT_IDS)

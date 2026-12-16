@@ -9628,7 +9628,7 @@ def _policy_weights_selecao(work_root, *, extra_symbols=None,
 
     Ciclo noturno (issue 342): com ODT_CICLO_NOTURNO=1, os pesos da
     versao ativa do cerebro compoem sobre a base (produto com piso
-    0,90) e a versao ganha o sufixo '+cerebro'. Sem versao ativa
+    0,90) e a versao ganha o sufixo '-cerebro'. Sem versao ativa
     valida, a base sai byte-identica."""
     if os.environ.get('ODT_APRENDIZADO_LLM') != '1':
         base, versao = tuple((a, '1') for a in AGENT_IDS), 'fixed1'
@@ -9661,7 +9661,7 @@ def _policy_weights_selecao(work_root, *, extra_symbols=None,
             return base, versao
         return (compose_nightly_brain_weights(base, cerebro,
                                               environment='demo'),
-                versao + '+cerebro')
+                versao + '-cerebro')
     except Exception as _exc:
         from engine.data.falha_memoria import registra_falha
         registra_falha('peso_cerebro_neutro', _exc)
