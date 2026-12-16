@@ -17317,17 +17317,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 utc=utc, monotonic=monotonic)
                         except Exception:
                             _cands_sw = []
-                        # zz28j (decisão registrada, soak 08:30): a troca por
-                        # payout NAO pode escolher par com contrato aberto
-                        # (reserva recusa active_pair e a borda perde a
-                        # entrada). Opt-in; default = legado.
+                        # Troca por payout: empilhar na mesma direcao e
+                        # permitido; exclui so par com contrato aberto
+                        # em direcao OPOSTA a da troca. Opt-in.
                         _troca_excluir = set()
                         if os.environ.get(
                                 'ODT_PAR_TROCA_EXCLUI_OCUPADOS') == '1':
-                            try:
-                                _troca_excluir = set(_pares_ocupados)
-                            except NameError:
-                                _troca_excluir = set()
+                            _troca_excluir = {
+                                a['symbol'] for a in _ativos_abertos(conn)
+                                if a['direction'] in ('CALL', 'PUT')
+                                and a['direction'] != direction}
                             for _sj in list(symbols or ()):
                                 try:
                                     if _janela_contrato_ativa(
