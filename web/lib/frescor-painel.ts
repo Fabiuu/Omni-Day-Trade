@@ -33,8 +33,15 @@ export function rotuloRobo(e: EntradaRotuloRobo): RotuloRobo {
   return { texto: `ROBÔ · ${e.execucaoPermitida ? 'LIGADO' : 'PAUSADO'}`, semConexao: false };
 }
 
+// Heartbeat no futuro alem do skew de relogio (PC x navegador) e dado
+// corrompido, nao sinal vivo: sem o teto, ts futuro mostrava o robo
+// operando para sempre. Skew pequeno segue vivo (relogio adiantado).
+export const SKEW_FUTURO_S = 120;
 export function heartbeatVivo(ts: number | null | undefined, agora: number, limite = 900): boolean {
-  return typeof ts === 'number' && Number.isFinite(ts) && agora - ts < limite;
+  if (typeof ts !== 'number' || !Number.isFinite(ts) || ts <= 0) return false;
+  if (typeof agora !== 'number' || !Number.isFinite(agora)) return false;
+  const idade = agora - ts;
+  return idade >= -SKEW_FUTURO_S && idade < limite;
 }
 
 export interface EstadoPoll<T> { dado: T | null; reconectando: boolean }

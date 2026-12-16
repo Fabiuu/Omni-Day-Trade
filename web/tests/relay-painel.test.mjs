@@ -246,3 +246,11 @@ test('REAL account and read-only relay retain legacy HALT presentation',()=>{
     assert.equal(adapt('rate_limited').halt_reason,'rate_limited');
   }
 });
+
+test('status stale quando heartbeat esta no futuro alem do skew', () => {
+  const futuro = { ts_epoch: 1500 + 86400, stop_dono: false };
+  const s = lib.adaptRelayStatus(futuro, trades, 'frxEURUSD', 1510);
+  assert.equal(s.status, 'stale');
+  const skew = { ts_epoch: 1540, stop_dono: false };
+  assert.equal(lib.adaptRelayStatus(skew, trades, 'frxEURUSD', 1510).status, 'observed');
+});

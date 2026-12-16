@@ -81,3 +81,22 @@ test('poll sem dado usa intervalo longo; com dado usa o base', () => {
   assert.equal(lib.intervaloPoll(true, 10000), 10000);
   assert.equal(lib.intervaloPoll(false, 10000), 30000);
 });
+
+// Heartbeat no futuro alem do skew de relogio e dado corrompido: nao
+// pode mostrar o robo operando para sempre. Skew pequeno segue vivo.
+test('heartbeat no futuro alem do skew esta caido', () => {
+  const agora = 1_800_000_000;
+  assert.equal(lib.heartbeatVivo(agora + 365 * 86400, agora), false);
+  assert.equal(lib.heartbeatVivo(agora + lib.SKEW_FUTURO_S + 1, agora), false);
+  const r = lib.rotuloRobo({ temDado: true, ehRelay: true, vivo: lib.heartbeatVivo(agora + 86400, agora), estado: 'operando', ultimoSinalEpoch: agora + 86400 });
+  assert.equal(r.semConexao, true);
+  assert.ok(!r.texto.includes('OPERANDO'));
+});
+
+test('heartbeat com skew pequeno de relogio segue vivo', () => {
+  const agora = 1_800_000_000;
+  assert.equal(lib.heartbeatVivo(agora + 30, agora), true);
+  assert.equal(lib.heartbeatVivo(agora + lib.SKEW_FUTURO_S, agora), true);
+  assert.equal(lib.heartbeatVivo(0, 100), false);
+  assert.equal(lib.heartbeatVivo(agora, NaN), false);
+});

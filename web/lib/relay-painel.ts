@@ -6,6 +6,7 @@
 import type { ReinicioStatus } from './modo-real';
 import { validarReinicio } from './modo-real';
 import { haltReasonCode, validarHaltDetails, type HaltDetails } from './halt-painel';
+import { heartbeatVivo } from './frescor-painel';
 
 export type RelayAgent = { id: string; name: string; role: string; status: string; direction: string | null; confidence: number | null; peso: number | null; reason_code: string | null };
 // item 2 (recortes par/hora/direcao/agente, #253): balde e relatorio
@@ -500,7 +501,9 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     schema_version: 1,
     symbol,
     conta: typeof statusRow.conta === 'string' ? statusRow.conta : null,
-    status: age < 900 ? 'observed' : 'stale',
+    // ts no futuro alem do skew nao e observed (idade zerada escondia
+    // heartbeat corrompido como vivo para sempre).
+    status: heartbeatVivo(ts, nowS) ? 'observed' : 'stale',
     age_s: age,
     execution_allowed: false,
     source: 'relay',
