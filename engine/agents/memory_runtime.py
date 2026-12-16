@@ -1371,6 +1371,23 @@ def run_nightly_cycle(work_root, db_path, *, environment, account_ref,
         except Exception as exc:
             reflexao = dict(status='erro', licoes=0, erros=1,
                             erro=type(exc).__name__)
+        # Consolidacao diaria da memoria (issue 342): ligada de fabrica
+        # junto do ciclo, sem opt-in. Derivacao descritiva por escopo do
+        # dia UTC anterior, lida depois pelo pacote de contexto; nunca
+        # gate por taxa de acerto e nunca entrada de peso (piso intacto).
+        # Falha degrada o registro, sem bloquear treino/prova/troca.
+        try:
+            from engine.agents.memory_consolidation import (
+                consolidate_day_scopes)
+            inicio_ontem = int(datetime.fromisoformat(ontem).replace(
+                tzinfo=timezone.utc).timestamp())
+            consolidacao = consolidate_day_scopes(
+                MemoryLedger(conn), period_start=inicio_ontem,
+                cutoff_ts=now, account_ref=account_ref)
+        except Exception as exc:
+            consolidacao = dict(status='erro', escopos=0, criadas=0,
+                                existentes=0, erros=1, truncados=0,
+                                erro=type(exc).__name__)
         try:
             cases = nightly_runner_demo_cases(
                 conn, agents_dir, environment='demo',
@@ -1378,7 +1395,8 @@ def run_nightly_cycle(work_root, db_path, *, environment, account_ref,
                 extra_symbols=extra_symbols)
         except Exception as exc:
             record = dict(base_audit, status='erro_casos', troca=False,
-                          motivo=type(exc).__name__, reflexao=reflexao)
+                          motivo=type(exc).__name__, reflexao=reflexao,
+                          consolidacao=consolidacao)
             _append_nightly_audit(work, record)
             return record
     finally:
@@ -1447,6 +1465,7 @@ def run_nightly_cycle(work_root, db_path, *, environment, account_ref,
         status=('trocou' if troca else
                 'sem_troca' if new_active else 'sem_dados'),
         troca=troca, motivo=motivo, reflexao=reflexao,
+        consolidacao=consolidacao,
         n_casos=len(cases), candidato=candidate_id,
         ativa=new_active['id'] if new_active else None,
         prova=prova_resumo,

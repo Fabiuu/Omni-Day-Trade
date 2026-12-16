@@ -166,6 +166,59 @@ def consolidate_daily(ledger, *, scope, period_start, cutoff_ts=None,
                               cross_account=cross_account)
 
 
+MAX_ESCOPOS_DIA = 512
+
+
+def consolidate_day_scopes(ledger, *, period_start, cutoff_ts=None,
+                           account_ref=None, cross_account=False) -> dict:
+    """Chamador de producao (issue 342): consolida o dia UTC de TODOS os
+    escopos com decisao capturada no periodo, um scope_key por vez (sem
+    cross-asset). Ligado de fabrica pelo ciclo noturno; estatistica
+    DESCRITIVA, nunca gate por taxa de acerto nem entrada de peso. Sem
+    particao declarada nao grava nada (fail-closed explicito). Falha num
+    escopo conta em erros e nao derruba os demais nem o chamador."""
+    label = MemoryContextBuilder(
+        ledger, account_ref=account_ref,
+        cross_account=cross_account).partition_label()
+    if label is None:
+        return {"status": "sem_particao", "escopos": 0, "criadas": 0,
+                "existentes": 0, "erros": 0, "truncados": 0}
+    start = int(period_start)
+    end = _period_end("daily", start)
+    cutoff = int(cutoff_ts if cutoff_ts is not None else ledger.clock())
+    conn = ledger.conn
+    if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table'"
+            " AND name='decision_snapshots'").fetchone() is None:
+        return {"status": "sem_ledger", "escopos": 0, "criadas": 0,
+                "existentes": 0, "erros": 0, "truncados": 0}
+    rows = conn.execute(
+        "SELECT DISTINCT scope_key FROM decision_snapshots"
+        " WHERE captured_ts>=? AND captured_ts<? ORDER BY scope_key"
+        " LIMIT ?", (start, end, MAX_ESCOPOS_DIA + 1)).fetchall()
+    truncados = max(0, len(rows) - MAX_ESCOPOS_DIA)
+    criadas = existentes = erros = 0
+    for (scope_key,) in rows[:MAX_ESCOPOS_DIA]:
+        try:
+            scope = json.loads(scope_key)
+            if not isinstance(scope, dict) \
+                    or normalize_scope_key(scope) != scope_key:
+                raise ValueError("scope_key_invalida")
+            result = consolidate_daily(
+                ledger, scope=scope, period_start=start, cutoff_ts=cutoff,
+                account_ref=account_ref, cross_account=cross_account)
+        except Exception:
+            erros += 1
+            continue
+        if result.get("created"):
+            criadas += 1
+        else:
+            existentes += 1
+    return {"status": "ok", "escopos": min(len(rows), MAX_ESCOPOS_DIA),
+            "criadas": criadas, "existentes": existentes, "erros": erros,
+            "truncados": truncados}
+
+
 def daily_stats_as_of(ledger, *, scope, period_start, as_of,
                       account_ref=None, cross_account=False):
     return stats_as_of(ledger, "daily", scope=scope,
