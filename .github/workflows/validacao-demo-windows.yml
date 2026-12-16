@@ -152,7 +152,7 @@ jobs:
           'INSTALL_OK bootstrap=OK modo=smoke_sem_credenciais'
 
       - name: upload structured smoke evidence only
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
           name: demo-installer-smoke
           path: evidence/installer-smoke/resumo.json
