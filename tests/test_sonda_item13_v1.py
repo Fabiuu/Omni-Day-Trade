@@ -112,10 +112,10 @@ async def test_sonda_roda_harness_demo(tmp_path, monkeypatch, capsys):
     from tests import test_item8_e2e_pesado as fixture
 
     envios = await medir_episodio(fixture, tmp_path, monkeypatch, capsys, 0, False)
-    assert len(envios) == 3
+    assert len(envios) == 4
     # O cache do numba é fixado antes da medição (v1.1.0).
     assert os.environ.get('NUMBA_CACHE_DIR'), 'cache numba nao fixado'
-    assert {e.simbolo for e in envios} == {'frxEURCHF', 'frxGBPJPY', 'frxAUDCAD'}
+    assert {e.simbolo for e in envios} == {'frxEURCHF', 'frxGBPJPY', 'frxAUDCAD', 'frxNZDUSD'}
     for envio in envios:
         bruto, espera, residual = envio.tempos_ns()
         assert bruto == espera + residual and espera > 0 and residual >= 0
