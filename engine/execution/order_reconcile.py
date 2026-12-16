@@ -15,6 +15,13 @@ Duas saidas separadas:
 Entrada (HIPOTESE de formato, a validar com B/C; nao testado contra Deriv real):
 - db_orders: lista/tupla de dicts/Rows com id, contract_id, buy_price,
   epoch_open, duration_s, status.
+- db_intents (OBRIGATORIO): lista/tupla de dicts/Rows com state e
+  contract_id de TODAS as linhas de order_intents. Sem essa evidencia o
+  classificador nao declara safe: intent 'intent'/'unknown'/
+  'bought_unrecorded' e compra possivelmente enviada sem registro (o
+  contrato pode ja ter liquidado e sumido do portfolio no restart), logo
+  bloqueia mesmo com orders e portfolio vazios. Intent 'settled' sem
+  linha em orders e forma legitima (boot-reconcile grava so a intent).
 - portfolio: dict {account_ref, environment, as_of (epoch int), complete (True),
   contracts: lista}. Cada contrato: contract_id (int|str digitos), buy_price
   (int|float|str decimal), purchase_time (epoch int). Lista vazia so vale como
@@ -81,7 +88,19 @@ def read_orders(conn) -> list[dict]:
     return [dict(zip(cols, row)) for row in cur.fetchall()]
 
 
-def reconcile_orders(db_orders, portfolio, *, now, expected_session,
+def read_intents(conn) -> list[dict]:
+    """SELECT somente leitura de order_intents (state + contract_id)."""
+    cur = conn.execute("SELECT state, contract_id FROM order_intents")
+    cols = [c[0] for c in cur.description]
+    return [dict(zip(cols, row)) for row in cur.fetchall()]
+
+
+INTENT_STATES = frozenset({"intent", "unknown", "bought_unrecorded", "bought",
+                           "settled", "resolved_no_buy"})
+UNRESOLVED_INTENT_STATES = frozenset({"intent", "unknown", "bought_unrecorded"})
+
+
+def reconcile_orders(db_orders, portfolio, *, now, expected_session, db_intents,
                      grace_s: int = 120, max_portfolio_age_s: int = 30) -> dict:
     rep = {
         "unrecorded_at_broker": [], "in_flight": [],
@@ -89,18 +108,22 @@ def reconcile_orders(db_orders, portfolio, *, now, expected_session,
         "pending_expected": [], "price_mismatch": [],
         "duplicate_contract_rows": [], "duplicate_broker_contracts": [],
         "open_without_contract_id": [], "unknown_status_rows": [],
+        "duplicate_intent_contracts": [],
+        "bought_intent_without_open_order": [],
+        "terminal_intent_open_at_broker": [],
         "malformed_db_rows": 0, "malformed_broker_items": 0,
+        "malformed_intent_rows": 0, "unresolved_intents": 0,
         "input_errors": [], "positions_open_at_broker": 0,
     }
     try:
-        _run(rep, db_orders, portfolio, now, expected_session, grace_s,
-             max_portfolio_age_s)
+        _run(rep, db_orders, portfolio, now, expected_session, db_intents,
+             grace_s, max_portfolio_age_s)
     except Exception:  # fail-closed: qualquer surpresa bloqueia, sem vazar texto
         rep["input_errors"].append("unexpected_input")
     return _finish(rep)
 
 
-def _run(rep, db_orders, portfolio, now, exp, grace_s, max_age):
+def _run(rep, db_orders, portfolio, now, exp, db_intents, grace_s, max_age):
     if type(now) is not int or now <= 0:
         rep["input_errors"].append("bad_now"); return
     if type(grace_s) is not int or not 0 <= grace_s <= 86400 \
@@ -126,6 +149,8 @@ def _run(rep, db_orders, portfolio, now, exp, grace_s, max_age):
         rep["input_errors"].append("bad_contracts"); return
     if type(db_orders) not in (list, tuple):
         rep["input_errors"].append("bad_db_orders"); return
+    if type(db_intents) not in (list, tuple):
+        rep["input_errors"].append("bad_db_intents"); return
 
     # linhas do banco
     by_cid, seen_ids, rows = {}, set(), []
@@ -199,18 +224,51 @@ def _run(rep, db_orders, portfolio, now, exp, grace_s, max_age):
             else:
                 rep["pending_expected"].append(d["id"])
 
+    # intents: compra possivelmente enviada sem registro bloqueia mesmo com
+    # portfolio vazio (contrato pode ter liquidado durante o restart).
+    intent_cids = {}
+    for r in db_intents:
+        d = _row(r)
+        state = d.get("state") if d else None
+        cid_raw = d.get("contract_id") if d else None
+        cid = _cid(cid_raw)
+        if d is None or state not in INTENT_STATES \
+                or (cid_raw is not None and cid is None) \
+                or (state == "resolved_no_buy" and cid is not None) \
+                or (state == "settled" and cid is None) \
+                or (state == "bought" and cid is None):
+            rep["malformed_intent_rows"] += 1; continue
+        if cid is not None:
+            intent_cids[cid] = intent_cids.get(cid, 0) + 1
+        if state in UNRESOLVED_INTENT_STATES:
+            rep["unresolved_intents"] += 1
+        elif state == "bought":
+            lst = by_cid.get(cid, [])
+            if len(lst) != 1 or lst[0]["status"] != OPEN:
+                rep["bought_intent_without_open_order"].append(cid)
+        elif cid is not None and (cid in broker or cid in dup):
+            # settled/resolved_no_buy com contrato ainda aberto no broker
+            rep["terminal_intent_open_at_broker"].append(cid)
+    rep["duplicate_intent_contracts"] = sorted(
+        cid for cid, n in intent_cids.items() if n > 1)
+
 
 def _finish(rep):
     for k in ("unrecorded_at_broker", "in_flight", "open_in_db_missing_at_broker",
-              "pending_expected", "open_without_contract_id", "unknown_status_rows"):
+              "pending_expected", "open_without_contract_id", "unknown_status_rows",
+              "bought_intent_without_open_order", "terminal_intent_open_at_broker"):
         rep[k].sort()
     diverge = ("unrecorded_at_broker", "in_flight", "closed_in_db_open_at_broker",
                "open_in_db_missing_at_broker", "price_mismatch",
                "duplicate_contract_rows", "duplicate_broker_contracts",
-               "open_without_contract_id", "unknown_status_rows", "input_errors")
+               "open_without_contract_id", "unknown_status_rows", "input_errors",
+               "duplicate_intent_contracts", "bought_intent_without_open_order",
+               "terminal_intent_open_at_broker")
     consistent = (not any(rep[k] for k in diverge)
                   and rep["malformed_db_rows"] == 0
-                  and rep["malformed_broker_items"] == 0)
+                  and rep["malformed_broker_items"] == 0
+                  and rep["malformed_intent_rows"] == 0
+                  and rep["unresolved_intents"] == 0)
     rep["reconciliation_consistent"] = consistent
     rep["safe_to_submit_new_order"] = (
         consistent and rep["positions_open_at_broker"] == 0

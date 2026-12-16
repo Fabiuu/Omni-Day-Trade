@@ -604,8 +604,13 @@ class Executor:
                                    "tentada; buy não enviado")
         try:
             buy_response = await self.client.call({"buy": proposal_id, "price": ask_price})
-        except Exception as exc:
+        except BaseException as exc:
             self._mark_intent(key, "unknown")
+            if not isinstance(exc, Exception) or isinstance(exc, asyncio.CancelledError):
+                # Cancelamento/morte apos o envio e ambiguo igual a resposta
+                # perdida: intent 'unknown' ativa bloqueia o escopo no restart.
+                # Sem await novo aqui: nao ha portfolio a consultar cancelado.
+                raise
             # Uma resposta perdida pode significar que a compra foi aceita. Nunca reenviar.
             try:
                 portfolio = await self.client.call({"portfolio": 1})
@@ -617,14 +622,41 @@ class Executor:
                 self._log("error", {"step": "buy", "decision_id": decision_id,
                                      "message": str(exc), "portfolio_error": str(portfolio_exc)})
             raise
-        buy = buy_response["buy"]
-        contract_id = int(buy["contract_id"])
-        buy_price = float(buy["buy_price"])
-        epoch_open = int(buy.get("start_time", buy.get("purchase_time", 0)))
+        # Resposta do buy e fronteira de orfa: o contrato pode existir no
+        # broker mesmo com a resposta malformada. Parse estrito (bool nao e
+        # contract_id, preco finito > 0, epoch inteiro > 0) e, em qualquer
+        # falha, a intent fica ATIVA com o contract_id valido preservado
+        # (bought_unrecorded) ou 'unknown' sem ele. Nunca reenviar o buy.
+        buy = buy_response.get("buy") if isinstance(buy_response, dict) else None
+        raw_cid = buy.get("contract_id") if isinstance(buy, dict) else None
+        cid_ok = type(raw_cid) is int and raw_cid > 0
+        price_d = _dec(buy.get("buy_price")) if isinstance(buy, dict) else None
+        epoch_open = next((buy.get(f) for f in ("start_time", "purchase_time")
+                           if isinstance(buy, dict)
+                           and type(buy.get(f)) is int and buy.get(f) > 0), None)
+        if not (cid_ok and price_d is not None and 0 < price_d <= MAX_ABS_PROFIT
+                and epoch_open is not None):
+            if cid_ok:
+                self._mark_intent(key, "bought_unrecorded", raw_cid)
+            else:
+                self._mark_intent(key, "unknown")
+            raise DerivError("BuyResponseInvalid",
+                             "resposta do buy incompleta; intencao mantida ativa")
+        contract_id, buy_price = raw_cid, float(price_d)
         order = Order(decision, contract_id, buy_price, epoch_open, candidate.duration_s)
         try:
             # UMA transação: orders + intenção 'bought' + journal, tudo ou nada.
             with _tx(ic):
+                if ic.execute("SELECT 1 FROM orders WHERE contract_id = ?"
+                              " AND status = 'open'", (contract_id,)).fetchone() \
+                        or ic.execute(
+                            "SELECT 1 FROM order_intents WHERE contract_id = ?"
+                            " AND idempotency_key != ?"
+                            " AND state NOT IN (?, ?)",
+                            (contract_id, key, *TERMINAL_STATES)).fetchone():
+                    # Replay de contrato ainda vivo: nao cria segunda linha
+                    # para o mesmo contrato; intent vira 'unknown' abaixo.
+                    raise SettlementConflict("contract_id vivo ja registrado; ordem nao duplicada")
                 cur = ic.execute(
                     "INSERT INTO orders (decision_id, contract_id, buy_price,"
                     " epoch_open, duration_s, status) VALUES (?, ?, ?, ?, ?, 'open')",
@@ -638,6 +670,9 @@ class Executor:
                     "decision_id": decision_id, "contract_id": contract_id,
                     "buy_price": buy_price, "epoch_open": epoch_open,
                     "duration_s": candidate.duration_s})
+        except SettlementConflict:
+            self._mark_intent(key, "unknown")
+            raise
         except BaseException:
             # Buy aceito, gravação falhou: guarda contract_id se der e bloqueia.
             self._mark_intent(key, "bought_unrecorded", contract_id)
@@ -830,12 +865,41 @@ class Executor:
         return result
 
     async def recover_open_orders(self) -> list[Order]:
-        """Reconcilia contratos abertos da conta com ordens ainda abertas no SQLite."""
+        """Reconcilia contratos abertos da conta com ordens ainda abertas no SQLite.
+
+        Orfa de restart (contrato aberto no broker SEM linha em orders nem
+        intent com o mesmo contract_id) nao e ignorada: levanta
+        UnresolvedIntent e nenhuma ordem nova deve sair ate reconciliacao
+        manual (resolve_intent_adopt/bind_legacy_order). Contrato ja
+        conhecido terminal ainda listado (lag do portfolio pos-liquidacao)
+        segue ignorado, para repetir recover ser idempotente. Portfolio
+        malformado ou contract_id duplicado recusa (fail-closed)."""
         if self.conn is None:
             raise RuntimeError("conexão SQLite obrigatória para recuperar ordens")
         response = await self.client.call({"portfolio": 1})
-        portfolio = response.get("portfolio", {}).get("contracts", [])
-        by_id = {int(item["contract_id"]): item for item in portfolio}
+        portfolio = (response.get("portfolio", {}).get("contracts")
+                     if isinstance(response, dict)
+                     and isinstance(response.get("portfolio"), dict) else None)
+        if type(portfolio) is not list:
+            raise SettlementConflict("portfolio malformado; recuperacao recusada")
+        by_id = {}
+        for item in portfolio:
+            raw = item.get("contract_id") if isinstance(item, dict) else None
+            cid = raw if type(raw) is int and raw > 0 else (
+                int(raw) if type(raw) is str and raw.isascii() and raw.isdigit()
+                and int(raw) > 0 else None)
+            if cid is None or cid in by_id:
+                raise SettlementConflict("portfolio com contract_id invalido ou duplicado")
+            by_id[cid] = item
+        known = {r[0] for r in self.conn.execute(
+            "SELECT contract_id FROM orders WHERE contract_id IS NOT NULL")}
+        if self.conn.execute("SELECT 1 FROM sqlite_master WHERE type = 'table'"
+                             " AND name = 'order_intents'").fetchone():
+            known |= {r[0] for r in self.conn.execute(
+                "SELECT contract_id FROM order_intents WHERE contract_id IS NOT NULL")}
+        if set(by_id) - known:
+            raise UnresolvedIntent("contrato aberto no broker sem registro local; "
+                                   "reconciliacao manual antes de qualquer ordem nova")
         rows = self.conn.execute(
             """SELECT o.*, d.direction, d.payout, d.duration_s AS decision_duration,
                       d.stake, d.approved, s.symbol, s.epoch, s.regime, s.indicators
@@ -844,8 +908,12 @@ class Executor:
                WHERE o.status = 'open' AND o.contract_id IS NOT NULL"""
         ).fetchall()
         recovered: list[Order] = []
+        seen_open: set = set()
         for row in rows:
             contract_id = int(row["contract_id"])
+            if contract_id in seen_open:
+                raise SettlementConflict("ordem aberta duplicada para o mesmo contrato")
+            seen_open.add(contract_id)
             if contract_id not in by_id:
                 continue
             # Rebuild enough decision context for wait_result and scoreboard updates.
