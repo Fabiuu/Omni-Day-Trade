@@ -18,10 +18,11 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 from urllib.parse import urljoin
 
-import httpx
+if TYPE_CHECKING:  # import leve: parser nao puxa httpx (NewsRuntime)
+    import httpx
 
 
 # ===================== Constants =====================
@@ -138,235 +139,119 @@ class RssSizeError(RssError):
 
 # ===================== Bounded XML Parser =====================
 
+def _local(tag: str) -> str:
+    return tag.rsplit('}', 1)[-1].lower() if isinstance(tag, str) else ''
+
+
+def _filhos(elem: ET.Element, nome: str) -> list[ET.Element]:
+    return [c for c in list(elem) if _local(c.tag) == nome]
+
+
+def _texto(elem: ET.Element, *nomes: str) -> str:
+    for nome in nomes:
+        for c in _filhos(elem, nome):
+            valor = ''.join(c.itertext()).strip()
+            if valor:
+                return valor
+    return ''
+
+
 def parse_rss_xml(xml_content: bytes, feed_name: str, feed_url: str, fetched_at: int) -> tuple[RssEntry, ...]:
-    """Parse RSS/Atom XML with bounded memory and entry limits.
-    
-    Returns normalized entries (metadata only).
+    """Parse RSS 2.0, RDF/RSS 1.0 e Atom 1.0 com limites de tamanho.
+
+    Namespace-agnostico por nome local: feeds RDF de bancos centrais
+    aprovados trazem item/title/link com namespace e a data em dc:date.
+    Somente metadados; published_at=0 quando o feed nao traz data valida
+    (nunca inventa frescor a partir do fetched_at).
     """
     if len(xml_content) > MAX_FEED_SIZE:
         raise RssSizeError(f"Feed exceeds {MAX_FEED_SIZE} bytes")
-    
     try:
-        # Parse with limits
-        parser = ET.XMLParser(target=ET.TreeBuilder())
-        # Use iterparse for memory efficiency on large feeds
         root = ET.fromstring(xml_content)
     except ET.ParseError as exc:
         raise RssParseError(f"Invalid XML: {exc}") from exc
-    
     entries = []
-    
-    # Detect format: RSS 2.0, Atom 1.0, or other
-    # RSS 2.0: <rss><channel><item>
-    # Atom: <feed><entry>
-    
-    if root.tag.endswith("rss") or root.tag == "rss":
-        # RSS 2.0
-        channel = root.find("channel")
-        if channel is not None:
-            items = channel.findall("item")
-            for item in items[:MAX_ENTRIES_PER_FEED]:
-                entry = _parse_rss_item(item, feed_name, feed_url, fetched_at)
-                if entry:
-                    entries.append(entry)
-    elif root.tag.endswith("feed") or root.tag == "feed":
-        # Atom 1.0
-        for entry_elem in root.findall("{http://www.w3.org/2005/Atom}entry")[:MAX_ENTRIES_PER_FEED]:
-            entry = _parse_atom_entry(entry_elem, feed_name, feed_url, fetched_at)
-            if entry:
-                entries.append(entry)
-        # Also try without namespace
-        if not entries:
-            for entry_elem in root.findall("entry")[:MAX_ENTRIES_PER_FEED]:
-                entry = _parse_atom_entry(entry_elem, feed_name, feed_url, fetched_at)
-                if entry:
-                    entries.append(entry)
-    else:
-        # Try generic item/entry
-        for item in root.findall(".//item")[:MAX_ENTRIES_PER_FEED]:
-            entry = _parse_rss_item(item, feed_name, feed_url, fetched_at)
-            if entry:
-                entries.append(entry)
-        if not entries:
-            for entry_elem in root.findall(".//entry")[:MAX_ENTRIES_PER_FEED]:
-                entry = _parse_atom_entry(entry_elem, feed_name, feed_url, fetched_at)
-                if entry:
-                    entries.append(entry)
-    
+    for elem in root.iter():
+        if len(entries) >= MAX_ENTRIES_PER_FEED:
+            break
+        nome = _local(elem.tag)
+        if nome == 'item':
+            entry = _parse_rss_item(elem, feed_name, feed_url, fetched_at)
+        elif nome == 'entry':
+            entry = _parse_atom_entry(elem, feed_name, feed_url, fetched_at)
+        else:
+            continue
+        if entry:
+            entries.append(entry)
     return tuple(entries)
 
 
-def _parse_rss_item(item: ET.Element, feed_name: str, feed_url: str, fetched_at: int) -> RssEntry | None:
-    """Parse a single RSS <item>."""
-    # Get title
-    title_elem = item.find("title")
-    title = title_elem.text.strip() if title_elem is not None and title_elem.text else ""
-    if not title or len(title) > MAX_TITLE_LEN:
+def _entrada(feed_name, feed_url, fetched_at, *, title, link, entry_id,
+             pub_date, summary, author, categories):
+    title = title.strip()[:MAX_TITLE_LEN]
+    link = link.strip()
+    if not title or not link or len(link) > MAX_LINK_LEN:
         return None
-    
-    # Get link
-    link_elem = item.find("link")
-    link = link_elem.text.strip() if link_elem is not None and link_elem.text else ""
-    if not link or len(link) > MAX_LINK_LEN:
-        return None
-    # Make absolute
     link = urljoin(feed_url, link)
-    
-    # Get GUID (preferrable for dedupe) or use link hash
-    guid_elem = item.find("guid")
-    entry_id = guid_elem.text.strip() if guid_elem is not None and guid_elem.text else ""
-    if not entry_id:
-        entry_id = hashlib.sha256(link.encode()).hexdigest()[:16]
-    entry_id = entry_id[:128]
-    
-    # Get published date
+    if len(link) > MAX_LINK_LEN:
+        return None
+    entry_id = (entry_id.strip() or hashlib.sha256(link.encode()).hexdigest()[:16])[:128]
+    return RssEntry(
+        feed_name=feed_name, feed_url=feed_url, entry_id=entry_id,
+        title=title, link=link, published_at=pub_date, fetched_at=fetched_at,
+        summary=summary.strip()[:MAX_SUMMARY_LEN], author=author.strip()[:256],
+        categories=tuple(c.strip()[:128] for c in categories if c.strip()),
+        provenance=f"{PROVENANCE_PREFIX}_{feed_name}", version=CONNECTOR_VERSION,
+        content_hash=hashlib.sha256(f"{title}|{link}".encode()).hexdigest()[:16])
+
+
+def _parse_rss_item(item: ET.Element, feed_name: str, feed_url: str, fetched_at: int) -> RssEntry | None:
     pub_date = 0
-    for date_field in ["pubDate", "pubdate", "published", "date"]:
-        date_elem = item.find(date_field)
-        if date_elem is not None and date_elem.text:
-            pub_date = _parse_date(date_elem.text)
+    for campo in ('pubdate', 'published', 'date', 'updated'):
+        valor = _texto(item, campo)
+        if valor:
+            pub_date = _parse_date(valor)
             if pub_date > 0:
                 break
-    
-    # Get description/summary (metadata only, no full body)
-    summary = ""
-    for desc_field in ["description", "summary", "content:encoded"]:
-        desc_elem = item.find(desc_field)
-        if desc_elem is not None and desc_elem.text:
-            summary = desc_elem.text.strip()[:MAX_SUMMARY_LEN]
-            break
-    
-    # Get author
-    author_elem = item.find("author")
-    if author_elem is None:
-        author_elem = item.find("{http://purl.org/dc/elements/1.1/}creator")
-    author = author_elem.text.strip() if author_elem is not None and author_elem.text else ""
-    author = author[:256]
-    
-    # Get categories
-    categories = []
-    for cat_elem in item.findall("category"):
-        if cat_elem.text:
-            categories.append(cat_elem.text.strip()[:128])
-    
-    # Content hash for dedupe
-    content_hash = hashlib.sha256(f"{title}|{link}".encode()).hexdigest()[:16]
-    
-    return RssEntry(
-        feed_name=feed_name,
-        feed_url=feed_url,
-        entry_id=entry_id,
-        title=title,
-        link=link,
-        published_at=pub_date or fetched_at,
-        fetched_at=fetched_at,
-        summary=summary,
-        author=author,
-        categories=tuple(categories),
-        provenance=f"{PROVENANCE_PREFIX}_{feed_name}",
-        version=CONNECTOR_VERSION,
-        content_hash=content_hash,
-    )
+    return _entrada(
+        feed_name, feed_url, fetched_at,
+        title=_texto(item, 'title'), link=_texto(item, 'link'),
+        entry_id=_texto(item, 'guid'),
+        pub_date=pub_date,
+        summary=_texto(item, 'description', 'summary', 'encoded'),
+        author=_texto(item, 'author', 'creator'),
+        categories=[ ''.join(c.itertext()) for c in _filhos(item, 'category')])
 
 
 def _parse_atom_entry(entry: ET.Element, feed_name: str, feed_url: str, fetched_at: int) -> RssEntry | None:
-    """Parse a single Atom <entry>."""
-    ns = "{http://www.w3.org/2005/Atom}"
-    
-    # Get title
-    title_elem = entry.find(f"{ns}title")
-    if title_elem is None:
-        title_elem = entry.find("title")
-    title = title_elem.text.strip() if title_elem is not None and title_elem.text else ""
-    if not title or len(title) > MAX_TITLE_LEN:
-        return None
-    
-    # Get link (prefer rel="alternate" or first link)
-    link = ""
-    # Try namespaced links first
-    for link_elem in entry.findall(f"{ns}link"):
-        href = link_elem.get("href", "")
-        rel = link_elem.get("rel", "")
-        if rel in ("alternate", "") and href:
-            link = href.strip()
+    link = ''
+    for link_elem in _filhos(entry, 'link'):
+        href = (link_elem.get('href') or '').strip()
+        if href and link_elem.get('rel', '') in ('alternate', ''):
+            link = href
             break
-    # Try non-namespaced links
     if not link:
-        for link_elem in entry.findall("link"):
-            href = link_elem.get("href", "")
-            rel = link_elem.get("rel", "")
-            if rel in ("alternate", "") and href:
-                link = href.strip()
-                break
-    if not link:
-        # Fallback to id
-        id_elem = entry.find(f"{ns}id")
-        if id_elem is None:
-            id_elem = entry.find("id")
-        link = id_elem.text.strip() if id_elem is not None and id_elem.text else ""
-    if not link or len(link) > MAX_LINK_LEN:
-        return None
-    link = urljoin(feed_url, link)
-    
-    # Get ID
-    id_elem = entry.find(f"{ns}id")
-    if id_elem is None:
-        id_elem = entry.find("id")
-    entry_id = id_elem.text.strip() if id_elem is not None and id_elem.text else ""
-    if not entry_id:
-        entry_id = hashlib.sha256(link.encode()).hexdigest()[:16]
-    entry_id = entry_id[:128]
-    
-    # Get published/updated date
+        link = _texto(entry, 'link') or _texto(entry, 'id')
     pub_date = 0
-    for date_field in [f"{ns}published", f"{ns}updated", "published", "updated"]:
-        date_elem = entry.find(date_field)
-        if date_elem is not None and date_elem.text:
-            pub_date = _parse_date(date_elem.text)
+    for campo in ('published', 'updated', 'date'):
+        valor = _texto(entry, campo)
+        if valor:
+            pub_date = _parse_date(valor)
             if pub_date > 0:
                 break
-    
-    # Get summary
-    summary = ""
-    for desc_field in [f"{ns}summary", f"{ns}content", "summary", "content"]:
-        desc_elem = entry.find(desc_field)
-        if desc_elem is not None and desc_elem.text:
-            summary = desc_elem.text.strip()[:MAX_SUMMARY_LEN]
+    author = ''
+    for autor in _filhos(entry, 'author'):
+        author = _texto(autor, 'name') or ''.join(autor.itertext()).strip()
+        if author:
             break
-    
-    # Get author
-    author = ""
-    author_elem = entry.find(f"{ns}author/{ns}name")
-    if author_elem is None:
-        author_elem = entry.find("author/name")
-    if author_elem is not None and author_elem.text:
-        author = author_elem.text.strip()[:256]
-    
-    # Get categories
-    categories = []
-    for cat_elem in entry.findall(f"{ns}category"):
-        term = cat_elem.get("term", "") or (cat_elem.text or "")
-        if term:
-            categories.append(term.strip()[:128])
-    
-    # Content hash for dedupe
-    content_hash = hashlib.sha256(f"{title}|{link}".encode()).hexdigest()[:16]
-    
-    return RssEntry(
-        feed_name=feed_name,
-        feed_url=feed_url,
-        entry_id=entry_id,
-        title=title,
-        link=link,
-        published_at=pub_date or fetched_at,
-        fetched_at=fetched_at,
-        summary=summary,
-        author=author,
-        categories=tuple(categories),
-        provenance=f"{PROVENANCE_PREFIX}_{feed_name}",
-        version=CONNECTOR_VERSION,
-        content_hash=content_hash,
-    )
+    categories = [(c.get('term') or ''.join(c.itertext()))
+                  for c in _filhos(entry, 'category')]
+    return _entrada(
+        feed_name, feed_url, fetched_at,
+        title=_texto(entry, 'title'), link=link,
+        entry_id=_texto(entry, 'id'), pub_date=pub_date,
+        summary=_texto(entry, 'summary', 'content'),
+        author=author, categories=categories)
 
 
 def _parse_date(date_str: str) -> int:
@@ -377,8 +262,9 @@ def _parse_date(date_str: str) -> int:
         "%a, %d %b %Y %H:%M:%S %z",  # RFC 822/2822
         "%a, %d %b %Y %H:%M:%S %Z",
         "%Y-%m-%dT%H:%M:%S%z",  # ISO 8601
-        "%Y-%m-%dT%H:%M:%SZ",
+        "%Y-%m-%dT%H:%M%z",  # ISO 8601 sem segundos (dc:date RDF)
         "%Y-%m-%dT%H:%M:%S.%f%z",
+        "%Y-%m-%dT%H:%M:%SZ",
         "%Y-%m-%dT%H:%M:%S.%fZ",
         "%Y-%m-%d %H:%M:%S",
         "%Y-%m-%d",
@@ -590,6 +476,7 @@ class RssPoller:
             self._feeds[cfg.name] = cfg
     
     def _get_http_client(self) -> httpx.AsyncClient:
+        import httpx
         if self._http_client is None:
             self._http_client = httpx.AsyncClient(
                 timeout=REQUEST_TIMEOUT_S,
@@ -619,6 +506,7 @@ class RssPoller:
     
     async def poll_feed(self, feed_name: str, force: bool = False) -> PollResult:
         """Poll a single feed."""
+        import httpx  # so no poll; importar o parser nao puxa httpx
         cfg = self._feeds.get(feed_name)
         if not cfg:
             return PollResult(

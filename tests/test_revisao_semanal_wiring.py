@@ -92,7 +92,15 @@ def test_conteudo_identico_a_consulta_direta(tmp_path):
     runner._revisao_semanal_talvez(conn, w, DOMINGO)
     payload = json.loads(_journal_rows(conn, 'revisao_semanal')[0][0])
     assert payload['semana'] == '2026-W49'
-    assert payload['relatorio'] == esperado  # tolerancia zero
+    relatorio = payload['relatorio']
+    medicao = relatorio.pop('medicao')
+    assert relatorio == esperado  # base identica, tolerancia zero
+    # secoes de medicao somente-leitura ligadas no mesmo relatorio;
+    # banco de teste sem tabelas de ordens: secao falha fechada/isolada
+    assert set(medicao) == {'breakeven', 'medidor_flags',
+                            'criterio_desligar', 'carimbo_flags', 'raiox'}
+    assert medicao['breakeven'] == {'erro': 'OperationalError'}
+    assert medicao['raiox']['operacoes'] == 0
 
 
 def test_segunda_sem_relatorio_alerta_uma_vez(tmp_path):

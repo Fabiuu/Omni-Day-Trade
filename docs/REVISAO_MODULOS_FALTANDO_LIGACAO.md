@@ -2,22 +2,18 @@
 
 Decisao por modulo, a partir de docs/INVENTARIO_MODULOS.md (codigo) e docs/MAPA_MODULOS.md. As decisoes sao PROPOSTA/HIPOTESE do Dev; a decisao final e do dono. Nada foi ligado as cegas.
 
-Totais: ATIVO fora das 3 raizes 8, COBERTO 4, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 40
+Totais: ATIVO fora das 3 raizes 8, COBERTO 3, FERRAMENTA de teste 5, FERRAMENTA (entrada manual) 2, LEGADO (marcado parado) 26, LIGAR (depende de decisao) 1, MANTER PREPARADO 42
 
 Saida da lista: engine/jobs/rss_recovery.py (09/12, issue #269): ligado ao servico de news de producao (scripts/news_runtime_service.py chama rss_recovery.unlatch_http_cooldown entre rodadas); virou alcancavel da raiz e saiu do inventario.
 
 Saida da lista: engine/api/config_local.py (validacao Windows DEMO): o ensaio segmentado reutiliza o validador da conta virtual antes de chamar o launcher instalado.
 
+Saida da lista (etapa 3, rss/modulos parados): engine/data/rss_connector.py ligado como parser unico do NewsRuntime (fontes aprovadas gratuitas, sem chave); engine/storage/criterio_desligar.py, engine/storage/carimbo_flags.py, engine/storage/medidor_flags.py, engine/storage/raiox_operacao.py e engine/storage/relatorio_breakeven.py ligados como secoes somente-leitura da revisao semanal (engine/data/revisao_semanal.py:secoes_medicao, gravadas no journal pelo runner; nada aplicado, criterio so avisa), com engine/storage/flags_episodio.py alcancavel via carimbo_flags. Classificacao completa dos 171 em docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md; nenhum modulo apagado.
+
 Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o dono concordar. "LIGAR" so entra como opt-in com teste depois que o dono escolher o consumidor.
 
 | Modulo | Classe mecanica | Evidencia | Decisao proposta | Porque |
 |---|---|---|---|---|
-| engine/storage/criterio_desligar.py | faltando ligacao | so testes importam | MANTER PREPARADO | fase 0 F3: criterio puro de desligar (decisao+aviso), sem wiring; liga na F4 com decisao do dono |
-| engine/storage/carimbo_flags.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (a): carimbo das flags por episodio, fail-closed; sem wiring; liga com decisao do dono |
-| engine/storage/medidor_flags.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2: medidor por flag, somente leitura; sem consumidor; liga com decisao do dono |
-| engine/storage/raiox_operacao.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (g)(h): raio-x imutavel + versao por operacao; sem wiring; liga com decisao do dono |
-| engine/storage/relatorio_breakeven.py | faltando ligacao | so testes importam | MANTER PREPARADO | F2 (i): relatorio acerto vs breakeven, somente leitura; sem consumidor; liga com decisao do dono |
-| engine/storage/flags_episodio.py | incompleto | so testes importam | MANTER PREPARADO | fase 0: flags ODT_FLAG so registram por episodio; nao mudam comportamento; liga com decisao do dono |
 | engine/agents/evidence_context.py | faltando ligacao | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
 | engine/agents/forex_candle_shadow_settlement.py | faltando ligacao | so outros sem-import importam: engine/jobs/forex_demo_host.p | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
 | engine/agents/forex_shadow_baselines.py | faltando ligacao | so outros sem-import importam: engine/agents/forex_candle_sh | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
@@ -67,7 +63,6 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/data/forex_universe_contract.py | faltando ligacao | so outros sem-import importam: engine/data/forex_public_cata | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
 | engine/data/macro_collector.py | faltando ligacao | so testes importam | COBERTO | DONO: BCB/IBGE sao Brasil e nenhum par e BRL (fora da decisao, docs/MACRO_FORA_DA_DECISAO.md); BLS: calendario CPI/NFP e impacto ja cobertos pelo feed ForexFactory (Tokei gate e news), BLS so traria valores publicados; encerrado |
 | engine/data/public_research_contract.py | faltando ligacao | so testes importam | LEGADO (marcado parado) | preparado sem consumidor |
-| engine/data/rss_connector.py | faltando ligacao | so testes importam | COBERTO | NewsRuntime (engine/jobs/news_runtime.py) ja coleta os RSS aprovados; mesma responsabilidade |
 | engine/data/tick_recorder.py | incompleto | so outros sem-import importam: engine/collector_work.py | MANTER PREPARADO | sem consumidor; dono decide |
 | engine/execution/buy_port.py | incompleto | so testes importam | MANTER PREPARADO | caminho de compra: so por decisao do dono, nunca ligo |
 | engine/execution/intent_guard.py | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py, | MANTER PREPARADO | caminho de compra: so por decisao do dono, nunca ligo |

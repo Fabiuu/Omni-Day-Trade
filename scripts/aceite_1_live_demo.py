@@ -3633,8 +3633,12 @@ def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None):
         _chave = 'revisao_semanal:%s' % _semana
         if get_engine_state(conn, _chave) is not None:
             return None  # idempotente: 1 relatorio por semana
+        from engine.data.revisao_semanal import secoes_medicao
         from engine.reporting_desempenho import carregar_ops
         _rel = revisar(carregar_ops(work_root / 'ops'), int(agora_ts))
+        # Medicao somente-leitura no mesmo relatorio (breakeven, flags,
+        # criterio, carimbo, raio-x): nada aplicado, decisao e do dono.
+        _rel['medicao'] = secoes_medicao(conn, os.environ)
         log_journal(conn, 'revisao_semanal',
                     {'semana': _semana, 'relatorio': _rel})
         set_engine_state(conn, _chave, str(int(agora_ts)))

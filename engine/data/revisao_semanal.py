@@ -74,3 +74,79 @@ def revisar(ops, ref_ts, semana_s=SEMANA_S):
                 'base': 'item 3: n>=30 e acerto < breakeven-2pp; tighten-only',
                 'aplicacao': 'manual: so com OK do dono'})
     return rel
+
+
+def secoes_medicao(conn, env):
+    """Secoes somente-leitura da revisao semanal (modulos de medicao).
+
+    Liga relatorio_breakeven, medidor_flags, criterio_desligar,
+    carimbo_flags e raiox_operacao ao relatorio que o runner ja grava
+    no journal: nada e aplicado, nenhum switching acontece; o criterio
+    so produz decisao/aviso para o dono. Cada secao falha fechada e
+    isolada: erro vira {'erro': tipo} na secao, nunca derruba a revisao.
+    Identificadores de operacao/contrato nunca entram na saida (so
+    contagens e hashes).
+    """
+    from engine.storage.carimbo_flags import carimbo_flags
+    from engine.storage.criterio_desligar import avalia_criterio_desligar
+    from engine.storage.medidor_flags import (le_operacoes_com_flags,
+                                              medidor_por_flag)
+    from engine.storage.raiox_operacao import (ordens_duplicadas,
+                                               raiox_hash, verifica_raiox)
+    from engine.storage.relatorio_breakeven import le_operacoes, relatorio
+
+    secoes = {}
+    ops = []
+    try:
+        ops = le_operacoes(conn)
+        secoes['breakeven'] = relatorio(ops)
+    except Exception as exc:  # secao isolada, revisao segue
+        secoes['breakeven'] = {'erro': type(exc).__name__}
+    medidor = {}
+    try:
+        medidor = medidor_por_flag(le_operacoes_com_flags(conn))
+        secoes['medidor_flags'] = medidor
+    except Exception as exc:
+        secoes['medidor_flags'] = {'erro': type(exc).__name__}
+    try:
+        criterios = {}
+        for flag, lados in sorted(medidor.items()):
+            ligada, desligada = lados.get('ligada', {}), lados.get('desligada', {})
+            if not ligada.get('n') or not desligada.get('n'):
+                continue
+            criterios[flag] = avalia_criterio_desligar(
+                n_ops_flag=ligada['n'], dias_flag=0,
+                n_ops_baseline=desligada['n'],
+                taxa_acerto_flag=ligada.get('taxa') or 0.0,
+                taxa_acerto_baseline=desligada.get('taxa') or 0.0,
+                ev_flag=ligada.get('ev'), ev_baseline=desligada.get('ev'),
+                flag=flag)
+        secoes['criterio_desligar'] = criterios
+    except Exception as exc:
+        secoes['criterio_desligar'] = {'erro': type(exc).__name__}
+    try:
+        secoes['carimbo_flags'] = carimbo_flags(env or {})
+    except Exception as exc:
+        secoes['carimbo_flags'] = {'erro': type(exc).__name__}
+    try:
+        # Raio-x minimo por operacao liquidada: campos que o banco prova;
+        # o verificador aponta o que falta (nunca inventa) e duplicatas
+        # entram so como contagem, sem identificador.
+        raioxs = [{'operacao_id': o['id'], 'par': o['par'],
+                   'payout_cotado': o['payout'], 'payout_aceito': o['payout'],
+                   'resultado': 'win' if o['win'] else 'loss'}
+                  for o in ops]
+        problemas = {}
+        for raiox in raioxs:
+            for problema in verifica_raiox(raiox):
+                problemas[problema] = problemas.get(problema, 0) + 1
+        secoes['raiox'] = {
+            'operacoes': len(raioxs),
+            'problemas': dict(sorted(problemas.items())),
+            'duplicatas': len(ordens_duplicadas(raioxs)),
+            'hash_agregado': raiox_hash(
+                {'hashes': sorted(raiox_hash(r) for r in raioxs)}),
+        }
+    except Exception as exc:
+        secoes['raiox'] = {'erro': type(exc).__name__}
+    return secoes
