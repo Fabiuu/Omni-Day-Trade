@@ -122,9 +122,18 @@ def create_app(*, database_path=None, host_root=None):
     if os.getenv("OMNIDAYT_CONFIG_LOCAL") == "1":
         # v22x35.1 (decisão registrada): Configuracao Inicial do app
         # INSTALADO (token Deriv DEMO no Credential Manager). ADITIVO
-        # e gated: sem a env o ensaio readonly fica byte-intacto.
+        # e gated: as rotas de ESCRITA so existem com a env e bind
+        # loopback (config_local recusa host fora de loopback).
         from . import config_local
         config_local.add_rotas(app, host=BIND_HOST)
+    else:
+        # Primeiro uso visivel: o GET de status (somente leitura, sem
+        # segredo alem de presente/ausente) monta sempre, sem chave
+        # escondida, para a tela principal mostrar a entrada do
+        # assistente. Nenhuma rota de escrita entra neste ramo; o
+        # ensaio readonly segue sem POST de configuracao.
+        from . import primeiro_uso
+        primeiro_uso.add_rota_status(app)
     estatico_dir = os.getenv("OMNIDAYT_PAINEL_ESTATICO_DIR")
     if estatico_dir:
         # f9s (decisão registrada): painel estatico + rotas /api/* na

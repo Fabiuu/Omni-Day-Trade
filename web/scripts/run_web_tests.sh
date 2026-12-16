@@ -30,4 +30,5 @@ $T lib/calibracao-faixa-painel.ts --outDir /tmp/calibracao-faixa-painel-build
 $T lib/ajustes-demo96.ts --outDir /tmp/ajustes-demo96-build
 $T lib/modo-real.ts --outDir /tmp/modo-real-build
 $T lib/i18n.ts --outDir /tmp/i18n-build
+$T lib/primeiro-uso.ts --outDir /tmp/primeiro-uso-build
 node --test tests/*.test.mjs
