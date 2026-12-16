@@ -56,6 +56,10 @@ class GuardedExecutor:
 
     async def execute(self, decision):
         self._check()
+        if getattr(self._ex, "supports_pre_buy_guard", False):
+            # STOP que vence durante o await da proposta ainda barra o buy:
+            # o executor recheca sincrono imediatamente antes de enviar.
+            return await self._ex.execute(decision, pre_buy_guard=self._check)
         return await self._ex.execute(decision)
 
     async def wait_result(self, order):
