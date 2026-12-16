@@ -151,14 +151,17 @@ def test_build_team_default_unchanged_without_debate():
     ]
 
 
-def test_build_team_with_debate_adds_shadow_agent_before_synthesis():
-    team = build_team(FakeLlmClient(), "fake", debate_rounds=2)
+def test_build_team_with_debate_adds_active_agent_before_synthesis():
+    team = build_team(FakeLlmClient(), "fake", debate_rounds=1)
     names = [a.name for a in team]
-    assert "shadow:multiround_debate" in names
-    assert names.index("shadow:multiround_debate") == names.index("shadow:synthesis") - 1
-    debate = team[names.index("shadow:multiround_debate")]
-    assert isinstance(debate, ShadowAgent)
-    assert isinstance(debate.inner, MultiRoundDebateAgent)
+    assert "multiround_debate" in names
+    assert names.index("multiround_debate") == names.index("shadow:synthesis") - 1
+    debate = team[names.index("multiround_debate")]
+    assert not isinstance(debate, ShadowAgent)
+    assert isinstance(debate, MultiRoundDebateAgent)
+    assert debate.shadow is False
+    assert debate.rounds == 2  # piso de 2 rodadas, sem fachada de 1
+    assert debate.max_calls == 8
     assert debate.role_knowledge.role == "multiround_debate"
 
 

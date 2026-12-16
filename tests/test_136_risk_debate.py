@@ -121,7 +121,7 @@ def test_build_team_with_risk_debate_adds_shadow_before_synthesis():
 def test_build_team_with_both_debates_orders_before_synthesis():
     team = build_team(FakeLlmClient(), "fake", debate_rounds=1, risk_debate_rounds=1)
     names = [a.name for a in team]
-    assert names[-3:] == ["shadow:multiround_debate", "shadow:risk_debate", "shadow:synthesis"]
+    assert names[-3:] == ["multiround_debate", "shadow:risk_debate", "shadow:synthesis"]
 
 
 @pytest.mark.asyncio

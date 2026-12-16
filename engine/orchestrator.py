@@ -1377,6 +1377,7 @@ class Orchestrator:
                 except Exception:
                     pass
             shadow_votes = []
+            shadow_vote_objs = []
 
             # Fase shadow: sempre roda, mesmo com motor parado
             # Executa apenas analistas shadow e registra votos na tabela votes
@@ -1397,6 +1398,7 @@ class Orchestrator:
                                                      "error": type(exc).__name__})
                 try:
                     vote = await agent.analyze(candidate, shadow_context)
+                    shadow_vote_objs.append(vote)
                     shadow_votes.append({"agent": vote.agent_name, "approve": vote.approve,
                                          "confidence": vote.confidence, "rationale": vote.rationale})
                     # Registra voto shadow na tabela votes E no journal
@@ -1537,28 +1539,39 @@ class Orchestrator:
                     self._log("quota_exceeded", {"signal_id": signal_id, "state": "numeric_only"})
                 self.conn.commit()
 
+            # Sombra promovida pelo placar conta de verdade: a promoção é
+            # consultada pelo nome do voto gravado (inner), não pelo nome
+            # do invólucro, e o voto sombra entra em active_votes. Sem
+            # promoção, peso segue 0 e o voto não conta (proteção intacta).
+            promoted_shadow = set()
+            if self.scoreboard is not None:
+                for agent in self.agents:
+                    if getattr(agent, "shadow", False):
+                        inner_name = getattr(getattr(agent, "inner", None), "name", None)
+                        if inner_name and self.scoreboard.is_active(inner_name, regime):
+                            promoted_shadow.add(inner_name)
+
             # Adiciona shadow votes para o logger
             for sv in shadow_votes:
-                # Shadow votes não têm peso ativo (weight=0)
+                promoted = sv["agent"] in promoted_shadow
                 active_votes_for_logger.append({
                     "agent_name": sv["agent"],
                     "approve": sv["approve"],
                     "confidence": sv["confidence"],
-                    "weight": 0.0,
-                    "shadow": True,
+                    "weight": self._weight(sv["agent"], regime) if promoted else 0.0,
+                    "shadow": not promoted,
                 })
 
-            active_agents = set()
-            for agent in self.agents:
-                if getattr(agent, "shadow", False) and self.scoreboard is not None:
-                    if self.scoreboard.is_active(agent.name, regime):
-                        active_agents.add(agent.name)
+            _decision_names = {v.agent_name for v in decision.votes}
             active_votes = [v for v in decision.votes
                             if (agent := next((a for a in self.agents
                                                if a.name == v.agent_name
                                                or (getattr(a, "shadow", False)
                                                    and getattr(getattr(a, "inner", None), "name", None) == v.agent_name)), None)) is not None
-                            and (not getattr(agent, "shadow", False) or agent.name in active_agents)]
+                            and (not getattr(agent, "shadow", False) or v.agent_name in promoted_shadow)]
+            active_votes += [v for v in shadow_vote_objs
+                             if v.agent_name in promoted_shadow
+                             and v.agent_name not in _decision_names]
 
             # T66: Log stage "debate" executado
             if self.decision_logger:
@@ -1994,8 +2007,10 @@ async def _serve() -> None:
                 Mode.OBSERVE,
                 conn=conn,
                 symbols=settings.symbols,
-                agents=None if _lazy_agents else build_team(llm_client, model),
-                agents_factory=(lambda: build_team(llm_client, model)) if _lazy_agents else None,
+                agents=None if _lazy_agents else build_team(
+                    llm_client, model, debate_rounds=2, debate_max_calls=8),
+                agents_factory=(lambda: build_team(
+                    llm_client, model, debate_rounds=2, debate_max_calls=8)) if _lazy_agents else None,
                 executor=None,
                 market_domain=market_domain,
                 paper_cycle=paper_cycle,
