@@ -11914,6 +11914,14 @@ def _abre_conn_runner(path):
     # (backfill DEMO) de forma aditiva e idempotente.
     from engine.storage.db import migra_conta_v22n
     migra_conta_v22n(conn)
+    # Migracoes aditivas por user_version (issue #96): sem isto o banco
+    # do runner nunca ganhava as colunas abstain de votes (v3) e a
+    # abstencao dos 11 papeis se perdia. Backup pre-migracao incluso.
+    from engine.storage.migracoes import aplica_migracoes
+    aplica_migracoes(conn, None if str(path) == ':memory:' else str(path),
+                     backup=str(path) != ':memory:')
+    _aplica_pragmas_conn_runner(conn)
+    conn.execute('PRAGMA synchronous=FULL')
     install_intent_schema(conn)
     install_demo_terminal_outbox(conn)
     return conn
