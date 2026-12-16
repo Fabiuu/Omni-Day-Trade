@@ -68,6 +68,7 @@ from engine.application.forex_demo_reservation import prepare_demo_reservation
 from engine.application.forex_demo_reservation import prepare_quote_multi, reserve_from_quote_multi
 from engine.application.borda_fases import reservar_em_fases
 from engine.application.dispatch_multi_ciclo import executar_borda_async
+from engine.application.coleta_paralela_borda import coletar_top_n
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.confidence_calibration import mapa_isotonic
 from engine.config import Settings
@@ -17452,9 +17453,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _teto = max(0.25,
                                         entry_s - 8 - utc_borda())
                             try:
-                                return ('ok', await asyncio.wait_for(
+                                return await asyncio.wait_for(
                                     _coleta_par_u25(_sym),
-                                    timeout=_teto))
+                                    timeout=_teto)
                             except asyncio.CancelledError:
                                 raise
                             except asyncio.TimeoutError:
@@ -17463,15 +17464,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     type='COLETA_DEADLINE', symbol=_sym,
                                     teto_s=round(_teto, 3)),
                                     allow_nan=False, sort_keys=True))
-                                return ('timeout', None)
-                            except Exception as _exc_coleta:
-                                return ('erro', _exc_coleta)
+                                raise
 
-                        _resultados = await asyncio.gather(
-                            *[_coleta_com_teto_u25(s)
-                              for s in _pre_syms])
-                        _role_inputs_borda = dict(
-                            zip(_pre_syms, _resultados))
+                        # Item 1: coleta paralela top-N (modulo
+                        # coleta_paralela_borda): 1 por par, ocupado
+                        # pulado, erro isolado, ordem do ranking.
+                        _role_inputs_borda = await coletar_top_n(
+                            _pre_syms, _coleta_com_teto_u25,
+                            ocupados=_pares_ocupados
+                            if _demo96_paralelo else ())
                 # v22x37b FALLBACK_FORCADO (decisão registrada + 10:56 -
                 # revoga o gatilho sequencial do 37a): a regra da DEMO
                 # e entrar em TODA borda. O pipeline de pares roda

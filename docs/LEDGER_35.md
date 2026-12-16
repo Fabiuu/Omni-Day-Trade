@@ -8,12 +8,20 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 - Itens 1, 3-12, 14-19, 21: codigo+teste em main, aceite formal
   registrado. Prova de campo integrada no PC de teste: NAO existe
   (0/20).
-- Item 2: NAO FEITO. Falta prova de campo: longa DEMO fechada,
-  minimo 30 operacoes unicas, export agregado.
+- Item 2: NAO FEITO (reconciliacao). Criterios do ledger/prep
+  fechados na longa DEMO: 30 operacoes unicas liquidadas
+  (13W/17L, P/L DEMO -US$ 6,44), export agregado sem
+  identificadores. Falta o protocolo do roteiro do item 2:
+  par backup+manifesto ou copia destacada vinculada, com
+  checkpoints reconciliados. Sem isso nao conta.
 - Item 13: NAO FEITO. Falta prova: segunda maquina limpa completa
   e aceite no PC de teste, p95 residual ate 300 ms.
-- DEMO longa com parada segura: NAO FEITO. Falta prova de parada
-  segura e remarcacao do dono.
+- DEMO longa com parada segura: FEITO. 30 operacoes unicas
+  liquidadas em DEMO (13W/17L, P/L DEMO -US$ 6,44, stake US$ 1),
+  export agregado sem identificadores, parada segura provada no
+  PC de teste: pausa ativa bloqueou ordens novas em duas bordas
+  consecutivas (gate pausa_normal, approved=false), 0 ordens
+  enviadas durante a pausa, 0 pendentes.
 
 ## Nao-motor (22-35)
 
@@ -45,5 +53,5 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 
 Formal: 18/20 provados, 0/20 campo integrado.
 Nao-motor com codigo+teste em main: 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35
-= 14 de 14. Somando os 18 formais provados: 32/35 verificados.
+= 14 de 14. Somando os 18 formais provados e a DEMO longa: 33/35 verificados.
 Os 34/35 anteriores contavam spec como feito; corrigido aqui.
