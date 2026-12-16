@@ -3377,7 +3377,8 @@ def _motivo_pausa_gate(work_root):
 # invalido NUNCA vira
 # sombra: sintetico proibido e fora do universo nao se medem.
 _MOTIVOS_SOMBRA_DECISAO_3B = frozenset(
-    {'teto_pares_borda', 'perna_repetida', 'par_ja_em_operacao',
+    {'teto_pares_borda', 'perna_repetida', 'direcao_oposta_par',
+     'par_ja_em_operacao',
      # Itens 1/21 (ordem registrada 03/12): interruptor B - decisao
      # CALL/PUT em volatilidade extrema vira sombra medida, nao entrada.
      'vol_extrema_sombra'})
@@ -11456,19 +11457,45 @@ def _conta_contratos_abertos(conn):
         return 2
 
 
+def _ativos_abertos(conn):
+    """Operacoes abertas [{symbol, direction}] (bought_unrecorded).
+
+    Direcao vem da decisao ligada a intent; sem decisao legivel a
+    direcao fica None e a politica trata como desconhecida (nao
+    bloqueia empilhar, fail-closed fica nos demais gates)."""
+    try:
+        rows = conn.execute(
+            "SELECT i.scope, d.direction FROM order_intents i"
+            " LEFT JOIN decisions d ON d.id = i.decision_id"
+            " WHERE i.state='bought_unrecorded'").fetchall()
+    except Exception:
+        rows = [(r[0], None) for r in conn.execute(
+            "SELECT scope FROM order_intents"
+            " WHERE state='bought_unrecorded'").fetchall()]
+    ativos = []
+    for scope, direction in rows:
+        ativos.append({'symbol': str(scope).rsplit(':', 1)[-1],
+                       'direction': direction})
+    return ativos
+
+
+def _direcao_oposta_aberta(conn, symbol, direction):
+    """True se ha operacao aberta no par em direcao oposta."""
+    return any(a['symbol'] == symbol
+               and a['direction'] in ('CALL', 'PUT')
+               and a['direction'] != direction
+               for a in _ativos_abertos(conn))
+
+
 def _disponibilidade_borda_demo96(conn, symbols):
-    # Sem teto global de posicoes abertas (requisito da versao final):
-    # agentes abrem quantas operacoes simultaneas quiserem, maximo 1
-    # por par (ocupados abaixo) e protecoes configuradas intactas.
+    # Sem teto global nem por par (requisito da versao final):
+    # agentes abrem quantas operacoes simultaneas quiserem, inclusive
+    # no mesmo par na mesma direcao; direcao oposta no mesmo par
+    # bloqueia na politica/gate pos-voto. Analise dos 25 pares e
+    # continua: par ocupado NAO sai da fila. Protecoes intactas.
     abertos = _conta_contratos_abertos(conn)
-    ocupados = {
-        row[0].rsplit(':', 1)[-1]
-        for row in conn.execute("SELECT scope FROM order_intents"
-                               " WHERE state='bought_unrecorded'").fetchall()
-    }
-    motivo = ('nenhum_par_elegivel' if ocupados and
-              not any(s not in ocupados for s in symbols) else None)
-    return abertos, ocupados, motivo
+    ocupados = {a['symbol'] for a in _ativos_abertos(conn)}
+    return abertos, ocupados, None
 
 
 async def _reavalia_vaga_demo96(consultar, *, utc, sleep, limite, parou):
@@ -13672,7 +13699,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # por janela (requisito da versao final): a politica
             # (multi_par_politica.seleciona) usa o universo como
             # default e o cap de coletas acompanha, senao ele viraria
-            # o teto de compras. Timing gates (E-8/E-5), 1 por par,
+            # o teto de compras. Timing gates (E-8/E-5), empilhar mesma direcao,
             # perna repetida e protecoes configuradas seguem.
             _cap_coletas_borda = MAX_PARES_BORDA if _multi_par_ativo else 2
             async def _pipeline_pares():
@@ -15359,12 +15386,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _entries_puladas.add(entry_s)
                         _idx_borda = len(_fila_borda)
                         return ('continue', None)
-                    if (_demo96_paralelo
-                            and symbol in _pares_ocupados):
-                        log_cycle(symbol=symbol, approved=False,
-                                  gate_reason='par_ocupado_contrato_aberto',
-                                  ocupados=sorted(_pares_ocupados))
-                        return ('continue', None)
+                    # Analise continua dos 25 pares: par com operacao
+                    # aberta segue na fila; empilhar na mesma direcao
+                    # e permitido, direcao oposta bloqueia pos-voto.
                     # v22x36h (decisão registrada item 4): com o
                     # universo de 25 os LLMs rodam no maximo nos 2
                     # primeiros do ranking da borda - o ranking
@@ -16829,8 +16853,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 symbol=symbol, ordem_borda=_ordem_borda,
                                 ranking_borda=_pares_rankeados,
                                 snapshot=_snapshot_pos_coleta,
-                                pares_ocupados=(_pares_ocupados
-                                                if _demo96_paralelo else ())))
+                                # Empilhar: par ocupado segue alvo;
+                                # direcao oposta bloqueia pos-voto.
+                                pares_ocupados=()))
                         refusals.record(reason='no_quorum')
                         log_cycle(symbol=symbol, approved=False, gate_reason='no_quorum',
                                   **_decision_details(collected, selection, memory_used=mem_used))
@@ -17412,6 +17437,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 pair_memory_write_error=
                                 type(_exc).__name__),
                                 allow_nan=False, sort_keys=True))
+                    if _direcao_oposta_aberta(conn, symbol, direction):
+                        # Empilhar so na mesma direcao: oposta no mesmo
+                        # par bloqueia (analise seguiu, compra nao).
+                        refusals.record(reason='direcao_oposta_par')
+                        log_cycle(symbol=symbol, direction=direction,
+                                  approved=False,
+                                  gate_reason='direcao_oposta_par')
+                        return ('continue', None)
                     if _multi_par_ativo and not _fallback_este:
                         # No DEMO 96, o candidato sem votos fica no fallback
                         # da borda: nao disputa vaga por confianca inventada,
@@ -17421,7 +17454,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # 3B etapa 3b-runner (Quadro 18:38): multi NAO compra inline -
                         # grava o pacote do tail por contrato e segue a fila; a
                         # orquestracao pos-pipeline executa as compras aprovadas
-                        # (sem teto numerico; 1 por par) + sombras.
+                        # (sem teto numerico nem por par) + sombras.
                         # OFF/fallback: verbatim (tail inline abaixo).
                         _ap3 = _aprovados_borda.setdefault(symbol, {})
                         _ap3['pk_3b'] = dict(_pk_atual_3b(), multi_3b=True)
@@ -17756,9 +17789,6 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     entry_s, utc_borda(),
                                     _teto_fallback_s())):
                             break   # sem prazo: nao abre coleta de 0,25 s
-                        if (_demo96_paralelo
-                                and _s in _pares_ocupados):
-                            continue
                         if _janela_contrato_ativa(
                                 _janelas_contrato.get(_s),
                                 entry_s):  # v22x38b (19:08)
@@ -17832,12 +17862,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 raise
 
                         # Item 1: coleta paralela top-N (modulo
-                        # coleta_paralela_borda): 1 por par, ocupado
-                        # pulado, erro isolado, ordem do ranking.
+                        # coleta_paralela_borda): analise continua dos 25
+                        # pares, erro isolado, ordem do ranking.
                         _role_inputs_borda = await coletar_top_n(
                             _pre_syms, _coleta_com_teto_u25,
-                            ocupados=_pares_ocupados
-                            if _demo96_paralelo else ())
+                            ocupados=())
                 # v22x37b FALLBACK_FORCADO (decisão registrada + 10:56 -
                 # revoga o gatilho sequencial do 37a): a regra da DEMO
                 # e entrar em TODA borda. O pipeline de pares roda
@@ -18061,7 +18090,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _mapa_3b = mapa_isotonic(_ops_calibracao_3b(conn))
                     _mc3 = montar_candidatos(_sels_3b, mapa=_mapa_3b)
                     _out_3b = await executar_borda_async(
-                        _mc3['candidatos'], [],
+                        _mc3['candidatos'], _ativos_abertos(conn),
                         cycle_id='borda3b:%d' % entry_s,
                         calibrada=_mc3['calibrada'],
                         gate=_gate_3b, aplicar=_aplicar_contrato_3b,

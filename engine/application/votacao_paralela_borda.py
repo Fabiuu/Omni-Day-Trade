@@ -6,8 +6,7 @@ ranking e o teto da borda, e o guard de prazo encerra a fila. Este
 modulo vota os top-N do ranking em paralelo, reutilizando a primitiva
 de coleta paralela (coleta_paralela_borda.coletar_top_n), com teto de
 CONCORRENCIA (nao de posicoes): o requisito da versao final e sem
-limite global de posicoes abertas, mantendo no maximo 1 posicao por
-par e todas as protecoes configuradas (stake, limites de perda, HALT)
+limite global nem por par e todas as protecoes configuradas (stake, limites de perda, HALT)
 nos gates existentes. Este modulo so vota: nao compra, nao reserva,
 nao despacha; gates/reserva/dispatch/politica multi-par seguem
 intactos a jusante, consumindo os votos na ordem do ranking.
@@ -15,7 +14,7 @@ intactos a jusante, consumindo os votos na ordem do ranking.
 Semantica preservada em relacao a votacao sequencial:
 - ordem do ranking preservada no resultado;
 - par ocupado (contrato aberto) e pulado, nunca votado;
-- par repetido na fila entra uma vez so (1 por par);
+- par repetido na fila entra uma vez so por borda;
 - erro/timeout de um par nao derruba os demais (isolamento por par);
 - cancelamento externo propaga (compra em voo nunca e cancelada
   aqui: este modulo so vota, nao compra).

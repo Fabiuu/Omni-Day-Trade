@@ -51,10 +51,10 @@ async def test_cadencia_demo_quatro_bordas_sem_teto_global(tmp_path, monkeypatch
     assert len(buys) == len(disp) == 4, diag
     assert all(edge <= sent <= edge + 5 for edge, sent in zip(bordas, buys)), diag
     assert disp[0].get('symbol') == ordem[0], diag
-    assert disp[1].get('symbol') == ordem[1], diag
-    assert any(r.get('gate_reason') == 'par_ocupado_contrato_aberto'
-               and r.get('symbol') == ordem[0] and bordas[1] - 90 <= r['ts_epoch'] < bordas[1]
-               for r in logs), diag
+    # Analise continua: par ocupado nao sai da fila e empilha na
+    # mesma direcao nas bordas seguintes.
+    assert not any(r.get('gate_reason') == 'par_ocupado_contrato_aberto'
+                   for r in logs), diag
     forcada = [r for r in logs if r.get('approved') and r.get('signal')
                and r.get('desempate') == 'sem_voto']
     assert len(forcada) == 3 and all(r.get('quorum') == 0 for r in forcada), diag
@@ -64,7 +64,7 @@ async def test_cadencia_demo_quatro_bordas_sem_teto_global(tmp_path, monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_cadencia_demo_todos_ocupados_pula_e_retorna_na_borda_seguinte(
+async def test_cadencia_demo_todos_ocupados_empilha_e_segue(
         tmp_path, monkeypatch, capsys):
     e = base.E
     bordas = (e, e + 900, e + 1800)
@@ -91,16 +91,15 @@ async def test_cadencia_demo_todos_ocupados_pula_e_retorna_na_borda_seguinte(
     path = tmp_path / 'work' / 'cycle-log.jsonl'
     logs = [json.loads(line) for line in path.read_text().splitlines()]
     diag = (code, buys, out, base._resumo_cycle_log(path.read_text()))
-    assert len(buys) == 2, diag
-    assert all(edge <= buy <= edge + 5 for edge, buy in zip(bordas[::2], buys)), diag
-    assert any(row.get('borda_epoch') == bordas[1] and
-               row.get('gate_reason') == 'sem_reserva_valida_demo96' and
-               row.get('motivo_vaga') == 'nenhum_par_elegivel' and
-               row.get('contratos_abertos') == 1 for row in logs), diag
-    assert sum(row.get('gate_reason') == 'dispatch_validated' for row in logs) == 2, diag
+    # Unico par ocupado: empilha na mesma direcao em toda borda.
+    assert len(buys) == 3, diag
+    assert all(edge <= buy <= edge + 5 for edge, buy in zip(bordas, buys)), diag
+    assert not any(row.get('gate_reason') == 'sem_reserva_valida_demo96'
+                   for row in logs), diag
+    assert sum(row.get('gate_reason') == 'dispatch_validated' for row in logs) == 3, diag
     assert sum(row.get('desempate') == 'sem_voto' and bool(row.get('signal'))
                and row.get('approved') is True and row.get('quorum') == 0
-               for row in logs) == 2, diag
+               for row in logs) == 3, diag
 
 
 @pytest.mark.asyncio

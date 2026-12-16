@@ -401,12 +401,12 @@ async def test_runner_flag_off_comportamento_inalterado(tmp_path, monkeypatch, c
             "JOIN decisions d ON d.id=oi.decision_id "
             "JOIN signals s ON s.id=d.signal_id "
             "WHERE oi.contract_id IS NOT NULL").fetchall())
-    assert estados == {'frxEURUSD': 'bought_unrecorded',
-                       'frxGBPUSD': 'bought_unrecorded'}
+    # Analise continua: 2a borda empilha no frxEURUSD (mesma direcao).
+    assert estados == {'frxEURUSD': 'bought_unrecorded'}
     cycle_log = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
     cycle_rows = [json.loads(line) for line in cycle_log.splitlines() if line.strip()]
-    assert any(row.get('gate_reason') == 'par_ocupado_contrato_aberto'
-               and row.get('symbol') == 'frxEURUSD' for row in cycle_rows)
+    assert not any(row.get('gate_reason') == 'par_ocupado_contrato_aberto'
+                   for row in cycle_rows)
     assert 'exposicao_moeda' not in cycle_log
     assert chamadas == []
 

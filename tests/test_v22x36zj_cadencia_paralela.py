@@ -107,9 +107,9 @@ async def test_dois_edges_duas_compras_sem_esperar_liquidacao(
     assert E <= buy_at[0] < E + 2
     assert E2 <= buy_at[1] < E2 + 2
     assert out['status'] == 'settled' and out['orders_sent'] == 2, out
-    # decisão registrada: par ocupado pulado com motivo registrado.
+    # Analise continua: a 2a compra empilha no mesmo par/direcao.
     clog = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
-    assert 'par_ocupado_contrato_aberto' in clog
+    assert 'par_ocupado_contrato_aberto' not in clog
     intents = _intents(tmp_path / 'a.sqlite')
     assert intents.get(804) == 'settled' and intents.get(805) == 'settled', intents
 
@@ -118,7 +118,7 @@ async def test_dois_edges_duas_compras_sem_esperar_liquidacao(
 async def test_sem_teto_global_terceira_borda_compra_com_dois_abertos(
         tmp_path, monkeypatch, capsys):
     # (ii) sem teto global: com 2 contratos ABERTOS a 3a borda compra
-    # tambem (maximo 1 por par segue). Todos liquidam na saida.
+    # tambem (sem teto por par). Todos liquidam na saida.
     tarde = {804: dict(sell_time=E + 1900),
              805: dict(sell_time=E + 1900)}
     code, buy_at, out = await fx._run_opcao_b(
@@ -187,11 +187,10 @@ async def test_stop_durante_settlement_paralelo_sem_compra_nem_trava(
 
 
 @pytest.mark.asyncio
-async def test_nenhum_par_elegivel_edge_pulado_com_motivo(
+async def test_unico_par_ocupado_empilha_mesma_direcao(
         tmp_path, monkeypatch, capsys):
-    # decisão registrada: com o UNICO par do universo ocupado por um
-    # contrato aberto, o edge e pulado com motivo explicito
-    # (nenhum_par_elegivel) e NENHUMA compra nova sai.
+    # Com o UNICO par ocupado, a analise continua e a 2a compra
+    # empilha na mesma direcao (sem teto por par).
     tarde = {804: dict(sell_time=E + 1900)}
     feeds1 = {'frxEURUSD': fx._BatchFeed([E - 120], last_rx=E - 33)}
     code, buy_at, out = await fx._run_opcao_b(
@@ -201,9 +200,9 @@ async def test_nenhum_par_elegivel_edge_pulado_com_motivo(
         poc_overrides=tarde,
         extra_argv=('--perfil-demo-96', '--max-minutes', '25',
                     '--symbols', 'frxEURUSD'))
-    assert len(buy_at) == 1, buy_at
+    assert len(buy_at) == 2, buy_at
     clog = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
-    assert 'nenhum_par_elegivel' in clog
+    assert 'nenhum_par_elegivel' not in clog
 
 
 @pytest.mark.asyncio
