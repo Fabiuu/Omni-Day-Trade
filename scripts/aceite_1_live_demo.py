@@ -10020,7 +10020,8 @@ def _stake_igual_decisao(aplicado, decisao):
 
 
 def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
-                      quorum='sim', desempate=None, stake_usd):
+                      quorum='sim', desempate=None, stake_usd,
+                      collected=None):
     # v22x4 (decisão registrada): quorum='nao' marca a entrada forcada do
     # perfil DEMO 96 em reasons (default 'sim' = linha byte-identica).
     if not stake_valido(stake_usd):
@@ -10045,6 +10046,8 @@ def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
             "INSERT INTO decisions(signal_id,direction,payout,duration_s,approved,stake,reasons,conta)"
             " VALUES(?,?,?,900,1,?,?,'DEMO')", (sid, direction, float(payout), float(stake_usd), '[' + ','.join(_reasons) + ']'))
         did = cur.lastrowid
+        if collected is not None:
+            _insere_votos_decisao(conn, sid, collected, direction)
     return sid, did
 
 
@@ -10083,6 +10086,55 @@ def _votes_tem_abstain(conn):
         _log.warning(
             'votes sem coluna abstain — migração v3 não aplicada')
     return tem
+
+
+def _insere_votos_decisao(conn, sid, collected, direction):
+    """Grava os votos dos 11 papeis no signal da decisao de compra.
+
+    Sem isto a operacao liquidada ficava sem agente no export/mediacao
+    (sem_agente) e memoria/aprendizado nao consumiam os votos: os
+    votos so iam para o signal separado do painel, sem ordem ligada.
+    approve=1 somente quando o papel votou na direcao da operacao
+    (semantica do scoreboard/mediacao); papel sem registro ou sem
+    voto direcional entra como abstencao marcada, nunca inventado.
+    Mesma transacao do chamador: decisao e votos nascem juntos.
+    """
+    records = collected.get('records') if type(collected) is dict else None
+    rationales = (collected.get('rationales')
+                  if type(collected) is dict else None)
+    tem_abstain = _votes_tem_abstain(conn)
+    for papel in AGENT_IDS:
+        rec = records.get(papel) if type(records) is dict else None
+        if type(rec) is not dict:
+            rec = {}
+        acao = rec.get('action') or rec.get('direction')
+        conf = rec.get('confidence')
+        razao = (rationales.get(papel)
+                 if type(rationales) is dict and papel in rationales
+                 else rec.get('rationale'))
+        razao = razao[:200] if type(razao) is str else ''
+        rc = rec.get('reason_code')
+        abstem = acao not in ('CALL', 'PUT')
+        if tem_abstain:
+            conn.execute(
+                'INSERT INTO votes(signal_id,agent_name,approve,'
+                "confidence,rationale,conta,abstain,abstain_reason) "
+                "VALUES(?,?,?,?,?,'DEMO',?,?)",
+                (sid, str(papel), 1 if acao == direction else 0,
+                 float(conf) if type(conf) in (int, float)
+                 and not isinstance(conf, bool) else 0.0,
+                 razao, 1 if abstem else None,
+                 (str(rc) if type(rc) is str and rc
+                  else 'sem_registro' if not rec
+                  else 'sem_voto_direcional') if abstem else None))
+        else:
+            conn.execute(
+                'INSERT INTO votes(signal_id,agent_name,approve,'
+                "confidence,rationale,conta) VALUES(?,?,?,?,?,'DEMO')",
+                (sid, str(papel), 1 if acao == direction else 0,
+                 float(conf) if type(conf) in (int, float)
+                 and not isinstance(conf, bool) else 0.0,
+                 razao))
 
 
 def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection):
@@ -13878,7 +13930,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         payout=float(ratio), epoch=now // 1000, now_ms=now,
                         quorum=('nao' if _quorum_forcado_lado else 'sim'),
                         desempate=_desempate_motivo,
-                        stake_usd=stake_decisao)
+                        stake_usd=stake_decisao, collected=collected)
                     scope = _scope(symbol, now, did, sid)
                     if (conf_3b is not None
                             and conf_3b.get('confianca_bruta') is not None):
