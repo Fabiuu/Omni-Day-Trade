@@ -1,10 +1,17 @@
 """Primeiro uso: liga a Configuracao Inicial ao gate de provas (SetupState).
 
-Rotas registradas por config_local.add_rotas (so com OMNIDAYT_CONFIG_LOCAL=1,
-app local instalado). Nada aqui faz rede nem toca em ordem/REAL.
+O GET de status e montado sempre pelo painel local
+(engine.api.painel_readonly.create_app), sem chave escondida: e ele que
+alimenta o aviso visivel de primeira vez na tela principal. As rotas de
+ESCRITA seguem registradas por config_local.add_rotas, so com
+OMNIDAYT_CONFIG_LOCAL=1 no app local instalado e bind loopback. Nada
+aqui faz rede nem toca em ordem/REAL; o modo padrao segue DEMO.
 
 - GET  /config/primeiro-uso/status: estado de cada etapa. Segredos so como
-  presente/ausente; o que tem prova vem do SetupState.
+  presente/ausente; o que tem prova vem do SetupState. Traz tambem
+  mostrar_assistente (assistente ainda nao concluido), a rota do
+  assistente e o modo padrao DEMO, para a tela principal mostrar a
+  entrada sem depender de engrenagem nem de env.
 - POST /config/primeiro-uso/teste-restore: cria um backup de AMOSTRA
   sintetica com a senha de recuperacao do usuario e restaura em pasta
   temporaria isolada; so se a copia restaurada for identica marca
@@ -38,6 +45,18 @@ def _root() -> Path:
 def _estado():
     from engine.ops.setup_state import SetupState
     return SetupState(_root() / 'setup-state.json')
+
+
+def _concluida() -> bool:
+    # Preferencia nao-secreta gravada pelo botao Finalizar da
+    # Configuracao Inicial (config-local.json). Ausente, ilegivel ou
+    # tipo errado = nao concluida (o aviso continua visivel).
+    try:
+        dados = json.loads(
+            (_root() / 'config-local.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return False
+    return isinstance(dados, dict) and dados.get('concluida') is True
 
 
 def _tem(cred, alvo):
@@ -80,21 +99,35 @@ def _teste_restore(raiz: Path, now: int) -> str:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def add_rotas(app: FastAPI) -> None:
+def add_rota_status(app: FastAPI) -> None:
+    """So o GET de status (leitura): montado sempre pelo painel local,
+    sem OMNIDAYT_CONFIG_LOCAL, para o assistente de primeira vez ser
+    visivel na tela principal. Nenhuma escrita entra por aqui."""
     from engine.application import windows_credential as cred
 
     @app.get('/config/primeiro-uso/status')
     def status_primeiro_uso() -> dict:
         etapas = _estado().status()
+        pronto = all(e.get('status') == 'ok' and 'proof' in e
+                     for e in etapas.values())
+        concluida = _concluida()
         return {
             'etapas': etapas,
             'sinais': {
                 'token_demo_no_cofre': _tem(cred, _ALVO_TOKEN),
                 'senha_backup_no_cofre': _tem(cred, _ALVO_BACKUP),
             },
-            'pronto': all(e.get('status') == 'ok' and 'proof' in e
-                          for e in etapas.values()),
+            'pronto': pronto,
+            'concluida': concluida,
+            'mostrar_assistente': not concluida and not pronto,
+            'rota_assistente': '/config',
+            'modo_padrao': 'DEMO',
         }
+
+
+def add_rotas(app: FastAPI) -> None:
+    """Status + escritas do primeiro uso (app local instalado)."""
+    add_rota_status(app)
 
     @app.post('/config/primeiro-uso/teste-restore')
     def teste_restore() -> dict:
