@@ -30,8 +30,8 @@ jobs:
     env:
       PYTEST_ADDOPTS: '-n auto --timeout=300 --timeout-method=thread -o faulthandler_timeout=270'
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: 'pip'
@@ -81,7 +81,7 @@ jobs:
             git cat-file -e "$PACOTE_SHA_420^{commit}" || git fetch --no-tags origin "$PACOTE_SHA_420"
             python scripts/pre_pr_reprodutibilidade.py --prova-plataforma "$PACOTE_SHA_420" "runner-reprod/pr420-original-$PLATAFORMA.json"
           fi
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@v7
         with:
           name: runner-reprod-${{ runner.os }}
           path: runner-reprod/*.json
@@ -94,11 +94,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: runner-reprod-*
           path: runner-reprod
