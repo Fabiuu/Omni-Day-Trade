@@ -158,9 +158,11 @@ _NIKKEI_URL = ('https://indexes.nikkei.co.jp/nkave/historical/'
 # serie -> ([(url, coluna do close, nome)], faixa valida). Mesma serie de
 # 2 provedores conta UMA vez: o 1o que responde vale, o outro substitui.
 # Sem coleta automatizada da Cboe (termos nao permitem): VIX e S&P vem
-# do FRED publico sem chave. DAX nao tem serie diaria no FRED: a unica
-# fonte gratuita sem chave e o Stooq (^dax); sem ela o DAX fica fora
-# (fail-closed), nunca substituido por outro indice.
+# do FRED publico sem chave. DAX nao tem serie diaria no FRED e o
+# Stooq (^dax) responde desafio JS (provado no PC de teste): fallback
+# gratuito sem chave e o chart publico do Yahoo (^GDAXI, mesmo indice
+# DAX, fechamentos diarios); sem dado o DAX fica fora (fail-closed),
+# nunca substituido por outro indice.
 FONTES_DIARIAS = {
     'VIX': ([(_FRED % 'VIXCLS', 1, 'fred')], (3.0, 200.0)),
     'SP500': ([(_FRED % 'SP500', 1, 'fred')], (100.0, 100000.0)),
@@ -172,6 +174,9 @@ FONTES_DIARIAS = {
     # Fallback do DXY: FRED DTWEXBGS e o dolar AMPLO (outro indice, nao o DXY
     # de 6 moedas) e defasa ~1 semana: so vale com dado < 3 dias (abaixo).
     'DXY': ([(_FRED % 'DTWEXBGS', 1, 'fred')], (60.0, 200.0)),
+    'DAX': ([('https://query1.finance.yahoo.com/v8/finance/chart/'
+              '%5EGDAXI?range=1mo&interval=1d', 1, 'yahoo_chart')],
+            (1000.0, 200000.0)),
 }
 # Validade por serie (dias); o padrao e _DIARIA_STALE_DIAS.
 _STALE_DIAS_SERIE = {'DXY': 3}
@@ -243,6 +248,31 @@ def _saude(work_root, fonte, ok, erro, agora):
         pass
 
 
+def _parse_yahoo_chart(corpo, faixa):
+    """JSON do chart publico (timestamp + close) -> ultimas 10
+    [data_iso, close] em ordem; null/fora da faixa ignorados."""
+    import datetime as _dt
+    try:
+        doc = json.loads(corpo.decode('utf-8-sig', errors='replace'))
+        res = doc['chart']['result'][0]
+        stamps = res['timestamp']
+        closes = res['indicators']['quote'][0]['close']
+    except Exception:
+        return None
+    out = {}
+    for ep, c in zip(stamps or (), closes or ()):
+        if type(ep) not in (int, float) or isinstance(ep, bool):
+            continue
+        if type(c) not in (int, float) or isinstance(c, bool):
+            continue
+        if math.isfinite(c) and faixa[0] < c < faixa[1]:
+            dia = _dt.datetime.fromtimestamp(
+                ep, _dt.timezone.utc).strftime('%Y-%m-%d')
+            out[dia] = float(c)
+    rows = [[d, out[d]] for d in sorted(out)]
+    return rows[-10:] or None
+
+
 def serie_diaria(work_root, chave, *, agora=None, fetch_fn=None,
                  stale_dias=None):
     """Ultimos fechamentos oficiais [[data_iso, close]] da serie (cache 24h;
@@ -275,7 +305,9 @@ def serie_diaria(work_root, chave, *, agora=None, fetch_fn=None,
                 corpo = fetch(url.replace('{cosd}', cosd))
                 if corpo is None:
                     continue
-                rows = _parse_diaria_csv(corpo, col, faixa)
+                rows = (_parse_yahoo_chart(corpo, faixa)
+                        if _n == 'yahoo_chart'
+                        else _parse_diaria_csv(corpo, col, faixa))
                 if rows:
                     break
             if not rows:

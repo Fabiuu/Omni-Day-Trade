@@ -589,6 +589,16 @@ _PERFIL_ENV_FIXA = {
     # exposicao de moeda (fail-closed). Default do codigo segue OFF.
     'ODT_FLAG_STREAK_STAKE': '1',
     'ODT_FLAG_EXPOSICAO_MOEDA': '1',
+    # Nada desligado no perfil de fabrica: sombra/diagnostico/backup
+    # ligados (somente leitura/log/sombra; default do codigo segue OFF
+    # para os testes). Warming-up vai com a migracao da coluna
+    # warming_up em supabase/migrations; antes dela o relay refaz o
+    # upsert sem a chave aditiva (PGRST204) e volta sozinho depois.
+    'ODT_SELETOR_SOMBRA': '1',
+    'ODT_GATE_SOMBRA': '1',
+    'ODT_WARMING_UP_ESTADO': '1',
+    'ODT_BACKUP_LOGS': '1',
+    'ODT_NEWS_BOOT_DIAG': '1',
 }
 
 # Driver 05:31 (ponto 2): pool LLM do DRY, SO SE AUSENTE (o plano B
