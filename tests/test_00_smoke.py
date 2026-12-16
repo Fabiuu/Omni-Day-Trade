@@ -8,7 +8,7 @@ from engine.storage import db
 def test_config_defaults():
     s = get_settings()
     assert s.deriv_app_id == 1089
-    assert s.symbols == ["R_100"]
+    assert s.symbols == ["frxEURUSD"]
 
 
 def test_models_e_schema(tmp_path):
