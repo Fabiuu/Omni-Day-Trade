@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { FOREX_PARES } from '../../../../lib/forex-pares';
 import { requireOwner } from '../../../../lib/panel-auth';
+import { heartbeatVivo } from '../../../../lib/frescor-painel';
 import { readFile } from 'fs/promises';
 
 export const dynamic = 'force-dynamic';
@@ -48,7 +49,9 @@ export async function GET(request: NextRequest) {
       stats_dia: stats,
       saldo_demo: typeof raw?.saldo_demo === 'number' && Number.isFinite(raw.saldo_demo) ? raw.saldo_demo : null,
       saldo_demo_ts: typeof raw?.saldo_demo_ts === 'number' && Number.isFinite(raw.saldo_demo_ts) ? raw.saldo_demo_ts : null,
-      age_s: age, status: age <= 90 ? 'observed' : 'stale',
+      // ts no futuro alem do skew nao e observed (idade zerada escondia
+      // state corrompido como vivo para sempre); limite 91 = age <= 90.
+      age_s: age, status: heartbeatVivo(ts, Date.now() / 1000, 91) ? 'observed' : 'stale',
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
     return NextResponse.json({ detail: 'State local indisponível' }, { status: 503 });
