@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 149; no perfil: 36; com nota: 24.
+- flags lidas no codigo: 149; no perfil: 41; com nota: 24.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -12,7 +12,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_ATLAS_CALIBRA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
 | ODT_ATLAS_MOEDAS | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_ATLAS_USD_FEED | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
-| ODT_BACKUP_LOGS | - | engine/data/saude_fontes.py, engine/ops/backup_fontes.py | 3 | (sem nota) | (sem nota) |
+| ODT_BACKUP_LOGS | `1` | engine/data/saude_fontes.py, engine/ops/backup_fontes.py +1 | 4 | (sem nota) | (sem nota) |
 | ODT_BACKUP_MARGEM_LIVRE_MB | - | engine/ops/backup_espaco.py | 0 | (sem nota) | (sem nota) |
 | ODT_BACKUP_TETO_MB | - | engine/ops/backup_espaco.py | 0 | (sem nota) | (sem nota) |
 | ODT_BORDA_ENCERRA_E8 | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
@@ -75,7 +75,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_FXNEWSBIAS_ENABLED | - | engine/data/saude_fontes.py | 0 | (sem nota) | (sem nota) |
 | ODT_FXNEWSBIAS_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
 | ODT_FXNEWSBIAS_JSON | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py +1 | 3 | (sem nota) | (sem nota) |
-| ODT_GATE_SOMBRA | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_GATE_SOMBRA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_GDELT_DOC_DB | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py +1 | 3 | (sem nota) | (sem nota) |
 | ODT_GDELT_DOC_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
 | ODT_GDELT_EVENTS_DB | - | scripts/news_runtime_service.py | 0 | (sem nota) | (sem nota) |
@@ -100,7 +100,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_MULTIRROUND_TIMEOUT_ROTA_S | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 27 | (sem nota) | (sem nota) |
 | ODT_NETWORK_WATCHDOG_JSON | - | engine/api/painel_estatico.py, engine/api/painel_readonly.py | 1 | (sem nota) | (sem nota) |
-| ODT_NEWS_BOOT_DIAG | - | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
+| ODT_NEWS_BOOT_DIAG | `1` | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py +1 | 2 | (sem nota) | (sem nota) |
 | ODT_NEWS_CADEIA | - | engine/agents/base.py, scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_FF_CACHE_PATH | - | engine/jobs/news_runtime.py, scripts/news_runtime_service.py | 2 | (sem nota) | (sem nota) |
 | ODT_NEWS_TIMEOUT_CADEIA_S | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
@@ -132,7 +132,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_SAUDE_RUNNER | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SELETOR_HISTORICO_DB | - | engine/agents/seletor_sombra.py | 1 | (sem nota) | (sem nota) |
 | ODT_SELETOR_RECIBOS_DB | - | engine/agents/seletor_sombra.py | 1 | (sem nota) | (sem nota) |
-| ODT_SELETOR_SOMBRA | - | engine/agents/seletor_sombra.py, scripts/aceite_1_live_demo.py | 3 | (sem nota) | (sem nota) |
+| ODT_SELETOR_SOMBRA | `1` | engine/agents/seletor_sombra.py, scripts/aceite_1_live_demo.py +1 | 4 | (sem nota) | (sem nota) |
 | ODT_SELETOR_SOMBRA_SIMBOLOS | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_SINTESE_RAPIDA_PRIMEIRO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_SINTESE_TIMEOUT_ROTA_S | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
@@ -153,5 +153,5 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_TRADING_TIMES_CHECK | - | engine/data/saude_fontes.py, scripts/news_runtime_service.py | 4 | (sem nota) | (sem nota) |
 | ODT_USO_POR_AGENTE | `1` | engine/agents/base.py, scripts/aceite_1_live_demo.py +1 | 1 | (sem nota) | (sem nota) |
 | ODT_VOTOS_LOG_REAL | `1` | engine/storage/forex_agent_settlement_json.py, scripts/aceite_1_live_demo.py +1 | 5 | (sem nota) | (sem nota) |
-| ODT_WARMING_UP_ESTADO | - | engine/application/forex_demo_relay.py, engine/ops/warming_up.py +1 | 3 | (sem nota) | (sem nota) |
+| ODT_WARMING_UP_ESTADO | `1` | engine/application/forex_demo_relay.py, engine/ops/warming_up.py +2 | 4 | (sem nota) | (sem nota) |
 | ODT_WORK_ROOT | - | engine/ops/coleta_publica_deriv.py, engine/ops/real_config.py | 7 | (sem nota) | (sem nota) |
