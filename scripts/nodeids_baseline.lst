@@ -5751,7 +5751,7 @@ tests/test_forex_host_operation_json.py::test_host_rejects_non_bool_before_files
 tests/test_forex_host_operation_json.py::test_host_rejects_non_bool_before_files[true]
 tests/test_forex_host_operation_json.py::test_host_rejects_non_bool_before_files[value3]
 tests/test_forex_intent_exposure.py::test_bad_scope_and_window
-tests/test_forex_intent_exposure.py::test_f16_duplicate_is_integrityerror
+tests/test_forex_intent_exposure.py::test_f16_empilha_ativas_no_mesmo_scope
 tests/test_forex_intent_exposure.py::test_malformed_intent_fails_closed[changes0]
 tests/test_forex_intent_exposure.py::test_malformed_intent_fails_closed[changes1]
 tests/test_forex_intent_exposure.py::test_malformed_intent_fails_closed[changes2]
