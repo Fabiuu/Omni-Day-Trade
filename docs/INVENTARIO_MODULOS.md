@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 358; alcancaveis das raizes: 220; sem import alcancavel: 138.
+- modulos engine: 358; alcancaveis das raizes: 223; sem import alcancavel: 135.
 
 ## Modulos sem import alcancavel
 
@@ -16,8 +16,6 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/fixture_archive.py | 528 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 1 | 2 | 1 |
 | engine/agents/forex_candle_shadow_settlement.py | 112 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_demo_host.py, engine/jobs/forex_shadow_queue.py | 2 | 1 | 3 |
 | engine/agents/forex_shadow_baselines.py | 109 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/agents/forex_candle_shadow_settlement.py, engine/jobs/forex_demo_host.py | 3 | 2 | 3 |
-| engine/agents/memory_archive_index.py | 467 | faltando ligacao | so testes importam | 0 | 1 | 3 |
-| engine/agents/memory_capacity.py | 438 | faltando ligacao | so outros sem-import importam: engine/agents/memory_archive_index.py | 1 | 7 | 2 |
 | engine/agents/memory_replay.py | 68 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
 | engine/agents/pipeline_trace.py | 530 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 2 | 3 | 1 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
@@ -111,7 +109,6 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/launcher/win_tray.py | 144 | faltando ligacao | so outros sem-import importam: engine/launcher/__main__.py | 1 | 1 | 2 |
 | engine/ops/backup.py | 372 | ativo via script | importado por scripts/backup_restaura_ultimo.py, scripts/backup_teste_restauracao.py | 8 | 13 | 7 |
 | engine/ops/backup_drive.py | 124 | faltando ligacao | so outros sem-import importam: engine/ops/backup.py | 1 | 3 | 2 |
-| engine/ops/backup_durable.py | 397 | ativo via script | importado por scripts/item2_snapshot_offline.py, scripts/run_backup_daily.py | 6 | 7 | 1 |
 | engine/ops/backup_espaco.py | 85 | ativo via script | importado por scripts/run_backup_daily.py | 1 | 2 | 2 |
 | engine/ops/backup_fontes.py | 203 | ativo via script | importado por scripts/run_backup.py | 1 | 4 | 2 |
 | engine/ops/backup_retention.py | 223 | ativo via script | importado por scripts/run_backup_daily.py | 3 | 6 | 2 |
@@ -151,19 +148,19 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 138; o calculo acima achou 138.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 135; o calculo acima achou 135.
 - so na lista (hoje alcancaveis ou removidos): nenhum
 - so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
 
 ## Contagem por classe mecanica
 
-- ativo via script: 34
-- faltando ligacao: 72
+- ativo via script: 33
+- faltando ligacao: 70
 - ferramenta: 18
 - incompleto: 14
 
 ## Modulos alcancaveis (resumo)
 
-220 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
+223 modulos tem caminho de import a partir das raizes (lista completa: `scripts/checa_modulos.py`).
 
