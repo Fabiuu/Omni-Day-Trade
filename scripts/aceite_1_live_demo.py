@@ -9890,6 +9890,18 @@ def _diag_exc(exc):
         d['gate_erro_codigo'] = exc.codigo
     if getattr(exc, 'classe', None) is not None:
         d['gate_erro_classe'] = exc.classe
+    # Diag estruturado sanitizado da sessao (requisito/ws/janela/campo/
+    # mensagem ja filtrados no DemoReadOnlyError) chega ao cycle-log;
+    # sem isto a causa fina da reserva recusada era descartada.
+    for _attr, _campo in (('requisito', 'gate_erro_requisito'),
+                          ('ws_close', 'gate_erro_ws_close'),
+                          ('campo', 'gate_erro_campo'),
+                          ('janela_de', 'gate_erro_janela_de'),
+                          ('janela_ate', 'gate_erro_janela_ate'),
+                          ('mensagem', 'gate_erro_mensagem'),
+                          ('ws_estado', 'gate_erro_ws_estado')):
+        if getattr(exc, _attr, None) is not None:
+            d[_campo] = getattr(exc, _attr)
     try:
         if type(exc).__module__.startswith('engine.') and 'gate_erro_codigo' not in d:
             d['gate_erro_codigo'] = str(exc)[:120]
@@ -9919,6 +9931,28 @@ def _diag_exc(exc):
         pass
     return d
 
+
+
+async def _reserva_com_reconnect(tentar, *, reconectar, socket_aberto=None,
+                                 log=None):
+    """Reserva com sessao de compra morta: reconecta (com gate de
+    reconciliacao do chamador) antes se o socket ja esta fechado e
+    retenta UMA vez se a cotacao derrubar a sessao. Fail-closed:
+    gate divergente ou segunda falha propagam, nunca compra as cegas.
+    """
+    if socket_aberto is not None and not socket_aberto():
+        if await reconectar() != 'ok':
+            raise DemoReadOnlyError(classe='ReconnectDivergido')
+        if log is not None:
+            log('pre_reserva_reconnect_ok')
+    try:
+        return await tentar()
+    except DemoReadOnlyError:
+        if await reconectar() != 'ok':
+            raise
+        if log is not None:
+            log('reserva_retry_reconnect_ok')
+        return await tentar()
 
 def _corte_dispatch_epoch(environ=None):
     """Opt-in ODT_CORTE_DISPATCH_EPOCH (epoch s). Ausente/vazio = None
@@ -12371,6 +12405,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # + frames basename:linha de excecao em gate de
             # reserva/ordem (nunca str(exc) generica).
             'gate_erro', 'gate_erro_codigo', 'gate_erro_tb',
+            'gate_erro_classe', 'gate_erro_requisito',
+            'gate_erro_ws_close', 'gate_erro_campo',
+            'gate_erro_janela_de', 'gate_erro_janela_ate',
+            'gate_erro_mensagem', 'gate_erro_ws_estado',
             # Boot-reconcile 1.1.0 (ordem do dono 14:24:37 + 15:07:50):
             # resumo da reconciliacao de intents pendentes no boot —
             # contagens settled/abandonada/manual_review visiveis no
@@ -14148,9 +14186,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # em voo); a reserva que passar de E-2 desiste pelo
                     # gate de frescor que ja existe.
                     _comprando = True
-                    try:
+                    async def _tentar_reserva():
                         if fase is None:
-                            result = await prepare_demo_reservation(
+                            _res = await prepare_demo_reservation(
                                 enabled=True, conn=conn, quote_port=session, risk=risk,
                                 evidence_provider=evidence_args, local_key=local_key,
                                 persistent_risk=True,
@@ -14160,47 +14198,67 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                   else MIN_PAYOUT_TOTAL),
                                 extra_symbols=extra_syms,
                                 forex_symbols=_forex_reserva)
+                            return (_res, None, None)
+                        def _exposicao_fases():
+                            if not _exp_moeda.le_flag_exposicao_moeda():
+                                return (True, None)
+                            return _exp_moeda.verifica_exposicao_moeda(
+                                _db_da_conta(args.db_path,
+                                             getattr(args, 'expected_env', 'demo')),
+                                _conta_args(args), symbol, direction, True)
+                        _rm_local = await reservar_em_fases(
+                            fase['fases'], fase['idx'],
+                            quote=lambda: prepare_quote_multi(
+                                conn=conn, quote_port=session, risk=risk,
+                                evidence_provider=evidence_args,
+                                extra_symbols=extra_syms,
+                                forex_symbols=_forex_reserva),
+                            gate=fase['gate'],
+                            exposicao=_exposicao_fases,
+                            reserva=lambda _cot: reserve_from_quote_multi(
+                                conn=conn, quote_port=session, risk=risk,
+                                evidence_provider=evidence_args,
+                                local_key=local_key, cotacao=_cot,
+                                min_payout_total=(Decimal('1')
+                                                  if (_override_piso
+                                                      or _demo96_sem_veto)
+                                                  else MIN_PAYOUT_TOTAL),
+                                extra_symbols=extra_syms,
+                                forex_symbols=_forex_reserva))
+                        if _rm_local[0] != 'ok':
+                            _rz = ('exposicao_moeda' if _rm_local[0] == 'exposicao'
+                                   else re.sub(r'[^a-z_]', '_',
+                                               str(_rm_local[1]).lower())[:60])
+                            return (None, _rm_local, _rz)
+                        return (_rm_local[2], _rm_local, None)
+                    async def _reconectar_reserva():
+                        _gate, _parou = await _await_com_stop(
+                            _reconecta_serializado(), stop_flag)
+                        return 'stop' if _parou else _gate
+                    try:
+                        if _reconnect_on:
+                            _sa = getattr(session, 'socket_aberto', None)
+                            result, _rm, _bloqueio_rz = await _reserva_com_reconnect(
+                                _tentar_reserva,
+                                reconectar=_reconectar_reserva,
+                                socket_aberto=_sa if callable(_sa) else None,
+                                log=lambda _motivo: log_cycle(
+                                    symbol=symbol, direction=direction,
+                                    **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
+                                    approved=False, gate_reason=_motivo,
+                                    cycle_id=cycle_id))
                         else:
-                            def _exposicao_fases():
-                                if not _exp_moeda.le_flag_exposicao_moeda():
-                                    return (True, None)
-                                return _exp_moeda.verifica_exposicao_moeda(
-                                    _db_da_conta(args.db_path,
-                                                 getattr(args, 'expected_env', 'demo')),
-                                    _conta_args(args), symbol, direction, True)
-                            _rm = await reservar_em_fases(
-                                fase['fases'], fase['idx'],
-                                quote=lambda: prepare_quote_multi(
-                                    conn=conn, quote_port=session, risk=risk,
-                                    evidence_provider=evidence_args,
-                                    extra_symbols=extra_syms,
-                                    forex_symbols=_forex_reserva),
-                                gate=fase['gate'],
-                                exposicao=_exposicao_fases,
-                                reserva=lambda _cot: reserve_from_quote_multi(
-                                    conn=conn, quote_port=session, risk=risk,
-                                    evidence_provider=evidence_args,
-                                    local_key=local_key, cotacao=_cot,
-                                    min_payout_total=(Decimal('1')
-                                                      if (_override_piso
-                                                          or _demo96_sem_veto)
-                                                      else MIN_PAYOUT_TOTAL),
-                                    extra_symbols=extra_syms,
-                                    forex_symbols=_forex_reserva))
-                            if _rm[0] != 'ok':
-                                _rz = ('exposicao_moeda' if _rm[0] == 'exposicao'
-                                       else re.sub(r'[^a-z_]', '_',
-                                                   str(_rm[1]).lower())[:60])
-                                refusals.record(reason=_rz)
-                                log_cycle(symbol=symbol, direction=direction,
-                                          **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
-                                          approved=False, gate_reason=_rz,
-                                          cycle_id=cycle_id)
-                                _marca_decisao_abortada(conn, did, _rz)
-                                fase['fases'].registra(fase['idx'], bloqueio=_rz)
-                                _comprando = False
-                                return 'retry_borda'
-                            result = _rm[2]
+                            result, _rm, _bloqueio_rz = await _tentar_reserva()
+                        if _bloqueio_rz is not None:
+                            refusals.record(reason=_bloqueio_rz)
+                            log_cycle(symbol=symbol, direction=direction,
+                                      **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
+                                      approved=False, gate_reason=_bloqueio_rz,
+                                      cycle_id=cycle_id)
+                            _marca_decisao_abortada(conn, did, _bloqueio_rz)
+                            fase['fases'].registra(fase['idx'], bloqueio=_bloqueio_rz)
+                            _comprando = False
+                            return 'retry_borda'
                     except Exception as _res_exc:
                         refusals.record(reason='reservation_refused')
                         # v22x4 hotfix 9b (Driver 03:17, decisão registrada):

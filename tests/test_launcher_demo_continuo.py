@@ -1098,12 +1098,13 @@ def test_env_do_spawn_e_a_do_perfil(tmp_path, monkeypatch):
     assert vistos['ODT_FOREX_NEWS_DB'] == 'C:\\news\\news.sqlite'
     assert vistos['ODT_FOREX_NEWS_STATUS'] == 'C:\\news\\status.json'
     assert vistos['ODT_RUN_ID'].startswith('ep-900004-a1-l')
-    # Pool LLM do DRY (Driver 05:31 ponto 2), entra SO SE AUSENTE:
-    # groq FORA do default (ordem expressa do dono): morto para
-    # inferencia e removido; cadeia comeca nas rotas free vivas
-    assert vistos['AI_PROVIDERS_CHAIN'] == 'nvidia,gemini,openrouter'
-    assert 'AI_LLM_USERNAMES_GROQ' not in vistos
-    assert 'AI_MODELS_GROQ' not in vistos
+    # Pool LLM do DRY, entra SO SE AUSENTE: groq por ultimo na
+    # cadeia (item 418 revogado), fallback free de alocacao pequena
+    assert vistos['AI_PROVIDERS_CHAIN'] == \
+        'nvidia,gemini,openrouter,groq'
+    assert vistos['AI_LLM_USERNAMES_GROQ'] == 'groq-1'
+    assert vistos['AI_MODELS_GROQ'] == (
+        'openai/gpt-oss-20b,openai/gpt-oss-120b,qwen/qwen3.8-27b')
     assert vistos['AI_LLM_USERNAMES_GEMINI'] == 'gemini-1,gemini-2'
     assert vistos['AI_MODELS_GEMINI'] == \
         'gemini-3.1-flash-lite,gemini-3.5-flash-lite'
@@ -1129,7 +1130,7 @@ def test_env_pool_llm_respeita_pre_existente(tmp_path, monkeypatch):
 
     _spawn_default(cfg, 900005, run=run_falso)
     assert vistos['AI_PROVIDERS_CHAIN'] == 'custom-1'
-    assert 'AI_LLM_USERNAMES_GROQ' not in vistos
+    assert vistos['AI_LLM_USERNAMES_GROQ'] == 'groq-1'
 
 
 def test_stop_server_sobe_so_com_porta_livre_e_encerra_so_o_proprio(
