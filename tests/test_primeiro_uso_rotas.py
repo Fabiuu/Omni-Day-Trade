@@ -71,3 +71,59 @@ def test_termos_so_com_aceite_explicito(api):
 
 def test_pronto_so_com_todas_as_provas(api):
     assert api.get('/config/primeiro-uso/status').json()['pronto'] is False
+
+
+def test_escritas_de_prova_passam_pelo_first_use_flow(api, monkeypatch):
+    # lote A: termos e teste-restore delegam ao run_first_use
+    import engine.ops.first_use_flow as fluxo
+    chamadas = []
+    original = fluxo.run_first_use
+
+    def espiao(state, **kw):
+        chamadas.append(sorted(kw))
+        return original(state, **kw)
+
+    monkeypatch.setattr(fluxo, 'run_first_use', espiao)
+    assert api.post('/config/primeiro-uso/termos',
+                    json={'aceito': True}).json() == {'ok': True}
+    monkeypatch.delenv('OMNI_BACKUP_PASS', raising=False)
+    j = api.post('/config/primeiro-uso/teste-restore').json()
+    assert j == {'ok': False, 'motivo': 'senha_backup_ausente'}
+    assert ['now', 'terms_accept'] in chamadas
+    assert ['backup_verifier', 'now'] in chamadas
+    e = api.get('/config/primeiro-uso/status').json()['etapas']
+    assert e['termos_cboe']['status'] == 'ok'
+    assert e['backup_recovery']['reason'] == 'senha_backup_ausente'
+
+
+def test_diagnostico_offline_ligado_sem_promover(api, monkeypatch):
+    # lote A: rota de escrita gated roda setup_checks; sinal local
+    # nunca vira ok e etapas sem prova offline nao sao tocadas
+    import engine.ops.setup_checks as checks
+    chamadas = []
+    original = checks.run_offline_checks
+
+    def espiao(root, state, store=None, *, now):
+        chamadas.append(now)
+        return original(root, state, store, now=now)
+
+    monkeypatch.setattr(checks, 'run_offline_checks', espiao)
+    j = api.post('/config/primeiro-uso/diagnostico-offline').json()
+    assert len(chamadas) == 1
+    assert j['diagnosticos']['deriv_demo'] == 'guarda_local_ok'
+    assert j['diagnosticos']['backup_recovery'] == 'nenhum_backup_local'
+    assert j['pronto'] is False
+    assert all(e['status'] != 'ok' for e in j['etapas'].values())
+    assert j['etapas']['backup_recovery']['status'] == 'indisponivel'
+    assert j['etapas']['google']['status'] == 'pendente'
+    assert j['etapas']['zep']['status'] == 'pendente'
+
+
+def test_diagnostico_offline_nao_rebaixa_ok(api):
+    # lote A: depois da prova, diagnostico falhando nao apaga o ok
+    assert api.post('/config/primeiro-uso/termos',
+                    json={'aceito': True}).json() == {'ok': True}
+    j = api.post('/config/primeiro-uso/diagnostico-offline').json()
+    assert j['diagnosticos']['termos_cboe'] == \
+        'resumo_termos_ausente_ou_incompleto'
+    assert j['etapas']['termos_cboe']['status'] == 'ok'

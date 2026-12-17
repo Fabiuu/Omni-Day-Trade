@@ -30,7 +30,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/api/painel_estatico.py | 364 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 11 | 3 |
 | engine/api/painel_readonly.py | 165 | incompleto | so outros sem-import importam: engine/api/painel_readonly_main.py | 1 | 9 | 11 |
 | engine/api/painel_readonly_main.py | 102 | ferramenta | entrada propria | 0 | 2 | 8 |
-| engine/api/primeiro_uso.py | 159 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 2 |
+| engine/api/primeiro_uso.py | 181 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 2 |
 | engine/api/private_server.py | 47 | ferramenta | entrada propria | 0 | 1 | 2 |
 | engine/application/aplicador_contrato.py | 88 | faltando ligacao | so testes importam | 0 | 3 | 2 |
 | engine/application/composer.py | 175 | faltando ligacao | so testes importam | 0 | 7 | 4 |
@@ -124,10 +124,10 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/ops/coleta_publica_escada.py | 333 | faltando ligacao | so outros sem-import importam: engine/ops/coleta_publica_deriv.py, engine/ops/coleta_universo.py | 2 | 1 | 3 |
 | engine/ops/coleta_universo.py | 467 | ativo via script | importado por scripts/coletor_universo_launch.py | 1 | 4 | 4 |
 | engine/ops/coletor_fontes.py | 91 | ativo via script | importado por scripts/run_coletor.py | 2 | 9 | 4 |
-| engine/ops/first_use_flow.py | 128 | faltando ligacao | so testes importam | 0 | 1 | 2 |
+| engine/ops/first_use_flow.py | 140 | faltando ligacao | so outros sem-import importam: engine/api/primeiro_uso.py | 1 | 2 | 2 |
 | engine/ops/health_alert.py | 68 | faltando ligacao | so outros sem-import importam: engine/api/painel_estatico.py | 1 | 2 | 3 |
 | engine/ops/http_fetchers.py | 208 | ativo via script | importado por scripts/run_coletor.py | 1 | 7 | 2 |
-| engine/ops/setup_checks.py | 129 | faltando ligacao | so testes importam | 0 | 1 | 2 |
+| engine/ops/setup_checks.py | 134 | faltando ligacao | so outros sem-import importam: engine/api/primeiro_uso.py | 1 | 2 | 2 |
 | engine/ops/setup_state.py | 129 | faltando ligacao | so outros sem-import importam: engine/api/primeiro_uso.py, engine/ops/first_use_flow.py | 3 | 5 | 2 |
 | engine/ops/sql_allowlist.py | 132 | incompleto | so outros sem-import importam: engine/jobs/hunter_shadow_rehearsal.py | 1 | 2 | 2 |
 | engine/ops/supervisor.py | 62 | faltando ligacao | so outros sem-import importam: engine/jobs/local_ecosystem_cycle.py | 1 | 1 | 5 |

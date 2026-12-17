@@ -119,6 +119,11 @@ def run_offline_checks(root, state: SetupState, store=None, *,
     out: dict[str, str] = {}
     for step, diag in CHECKS.items():
         code = diag(root, store)
+        if state.status()[step]["status"] == "ok":
+            # prova do objetivo ja registrada vale mais que o sinal
+            # local: diagnostico nunca rebaixa etapa ok (lote A)
+            out[step] = code
+            continue
         if code in _FALHOU:
             state.mark(step, "indisponivel", reason=code, now=now)
         elif state.status()[step]["status"] in ("indisponivel", "falha"):

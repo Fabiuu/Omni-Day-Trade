@@ -19,6 +19,11 @@ aqui faz rede nem toca em ordem/REAL; o modo padrao segue DEMO.
   pasta temporaria criada aqui e removida ao fim.
 - POST /config/primeiro-uso/termos: termos_cboe=ok SOMENTE com aceite
   explicito do usuario (aceito exatamente true).
+- POST /config/primeiro-uso/diagnostico-offline: roda os diagnosticos
+  offline de setup_checks (lote A): sinal local nunca vira ok nem
+  rebaixa etapa ja provada; falha local marca indisponivel com o codigo.
+As escritas de prova delegam ao first_use_flow (lote A): etapa so vira
+ok com prova do objetivo, nunca por sinal local.
 Imports pesados (backup) so dentro dos handlers.
 """
 from __future__ import annotations
@@ -131,28 +136,45 @@ def add_rotas(app: FastAPI) -> None:
 
     @app.post('/config/primeiro-uso/teste-restore')
     def teste_restore() -> dict:
+        from engine.ops.first_use_flow import run_first_use
         now = int(time.time())
         codigo = _teste_restore(_root(), now)
-        est = _estado()
-        if codigo == 'ok':
-            est.mark('backup_recovery', 'ok',
-                     proof='restore_verificado_em_teste', now=now)
+        # lote A: a prova passa pelo first_use_flow; codigo de falha
+        # especifico atravessa como motivo, sem virar ok
+        out = run_first_use(
+            _estado(),
+            backup_verifier=lambda: True if codigo == 'ok' else codigo,
+            now=now)
+        if out['backup_recovery'] == 'ok':
             return {'ok': True}
-        est.mark('backup_recovery', 'falha', reason=codigo, now=now)
-        return {'ok': False, 'motivo': codigo}
+        return {'ok': False, 'motivo': out['backup_recovery']}
 
     @app.post('/config/primeiro-uso/termos')
     async def aceitar_termos(request: Request) -> dict:
+        from engine.ops.first_use_flow import run_first_use
         try:
             corpo = await request.json()
         except (json.JSONDecodeError, UnicodeDecodeError):
             raise HTTPException(422, 'corpo_json_invalido') from None
         now = int(time.time())
+        # lote A: aceite explicito e a prova do objetivo no fluxo
+        out = run_first_use(
+            _estado(),
+            terms_accept=lambda: isinstance(corpo, dict)
+            and corpo.get('aceito') is True,
+            now=now)
+        if out['termos_cboe'] == 'ok':
+            return {'ok': True}
+        return {'ok': False, 'motivo': out['termos_cboe']}
+
+    @app.post('/config/primeiro-uso/diagnostico-offline')
+    def diagnostico_offline() -> dict:
+        from engine.ops.setup_checks import run_offline_checks
+        now = int(time.time())
         est = _estado()
-        if not (isinstance(corpo, dict) and corpo.get('aceito') is True):
-            est.mark('termos_cboe', 'falha', reason='termos_nao_aceitos',
-                     now=now)
-            return {'ok': False, 'motivo': 'termos_nao_aceitos'}
-        est.mark('termos_cboe', 'ok', proof='termos_aceitos_usuario',
-                 now=now)
-        return {'ok': True}
+        # lote A: diagnostico local nunca promove a ok nem rebaixa
+        # etapa ja provada; so marca indisponivel/pendente com codigo
+        diagnosticos = run_offline_checks(_root(), est, now=now)
+        return {'diagnosticos': diagnosticos,
+                'etapas': est.status(),
+                'pronto': est.ready()}

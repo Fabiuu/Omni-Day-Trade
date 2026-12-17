@@ -85,3 +85,20 @@ def test_etapas_sem_prova_offline_nunca_tocadas(tmp_path):
     status = st.status()
     for step in SEM_PROVA_OFFLINE:
         assert status[step]["status"] == "pendente"
+
+
+def test_diagnostico_nao_rebaixa_etapa_ok_com_prova(tmp_path):
+    # lote A: prova do objetivo ja registrada vale mais que o sinal
+    # local; sem backup e sem resumo, o diagnostico falha mas o ok fica
+    st = SetupState(tmp_path / "setup.json")
+    st.mark("backup_recovery", "ok",
+            proof="restore_verificado_em_teste", now=NOW)
+    st.mark("termos_cboe", "ok", proof="termos_aceitos_usuario", now=NOW)
+    out = run_offline_checks(tmp_path, st, None, now=NOW + 1)
+    assert out["backup_recovery"] == "nenhum_backup_local"
+    assert out["termos_cboe"] == "resumo_termos_ausente_ou_incompleto"
+    status = st.status()
+    assert status["backup_recovery"]["status"] == "ok"
+    assert status["backup_recovery"]["proof"] == \
+        "restore_verificado_em_teste"
+    assert status["termos_cboe"]["status"] == "ok"
