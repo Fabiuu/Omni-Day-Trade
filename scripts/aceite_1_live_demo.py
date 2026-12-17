@@ -14477,6 +14477,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         now_ms=now_ms(), extra_syms=extra_syms,
                                         forex_syms=_forex_reserva):
                                     log_cycle(symbol=symbol, direction=direction,
+                                              **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
                                               approved=False,
                                               gate_reason='real_sem_clique_na_sessao' + '_sem_resolucao',
                                               cycle_id=cycle_id)
@@ -14503,6 +14504,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         now_ms=now_ms(), extra_syms=extra_syms,
                                         forex_syms=_forex_reserva):
                                     log_cycle(symbol=symbol, direction=direction,
+                                              **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
                                               approved=False,
                                               gate_reason=_mot_conf + '_sem_resolucao',
                                               cycle_id=cycle_id)
@@ -14533,6 +14535,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         now_ms=now_ms(), extra_syms=extra_syms,
                                         forex_syms=_forex_reserva):
                                     log_cycle(symbol=symbol, direction=direction,
+                                              **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
                                               approved=False,
                                               gate_reason='real_guard_blocked' + '_sem_resolucao',
                                               cycle_id=cycle_id)
