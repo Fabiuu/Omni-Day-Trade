@@ -2741,6 +2741,23 @@ def _candle_roll_tolerado(anchor_epoch, current_epoch, now_utc, entry_s,
     return round(float(now_utc) - float(anchor_epoch), 3)
 
 
+def _candle_roll_tolerado_reserva(anchor_epoch, current_epoch, now_utc,
+                                  entry_s, decisao_ts=None):
+    """Gate da RESERVA (tail): o prazo E-8 mede a decisao PRONTA, nao o
+    despertar do tail. O tail espera de proposito ate perto da borda
+    (frescor da intent), entao medir pelo relogio do tail recusava todo
+    roll de 1 candle com feed saudavel, mesmo com decisao pronta muito
+    antes do prazo. Sem decisao_ts valido e anterior ao agora, vale o
+    relogio atual (legado fail-closed). 2+ rolls seguem recusados."""
+    ref = now_utc
+    if (type(decisao_ts) in (int, float)
+            and not isinstance(decisao_ts, bool)
+            and type(now_utc) in (int, float)
+            and float(decisao_ts) <= float(now_utc)):
+        ref = decisao_ts
+    return _candle_roll_tolerado(anchor_epoch, current_epoch, ref, entry_s)
+
+
 def _smoke_journal(conn, symbol, gate_reason, details, writer=None):
     """v21 (registro:50 achado 2): o smoke grava journal no banco em
     TODA saida (quorum ou nao) — a evidencia de banco nao pode depender
@@ -14057,8 +14074,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         return 'retry_borda'
                     _cur_rs = _candle_close_epoch(view)
                     _rolou_rs = _cycle_candle_rolled(anchor_candle, _cur_rs)
-                    _tol_rs = (_candle_roll_tolerado(
-                        anchor_candle, _cur_rs, utc_borda(), entry_s)
+                    _tol_rs = (_candle_roll_tolerado_reserva(
+                        anchor_candle, _cur_rs, utc_borda(), entry_s,
+                        decisao_ts=_decisao_ts)
                         if _rolou_rs else None)
                     if _tol_rs is not None:
                         _marca_ciclo['tolerancia_1_candle'] = 'sim'
