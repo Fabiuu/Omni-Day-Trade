@@ -187,7 +187,21 @@ def _prova_sem_ordens(args, verifica, session_cls=None):
     return 0
 
 
-def main(argv=None, *, run_func=None, verifica=None, session_cls=None):
+def _ciclo_noturno_portatil(cfg, agora_s):
+    """Ciclo noturno (issue 342) tambem na entrada portatil.
+
+    A agenda vivia so no loop do launcher continuo; esta entrada
+    contorna o launcher e roda episodios avulsos, entao o ciclo das
+    02:30 nunca era chamado e cerebro_auditoria.jsonl nao gravava.
+    Reusa a mesma funcao do launcher (opt-out ODT_CICLO_NOTURNO=0,
+    vencido uma vez por data local, idempotente no estado).
+    """
+    from scripts.launcher_demo_continuo import _ciclo_noturno_default
+    return _ciclo_noturno_default(cfg, agora_s)
+
+
+def main(argv=None, *, run_func=None, verifica=None, session_cls=None,
+         ciclo_func=None, agora_func=None):
     """Sobe a longa DEMO-only (ou a prova read-only, com
     --prova-sem-ordens). Ordem das travas (todas fail-closed, antes de
     qualquer sessao/ordem): REAL ativo no work_root -> runner_commit ->
@@ -213,7 +227,27 @@ def main(argv=None, *, run_func=None, verifica=None, session_cls=None):
         cmd = cmd + ['--symbols', args.symbols]
     if run_func is None:
         run_func = _run_padrao
-    return run_func(cmd, args.work_root)
+    if ciclo_func is None:
+        ciclo_func = _ciclo_noturno_portatil
+    if agora_func is None:
+        import time
+        agora_func = time.time
+    # Antes e depois do episodio (issue 342): episodio que atravessa
+    # as 02:30 executa em atraso ao terminar (catch-up do
+    # nightly_due); episodio que comeca depois ja executa na entrada.
+    # Idempotente por data local: a segunda chamada nao regrava.
+    # Falha do ciclo nunca derruba a DEMO nem mascara o resultado.
+    try:
+        ciclo_func(cfg, agora_func())
+    except Exception:
+        pass
+    try:
+        return run_func(cmd, args.work_root)
+    finally:
+        try:
+            ciclo_func(cfg, agora_func())
+        except Exception:
+            pass
 
 
 def _codigo_saida(resultado):
