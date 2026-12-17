@@ -18158,12 +18158,19 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # rotulada e comportamento byte-identico ao anterior.
                     _mapa_3b = mapa_isotonic(_ops_calibracao_3b(conn))
                     _mc3 = montar_candidatos(_sels_3b, mapa=_mapa_3b)
+                    # Regra 20: chave da engrenagem relida nesta borda
+                    # (ausente/invalida = DESLIGADA, confianca fraca
+                    # compra no tier metade; ligada = sombra).
+                    _regra20_ativa = _toggles96_ciclo(
+                        conn, work_root, entry_s)[
+                            'regra20_sombra_confianca_fraca']
                     _out_3b = await executar_borda_async(
                         _mc3['candidatos'], _ativos_abertos(conn),
                         cycle_id='borda3b:%d' % entry_s,
                         calibrada=_mc3['calibrada'],
                         gate=_gate_3b, aplicar=_aplicar_contrato_3b,
                         registrar_sombra=_reg_sombra_3b,
+                        regra20_ativa=_regra20_ativa,
                         em_fases=dict(utc=utc, sleep=sleep, entry_s=entry_s,
                                       fechar_pendentes=_fechar_pendentes_3b))
                     if _out_3b['execucao']['executadas']:

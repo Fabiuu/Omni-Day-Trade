@@ -83,7 +83,8 @@ async def test_sombra_registrada_antes_de_qualquer_compra_async():
     async def aplicar(r):
         ordem.append('reserva:%s' % r['symbol'])
     out = await executar_borda_async(
-        [S, A], [], cycle_id='c1', calibrada=True, gate=lambda: None,
+        [S, A], [], cycle_id='c1', calibrada=True, regra20_ativa=True,
+        gate=lambda: None,
         aplicar=aplicar,
         registrar_sombra=lambda s: ordem.append('sombra:%s' % s['symbol']))
     assert ordem == ['sombra:frxUSDCHF', 'reserva:frxEURUSD']

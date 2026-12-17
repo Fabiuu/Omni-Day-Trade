@@ -51,7 +51,9 @@ def test_selecao_com_regime_lateral_vira_sombra():
     selecoes = [{'symbol': 'frxEURUSD', 'direction': 'CALL',
                  'confianca': 0.60, 'regime': 'sideways'}]
     r = montar_candidatos(selecoes, mapa=None)
-    p = plano_borda(r['candidatos'], [], calibrada=True)
+    # Regra 20 ligada: lateral fraco vira sombra (padrao desligada compra).
+    p = plano_borda(r['candidatos'], [], calibrada=True,
+                    regra20_ativa=True)
     plano = p['planos'][0]
     assert plano['sombra'] is True
     assert plano['stake'] == 0.0

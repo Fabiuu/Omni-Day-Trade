@@ -20,14 +20,16 @@ from engine.risk.stake_cadeia import stake_final
 # --- stake_final: a regra ---
 
 def test_lateral_meio_tier_vira_sombra():
-    r = stake_final(confianca=0.60, calibrada=True, regime='sideways')
+    r = stake_final(confianca=0.60, calibrada=True, regime='sideways',
+                regra20_ativa=True)
     assert r['sombra'] is True and r['stake'] == 0.0
     assert 'mercado_lateral_sombra' in r['motivos']
 
 
 def test_lateral_bordas_do_tier_metade():
     for conf in (0.55, 0.64):
-        r = stake_final(confianca=conf, calibrada=True, regime='sideways')
+        r = stake_final(confianca=conf, calibrada=True, regime='sideways',
+                    regra20_ativa=True)
         assert r['sombra'] is True and r['stake'] == 0.0
         assert 'mercado_lateral_sombra' in r['motivos']
 
@@ -40,7 +42,8 @@ def test_lateral_sinal_forte_opera_normal():
 
 
 def test_lateral_abaixo_055_mantem_motivo_antigo():
-    r = stake_final(confianca=0.54, calibrada=True, regime='sideways')
+    r = stake_final(confianca=0.54, calibrada=True, regime='sideways',
+                regra20_ativa=True)
     assert r['sombra'] is True and r['stake'] == 0.0
     assert 'confianca_abaixo_0.55_sombra' in r['motivos']
     assert 'mercado_lateral_sombra' not in r['motivos']
@@ -69,7 +72,8 @@ def test_lateral_forcada_mantem_motivo_forcada():
 
 def test_lateral_sombra_nao_consume_kelly_nem_streak():
     r = stake_final(confianca=0.60, calibrada=True, kelly_apto=True,
-                    saldo=100000, mult_streak=0.5, regime='sideways')
+                    saldo=100000, mult_streak=0.5, regime='sideways',
+                    regra20_ativa=True)
     assert r['sombra'] is True and r['stake'] == 0.0
     assert 'mercado_lateral_sombra' in r['motivos']
 
@@ -81,7 +85,8 @@ def test_plano_lateral_fraco_vira_sombra_e_forte_opera():
              'regime': 'sideways'}
     forte = {'symbol': 'frxGBPUSD', 'direction': 'PUT', 'confianca': 0.80,
              'regime': 'sideways'}
-    p = plano_borda([fraco, forte], [], calibrada=True)
+    p = plano_borda([fraco, forte], [], calibrada=True,
+                    regra20_ativa=True)
     pf = [q for q in p['planos'] if q['symbol'] == 'frxEURUSD'][0]
     assert pf['sombra'] is True and pf['stake'] == 0.0
     assert 'mercado_lateral_sombra' in pf['motivos']
@@ -103,7 +108,7 @@ def test_plano_lateral_sombra_nao_consume_cascata_do_limite():
     forte = {'symbol': 'frxGBPUSD', 'direction': 'PUT', 'confianca': 0.80,
              'regime': 'trend'}
     p = plano_borda([fraco, forte], [], calibrada=True,
-                    limite_diario_usd=1.0)
+                    limite_diario_usd=1.0, regra20_ativa=True)
     assert [q for q in p['planos'] if q['symbol'] == 'frxEURUSD'][0]['stake'] == 0.0
     # o forte recebe o limite cheio: a sombra nao reservou nada antes dele
     assert [q for q in p['planos'] if q['symbol'] == 'frxGBPUSD'][0]['stake'] == 1.0
@@ -140,7 +145,8 @@ def test_sombra_lateral_registrada_e_nao_reservada():
           'regime': 'sideways'},
          {'symbol': 'frxGBPUSD', 'direction': 'PUT', 'confianca': 0.80,
           'regime': 'sideways'}], mapa=None)
-    p = plano_borda(r['candidatos'], [], calibrada=True)
+    p = plano_borda(r['candidatos'], [], calibrada=True,
+                    regra20_ativa=True)
     prep = reservas_do_plano(p['planos'], cycle_id='borda3b:1')
     # o fraco vai para 'sombras' (registro), nunca para 'reservas'
     assert [s['symbol'] for s in prep['sombras']] == ['frxEURUSD']

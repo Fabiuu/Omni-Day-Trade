@@ -22,6 +22,7 @@ def test_cadeia_completa_candidatos_ate_execucao():
 def test_sombra_registrada_antes_de_qualquer_reserva():
     ordem = []
     out = executar_borda([S, A], [], cycle_id='c1', calibrada=True,
+                         regra20_ativa=True,
                          gate=lambda: None,
                          aplicar=lambda r: ordem.append('reserva:%s' % r['symbol']),
                          registrar_sombra=lambda s: ordem.append('sombra:%s' % s['symbol']))

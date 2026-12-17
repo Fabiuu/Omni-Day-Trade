@@ -14,7 +14,7 @@ import RaioXAba from '../RaioXAba';
 import MarketCards from '../MarketCards';
 import { adaptRelayStatus, adaptRelayTrades, placarBreakeven } from '../../lib/relay-painel';
 import type { RecortesRelatorio, RecorteBalde } from '../../lib/relay-painel';
-import { lerRemoverEntradasForcadas, corpoRemoverEntradasForcadas, lerVolExtremaSombra, corpoVolExtremaSombra, temVolExtremaSombra } from '../../lib/ajustes-demo96';
+import { lerRemoverEntradasForcadas, corpoRemoverEntradasForcadas, lerVolExtremaSombra, corpoVolExtremaSombra, temVolExtremaSombra, lerRegra20Sombra, corpoRegra20Sombra, temRegra20Sombra } from '../../lib/ajustes-demo96';
 import { agregaInvalidParse } from '../../lib/invalid-parse-painel';
 import type { InvalidParseContagem } from '../../lib/invalid-parse-painel';
 import { isFaixaAmostraInsuficiente } from '../../lib/calibracao-faixa-painel';
@@ -501,17 +501,23 @@ function BalanceCurve({ ops, saldoAtual }: { ops: Array<{ decided_at: number; pr
 // POST falha e vale so o espelho local, com aviso.
 // Item 21: mesmo canal e mesmo padrao para demo96_vol_extrema_sombra
 // (default False); sinais em volatilidade extrema vao para a sombra.
+// Regra 20: mesmo canal para regra20_sombra_confianca_fraca (default
+// False = DESLIGADA de fabrica; confianca fraca compra no tier metade,
+// ligado manda conf<0.55 e 0.55-0.65 lateral para a sombra).
 export function OperacaoSection() {
   const [remover, setRemover] = useState(false);
   const [volExtrema, setVolExtrema] = useState(false);
+  const [regra20, setRegra20] = useState(false);
   const [conta, setConta] = useState<string>('DEMO');
   const [par, setPar] = useState('frxEURUSD');
   const [msgRemover, setMsgRemover] = useState('');
   const [msgVolExtrema, setMsgVolExtrema] = useState('');
+  const [msgRegra20, setMsgRegra20] = useState('');
   useEffect(() => {
     try {
       setRemover(window.localStorage.getItem('odt_remover_entradas_forcadas') === '1');
       setVolExtrema(window.localStorage.getItem('odt_vol_extrema_sombra') === '1');
+      setRegra20(window.localStorage.getItem('odt_regra20_sombra') === '1');
       const salvo = window.localStorage.getItem('odt_par_exibicao');
       if (salvo && FOREX_PARES.includes(salvo as any)) setPar(salvo);
     } catch { /* ignore */ }
@@ -521,7 +527,7 @@ export function OperacaoSection() {
     // motor nunca gravou, e o toggle nao pisca para OFF.
     fetch('/config/preferencias', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (j) { setRemover(lerRemoverEntradasForcadas(j)); if (temVolExtremaSombra(j)) setVolExtrema(lerVolExtremaSombra(j)); } })
+      .then((j) => { if (j) { setRemover(lerRemoverEntradasForcadas(j)); if (temVolExtremaSombra(j)) setVolExtrema(lerVolExtremaSombra(j)); if (temRegra20Sombra(j)) setRegra20(lerRegra20Sombra(j)); } })
       .catch(() => { /* sem servidor local: vale o espelho local */ });
     (async () => {
       try {
@@ -578,6 +584,27 @@ export function OperacaoSection() {
       setMsgVolExtrema('Sem conexão com o motor — preferência só local.');
     }
   }
+  async function alternarRegra20() {
+    const anterior = regra20;
+    const novo = !anterior;
+    setRegra20(novo);
+    try { window.localStorage.setItem('odt_regra20_sombra', novo ? '1' : '0'); } catch { /* ignore */ }
+    setMsgRegra20('');
+    try {
+      const r = await fetch('/config/preferencias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpoRegra20Sombra(novo)) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j && j.preferencias) setRegra20(lerRegra20Sombra(j.preferencias));
+      else {
+        if (!r.ok) {
+          setRegra20(anterior);
+          try { window.localStorage.setItem('odt_regra20_sombra', anterior ? '1' : '0'); } catch { /* ignore */ }
+        }
+        setMsgRegra20('Sem conexão com o motor — preferência só local.');
+      }
+    } catch {
+      setMsgRegra20('Sem conexão com o motor — preferência só local.');
+    }
+  }
   function trocarPar(v: string) {
     setPar(v);
     try { window.localStorage.setItem('odt_par_exibicao', v); } catch { /* ignore */ }
@@ -601,6 +628,14 @@ export function OperacaoSection() {
         </div>
       </div>
       {msgVolExtrema ? <p className="v7-stub">{msgVolExtrema}</p> : null}
+      <div className="v7-cfg-row">
+        <div><h3>Filtro sombra de confiança fraca (regra 20)</h3><p>Desligado por padrão: confiança fraca compra com meio stake. Ligado: abaixo de 0,55 e 0,55–0,65 em mercado lateral vão para a sombra, sem comprar. Vale a partir da próxima borda.</p></div>
+        <div className="v7-cfg-ctl">
+          <span className="v7-conn-status">{regra20 ? '● Ligado' : '○ Desligado'}</span>
+          <button type="button" className={'v7-switch' + (regra20 ? ' on' : '')} role="switch" aria-checked={regra20} aria-label="Filtro sombra de confiança fraca (regra 20)" onClick={alternarRegra20} />
+        </div>
+      </div>
+      {msgRegra20 ? <p className="v7-stub">{msgRegra20}</p> : null}
       <div className="v7-cfg-row">
         <div><h3>Par em exibição</h3><p>O par que o painel mostra (status.symbol). O seletor de 25 pares mora aqui, não na tela principal.</p></div>
         <div className="v7-cfg-ctl">

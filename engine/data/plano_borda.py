@@ -6,7 +6,8 @@ Pura, sem IO. NENHUMA reserva/compra aqui: a reserva atomica por par
 (mesmo codigo de hoje) consome este plano no dispatch, com o gate
 pre-dispatch por contrato (hotfix 4) intacto. Ordem: seleciona()
 filtra teto/perna/direcao-oposta/sintetico; cada aprovado passa pela cadeia do
-stake; sombra=True = SEM reserva (so registro, regra 20). Sem teto
+stake; sombra=True = SEM reserva (so registro, regra 20 ligada; padrao
+DESLIGADA = confianca fraca compra no tier metade). Sem teto
 numerico de pares no default (universo inteiro; direcao oposta
 no mesmo par e perna repetida seguem). O clamp do
 limite diario de cada candidato ja desconta o stake dos planos
@@ -19,14 +20,15 @@ from engine.risk.stake_cadeia import e_sombra_lateral_fraca, stake_final
 def plano_borda(candidatos, ativos, *, calibrada, kelly_apto=False,
                 saldo=None, mult_streak=1.0, limite_diario_usd=None,
                 perda_acumulada_usd=0.0, reservado_usd=0.0,
-                max_pares=MAX_PARES_BORDA):
+                max_pares=MAX_PARES_BORDA, regra20_ativa=False):
     """Retorna {'planos': [...], 'recusados': [...]}.
     planos: [{'symbol','direction','stake','sombra','motivos',
     'confianca','confianca_rotulo'}] em ordem de prioridade."""
     sel = seleciona(
         candidatos, ativos, max_pares=max_pares,
         sombra_sem_disputa=lambda c: e_sombra_lateral_fraca(
-            c['confianca'], c.get('regime'), forcada=c.get('forcada')),
+            c['confianca'], c.get('regime'), forcada=c.get('forcada'),
+            regra20_ativa=regra20_ativa),
     )
     planos = []
     reservado_em_cascata = float(reservado_usd)
@@ -38,7 +40,7 @@ def plano_borda(candidatos, ativos, *, calibrada, kelly_apto=False,
                         limite_diario_usd=limite_diario_usd,
                         perda_acumulada_usd=perda_acumulada_usd,
                         reservado_usd=reservado_em_cascata,
-                        regime=c.get('regime'))
+                        regime=c.get('regime'), regra20_ativa=regra20_ativa)
         if not r['sombra'] and r['stake'] > 0:
             reservado_em_cascata += r['stake']
         planos.append({'symbol': c['symbol'], 'direction': c['direction'],

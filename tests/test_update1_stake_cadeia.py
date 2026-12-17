@@ -29,7 +29,9 @@ def test_tiers_aprovados():
 
 
 def test_abaixo_de_055_sombra():
-    r = stake_final(confianca=0.54, calibrada=True)
+    # Regra 20 LIGADA: abaixo de 0.55 vira sombra (desligada compra,
+    # coberto em test_regra20_chave.py).
+    r = stake_final(confianca=0.54, calibrada=True, regra20_ativa=True)
     assert r['sombra'] is True and r['stake'] == 0.0
     assert 'confianca_abaixo_0.55_sombra' in r['motivos']
 

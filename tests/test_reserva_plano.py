@@ -11,7 +11,8 @@ S = {'symbol': 'frxUSDCHF', 'direction': 'CALL', 'confianca': 0.5}
 
 
 def _planos(cands):
-    return plano_borda(cands, [], calibrada=True)['planos']
+    return plano_borda(cands, [], calibrada=True,
+                       regra20_ativa=True)['planos']
 
 
 def test_reserva_por_aprovado_com_vinculo_ciclo_simbolo():

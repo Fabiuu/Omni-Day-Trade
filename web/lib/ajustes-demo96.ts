@@ -64,3 +64,29 @@ export function corpoVolExtremaSombra(valor: boolean): {
 } {
   return { [CHAVE_VOL_EXTREMA_SOMBRA]: valor };
 }
+
+// Regra 20: toggle 'Filtro sombra de confianca fraca'.
+// Chave regra20_sombra_confianca_fraca (config_local, preferencias
+// tipadas, default False), mesmo canal POST /config/preferencias; o
+// runner le a cada borda (vale a partir da proxima, sem reiniciar).
+// DESLIGADO por padrao (fabrica/instalador/DEMO): confianca fraca
+// compra no tier metade; ligado: conf<0.55 e 0.55-0.65 lateral vao
+// para a sombra (so registro). Fail-closed: ausente/nao-booleano = OFF.
+export const CHAVE_REGRA20_SOMBRA = 'regra20_sombra_confianca_fraca';
+
+export function lerRegra20Sombra(prefs: unknown): boolean {
+  if (!prefs || typeof prefs !== 'object') return false;
+  const v = (prefs as Record<string, unknown>)[CHAVE_REGRA20_SOMBRA];
+  return v === true;
+}
+
+export function temRegra20Sombra(prefs: unknown): boolean {
+  if (!prefs || typeof prefs !== 'object') return false;
+  return Object.prototype.hasOwnProperty.call(prefs, CHAVE_REGRA20_SOMBRA);
+}
+
+export function corpoRegra20Sombra(valor: boolean): {
+  regra20_sombra_confianca_fraca: boolean;
+} {
+  return { [CHAVE_REGRA20_SOMBRA]: valor };
+}

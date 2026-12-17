@@ -25,7 +25,7 @@ def executar_borda(candidatos, ativos, *, cycle_id, calibrada, gate,
                    aplicar, registrar_sombra=None, kelly_apto=False,
                    saldo=None, mult_streak=1.0, limite_diario_usd=None,
                    perda_acumulada_usd=0.0, reservado_usd=0.0,
-                   max_pares=MAX_PARES_BORDA):
+                   max_pares=MAX_PARES_BORDA, regra20_ativa=False):
     """Retorna {'plano', 'reservas', 'execucao', 'recusados'}.
     registrar_sombra(entrada) e chamado UMA vez por plano em sombra
     ANTES de qualquer reserva (registro primeiro, dinheiro depois)."""
@@ -36,7 +36,8 @@ def executar_borda(candidatos, ativos, *, cycle_id, calibrada, gate,
                         mult_streak=mult_streak,
                         limite_diario_usd=limite_diario_usd,
                         perda_acumulada_usd=perda_acumulada_usd,
-                        reservado_usd=reservado_usd, max_pares=max_pares)
+                        reservado_usd=reservado_usd, max_pares=max_pares,
+                        regra20_ativa=regra20_ativa)
     prep = reservas_do_plano(plano['planos'], cycle_id=cycle_id)
     sombras = [dict(s, cycle_id=cycle_id) for s in prep['sombras']]
     if registrar_sombra is not None:
@@ -55,7 +56,8 @@ async def executar_borda_async(candidatos, ativos, *, cycle_id, calibrada,
                                kelly_apto=False, saldo=None, mult_streak=1.0,
                                limite_diario_usd=None,
                                perda_acumulada_usd=0.0, reservado_usd=0.0,
-                               max_pares=MAX_PARES_BORDA, em_fases=None):
+                               max_pares=MAX_PARES_BORDA, em_fases=None,
+                               regra20_ativa=False):
     """Variante async de executar_borda (ligacao 3B no runner): mesmo
     plano, mesmas sombras registradas ANTES de qualquer reserva; a
     execucao segue por executar_reservas_async com o aplicador do
@@ -69,7 +71,8 @@ async def executar_borda_async(candidatos, ativos, *, cycle_id, calibrada,
                         mult_streak=mult_streak,
                         limite_diario_usd=limite_diario_usd,
                         perda_acumulada_usd=perda_acumulada_usd,
-                        reservado_usd=reservado_usd, max_pares=max_pares)
+                        reservado_usd=reservado_usd, max_pares=max_pares,
+                        regra20_ativa=regra20_ativa)
     prep = reservas_do_plano(plano['planos'], cycle_id=cycle_id)
     sombras = [dict(s, cycle_id=cycle_id) for s in prep['sombras']]
     if registrar_sombra is not None:
