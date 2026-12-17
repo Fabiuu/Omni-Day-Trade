@@ -83,6 +83,7 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 | engine/ops/backup_drive.py | faltando ligacao | so outros sem-import importam: engine/ops/backup.py | ATIVO fora das 3 raizes | CONFIRMADO por import: scripts/run_backup*, backup_teste_restauracao |
 | engine/ops/buy_sentinel.py | incompleto | so outros sem-import importam: engine/jobs/hunter_shadow_reh | FERRAMENTA de teste | ensaio cacador / verificacao DEMO read-only |
 | engine/ops/coleta_publica_escada.py | faltando ligacao | so outros sem-import importam: engine/ops/coleta_publica_der | MANTER PREPARADO | ops de primeiro uso/supervisao/coletor; dono/Driver decide |
+| engine/ops/config_export.py | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | ATIVO fora das 3 raizes | CONFIRMADO por leitura: rotas /config/exportar e /config/importar em engine/api/config_local.py (setup + engrenagem, gated loopback); cofre so cifrado com senha; teste tests/test_config_export_import.py |
 | engine/ops/first_use_flow.py | faltando ligacao | so testes importam | MANTER PREPARADO | ops de primeiro uso/supervisao/coletor; dono/Driver decide |
 | engine/ops/health_alert.py | faltando ligacao | so outros sem-import importam: engine/api/painel_estatico.py | MANTER PREPARADO | ops de primeiro uso/supervisao/coletor; dono/Driver decide |
 | engine/ops/setup_checks.py | faltando ligacao | so testes importam | MANTER PREPARADO | ops de primeiro uso/supervisao/coletor; dono/Driver decide |
