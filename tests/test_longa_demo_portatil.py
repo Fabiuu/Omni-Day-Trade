@@ -121,3 +121,38 @@ def test_main_caminho_feliz_passa_perfil_fixo_sem_opcao_real(tmp_path):
     assert '--aceite1-live-demo' in cmd
     assert '--perfil-demo-96' in cmd
     assert not any('real' in a.lower() for a in cmd)
+
+
+def test_main_grava_ciclo_noturno_na_auditoria(tmp_path):
+    # Issue 342: a entrada portatil contorna o launcher continuo, que
+    # era o unico chamador do ciclo das 02:30; sem chamar aqui, o
+    # cerebro_auditoria.jsonl nunca gravava na DEMO longa.
+    import sqlite3
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    from engine.application.forex_demo_terminal import DDL
+    from engine.execution.executor import INTENT_TABLE_SQL
+    db = tmp_path / 'db.sqlite'
+    conn = sqlite3.connect(str(db))
+    conn.execute(DDL)
+    conn.execute(INTENT_TABLE_SQL)
+    conn.executescript(
+        "CREATE TABLE signals(id, symbol, epoch, conta);"
+        "CREATE TABLE decisions(id, signal_id, direction, payout,"
+        " duration_s, stake, conta, approved);"
+        "CREATE TABLE engine_state(key, value);"
+        "INSERT INTO engine_state VALUES ('cut_epoch_signal_id', '0');")
+    conn.commit()
+    conn.close()
+    (tmp_path / 'agents-memory').mkdir()
+    depois = int(datetime(2027, 1, 10, 3, 30,
+                          tzinfo=ZoneInfo('America/Sao_Paulo')).timestamp())
+    assert longa.main(_argv_base(tmp_path, Path('.').resolve()),
+                      run_func=lambda *a: 'ok',
+                      agora_func=lambda: depois) == 'ok'
+    linhas = (tmp_path / 'cerebro_auditoria.jsonl').read_text(
+        encoding='utf-8').strip().splitlines()
+    assert len(linhas) == 1
+    registro = json.loads(linhas[0])
+    assert registro['data_local'] == '2027-01-10'
+    assert registro['ambiente'] == 'demo'
