@@ -14469,6 +14469,19 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                           gate_reason='real_sem_clique_na_sessao')
                                 _marca_decisao_abortada(conn, did,
                                                         'real_sem_clique_na_sessao')
+                                # issue 200: recusa pos-binding fecha a intent
+                                # como resolved_no_buy (sem ordem); falha de
+                                # resolucao escala manual_review (fail-closed).
+                                if not _resolve_corte_sem_compra(
+                                        conn, binding=binding, ctx=ctx,
+                                        now_ms=now_ms(), extra_syms=extra_syms,
+                                        forex_syms=_forex_reserva):
+                                    log_cycle(symbol=symbol, direction=direction,
+                                              approved=False,
+                                              gate_reason='real_sem_clique_na_sessao' + '_sem_resolucao',
+                                              cycle_id=cycle_id)
+                                    outcome = 'manual_review_unknown'
+                                    return 'stop_borda'
                                 return 'retry_borda'
                             # item 4 (registro): REAL seletivo por
                             # confianca (real_conf_min); ausente = sem filtro.
@@ -14482,6 +14495,19 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                           confidence=winner_conf,
                                           cycle_id=cycle_id)
                                 _marca_decisao_abortada(conn, did, _mot_conf)
+                                # issue 200: recusa pos-binding fecha a intent
+                                # como resolved_no_buy (sem ordem); falha de
+                                # resolucao escala manual_review (fail-closed).
+                                if not _resolve_corte_sem_compra(
+                                        conn, binding=binding, ctx=ctx,
+                                        now_ms=now_ms(), extra_syms=extra_syms,
+                                        forex_syms=_forex_reserva):
+                                    log_cycle(symbol=symbol, direction=direction,
+                                              approved=False,
+                                              gate_reason=_mot_conf + '_sem_resolucao',
+                                              cycle_id=cycle_id)
+                                    outcome = 'manual_review_unknown'
+                                    return 'stop_borda'
                                 return 'retry_borda'
                             try:
                                 _real_params = RealExecutor(root=work_root).guard_compra(
@@ -14499,6 +14525,19 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                           traceback=traceback.format_exc())
                                 _marca_decisao_abortada(conn, did,
                                                         'real_guard_blocked')
+                                # issue 200: recusa pos-binding fecha a intent
+                                # como resolved_no_buy (sem ordem); falha de
+                                # resolucao escala manual_review (fail-closed).
+                                if not _resolve_corte_sem_compra(
+                                        conn, binding=binding, ctx=ctx,
+                                        now_ms=now_ms(), extra_syms=extra_syms,
+                                        forex_syms=_forex_reserva):
+                                    log_cycle(symbol=symbol, direction=direction,
+                                              approved=False,
+                                              gate_reason='real_guard_blocked' + '_sem_resolucao',
+                                              cycle_id=cycle_id)
+                                    outcome = 'manual_review_unknown'
+                                    return 'stop_borda'
                                 return 'retry_borda'
                         _buy_request_id = secrets.randbelow(2 ** 52) + 1
                         kernel = create_demo_dispatch_kernel(
