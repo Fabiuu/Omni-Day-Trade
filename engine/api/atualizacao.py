@@ -40,6 +40,24 @@ _VERSAO_RE = re.compile(r'^(\d+)\.(\d+)\.(\d+)$')
 # Janela anti clique repetido: o updater para e religa o app; um
 # segundo disparo na mesma janela so competiria com o primeiro.
 _JANELA_S = 600
+# Canal oficial de release (decisao explicita de lancamento publico):
+# padrao documentado, trocavel pelo usuario na engrenagem
+# (preferencia updater_repo em config-local.json, formato dono/repo).
+# Nenhuma conta/infra pessoal e necessaria para atualizar.
+REPO_OFICIAL = 'Fabiuu/Omni-Day-Trade'
+_REPO_RE = re.compile(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+
+
+def _repo_configurado(root: Path) -> str:
+    try:
+        dados = json.loads(
+            (root / 'config-local.json').read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return REPO_OFICIAL
+    repo = dados.get('updater_repo') if isinstance(dados, dict) else None
+    if isinstance(repo, str) and _REPO_RE.match(repo):
+        return repo
+    return REPO_OFICIAL
 _trava = threading.Lock()
 _ultimo_disparo = float('-inf')
 
@@ -150,7 +168,8 @@ def add_rotas(app: FastAPI) -> None:
             comando = [str(instalacao / 'python' / 'pythonw.exe'),
                        str(instalacao / 'updater.py'),
                        '--install-dir', str(instalacao),
-                       '--modo', 'zip']
+                       '--modo', 'zip',
+                       '--repo', _repo_configurado(root)]
             try:
                 _disparar(comando, instalacao)
             except OSError:

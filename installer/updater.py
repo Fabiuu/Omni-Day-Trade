@@ -256,7 +256,10 @@ def check_and_update_zip(repo, install_dir, *, token, hooks, log=print):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Updater Omni Day Trade (GitHub Releases)')
-    ap.add_argument('--repo', default='Fabiuu/Omni-Day-Trade')
+    # Canal oficial de release publico (documentado); usuario pode
+    # apontar para outro repo via --repo ou ODT_UPDATER_REPO.
+    ap.add_argument('--repo', default=os.getenv(
+        'ODT_UPDATER_REPO', 'Fabiuu/Omni-Day-Trade'))
     ap.add_argument('--install-dir', required=True)
     ap.add_argument('--modo', choices=('setup', 'zip'), default='setup',
                     help='setup = Inno silencioso (padrao, inalterado); '

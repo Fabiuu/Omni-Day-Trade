@@ -1,4 +1,10 @@
-# Relay Vercel <-> Windows via Supabase (v22x4, dono opcao (a), projeto NOVO, schema do painel)
+# Relay Vercel <-> Windows via Supabase (OPCIONAL — painel online)
+
+> Lancamento publico: o relay e opcional e desligado por padrao.
+> O app local com SQLite funciona ponta a ponta sem ele. Quem quiser
+> o painel online cria o PROPRIO projeto Supabase/Vercel seguindo
+> este guia e grava URL/chave/HMAC na engrenagem. Ver
+> docs/LANCAMENTO_PUBLICO_PRIMEIRA_ABERTURA.md.
 
 Projeto Supabase NOVO, free, regiao sa-east-1, so para o Omni Day Trade
 (NAO reutilizar o projeto antigo). Criado pelo agente Supabase:

@@ -97,9 +97,9 @@ def test_indisponivel_e_falha_exigem_reason(tmp_path):
     st = SetupState(tmp_path / "setup.json")
     for status in ("indisponivel", "falha"):
         with pytest.raises(ValueError):
-            st.mark("zep", status, now=NOW)
-    st.mark("zep", "indisponivel", reason="servico_fora_do_ar", now=NOW)
-    assert st.status()["zep"]["reason"] == "servico_fora_do_ar"
+            st.mark("api_keys", status, now=NOW)
+    st.mark("api_keys", "indisponivel", reason="servico_fora_do_ar", now=NOW)
+    assert st.status()["api_keys"]["reason"] == "servico_fora_do_ar"
 
 
 def test_ready_so_com_tudo_provado(tmp_path):
@@ -113,16 +113,16 @@ def test_ready_so_com_tudo_provado(tmp_path):
 
 def test_arquivo_adulterado_zera_estado_sem_crash(tmp_path):
     st = SetupState(tmp_path / "setup.json")
-    st.mark("zep", "ok", proof="creditos_conferidos", now=NOW)
+    st.mark("api_keys", "ok", proof="creditos_conferidos", now=NOW)
     p = tmp_path / "setup.json"
     p.write_text(p.read_text().replace("ok", "OK"))  # adultera status+digest
-    assert st.status()["zep"]["status"] == "pendente"  # zera, não crasha
+    assert st.status()["api_keys"]["status"] == "pendente"  # zera, não crasha
     p.write_bytes(b"{not json")
-    assert st.status()["zep"]["status"] == "pendente"
+    assert st.status()["api_keys"]["status"] == "pendente"
     with pytest.raises(ValueError):
         st.mark("etapa_inventada", "ok", proof="x", now=NOW)
     with pytest.raises(ValueError):
-        st.mark("zep", "conectado", now=NOW)  # status fora do enum
+        st.mark("api_keys", "conectado", now=NOW)  # status fora do enum
 
 
 def test_estado_nao_guarda_segredo(tmp_path):

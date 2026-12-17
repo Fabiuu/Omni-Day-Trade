@@ -116,7 +116,7 @@ def test_diagnostico_offline_ligado_sem_promover(api, monkeypatch):
     assert all(e['status'] != 'ok' for e in j['etapas'].values())
     assert j['etapas']['backup_recovery']['status'] == 'indisponivel'
     assert j['etapas']['google']['status'] == 'pendente'
-    assert j['etapas']['zep']['status'] == 'pendente'
+    assert 'zep' not in j['etapas']  # etapa fantasma removida
 
 
 def test_diagnostico_offline_nao_rebaixa_ok(api):

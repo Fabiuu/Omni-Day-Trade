@@ -112,9 +112,9 @@ def add_rota_status(app: FastAPI) -> None:
 
     @app.get('/config/primeiro-uso/status')
     def status_primeiro_uso() -> dict:
-        etapas = _estado().status()
-        pronto = all(e.get('status') == 'ok' and 'proof' in e
-                     for e in etapas.values())
+        estado = _estado()
+        etapas = estado.status()
+        pronto = estado.ready()  # google opcional nao bloqueia
         concluida = _concluida()
         return {
             'etapas': etapas,
@@ -127,6 +127,11 @@ def add_rota_status(app: FastAPI) -> None:
             'mostrar_assistente': not concluida and not pronto,
             'rota_assistente': '/config',
             'modo_padrao': 'DEMO',
+            'etapas_obrigatorias': ['deriv_demo', 'api_keys',
+                                    'backup_recovery', 'termos_cboe'],
+            'etapas_opcionais': ['google'],
+            'armazenamento_padrao': 'sqlite_local',
+            'relay_online_opcional': True,
         }
 
 

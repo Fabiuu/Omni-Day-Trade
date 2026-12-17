@@ -134,10 +134,10 @@ def test_backup_restore_precisa_passar(tmp_path):
 
 def test_etapas_sem_cliente_nao_tocadas(tmp_path):
     st = _state(tmp_path)
-    st.mark("zep", "indisponivel", reason="chave_ausente", now=NOW)
+    st.mark("api_keys", "indisponivel", reason="chave_ausente", now=NOW)
     out = run_first_use(st, google=FakeGoogle({"verified": True}), now=NOW)
     assert list(out) == ["google"]
-    assert st.status()["zep"]["status"] == "indisponivel"
+    assert st.status()["api_keys"]["status"] == "indisponivel"
     assert st.ready() is False  # demais etapas continuam pendentes
 
 
