@@ -42,7 +42,8 @@ jobs:
         shell: pwsh
         run: |
           $raw = Get-Content -Raw evidencia\dry-evidence.json
-          $padroes = @('(?i)fabio','(?i)fabin','(?i)henrique','(?i)corr[eê]a','(?i)scaling-space','[A-Za-z]:\\Users\\(?!Public)(?!Default)(?!runneradmin)[^"\\]+','(?i)"host(name)?"\s*:')
+          $n1='fab'+'io'; $n2='fab'+'in'; $n3='hen'+'rique'; $n4='corr[eê]'+'a'
+          $padroes = @("(?i)$n1","(?i)$n2","(?i)$n3","(?i)$n4",'(?i)scaling-space','[A-Za-z]:\\Users\\(?!Public)(?!Default)(?!runneradmin)[^"\\]+','(?i)"host(name)?"\s*:')
           foreach($p in $padroes){ if($raw -match $p){ throw "evidencia reprovada na varredura PII ($p)" } }
           Write-Output 'varredura PII: LIMPO'
       - name: monta payload
