@@ -108,3 +108,11 @@ def test_diag_completo_sanitizado_no_cycle_log():
     # Wiring no tail da compra.
     assert '_reserva_com_reconnect(' in SRC
     assert 'pre_reserva_reconnect_ok' in SRC
+
+
+def test_reconnect_antes_da_espera_do_tail():
+    # Campo: reconnect na reserva (E-3,7) comia a janela da evidencia
+    # (final_timing_invalid); o pre-check vive antes da espera do tail.
+    i_pre = SRC.index("gate_reason='pre_reserva_reconnect_ok'")
+    i_espera = SRC.index('_guarda_espera = _RelogioParado()')
+    assert i_pre < i_espera
