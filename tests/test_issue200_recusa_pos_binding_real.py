@@ -15,11 +15,6 @@ import test_v22x37zf_real_run_completo as zf
 from engine.ops import real_config as rc
 
 
-@pytest.fixture(autouse=True)
-def _multi_par_off(monkeypatch):
-    monkeypatch.setenv('ODT_MULTI_PAR', '0')
-
-
 def _assert_sem_ordem_intent_terminal(tmp_path, work, mock, buy_at, out,
                                       motivo):
     assert out['orders_sent'] == 0, out

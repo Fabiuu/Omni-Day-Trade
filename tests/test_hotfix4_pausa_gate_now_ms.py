@@ -23,7 +23,9 @@ def test_all_resolution_call_sites_evaluate_clock():
     # margem de envio resolve a intent SEM ordem pelo caminho do
     # corte). Um site fora desta lista some sem nenhum teste antigo
     # quebrar — por isso a contagem e snapshot.
-    assert len(calls) == 5
+    # issue 200: +3 call sites (recusas pos-binding do REAL:
+    # sem clique, confianca, guard) = 8, mesmo contrato now_ms().
+    assert len(calls) == 8
     for call in calls:
         value = next(k.value for k in call.keywords if k.arg == 'now_ms')
         assert isinstance(value, ast.Call)

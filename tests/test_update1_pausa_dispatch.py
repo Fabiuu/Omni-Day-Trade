@@ -125,6 +125,7 @@ def test_outros_cortes_chamam_now_ms_como_funcao():
     chamadas = [m for m in re.finditer(
         r'if not _resolve_corte_sem_compra\(|'
         r'_ok_corte = _resolve_corte_sem_compra\(', src)]
-    assert len(chamadas) == 3, len(chamadas)
+    # issue 200: +3 cortes (recusas pos-binding do REAL) = 6.
+    assert len(chamadas) == 6, len(chamadas)
     for m in chamadas:
         assert 'now_ms=now_ms(),' in src[m.start():m.start() + 400]
