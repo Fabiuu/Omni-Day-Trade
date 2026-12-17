@@ -297,6 +297,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/ops/backup_espaco.py` [sem-import]: Guarda de espaco do backup (sem apagar nada). {classe A: alcancavel de scripts/run_backup_daily.py; opt-in por ODT_BACKUP_TETO_MB / ODT_BACKUP_MARGEM_LIVRE_MB, sem as envs = legado}
 - `engine/ops/buy_sentinel.py` [sem-import]: Sentinela "sem caminho de compra" do ensaio caçador (fase 0). {bloco2 classe E, proposta 28/11: sentinela do ensaio cacador; ferramenta}
 - `engine/ops/coletor_fontes.py` [sem-import]: Coletor agendado das fontes APROVADAS (offline/demo, fila local). {classe A, reclassificado 28/11: alcancavel de scripts/run_coletor.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
+- `engine/ops/config_export.py` [sem-import]: Exportar/Importar configuracao (setup + engrenagem): preferencias sem senha; cofre SO cifrado AES-256-GCM + scrypt com senha definida no export, import fail-closed. {ligado nas rotas /config/exportar e /config/importar de engine/api/config_local.py, gated loopback; segue sem-import porque as raizes do checa_modulos nao incluem o painel; teste tests/test_config_export_import.py}
 - `engine/ops/cut_epoch.py`: Epoch de corte do banco principal (TimesFM/MiroFish cortados, 08/11/2026).
 - `engine/ops/demo_guard.py`: Guarda de ambiente: tentativa de operar em REAL é SEMPRE bloqueada.
 - `engine/ops/durable_json.py`: Escrita durável de um arquivo pequeno de estado/saída (JSON ou texto).

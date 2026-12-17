@@ -122,6 +122,7 @@ engine/ops/coleta_publica_deriv.py
 engine/ops/coleta_publica_escada.py
 engine/ops/coleta_universo.py
 engine/ops/coletor_fontes.py
+engine/ops/config_export.py
 engine/ops/first_use_flow.py
 engine/ops/health_alert.py
 engine/ops/http_fetchers.py

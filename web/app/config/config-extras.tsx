@@ -139,6 +139,71 @@ export function PrimeiraAberturaSection() {
   </>;
 }
 
+// Exportar/Importar configuracao: preferencias podem ir sem senha;
+// o cofre SO vai cifrado com senha definida no export (min. 12).
+// Importar pede a senha e restaura no PC novo. Nunca segredo em claro.
+export function ExportImportSection() {
+  const [senha, setSenha] = useState('');
+  const [incluirCofre, setIncluirCofre] = useState(true);
+  const [msg, setMsg] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const arquivoRef = useRef<HTMLInputElement>(null);
+
+  async function exportar() {
+    setOcupado(true); setMsg('');
+    try {
+      const r = await fetch('/config/exportar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ incluir_cofre: incluirCofre, senha }),
+      });
+      if (!r.ok) { setMsg('✕ Exportação recusada (senha de pelo menos 12 caracteres para incluir o cofre)'); }
+      else {
+        const blob = await r.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = 'omni-configuracao.json'; a.click();
+        URL.revokeObjectURL(url);
+        setMsg('● Arquivo exportado');
+      }
+    } catch { setMsg('✕ Falha ao exportar'); }
+    setOcupado(false);
+  }
+
+  async function importar(file: File) {
+    setOcupado(true); setMsg('');
+    try {
+      const texto = await file.text();
+      const r = await fetch('/config/importar', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ arquivo: texto, senha }),
+      });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) setMsg('● Configuração importada (' + ((j.segredos_importados || []).length) + ' segredos restaurados no cofre)');
+      else setMsg('✕ Importação recusada (senha incorreta ou arquivo inválido)');
+    } catch { setMsg('✕ Falha ao importar'); }
+    setOcupado(false);
+  }
+
+  return <>
+    <div className="v7-cfg-sub"><h3>Exportar / Importar configuração</h3><p>Leve suas configurações para um PC novo num arquivo. As preferências podem ir sem senha; o cofre (tokens e chaves) só vai cifrado com a senha que você definir aqui — guarde a senha, sem ela o cofre não abre.</p></div>
+    <div className="v7-cfg-row"><div><h3>Incluir cofre (tokens e chaves)</h3><p>Cifrado com AES-256-GCM; nunca em claro no arquivo.</p></div>
+      <div className="v7-cfg-ctl"><span className="v7-seg">
+        <b className={incluirCofre ? 'on' : ''} onClick={() => setIncluirCofre(true)}>Incluir</b>
+        <b className={!incluirCofre ? 'on' : ''} onClick={() => setIncluirCofre(false)}>Só preferências</b>
+      </span></div></div>
+    <div className="v7-cfg-row"><div><h3>Senha do arquivo</h3><p>Obrigatória para incluir o cofre e para importar um arquivo com cofre. Mínimo de 12 caracteres.</p></div>
+      <div className="v7-cfg-ctl">
+        <input className="v7-cfg-input" type="password" value={senha} placeholder="Defina a senha do arquivo..."
+          onChange={(e) => setSenha(e.target.value)} />
+        <button type="button" className="v7-conn-btn" disabled={ocupado || (incluirCofre && senha.length < 12)} onClick={exportar}>Exportar</button>
+        <button type="button" className="v7-conn-btn" disabled={ocupado} onClick={() => arquivoRef.current?.click()}>Importar</button>
+        <input ref={arquivoRef} type="file" accept=".json,application/json" style={{ display: 'none' }}
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) importar(f); e.target.value = ''; }} />
+      </div></div>
+    {msg && <span className="v7-conn-status">{msg}</span>}
+  </>;
+}
+
 export function NvidiaCard() {
   return <SegredoCard nome="nvidia-key" titulo="Chave Principal dos Agentes"
     descricao="NVIDIA (Nemotron), a mais forte. Gratuita em build.nvidia.com." placeholder="Cole a chave da NVIDIA..."

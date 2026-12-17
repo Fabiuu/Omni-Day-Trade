@@ -488,6 +488,133 @@ def add_rotas(app: FastAPI, host: str) -> None:
                 503, 'drive_autorizacao_falhou:'
                 + type(exc).__name__) from None
 
+    # -- exportar/importar configuracao (PC novo) --------------------
+    # Preferencias podem ir sem senha; cofre SO com senha definida no
+    # export (AES-256-GCM + scrypt, engine/ops/config_export.py).
+    # Nunca segredo em claro no arquivo/log/resposta de erro. Import
+    # valida TUDO antes de gravar qualquer coisa (fail-closed).
+
+    def _alvos_exportaveis() -> dict:
+        from engine.application import drive_oauth
+        alvos = {
+            'token-demo': (_ALVO_CREDENCIAL, _USUARIO_CREDENCIAL),
+            'backup-senha': (_ALVO_BACKUP_SENHA, _USUARIO_BACKUP),
+            'drive-client-secret': (drive_oauth.ALVO_CLIENT,
+                                    drive_oauth._USUARIO),
+            'drive-token': (drive_oauth.ALVO_TOKEN,
+                            drive_oauth._USUARIO),
+        }
+        alvos.update(_ALVOS_SEGREDOS)
+        return alvos
+
+    def _segredo_importavel(nome: str, valor) -> bool:
+        if not isinstance(valor, str):
+            return False
+        if nome in ('drive-client-secret', 'drive-token'):
+            if not 20 <= len(valor) <= 16384:
+                return False
+            try:
+                return isinstance(json.loads(valor), dict)
+            except ValueError:
+                return False
+        minimo = (_MIN_SENHA_BACKUP if nome == 'backup-senha'
+                  else _MIN_SEGREDO)
+        return (minimo <= len(valor) <= 256
+                and not any(c.isspace() for c in valor))
+
+    @app.post('/config/exportar')
+    async def exportar_config(request: Request):
+        from fastapi.responses import Response
+        from engine.ops import config_export
+        try:
+            corpo = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise HTTPException(422, 'corpo_json_invalido') from None
+        if not isinstance(corpo, dict):
+            raise HTTPException(422, 'corpo_json_invalido') from None
+        incluir_cofre = corpo.get('incluir_cofre') is True
+        senha = corpo.get('senha')
+        segredos = {}
+        if incluir_cofre:
+            if (not isinstance(senha, str)
+                    or len(senha) < config_export.MIN_SENHA_CHARS):
+                raise HTTPException(
+                    422, 'senha_obrigatoria_para_cofre') from None
+            try:
+                for nome, (alvo, _u) in _alvos_exportaveis().items():
+                    valor = cred.ler_credencial(alvo)
+                    if valor:
+                        segredos[nome] = valor
+            except RuntimeError:
+                raise HTTPException(
+                    503, 'credential_manager_indisponivel') from None
+        try:
+            arquivo = config_export.exportar(
+                _ler_prefs(), segredos or None,
+                senha if incluir_cofre else None)
+        except config_export.ExportImportError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return Response(
+            content=arquivo, media_type='application/json',
+            headers={'Content-Disposition':
+                     'attachment; filename="omni-configuracao.json"'})
+
+    @app.post('/config/importar')
+    async def importar_config(request: Request) -> dict:
+        from engine.ops import config_export
+        try:
+            corpo = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise HTTPException(422, 'corpo_json_invalido') from None
+        if not isinstance(corpo, dict):
+            raise HTTPException(422, 'corpo_json_invalido') from None
+        conteudo = corpo.get('arquivo')
+        if not isinstance(conteudo, str):
+            raise HTTPException(422, 'arquivo_invalido') from None
+        try:
+            prefs_arquivo, segredos = config_export.importar(
+                conteudo.encode('utf-8'), corpo.get('senha'))
+        except config_export.ExportImportError as exc:
+            raise HTTPException(422, str(exc)) from None
+        # Validar tudo ANTES de gravar: prefs conhecidas/tipadas e
+        # segredos so da allowlist, no formato de cada campo.
+        prefs = _ler_prefs()
+        for chave, valor in prefs_arquivo.items():
+            tipo = _CHAVES_PREFS.get(chave)
+            if tipo is None:
+                raise HTTPException(
+                    422, 'preferencia_desconhecida:' + chave) from None
+            if tipo is bool:
+                ok = isinstance(valor, bool)
+            elif tipo is int:
+                ok = (isinstance(valor, int)
+                      and not isinstance(valor, bool)
+                      and 1 <= valor <= 3650)
+            else:
+                ok = isinstance(valor, str) and len(valor) <= 260
+            if not ok or not _pref_valida(chave, valor):
+                raise HTTPException(
+                    422, 'preferencia_invalida:' + chave) from None
+            prefs[chave] = valor
+        alvos = _alvos_exportaveis()
+        for nome, valor in segredos.items():
+            if nome not in alvos or not _segredo_importavel(nome, valor):
+                raise HTTPException(
+                    422, 'segredo_invalido:' + nome) from None
+        try:
+            for nome, valor in segredos.items():
+                alvo, usuario = alvos[nome]
+                cred.gravar_credencial(alvo, usuario, valor)
+        except RuntimeError:
+            raise HTTPException(
+                503, 'credential_manager_indisponivel') from None
+        try:
+            _gravar_prefs(prefs)
+        except OSError:
+            raise HTTPException(503, 'prefs_gravacao_falhou') from None
+        return {'ok': True, 'preferencias': prefs,
+                'segredos_importados': sorted(segredos)}
+
     # primeiro uso: estado por etapa com prova (SetupState)
     from engine.api import primeiro_uso
     primeiro_uso.add_rotas(app)

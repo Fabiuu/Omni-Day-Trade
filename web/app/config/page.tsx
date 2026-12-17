@@ -9,7 +9,7 @@ import { redirect } from 'next/navigation';
 import { getOwnerSessionFromCookies } from '../../lib/panel-auth';
 import DerivCard from './deriv-card';
 import VERSAO from '../../lib/versao';
-import { NvidiaCard, GoogleCard, SenhaBackupRow, PrefsSection, LlmReservasSection, RelayCard, CallMeBotCard, OperacaoSection, StakeSection, LimitesSection, RecusasRealSection, FlagsSection, PaineisAnterioresSection, RecortesSection, AgentesStatusSection, DiagnosticoSection, InvalidParseSection, DiagnosticoLegado, PrimeiraAberturaSection } from './config-extras';
+import { NvidiaCard, GoogleCard, SenhaBackupRow, PrefsSection, LlmReservasSection, RelayCard, CallMeBotCard, OperacaoSection, StakeSection, LimitesSection, RecusasRealSection, FlagsSection, PaineisAnterioresSection, RecortesSection, AgentesStatusSection, DiagnosticoSection, InvalidParseSection, DiagnosticoLegado, PrimeiraAberturaSection, ExportImportSection } from './config-extras';
 
 // v22x36b (aprovado pelo main 21:19): /config ganha o MESMO gate da raiz.
 // Antes a rota era publica na Vercel (qualquer um abria a tela de
@@ -63,6 +63,7 @@ export default async function ConfigPage() {
             <NvidiaCard />
           </div>
           <PrimeiraAberturaSection />
+          <ExportImportSection />
           <LlmReservasSection />
           <RelayCard />
           <CallMeBotCard />
