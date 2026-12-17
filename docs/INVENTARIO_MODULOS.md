@@ -21,7 +21,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/agents/speech_balloons.py | 62 | incompleto | so outros sem-import importam: engine/api/main.py | 1 | 1 | 2 |
 | engine/api/atualizacao.py | 161 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 1 |
-| engine/api/config_local.py | 447 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 6 | 5 |
+| engine/api/config_local.py | 451 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 7 | 5 |
 | engine/api/continuo_readonly.py | 125 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 3 | 3 |
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 2 |
 | engine/api/main.py | 575 | ativo via script | importado por scripts/preview_shadow.py | 3 | 16 | 16 |

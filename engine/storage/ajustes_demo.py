@@ -1,9 +1,11 @@
-"""Interruptores DEMO 96 da tela de Ajustes (itens 1/21, ordem 03/12).
+"""Interruptores da tela de Ajustes (itens 1/21 + regra 20).
 
-Dois toggles persistidos em <work_root>/config-local.json pela tela de
+Toggles persistidos em <work_root>/config-local.json pela tela de
 Ajustes (POST /config/preferencias do config_local), DESLIGADOS por
 padrao, lidos pelo runner a cada ciclo (aplicados no proximo ciclo sem
-reiniciar). So valem com o perfil DEMO 96; fora dele sao ignorados.
+reiniciar). Os demo96 so valem com o perfil DEMO 96; a regra 20
+(filtro sombra de confianca fraca) vale no plano da borda sempre que
+lida, e o padrao DESLIGADO faz a confianca fraca comprar.
 
 Fail-closed: arquivo ausente, JSON invalido ou valor nao-booleano =
 toggle DESLIGADO (comportamento legado), nunca derruba o ciclo.
@@ -13,7 +15,8 @@ import logging
 import os
 from pathlib import Path
 
-CHAVES = ('demo96_sem_entradas_forcadas', 'demo96_vol_extrema_sombra')
+CHAVES = ('demo96_sem_entradas_forcadas', 'demo96_vol_extrema_sombra',
+          'regra20_sombra_confianca_fraca')
 _LOG = logging.getLogger(__name__)
 
 
@@ -29,7 +32,7 @@ def _avisa_invalido(motivo, chave=None):
 
 
 def le_toggles(work_root):
-    """Le os 2 toggles do config-local.json. Ausente/invalido = OFF."""
+    """Le os toggles do config-local.json. Ausente/invalido = OFF."""
     saida = {chave: False for chave in CHAVES}
     try:
         texto = (Path(work_root) / 'config-local.json').read_text(

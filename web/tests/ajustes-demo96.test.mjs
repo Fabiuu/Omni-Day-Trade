@@ -184,3 +184,24 @@ test('ao clicar, o toggle vol extrema atualiza na hora e volta se o motor recusa
   assert.doesNotMatch(trechoCatch, /setVolExtrema\(anterior\)/, 'sem servidor nao pode haver rollback (vale o espelho local)');
   assert.match(trechoCatch, /Sem conexão com o motor — preferência só local\./, 'sem servidor tem de avisar que ficou so local');
 });
+
+test('regra 20: chave, leitura fail-closed OFF e corpo do POST', () => {
+  assert.equal(lib.CHAVE_REGRA20_SOMBRA, 'regra20_sombra_confianca_fraca');
+  assert.equal(lib.lerRegra20Sombra({ regra20_sombra_confianca_fraca: true }), true);
+  assert.equal(lib.lerRegra20Sombra({ regra20_sombra_confianca_fraca: false }), false);
+  assert.equal(lib.lerRegra20Sombra({}), false);
+  assert.equal(lib.lerRegra20Sombra({ regra20_sombra_confianca_fraca: 'sim' }), false);
+  assert.equal(lib.lerRegra20Sombra(null), false);
+  assert.deepEqual(lib.corpoRegra20Sombra(true), { regra20_sombra_confianca_fraca: true });
+  assert.deepEqual(lib.corpoRegra20Sombra(false), { regra20_sombra_confianca_fraca: false });
+  assert.equal(lib.temRegra20Sombra({ regra20_sombra_confianca_fraca: false }), true);
+  assert.equal(lib.temRegra20Sombra({}), false);
+});
+
+test('regra 20: switch na engrenagem, padrao desligado, POST com a chave', () => {
+  const secao = secaoOperacao();
+  assert.match(secao, /useState\(false\)/, 'toggle nasce desligado');
+  assert.match(secao, /Filtrar sinais fracos \(só observar\)/);
+  assert.match(secao, /corpoRegra20Sombra\(novo\)/);
+  assert.match(secao, /if \(temRegra20Sombra\(j\)\) setRegra20\(lerRegra20Sombra\(j\)\)/);
+});

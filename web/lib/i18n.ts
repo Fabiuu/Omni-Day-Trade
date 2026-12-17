@@ -224,6 +224,8 @@ export const MESSAGES: Record<string, [string, string]> = {
   "Fechar aviso": ["Close alert", "Cerrar aviso"],
   "Filtro": ["Filter", "Filtro"],
   "Filtro · aguardando": ["Filter · waiting", "Filtro · esperando"],
+  "Filtrar sinais fracos (só observar)": ["Filter weak signals (observe only)", "Filtrar señales débiles (solo observar)"],
+  "Entradas com confiança baixa (abaixo de 0,55, ou até 0,65 com mercado lateral) são só registradas, sem operar.": ["Entries with low confidence (below 0.55, or up to 0.65 in a sideways market) are only recorded, without trading.", "Las entradas con confianza baja (por debajo de 0,55, o hasta 0,65 en mercado lateral) solo se registran, sin operar."],
   "Finalizar Configuração →": ["Finish Setup →", "Finalizar configuración →"],
   "Flags do motor": ["Engine flags", "Flags del motor"],
   "Fonte local conectada": ["Local source connected", "Fuente local conectada"],

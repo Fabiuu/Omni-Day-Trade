@@ -31,13 +31,15 @@ def test_toggles_tipo_errado_cai_off_no_item(tmp_path):
         'demo96_vol_extrema_sombra': True}), encoding='utf-8')
     assert le_toggles(tmp_path) == {
         'demo96_sem_entradas_forcadas': False,
-        'demo96_vol_extrema_sombra': True}
+        'demo96_vol_extrema_sombra': True,
+        'regra20_sombra_confianca_fraca': False}
 
 
 def test_toggles_ligados(tmp_path):
     (tmp_path / 'config-local.json').write_text(json.dumps({
         'demo96_sem_entradas_forcadas': True,
-        'demo96_vol_extrema_sombra': True}), encoding='utf-8')
+        'demo96_vol_extrema_sombra': True,
+        'regra20_sombra_confianca_fraca': True}), encoding='utf-8')
     assert le_toggles(tmp_path) == {chave: True for chave in CHAVES}
 
 
@@ -170,7 +172,8 @@ def test_toggles_invalidos_avisa_sem_vazar_valor_bruto(tmp_path, caplog):
     p.write_text(json.dumps({'demo96_sem_entradas_forcadas': fixture_privada,
                              'demo96_vol_extrema_sombra': True}), encoding='utf-8')
     assert le_toggles(tmp_path) == {'demo96_sem_entradas_forcadas': False,
-                                    'demo96_vol_extrema_sombra': True}
+                                    'demo96_vol_extrema_sombra': True,
+                                    'regra20_sombra_confianca_fraca': False}
     assert 'demo96_sem_entradas_forcadas' in caplog.text
     assert fixture_privada not in caplog.text
 
@@ -191,7 +194,8 @@ def test_flag_de_diagnostico_off_nao_altera_toggles(tmp_path, caplog, monkeypatc
                              'demo96_vol_extrema_sombra': True,
                              'chave-externa-ignorada': 'dado-privado'}), encoding='utf-8')
     esperado = {'demo96_sem_entradas_forcadas': False,
-                'demo96_vol_extrema_sombra': True}
+                'demo96_vol_extrema_sombra': True,
+                'regra20_sombra_confianca_fraca': False}
     monkeypatch.setenv('ODT_FLAG_ITEM21_TOGGLE_DIAG', '0')
     assert le_toggles(tmp_path) == esperado
     assert not caplog.records

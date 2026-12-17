@@ -8,14 +8,18 @@ Ordem aprovada (Quadro 30/11, decisoes 14:41 + correcao 14:42):
    so com kelly_apto=True (>=200 ops E acerto > breakeven+2pp, verificado
    pelo chamador), base = clamp(1% do saldo, US$1, US$5). kelly_apto
    False = SEMPRE US$1, mesmo com saldo grande (nunca assume).
-2. tier de confianca (item 2): >=0.65 cheio; [0.55,0.65) metade;
-   <0.55 = SOMBRa (stake 0). Toda entrada forcada (forcada=True) vira
-   sombra - entrada forcada com dinheiro esta APOSENTADA (rev4).
-   Item 14: mercado lateral manda o sinal FRACO para a sombra -
-   confianca no tier metade ([0.55,0.65)) com regime 'sideways' vira
-   sombra (motivo 'mercado_lateral_sombra', regra 20: registrado,
-   nunca operado); confianca >=0.65 em lateral opera normal (nao e
-   sinal fraco) e sem regime (None/'unknown') nada muda.
+2. tier de confianca (item 2): >=0.65 cheio; [0.55,0.65) metade.
+   Filtro sombra de confianca fraca (regra 20) e CHAVE liga/desliga
+   (regra20_ativa, painel de configuracoes), PADRAO DESLIGADA:
+   desligada, confianca fraca COMPRA no tier metade (motivo
+   'regra20_desligada_tier_metade'); ligada, <0.55 = sombra (stake 0,
+   so registro) e o item 14 manda o sinal FRACO lateral para a
+   sombra - confianca no tier metade ([0.55,0.65)) com regime
+   'sideways' vira sombra (motivo 'mercado_lateral_sombra');
+   confianca >=0.65 em lateral opera normal e sem regime
+   (None/'unknown') nada muda. Toda entrada forcada (forcada=True)
+   vira sombra sempre - entrada forcada com dinheiro esta
+   APOSENTADA (rev4), fora do alcance da chave.
    Rotulo obrigatorio: enquanto a calibracao nao tem amostra minima
    (100 ops, item 12), a confianca entra com calibrada=False e sai
    rotulada 'bruta_nao_calibrada' - os tiers valem sobre a bruta
@@ -61,15 +65,19 @@ def _base(kelly_apto, saldo):
     return min(max(KELLY_FRACAO * s, KELLY_MIN_USD), KELLY_MAX_USD), 'kelly_limitado'
 
 
-def e_sombra_lateral_fraca(confianca, regime, *, forcada=False):
+def e_sombra_lateral_fraca(confianca, regime, *, forcada=False,
+                           regra20_ativa=False):
     """Predicado do item 14, apos validar a entrada e calibrar a confianca."""
-    return (regime == 'sideways' and forcada is not True
+    # Regra 20 desligada (padrao) = nunca sombra por lateral fraco.
+    return (regra20_ativa is True and regime == 'sideways'
+            and forcada is not True
             and TIERS[1][0] <= confianca < TIERS[0][0])
 
 
 def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
                 saldo=None, mult_streak=1.0, limite_diario_usd=None,
-                perda_acumulada_usd=0.0, reservado_usd=0.0, regime=None):
+                perda_acumulada_usd=0.0, reservado_usd=0.0, regime=None,
+                regra20_ativa=False):
     """Calcula o stake final pela cadeia aprovada. Veja docstring do modulo.
 
     regime: None (sem informacao = comportamento atual) ou um dos
@@ -83,6 +91,8 @@ def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
         raise ValueError('calibrada deve ser bool')
     if type(forcada) is not bool:
         raise ValueError('forcada deve ser bool')
+    if type(regra20_ativa) is not bool:
+        raise ValueError('regra20_ativa deve ser bool')
     if regime is not None and regime not in ('trend', 'sideways',
                                             'volatile', 'unknown'):
         raise ValueError('regime invalido')
@@ -105,15 +115,21 @@ def stake_final(*, confianca, calibrada, forcada=False, kelly_apto=False,
             if conf >= piso:
                 mult_tier = m
                 break
-        if mult_tier == 0.0:
+        if mult_tier == 0.0 and regra20_ativa:
             sombra = True
             motivos.append('confianca_abaixo_0.55_sombra')
-        elif e_sombra_lateral_fraca(conf, regime):
+        elif e_sombra_lateral_fraca(conf, regime,
+                                    regra20_ativa=regra20_ativa):
             # Item 14: mercado lateral + sinal fraco (tier metade) =
-            # sombra (regra 20). O sinal segue registrado, nunca operado.
+            # sombra (regra 20 ligada). Sinal registrado, nunca operado.
             sombra = True
             motivos.append('mercado_lateral_sombra')
         else:
+            if mult_tier == 0.0:
+                # Regra 20 desligada (padrao): confianca fraca compra
+                # no tier metade, nunca stake cheio.
+                mult_tier = TIERS[1][1]
+                motivos.append('regra20_desligada_tier_metade')
             stake = base * mult_tier
             if mult_tier < 1.0:
                 motivos.append('tier_metade')

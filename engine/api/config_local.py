@@ -67,6 +67,9 @@ _CHAVES_PREFS = {
     # DESLIGADOS por padrao, lidos pelo runner a cada ciclo.
     'demo96_sem_entradas_forcadas': bool,
     'demo96_vol_extrema_sombra': bool,
+    # Regra 20: filtro sombra de confianca fraca, chave da engrenagem,
+    # PADRAO DESLIGADA (fabrica/instalador/DEMO desligada).
+    'regra20_sombra_confianca_fraca': bool,
 }
 _PREFS_PADRAO = {
     'pasta_backup': 'Google Drive',
@@ -77,6 +80,7 @@ _PREFS_PADRAO = {
     'callmebot_phone': '',
     'demo96_sem_entradas_forcadas': False,
     'demo96_vol_extrema_sombra': False,
+    'regra20_sombra_confianca_fraca': False,
 }
 
 

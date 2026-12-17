@@ -20,7 +20,8 @@ def test_plano_aplicar_cadeia_por_contrato():
 
 def test_sombra_sem_stake_e_sem_cascata():
     s = {'symbol': 'frxUSDCHF', 'direction': 'CALL', 'confianca': 0.5}
-    p = plano_borda([s, A], [], calibrada=True, limite_diario_usd=1.0)
+    p = plano_borda([s, A], [], calibrada=True, limite_diario_usd=1.0,
+                    regra20_ativa=True)
     ps = [q for q in p['planos'] if q['symbol'] == 'frxUSDCHF'][0]
     assert ps['sombra'] is True and ps['stake'] == 0.0
     assert [q for q in p['planos'] if q['symbol'] == 'frxEURUSD'][0]['stake'] == 1.0

@@ -43,7 +43,8 @@ def test_tres_pontos_travados_com_mapa():
         mc = montar_candidatos(SEL, mapa=mapa)
         assert mc['calibrada'] is True
         assert mc['candidatos'][0]['confianca'] == cal
-        p = plano_borda(mc['candidatos'], [], calibrada=True)
+        p = plano_borda(mc['candidatos'], [], calibrada=True,
+                        regra20_ativa=True)
         q = p['planos'][0]
         assert q['confianca_rotulo'] == 'calibrada'
         assert q['stake'] == esperado_stake
@@ -55,7 +56,8 @@ def test_tier_usa_calibrada_nao_bruta():
     # que o tier leu a CALIBRADA, nao a bruta.
     mapa = mapa_isotonic(_ops(50, 50))
     mc = montar_candidatos(SEL, mapa=mapa)
-    p = plano_borda(mc['candidatos'], [], calibrada=True)
+    p = plano_borda(mc['candidatos'], [], calibrada=True,
+                        regra20_ativa=True)
     assert p['planos'][0]['sombra'] is True
 
 
