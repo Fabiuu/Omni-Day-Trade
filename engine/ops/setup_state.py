@@ -1,8 +1,8 @@
 """Estado de configuração do "primeiro uso" (backend offline, sem UI).
 
 Frente do dono (via main agent 2026-11-07): acompanhar as etapas de
-setup — google, deriv_demo, api_keys, zep,
-backup_recovery, termos_cboe — com mensagens de
+setup — deriv_demo, api_keys, backup_recovery, termos_cboe
+(obrigatorias) e google (opcional, backup no Drive do usuario) — com mensagens de
 status HONESTAS: nunca "conectado" sem prova.
 
 Regras:
@@ -28,8 +28,13 @@ from engine.ops.linkguard import is_link
 from engine.ops.filelock import file_lock
 
 SCHEMA = "omnidayt.setup_state.v1"
-STEPS = ("google", "deriv_demo", "api_keys", "zep",
-         "backup_recovery", "termos_cboe")
+# Lancamento publico: Google/Drive e OPCIONAL (backup local basta) e
+# nao bloqueia o primeiro uso; etapa fantasma removida. Estado antigo
+# com etapa desconhecida e ignorado na leitura (migracao silenciosa).
+REQUIRED_STEPS = ("deriv_demo", "api_keys", "backup_recovery",
+                  "termos_cboe")
+OPTIONAL_STEPS = ("google",)
+STEPS = REQUIRED_STEPS + OPTIONAL_STEPS
 STATUS_VALUES = ("pendente", "ok", "indisponivel", "falha")
 _CODE_RE = re.compile(r"^[a-z0-9_]{1,64}$")
 
@@ -120,9 +125,16 @@ class SetupState:
             return self._read()
 
     def ready(self) -> bool:
-        """Só True quando TODAS as etapas têm ok com prova."""
-        return all(e["status"] == "ok" and "proof" in e
-                   for e in self.status().values())
+        """True quando as etapas OBRIGATORIAS têm ok com prova.
+
+        Opcionais (google) nunca bloqueiam usuario novo sem conta
+        Google: o app local + SQLite local funciona ponta a ponta.
+        """
+        status = self.status()
+        return all(status[s]["status"] == "ok" and "proof" in status[s]
+                   for s in REQUIRED_STEPS)
 
     def pending(self) -> list[str]:
-        return [s for s, e in self.status().items() if e["status"] != "ok"]
+        status = self.status()
+        return [s for s in REQUIRED_STEPS
+                if status[s]["status"] != "ok"]

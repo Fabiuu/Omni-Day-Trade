@@ -20,15 +20,15 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/pipeline_trace.py | 530 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 2 | 3 | 1 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/agents/speech_balloons.py | 62 | incompleto | so outros sem-import importam: engine/api/main.py | 1 | 1 | 2 |
-| engine/api/atualizacao.py | 161 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 1 |
-| engine/api/config_local.py | 451 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 8 | 5 |
+| engine/api/atualizacao.py | 180 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 2 | 2 |
+| engine/api/config_local.py | 497 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 9 | 5 |
 | engine/api/continuo_readonly.py | 125 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 3 | 3 |
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 2 |
 | engine/api/main.py | 575 | ativo via script | importado por scripts/preview_shadow.py | 3 | 16 | 16 |
 | engine/api/painel_estatico.py | 364 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 11 | 3 |
 | engine/api/painel_readonly.py | 165 | incompleto | so outros sem-import importam: engine/api/painel_readonly_main.py | 1 | 9 | 11 |
 | engine/api/painel_readonly_main.py | 102 | ferramenta | entrada propria | 0 | 2 | 8 |
-| engine/api/primeiro_uso.py | 181 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 2 |
+| engine/api/primeiro_uso.py | 186 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 2 |
 | engine/api/private_server.py | 47 | ferramenta | entrada propria | 0 | 1 | 2 |
 | engine/application/aplicador_contrato.py | 88 | faltando ligacao | so testes importam | 0 | 3 | 2 |
 | engine/application/composer.py | 175 | faltando ligacao | so testes importam | 0 | 7 | 4 |
@@ -125,7 +125,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/ops/health_alert.py | 68 | faltando ligacao | so outros sem-import importam: engine/api/painel_estatico.py | 1 | 2 | 3 |
 | engine/ops/http_fetchers.py | 208 | ativo via script | importado por scripts/run_coletor.py | 1 | 7 | 2 |
 | engine/ops/setup_checks.py | 134 | faltando ligacao | so outros sem-import importam: engine/api/primeiro_uso.py | 1 | 2 | 2 |
-| engine/ops/setup_state.py | 129 | faltando ligacao | so outros sem-import importam: engine/api/primeiro_uso.py, engine/ops/first_use_flow.py | 3 | 5 | 2 |
+| engine/ops/setup_state.py | 141 | faltando ligacao | so outros sem-import importam: engine/api/primeiro_uso.py, engine/ops/first_use_flow.py | 3 | 6 | 2 |
 | engine/ops/sql_allowlist.py | 132 | incompleto | so outros sem-import importam: engine/jobs/hunter_shadow_rehearsal.py | 1 | 2 | 2 |
 | engine/ops/supervisor.py | 62 | faltando ligacao | so outros sem-import importam: engine/jobs/local_ecosystem_cycle.py | 1 | 1 | 5 |
 | engine/ops/verified_demo_readonly.py | 156 | faltando ligacao | so testes importam | 0 | 2 | 3 |

@@ -83,7 +83,8 @@ def test_um_clique_dispara_comando_fixo_do_updater(
     assert disparos == [(
         [str(tmp_path / 'python' / 'pythonw.exe'),
          str(tmp_path / 'updater.py'),
-         '--install-dir', str(tmp_path), '--modo', 'zip'],
+         '--install-dir', str(tmp_path), '--modo', 'zip',
+         '--repo', 'Fabiuu/Omni-Day-Trade'],
         tmp_path)]
 
 

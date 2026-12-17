@@ -93,6 +93,52 @@ function SegredoCard(props: { nome: string; titulo: string; descricao: string; p
   );
 }
 
+
+// Lancamento publico: primeira abertura coleta idioma/fuso do usuario,
+// URL do Kaggle dele (opcional), canal de atualizacao e relay online
+// opcional. Banco padrao: SQLite local; Google/Drive opcional.
+export function PrimeiraAberturaSection() {
+  const [prefs, setPrefs] = useState<any>(null);
+  const [msg, setMsg] = useState('');
+  useEffect(() => {
+    fetch('/config/preferencias', { cache: 'no-store' }).then((r) => r.json())
+      .then((j) => setPrefs(j)).catch(() => {});
+  }, []);
+  async function gravar(parcial: any) {
+    const r = await fetch('/config/preferencias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(parcial) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok && j.preferencias) { setPrefs(j.preferencias); setMsg('● Salvo'); }
+    else setMsg('✕ Valor recusado');
+  }
+  if (!prefs) return null;
+  return <>
+    <div className="v7-cfg-sub"><h3>Primeira abertura</h3><p>Suas contas e chaves ficam no seu PC (cofre do Windows + banco SQLite local). Google/Drive e painel online são opcionais.</p></div>
+    <div className="v7-cfg-row"><div><h3>Idioma e fuso horário</h3><p>Idioma da interface e fuso usado nos relatórios.</p></div>
+      <div className="v7-cfg-ctl">
+        <select className="v7-cfg-input" value={prefs.idioma || 'pt'} onChange={(e) => gravar({ idioma: e.target.value })}>
+          <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option>
+        </select>
+        <input className="v7-cfg-input" defaultValue={prefs.fuso_horario || 'UTC'} placeholder="Ex.: America/Sao_Paulo"
+          onBlur={(e) => gravar({ fuso_horario: e.target.value.trim() })} />
+      </div></div>
+    <div className="v7-cfg-row"><div><h3>Kaggle (opcional)</h3><p>URL do seu notebook gratuito para volume de IA. Vazio = desligado.</p></div>
+      <div className="v7-cfg-ctl"><input className="v7-cfg-input" defaultValue={prefs.kaggle_url || ''} placeholder="https://..."
+        onBlur={(e) => gravar({ kaggle_url: e.target.value.trim() })} /></div></div>
+    <div className="v7-cfg-row"><div><h3>Canal de atualização</h3><p>Repositório oficial de releases (dono/repo). Você pode trocar.</p></div>
+      <div className="v7-cfg-ctl"><input className="v7-cfg-input" defaultValue={prefs.updater_repo || ''} placeholder="dono/repo"
+        onBlur={(e) => gravar({ updater_repo: e.target.value.trim() })} /></div></div>
+    <div className="v7-cfg-row"><div><h3>Painel online (relay)</h3><p>Opcional: só ligue se configurou seu próprio Supabase/Vercel (guia no repositório). Desligado, tudo fica local.</p></div>
+      <div className="v7-cfg-ctl"><span className="v7-seg">
+        <b className={prefs.relay_online ? 'on' : ''} onClick={() => gravar({ relay_online: true, armazenamento: 'relay_opcional' })}>Ligado</b>
+        <b className={!prefs.relay_online ? 'on' : ''} onClick={() => gravar({ relay_online: false, armazenamento: 'sqlite_local' })}>Só local</b>
+      </span></div></div>
+    {msg && <span className="v7-conn-status">{msg}</span>}
+    <div className="v7-conn-grid">
+      <SegredoCard nome="token-real" titulo="Token Deriv REAL (opcional)" descricao="Só grava no cofre; nunca ativa REAL sozinho. Ativar é clique seu, depois." placeholder="Cole o token REAL da sua conta..." icone={<span style={{ fontWeight: 700 }}>R</span>} />
+    </div>
+  </>;
+}
+
 export function NvidiaCard() {
   return <SegredoCard nome="nvidia-key" titulo="Chave Principal dos Agentes"
     descricao="NVIDIA (Nemotron), a mais forte. Gratuita em build.nvidia.com." placeholder="Cole a chave da NVIDIA..."

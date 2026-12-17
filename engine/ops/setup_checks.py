@@ -21,7 +21,7 @@ from engine.ops.setup_state import SetupState
 from engine.ops.linkguard import is_link
 
 # etapas sem nenhum diagnóstico offline: NUNCA tocadas aqui
-SEM_PROVA_OFFLINE = ("google", "zep")
+SEM_PROVA_OFFLINE = ("google",)  # opcional: nunca tocada aqui
 
 
 def _diag_demo_guard(root: Path, store) -> str:

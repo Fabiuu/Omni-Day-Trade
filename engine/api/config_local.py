@@ -52,6 +52,9 @@ _ALVOS_SEGREDOS = {
     # alerta de robo parado (opcao c, decisão registrada): CallMeBot opcional,
     # chave por usuario, gratis. O telefone vai nas preferencias.
     'callmebot-key': ('whatsapp@OmniDayTrade/CallMeBot', 'whatsapp'),
+    # Coleta guiada do token REAL do proprio usuario (lancamento
+    # publico): so grava no cofre, NUNCA ativa REAL nem compra.
+    'token-real': ('OmniDayTrade/DerivTokenReal', 'deriv-real'),
 }
 _MIN_SEGREDO = 8
 # preferencias nao-secretas da tela (pasta/retencao/alertas/termos).
@@ -70,9 +73,19 @@ _CHAVES_PREFS = {
     # Regra 20: filtro sombra de confianca fraca, chave da engrenagem,
     # PADRAO DESLIGADA (fabrica/instalador/DEMO desligada).
     'regra20_sombra_confianca_fraca': bool,
+    # Primeira abertura (lancamento publico mundial): idioma/fuso do
+    # usuario, URL do notebook Kaggle dele (opcional, volume LLM),
+    # canal de atualizacao e relay online opcional. Banco padrao e
+    # SQLite local; nada sai da maquina sem opt-in do relay.
+    'idioma': str,
+    'fuso_horario': str,
+    'kaggle_url': str,
+    'updater_repo': str,
+    'relay_online': bool,
+    'armazenamento': str,
 }
 _PREFS_PADRAO = {
-    'pasta_backup': 'Google Drive',
+    'pasta_backup': 'Local',
     'retencao_dias': 30,
     'alertas_whatsapp': True,
     'termos_cboe': False,
@@ -81,7 +94,40 @@ _PREFS_PADRAO = {
     'demo96_sem_entradas_forcadas': False,
     'demo96_vol_extrema_sombra': False,
     'regra20_sombra_confianca_fraca': False,
+    'idioma': 'pt',
+    'fuso_horario': 'UTC',
+    'kaggle_url': '',
+    'updater_repo': 'Fabiuu/Omni-Day-Trade',
+    'relay_online': False,
+    'armazenamento': 'sqlite_local',
 }
+_IDIOMAS = frozenset({'pt', 'en', 'es'})
+_REPO_RE = re.compile(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
+
+
+def _pref_valida(chave, valor) -> bool:
+    """Validacao semantica das prefs de primeira abertura."""
+    if chave == 'idioma':
+        return valor in _IDIOMAS
+    if chave == 'fuso_horario':
+        try:
+            from zoneinfo import ZoneInfo
+            ZoneInfo(valor)
+            return True
+        except Exception:
+            return False
+    if chave == 'kaggle_url':
+        if valor == '':
+            return True
+        from urllib.parse import urlparse
+        u = urlparse(valor)
+        return (u.scheme == 'https' and bool(u.netloc)
+                and not u.username and not u.password)
+    if chave == 'updater_repo':
+        return bool(_REPO_RE.match(valor))
+    if chave == 'armazenamento':
+        return valor in ('sqlite_local', 'relay_opcional')
+    return True
 
 
 class _ContaNaoDemo(Exception):
@@ -390,7 +436,7 @@ def add_rotas(app: FastAPI, host: str) -> None:
                       and 1 <= valor <= 3650)
             else:
                 ok = isinstance(valor, str) and len(valor) <= 260
-            if not ok:
+            if not ok or not _pref_valida(chave, valor):
                 raise HTTPException(
                     422, 'preferencia_invalida:' + chave) from None
             prefs[chave] = valor
