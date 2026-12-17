@@ -18,6 +18,11 @@ import argparse
 import sys
 from pathlib import Path
 
+# PR 529: invocado por caminho de script, sys.path[0] e scripts/ e um
+# PYTHONPATH ignorado ou contaminado fazia engine resolver para outro
+# pacote instalado; a raiz do proprio runner vence sempre.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from engine.ops import real_config
 
 
