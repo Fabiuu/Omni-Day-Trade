@@ -15362,9 +15362,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _restam = _cap_coletas_borda - _coletas_borda
                     if _restam < 2:
                         return []
+                    # Onda do tamanho da concorrencia: uma rodada so.
+                    # Onda maior enfileira atras do semaforo e o
+                    # gather nao devolve nada dentro da janela da
+                    # borda (campo: onda de 25 sem desfecho, fallback
+                    # sem orcamento). Consumida a onda, a fila chama
+                    # a proxima se ainda houver prazo.
+                    _teto_onda = min(_restam, CONCORRENCIA_VOTACAO_BORDA)
                     _onda = []
                     for _s in _fila_borda[_idx_borda - 1:]:
-                        if len(_onda) >= _restam:
+                        if len(_onda) >= _teto_onda:
                             break
                         if _s not in _role_inputs_borda:
                             # Par sem pre-coleta (feed/janela) nao
