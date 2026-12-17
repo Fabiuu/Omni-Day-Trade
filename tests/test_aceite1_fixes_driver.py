@@ -254,7 +254,10 @@ def _integration_kwargs(tmp_path, monkeypatch, ws_holder, clock, skip_buy):
         return await _base_role(symbol, **kw)
 
     monkeypatch.setattr(runner, 'collect_context_role_inputs', _role_compat)
-    monkeypatch.setattr(runner, 'RECEIPT_TIMEOUT_S', 0.5)
+    # issue 544: o timeout do recibo e wall-clock real; 0.5s so no
+    # cenario em que o recibo NUNCA chega (skip_buy). Com recibo a
+    # caminho, teto compativel com carga de CI (producao: 15s).
+    monkeypatch.setattr(runner, 'RECEIPT_TIMEOUT_S', 0.5 if skip_buy else 10.0)
 
     async def fake_sleep(d):
         if d != 1:
@@ -2854,6 +2857,15 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                                    sell_time=base + 900,
                                    transaction_ids=dict(buy=901,
                                                         sell=902))
+                        if kill_after_buy:
+                            # issue 544: neste boot o processo MORRE com o
+                            # contrato em voo; a liquidacao so existe no
+                            # boot seguinte. POC 'won' aqui deixava o
+                            # settle concluir em tempo fake antes de o
+                            # poll do kill observar bought_unrecorded
+                            # (janela <1s real sob carga): o estado ja
+                            # era 'settled' e o poll esperava 10s em vao.
+                            poc.update(status='open', is_sold=0)
                         poc.update((poc_overrides or {}).get(cid_req, {}))
                         reply = dict(req_id=rid,
                                      msg_type='proposal_open_contract',
@@ -2954,7 +2966,11 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
         return await _base_role(symbol, **kw)
 
     monkeypatch.setattr(runner, 'collect_context_role_inputs', _role_compat)
-    monkeypatch.setattr(runner, 'RECEIPT_TIMEOUT_S', 0.5)
+    # issue 544: idem _integration_kwargs — 0.5s so quando o recibo e
+    # perdido de proposito (perder_recibo); recibo a caminho nao pode
+    # expirar por starvation do loop sob carga de CI.
+    monkeypatch.setattr(runner, 'RECEIPT_TIMEOUT_S',
+                        0.5 if perder_recibo else 10.0)
     # v22x36zj: o _utc_ms global (usado pelo stop do dono) segue o
     # relogio fake - sem isto o kill do STOP gravava o dia REAL no
     # forex_control e um boot posterior no MESMO DB caia em day_rewind.
@@ -3077,16 +3093,20 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
             _dbs = [str(tmp_path / 'a.sqlite'),
                     str(tmp_path / 'a-real.sqlite')]
             _prazo = asyncio.get_event_loop().time() + 10.0
+            _estados = []
             while True:
                 _ok = False
+                _estados = []
                 for _db in _dbs:
                     _c = sqlite3.connect(_db)
                     try:
-                        _ok = _ok or _c.execute(
-                            "SELECT 1 FROM order_intents"
-                            " WHERE state='bought_unrecorded'"
-                            " AND contract_id IS NOT NULL LIMIT 1"
-                        ).fetchone() is not None
+                        _linhas = _c.execute(
+                            "SELECT state, contract_id IS NOT NULL"
+                            " FROM order_intents").fetchall()
+                        _estados.extend(_linhas)
+                        _ok = _ok or any(
+                            _e == 'bought_unrecorded' and _cid
+                            for _e, _cid in _linhas)
                     except sqlite3.Error:
                         pass
                     finally:
@@ -3094,8 +3114,11 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                 if _ok:
                     break
                 if asyncio.get_event_loop().time() > _prazo:
+                    # issue 544: estados observados distinguem recibo
+                    # nunca gravado de janela ja ultrapassada.
                     raise AssertionError(
-                        'receipt bought_unrecorded nao gravado em 10s')
+                        'receipt bought_unrecorded nao gravado em 10s'
+                        f' estados={_estados!r}')
                 await asyncio.sleep(0.05)
             run_task.cancel()
             try:
