@@ -139,3 +139,17 @@ def test_etapas_sem_cliente_nao_tocadas(tmp_path):
     assert list(out) == ["google"]
     assert st.status()["zep"]["status"] == "indisponivel"
     assert st.ready() is False  # demais etapas continuam pendentes
+
+
+def test_backup_codigo_de_falha_especifico_atravessa(tmp_path):
+    # lote A: verificador pode devolver o codigo especifico da falha
+    st = _state(tmp_path)
+    out = run_first_use(st, backup_verifier=lambda: "senha_backup_ausente",
+                        now=NOW)
+    assert out["backup_recovery"] == "senha_backup_ausente"
+    assert st.status()["backup_recovery"]["reason"] == \
+        "senha_backup_ausente"
+    # texto livre ou tipo errado nunca vira motivo (fail-closed)
+    for ruim in (lambda: "falhou feio!", lambda: 1, lambda: ""):
+        out = run_first_use(st, backup_verifier=ruim, now=NOW + 1)
+        assert out["backup_recovery"] == "restore_falhou"

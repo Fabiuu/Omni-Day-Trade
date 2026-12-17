@@ -19,11 +19,16 @@ Prova do objetivo por etapa:
 - termos_cboe: accept() precisa ser True (ação explícita do usuário no
   fluxo de UI futuro) — o objetivo da etapa É o aceite;
 - backup_recovery: verifier() precisa ser True (restore de teste real:
-  produção injeta verify_restore em pasta vazia temporária).
+  produção injeta verify_restore em pasta vazia temporária). verifier()
+  pode devolver um codigo de falha [a-z0-9_] no lugar de False para o
+  motivo especifico nao se perder (lote A); qualquer outro valor vira
+  restore_falhou.
 
 Etapas sem cliente injetado não são tocadas (ficam como estão).
 """
 from __future__ import annotations
+
+import re
 
 from engine.ops.demo_guard import (
     RealModeBlocked, assert_demo_environment, assert_demo_loginid)
@@ -95,6 +100,9 @@ def _terms_step(state: SetupState, accept, now: int) -> str:
     return "termos_nao_aceitos"
 
 
+_CODIGO_RE = re.compile(r"^[a-z0-9_]{1,64}$")
+
+
 def _backup_step(state: SetupState, verifier, now: int) -> str:
     try:
         ok = verifier()
@@ -104,8 +112,12 @@ def _backup_step(state: SetupState, verifier, now: int) -> str:
         state.mark("backup_recovery", "ok",
                    proof="restore_verificado_em_teste", now=now)
         return "ok"
-    state.mark("backup_recovery", "falha", reason="restore_falhou", now=now)
-    return "restore_falhou"
+    # codigo especifico do verificador (lote A) so se for codigo puro;
+    # texto livre ou tipo errado cai no motivo generico (fail-closed)
+    reason = ok if isinstance(ok, str) and _CODIGO_RE.match(ok) \
+        else "restore_falhou"
+    state.mark("backup_recovery", "falha", reason=reason, now=now)
+    return reason
 
 
 def run_first_use(state: SetupState, *, google=None, deriv=None,
