@@ -3,7 +3,7 @@
 Regra: item sem codigo+teste em main, ou sem prova de campo quando
 exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 
-## Lista formal (1-19 e 21): 19/20 provados no recorte aceito
+## Lista formal (1-19 e 21): 20/20 provados no recorte aceito
 
 - Itens 1, 3-12, 14-19, 21: codigo+teste em main, aceite formal
   registrado. Prova de campo integrada no PC de teste: NAO existe
@@ -22,8 +22,14 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
   nao sao checkpoints do orquestrador da longa, que nao existiam
   neste ensaio. Manifesto de export com hashes e contagens
   gravado no PC de teste; banco/copia nao publicados.
-- Item 13: NAO FEITO. Falta prova: segunda maquina limpa completa
-  e aceite no PC de teste, p95 residual ate 300 ms.
+- Item 13: FEITO. Aceite no PC de teste registrado e prova em
+  Windows limpo descartavel (runner windows-latest autorizado)
+  na PR #542, squash ae8f75a, run 50174367974: instalacao em
+  pasta padrao e nao-padrao com PATH minimo, painel sem
+  credencial respondendo, desinstalacao sem residuo e sonda
+  p95 residual normal 65,22 ms e inversa 65,67 ms (limite
+  300 ms; 40 amostras e 40 aquecimentos por serie). JUnit
+  oficial da PR: 14.668 casos, B=0, 8 skips, LOST=0.
 - DEMO longa com parada segura: FEITO. 30 operacoes unicas
   liquidadas em DEMO (13W/17L, P/L DEMO -US$ 6,44, stake US$ 1),
   export agregado sem identificadores, parada segura provada no
@@ -54,12 +60,12 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 - 32 FEITO (codigo+teste): PR #481 squash bc94835.
 - 33 FEITO (codigo+teste): PR #482 squash 377bdcc.
 - 34 FEITO (codigo+teste): PR #473 squash 34c9199. Instalador
-  final entregue: NAO.
+  provado em Windows limpo descartavel na PR #542; release
+  publica final segue etapa separada.
 - 35 FEITO: web/tests/item35-avisos-real.test.mjs, PR #447.
 
 ## Contagem verificada
 
-Formal: 19/20 provados, 0/20 campo integrado.
+Formal: 20/20 provados no recorte aceito, 0/20 campo integrado.
 Nao-motor com codigo+teste em main: 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35
-= 14 de 14. Somando os 19 formais provados e a DEMO longa: 34/35 verificados.
-Os 34/35 anteriores contavam spec como feito; corrigido aqui.
+= 14 de 14. Somando os 20 formais provados e a DEMO longa: 35/35 verificados.
