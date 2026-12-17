@@ -112,3 +112,9 @@ def test_runner_sem_teto_de_tres_na_pre_coleta_multi():
     assert 'CONCORRENCIA_VOTACAO_BORDA' in src
     assert "gate_reason='onda_votacao_paralela'" in src
     assert "gate_reason='pre_coleta_paralela'" in src
+
+
+def test_onda_limitada_a_concorrencia_uma_rodada():
+    src = pathlib.Path('scripts/aceite_1_live_demo.py').read_text(
+        encoding='utf-8')
+    assert '_teto_onda = min(_restam, CONCORRENCIA_VOTACAO_BORDA)' in src
