@@ -121,7 +121,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/ops/coleta_publica_escada.py | 333 | faltando ligacao | so outros sem-import importam: engine/ops/coleta_publica_deriv.py, engine/ops/coleta_universo.py | 2 | 1 | 3 |
 | engine/ops/coleta_universo.py | 467 | ativo via script | importado por scripts/coletor_universo_launch.py | 1 | 4 | 4 |
 | engine/ops/coletor_fontes.py | 91 | ativo via script | importado por scripts/run_coletor.py | 2 | 9 | 4 |
-| engine/ops/config_export.py | 156 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | 1 | 1 | 0 |
+| engine/ops/config_export.py | 156 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | 1 | 1 | 1 |
 | engine/ops/first_use_flow.py | 140 | faltando ligacao | so outros sem-import importam: engine/api/primeiro_uso.py | 1 | 2 | 2 |
 | engine/ops/health_alert.py | 68 | faltando ligacao | so outros sem-import importam: engine/api/painel_estatico.py | 1 | 2 | 3 |
 | engine/ops/http_fetchers.py | 208 | ativo via script | importado por scripts/run_coletor.py | 1 | 7 | 2 |
