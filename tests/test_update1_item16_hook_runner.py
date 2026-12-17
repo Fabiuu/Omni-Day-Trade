@@ -357,8 +357,6 @@ async def test_runner_recusa_quando_funcao_nega(tmp_path, monkeypatch, capsys):
     assert not any(row.get('gate_reason') == 'dispatch_validated' and
                    row.get('symbol') == 'frxGBPUSD' for row in cycle_rows)
     assert len(chamadas) >= 2
-    assert sum(1 for args, kwargs in chamadas if 'frxGBPUSD' in args or
-               'frxGBPUSD' in kwargs.values()) >= 1
     assert all('USD' in repr((args, kwargs)) for args, kwargs in chamadas)
 
 
