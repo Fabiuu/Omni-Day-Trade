@@ -12,8 +12,8 @@ from scripts.sonda_item13_v1 import (
 )
 
 
-def test_versao_sonda_e_1_1_0():
-    assert VERSAO == '1.1.0'
+def test_versao_sonda_e_1_2_0():
+    assert VERSAO == '1.2.0'
 
 
 def test_prepara_cache_numba_fixa_dir_antes_do_import(monkeypatch, tmp_path):
@@ -94,9 +94,9 @@ def test_resumo_exclui_aquecimento_e_exige_multiplas_amostras():
                    (Espera('id', 'A0', 0, 800 * mi),))
     envios = [replace(medido, episodio=ep, aquecimento=warm, simbolo=str(i),
                       escrita_ns=(9000 if warm else 900 + ep * 10) * mi)
-              for ep in range(EPISODIOS) for warm in (False, True) for i in range(3)]
+              for ep in range(EPISODIOS) for warm in (False, True) for i in range(4)]
     resumo = resumir(envios)
-    assert resumo['amostras'] == resumo['aquecimentos_excluidos'] == 30
+    assert resumo['amostras'] == resumo['aquecimentos_excluidos'] == 40
     assert resumo['residual'] == {'p50_ms': 145.0, 'p95_ms': 190.0}
     with pytest.raises(ValueError, match='serie incompleta'):
         resumir(envios[:-1])

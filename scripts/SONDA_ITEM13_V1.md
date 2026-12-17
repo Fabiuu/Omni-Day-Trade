@@ -1,6 +1,13 @@
-# Sonda DEMO offline do item 13, v1.1.0
+# Sonda DEMO offline do item 13, v1.2.0
 
 Reconstruída a partir de `5fd9116`, que preserva a sonda bruta da [#336](https://github.com/Fabiuu/Omni-Day-Trade/issues/336). Esta versão não é uma cópia dos scripts históricos do Quadro. Não usa PC, conta, corretora ou dados reais. O teste roda o runner com transporte e respostas simulados.
+
+## v1.2.0
+
+- Alinha a série ao contrato vigente sem teto numérico por borda: os
+  quatro pares de pernas disjuntas da fixture enviam na mesma janela,
+  então cada episódio tem quatro envios de aquecimento e quatro medidos.
+  Janela de medição e p95 ≤ 300 ms não mudam.
 
 ## v1.1.0
 
@@ -19,9 +26,9 @@ Reconstruída a partir de `5fd9116`, que preserva a sonda bruta da [#336](https:
 
 ## Critério
 
-- 10 episódios, em processos separados, com três envios de aquecimento seguidos de três envios medidos por episódio. Exclui os 30 aquecimentos. Não aceita série parcial.
+- 10 episódios, em processos separados, com quatro envios de aquecimento seguidos de quatro envios medidos por episódio. Exclui os 40 aquecimentos. Não aceita série parcial.
 - Usa o relógio monotônico do processo na janela da borda; fora dela, o tempo do cenário é virtual. Do início da persistência da decisão até o início da escrita no transporte simulado, deduz a união das esperas programadas A0/A1/B, identificadas e recortadas à mesma janela. Não deduz ACK nem espera por turno de outro contrato.
-- Reporta mediana e p95 inclusivo residuais. O limite do p95 é 300 ms. O p50 é descritivo, não um segundo gate. A fixture verifica três envios distintos dentro da janela esperada e ausência de recusas por atraso.
+- Reporta mediana e p95 inclusivo residuais. O limite do p95 é 300 ms. O p50 é descritivo, não um segundo gate. A fixture verifica quatro envios distintos dentro da janela esperada e ausência de recusas por atraso.
 - Série normal 0→9 e série inversa 9→0. Se o p95 de uma variar mais de 20% em relação à normal, investigar ordem e aquecimento antes de aceitar. A ordem varia a execução dos episódios; não muda a prioridade dos pares dentro do cenário.
 
 ## Executar
