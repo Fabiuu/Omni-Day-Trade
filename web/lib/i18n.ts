@@ -224,6 +224,8 @@ export const MESSAGES: Record<string, [string, string]> = {
   "Fechar aviso": ["Close alert", "Cerrar aviso"],
   "Filtro": ["Filter", "Filtro"],
   "Filtro · aguardando": ["Filter · waiting", "Filtro · esperando"],
+  "Filtro sombra de confiança fraca (regra 20)": ["Weak-confidence shadow filter (rule 20)", "Filtro sombra de confianza débil (regla 20)"],
+  "Desligado por padrão: confiança fraca compra com meio stake. Ligado: abaixo de 0,55 e 0,55–0,65 em mercado lateral vão para a sombra, sem comprar. Vale a partir da próxima borda.": ["Off by default: weak confidence buys with half stake. On: below 0.55 and 0.55-0.65 in a sideways market go to shadow, without buying. Applies from the next edge.", "Desactivado por defecto: la confianza débil compra con medio stake. Activado: por debajo de 0,55 y 0,55-0,65 en mercado lateral van a la sombra, sin comprar. Vale desde el próximo borde."],
   "Finalizar Configuração →": ["Finish Setup →", "Finalizar configuración →"],
   "Flags do motor": ["Engine flags", "Flags del motor"],
   "Fonte local conectada": ["Local source connected", "Fuente local conectada"],
