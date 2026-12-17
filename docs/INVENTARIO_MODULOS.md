@@ -21,7 +21,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/agents/speech_balloons.py | 62 | incompleto | so outros sem-import importam: engine/api/main.py | 1 | 1 | 2 |
 | engine/api/atualizacao.py | 161 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 1 |
-| engine/api/config_local.py | 451 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 7 | 5 |
+| engine/api/config_local.py | 451 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 8 | 5 |
 | engine/api/continuo_readonly.py | 125 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 3 | 3 |
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 2 |
 | engine/api/main.py | 575 | ativo via script | importado por scripts/preview_shadow.py | 3 | 16 | 16 |
@@ -38,7 +38,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/forex_demo_buy_flag.py | 72 | ativo via script | importado por scripts/aceite_3_harness.py | 1 | 2 | 1 |
 | engine/application/forex_demo_monitor_collectors.py | 191 | ativo via script | importado por scripts/aceite_5_monitor.py | 1 | 1 | 2 |
 | engine/application/forex_observed_cycle.py | 108 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 1 | 3 |
-| engine/application/omni_app_bootstrap.py | 322 | ferramenta | entrada propria | 0 | 6 | 8 |
+| engine/application/omni_app_bootstrap.py | 324 | ferramenta | entrada propria | 0 | 6 | 8 |
 | engine/application/session_binding.py | 76 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 2 | 3 |
 | engine/application/sources_runner.py | 125 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/application/windows_credential.py | 120 | ativo via script | importado por installer/guarda_token_repo.py, installer/update_inplace.py | 9 | 8 | 1 |

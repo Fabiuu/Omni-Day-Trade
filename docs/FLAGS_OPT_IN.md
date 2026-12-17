@@ -110,7 +110,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_PAR_HORA_SOMBRA | - | engine/ops/flags_update1.py | 1 | (sem nota) | (sem nota) |
 | ODT_PAR_TROCA_EXCLUI_OCUPADOS | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PAYOUT_DIRECAO | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
-| ODT_POLICY_CADEIA | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py +1 | 5 | (sem nota) | (sem nota) |
+| ODT_POLICY_CADEIA | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py +1 | 4 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_ | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_WORKERS | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PRE_TREINO | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py +1 | 2 | (sem nota) | (sem nota) |
