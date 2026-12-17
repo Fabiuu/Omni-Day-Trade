@@ -26,7 +26,10 @@ import asyncio
 # inteiro da fila e a onda vota em paralelo com esta concorrencia;
 # quorum/confianca/gates de entrada intactos a jusante.
 CONCORRENCIA_COLETA_BORDA = 8
-CONCORRENCIA_VOTACAO_BORDA = 8
+# Votacao: 4 (campo: onda de 8 nao fecha nos ~68s entre o fim da
+# pre-coleta e o fallback; onda de 3 fechava. 4 e o maior tamanho
+# com chance de fechar uma rodada e ainda chamar a proxima onda).
+CONCORRENCIA_VOTACAO_BORDA = 4
 PRE_COLETA_LEGADO = 3
 
 
