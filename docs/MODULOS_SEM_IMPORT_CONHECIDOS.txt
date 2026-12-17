@@ -9,14 +9,14 @@
 # Nada foi apagado: lixo candidato e so lista, aguardando conferencia.
 # memory_consolidation saiu: ligado no ciclo noturno (issue 342),
 # alcancavel da raiz do launcher via memory_runtime.
+# memory_capacity e memory_archive_index sairam: ligados no ciclo
+# noturno (lote C), alcancaveis da raiz do launcher via memory_runtime.
 engine/agents/directional_adapter.py
 engine/agents/directional_scoreboard.py
 engine/agents/evidence_context.py
 engine/agents/fixture_archive.py
 engine/agents/forex_candle_shadow_settlement.py
 engine/agents/forex_shadow_baselines.py
-engine/agents/memory_archive_index.py
-engine/agents/memory_capacity.py
 engine/agents/memory_replay.py
 engine/agents/pipeline_trace.py
 engine/agents/research_budget.py
@@ -110,7 +110,6 @@ engine/launcher/win_api.py
 engine/launcher/win_tray.py
 engine/ops/backup.py
 engine/ops/backup_drive.py
-engine/ops/backup_durable.py
 engine/ops/backup_espaco.py
 engine/ops/backup_fontes.py
 engine/ops/backup_retention.py

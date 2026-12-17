@@ -7,8 +7,9 @@ sem overwrite) guarda offset/tamanho/hash de cada linha. Cada página consulta o
 entregues (verificando o sha de cada uma). Partição de conta obrigatória e
 validada pelo binding REAL do ledger (mesma regra do MemoryContextBuilder).
 
-Limites honestos (v2): INFRAESTRUTURA PREPARATÓRIA, não alega contrato
-bounded entregue nem integra ao package. O sidecar NÃO é fonte de verdade:
+Limites honestos (v2): não alega contrato bounded entregue nem integra
+ao package. Ligado no ciclo noturno (lote C) só para construir/verificar
+o índice do arquivo mensal; a leitura paginada segue sem consumidor. O sidecar NÃO é fonte de verdade:
 cada linha entregue tem o sha conferido e os metadados de seleção re-derivados
 da decisão bruta e comparados ao índice antes de binding/projeção; o MAC
 (chave local) autentica digest+hash do archive; verify_archive_index compara

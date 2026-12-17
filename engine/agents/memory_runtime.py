@@ -1388,6 +1388,51 @@ def run_nightly_cycle(work_root, db_path, *, environment, account_ref,
             consolidacao = dict(status='erro', escopos=0, criadas=0,
                                 existentes=0, erros=1, truncados=0,
                                 erro=type(exc).__name__)
+        # Capacidade, arquivo mensal e indice da memoria (lote C):
+        # ligados de fabrica junto do ciclo, sem opt-in. Arquiva so o
+        # mes UTC anterior completo (copia com checksum, nunca apaga
+        # raw; reexecucao identica e idempotente), constroi ou verifica
+        # o indice sidecar desse arquivo e mede capacidade/telemetria.
+        # So leitura e copia local: sem rede, sem ordem, sem entrada de
+        # peso. Falha degrada o registro, sem bloquear treino/prova.
+        # Resumo auditado sem caminho, id ou hash.
+        try:
+            from engine.agents.memory_archive_index import (
+                build_archive_index, verify_archive_index)
+            from engine.agents.memory_capacity import (
+                archive_month, measure_capacity, recover_archive_dir,
+                telemetry)
+            ledger = MemoryLedger(conn, clock=lambda: now)
+            ref = datetime.fromtimestamp(now, timezone.utc)
+            mes = (f'{ref.year - (ref.month == 1):04d}-'
+                   f'{12 if ref.month == 1 else ref.month - 1:02d}')
+            destino = str(agents_dir / 'memory-archive')
+            recuperacao = recover_archive_dir(destino)
+            arquivo = archive_month(ledger, mes, destino)
+            indice = build_archive_index(ledger, arquivo['archive_id'])
+            verificacao = (indice['verify']
+                           if indice.get('reason') == 'index_exists'
+                           else verify_archive_index(
+                               ledger, arquivo['archive_id']))
+            capacidade = measure_capacity(ledger)
+            telemetria = telemetry(ledger, db_dir=str(work))
+            indice_ok = bool(verificacao.get('ok'))
+            memoria = dict(
+                status='ok' if indice_ok else 'degradado', mes=mes,
+                linhas=arquivo['rows'], indice_ok=indice_ok,
+                indice_novo=bool(indice.get('built')),
+                operacoes=capacidade['operations'],
+                projecao_bytes=capacidade['projection_bytes_estimate'],
+                decisoes=telemetria['decisions'],
+                disco_baixo=telemetria['disk_low'],
+                recuperados=len(recuperacao['removed_part']),
+                corrompidos=len(recuperacao['corrupt']))
+        except Exception as exc:
+            memoria = dict(status='erro', mes=None, linhas=0,
+                           indice_ok=False, indice_novo=False, operacoes=0,
+                           projecao_bytes=None, decisoes=0,
+                           disco_baixo=None, recuperados=0, corrompidos=0,
+                           erro=type(exc).__name__)
         try:
             cases = nightly_runner_demo_cases(
                 conn, agents_dir, environment='demo',
@@ -1396,7 +1441,7 @@ def run_nightly_cycle(work_root, db_path, *, environment, account_ref,
         except Exception as exc:
             record = dict(base_audit, status='erro_casos', troca=False,
                           motivo=type(exc).__name__, reflexao=reflexao,
-                          consolidacao=consolidacao)
+                          consolidacao=consolidacao, memoria=memoria)
             _append_nightly_audit(work, record)
             return record
     finally:
@@ -1465,7 +1510,7 @@ def run_nightly_cycle(work_root, db_path, *, environment, account_ref,
         status=('trocou' if troca else
                 'sem_troca' if new_active else 'sem_dados'),
         troca=troca, motivo=motivo, reflexao=reflexao,
-        consolidacao=consolidacao,
+        consolidacao=consolidacao, memoria=memoria,
         n_casos=len(cases), candidato=candidate_id,
         ativa=new_active['id'] if new_active else None,
         prova=prova_resumo,
