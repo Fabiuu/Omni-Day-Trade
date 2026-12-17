@@ -77,8 +77,10 @@ def test_get_handlers_contracts_and_are_read_only(db):
 
     # Caminhos sem dados também fazem parte do contrato.
     empty_before = snapshot(db)
-    assert set(main.live()) == {"operation", "for", "against"}
-    assert main.live() == {"operation": None, "for": [], "against": []}
+    assert set(main.live()) == {"operation", "for", "against",
+                                "speech_balloons"}
+    assert main.live() == {"operation": None, "for": [], "against": [],
+                           "speech_balloons": []}
     assert main.scoreboard()["agents"] == []
     assert main.scoreboard()["view"] == "focused"
     assert main.curve() == {"points": []}

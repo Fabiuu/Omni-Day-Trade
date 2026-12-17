@@ -16,6 +16,7 @@ from pydantic import BaseModel
 from engine.risk.manager import DayState, RiskLimits, discipline_reminder
 from engine.storage.db import connect, set_engine_state
 from engine.agents.scoreboard import Scoreboard, EvaluationScope
+from engine.agents.speech_balloons import balloons_from_vote_rows
 from engine.models import Regime
 from engine.agents.confidence_validation import validate_all_modes
 from engine.reporting import build_period_report
@@ -293,12 +294,23 @@ def live() -> dict:
     with _db_ctx() as db:
         row = db.execute("SELECT d.id,d.direction,d.approved,d.reasons,s.symbol,s.regime,s.epoch FROM decisions d JOIN signals s ON s.id=d.signal_id ORDER BY d.id DESC LIMIT 1").fetchone()
         if row is None:
-            return {"operation": None, "for": [], "against": []}
-        votes = db.execute("SELECT agent_name,approve,rationale FROM votes WHERE signal_id=(SELECT signal_id FROM decisions WHERE id=?)", (row[0],)).fetchall()
+            return {"operation": None, "for": [], "against": [],
+                    "speech_balloons": []}
+        votes = db.execute("SELECT agent_name,approve,confidence,rationale,signal_id FROM votes WHERE signal_id=(SELECT signal_id FROM decisions WHERE id=?) ORDER BY id", (row[0],)).fetchall()
         reasons = json.loads(row[3])
+        # lote B: baloes vem dos votos reais registrados (verbatim);
+        # rationale ausente vira placeholder marcado, nunca fala inventada
+        balloons = balloons_from_vote_rows([
+            {"agent_name": v[0], "approve": v[1], "confidence": v[2],
+             "rationale": v[3], "signal_id": v[4]} for v in votes])
         return {"operation": {"id": row[0], "symbol": row[4], "direction": row[1], "approved": bool(row[2]), "regime": row[5], "epoch": row[6]},
-                "for": [{"agent": v[0], "reason": v[2]} for v in votes if v[1]],
-                "against": ([{"reason": r} for r in reasons if not row[2]] + [{"agent": v[0], "reason": v[2]} for v in votes if not v[1]])}
+                "for": [{"agent": v[0], "reason": v[3]} for v in votes if v[1]],
+                "against": ([{"reason": r} for r in reasons if not row[2]] + [{"agent": v[0], "reason": v[3]} for v in votes if not v[1]]),
+                "speech_balloons": [
+                    {"agent": b.agent, "text": b.text,
+                     "approve": b.approve, "confidence": b.confidence,
+                     "signal_id": b.signal_id, "origin": b.origin,
+                     "unavailable": b.unavailable} for b in balloons]}
 
 
 @app.get("/scoreboard")
