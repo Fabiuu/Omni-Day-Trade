@@ -629,10 +629,10 @@ export function OperacaoSection() {
       </div>
       {msgVolExtrema ? <p className="v7-stub">{msgVolExtrema}</p> : null}
       <div className="v7-cfg-row">
-        <div><h3>Filtro sombra de confiança fraca (regra 20)</h3><p>Desligado por padrão: confiança fraca compra com meio stake. Ligado: abaixo de 0,55 e 0,55–0,65 em mercado lateral vão para a sombra, sem comprar. Vale a partir da próxima borda.</p></div>
+        <div><h3>Filtrar sinais fracos (só observar)</h3><p>Entradas com confiança baixa (abaixo de 0,55, ou até 0,65 com mercado lateral) são só registradas, sem operar.</p></div>
         <div className="v7-cfg-ctl">
           <span className="v7-conn-status">{regra20 ? '● Ligado' : '○ Desligado'}</span>
-          <button type="button" className={'v7-switch' + (regra20 ? ' on' : '')} role="switch" aria-checked={regra20} aria-label="Filtro sombra de confiança fraca (regra 20)" onClick={alternarRegra20} />
+          <button type="button" className={'v7-switch' + (regra20 ? ' on' : '')} role="switch" aria-checked={regra20} aria-label="Filtrar sinais fracos (só observar)" onClick={alternarRegra20} />
         </div>
       </div>
       {msgRegra20 ? <p className="v7-stub">{msgRegra20}</p> : null}

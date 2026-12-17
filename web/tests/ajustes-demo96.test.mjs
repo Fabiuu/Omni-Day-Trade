@@ -201,7 +201,7 @@ test('regra 20: chave, leitura fail-closed OFF e corpo do POST', () => {
 test('regra 20: switch na engrenagem, padrao desligado, POST com a chave', () => {
   const secao = secaoOperacao();
   assert.match(secao, /useState\(false\)/, 'toggle nasce desligado');
-  assert.match(secao, /Filtro sombra de confiança fraca \(regra 20\)/);
+  assert.match(secao, /Filtrar sinais fracos \(só observar\)/);
   assert.match(secao, /corpoRegra20Sombra\(novo\)/);
   assert.match(secao, /if \(temRegra20Sombra\(j\)\) setRegra20\(lerRegra20Sombra\(j\)\)/);
 });
