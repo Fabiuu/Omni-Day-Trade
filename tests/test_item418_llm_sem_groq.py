@@ -1,7 +1,6 @@
-"""Item 418 (ordem expressa do dono): Groq morto para inferencia e
-removido - a resolucao NUNCA cai no groq-1; o fallback segue em ordem
-(servico fixo -> env -> llm-labels.json) e falha fechado com erro
-claro. Nao e cortar provedor: e o estado vigente."""
+"""Item 418 revogado (ordem do dono): Groq free volta ao roteamento
+como fallback de alocacao pequena (ultimo da cadeia); provedores
+pagos seguem bloqueados e a falha fechada segue com erro claro."""
 from pathlib import Path
 
 import pytest
@@ -15,11 +14,14 @@ LAN = (RAIZ / 'scripts' / 'launcher_demo_continuo.py').read_text(
     encoding='utf-8')
 
 
-def test_pool_fixo_nunca_tem_groq():
-    assert 'groq-1' not in boot._USUARIOS_POOL_FIXO
-    # rotas free vivas seguem no pool (nada de cortar funcionalidade)
+def test_pool_fixo_tem_groq_por_ultimo():
+    # groq-1 entra como fallback (ultimo); rotas free seguem no pool
+    assert boot._USUARIOS_POOL_FIXO[-1] == 'groq-1'
     for u in ('nvidia-1', 'gemini-1', 'gemini-2', 'openrouter-1'):
         assert u in boot._USUARIOS_POOL_FIXO
+    assert 'groq' in boot._PROVEDORES_FREE
+    assert 'groq' not in boot._PROVEDORES_BLOQUEADOS
+    assert 'groq-1' in boot._LABELS_FREE_CONHECIDOS
 
 
 def test_erro_claro_na_falha_fechada(tmp_path):
@@ -32,24 +34,19 @@ def test_erro_claro_na_falha_fechada(tmp_path):
     assert 'ODT_CFG_LLM_SERVICE' in msg and 'llm-labels.json' in msg
 
 
-def test_supervisor_nunca_resolve_groq_por_padrao():
-    # o default da cadeia nao lista groq
-    assert "'groq,nvidia" not in SUP
-    assert "'nvidia,gemini,openrouter'" in SUP
-    # e nenhum default de usuario/modelo groq e semeado no ambiente
-    assert 'AI_LLM_USERNAMES_GROQ' not in SUP
-    assert 'AI_MODELS_GROQ' not in SUP
+def test_supervisor_resolve_groq_por_ultimo():
+    # groq entra por ultimo na cadeia default, com usuario/modelos
+    assert "'nvidia,gemini,openrouter,groq'" in SUP
+    assert 'AI_LLM_USERNAMES_GROQ' in SUP
+    assert 'AI_MODELS_GROQ' in SUP
+    assert 'openai/gpt-oss-20b' in SUP
 
 
-def test_launcher_nunca_resolve_groq_por_padrao():
-    assert "'AI_PROVIDERS_CHAIN': 'nvidia,gemini,openrouter'" in LAN
-    assert "'AI_PROVIDERS_CHAIN': 'groq" not in LAN
-    # nenhuma SEMEADURA default de usuario/modelo groq no perfil
-    assert "'AI_LLM_USERNAMES_GROQ':" not in LAN
-    assert "'AI_MODELS_GROQ':" not in LAN
-    # a rota opt-in qwen/groq (ODT_POLICY_CADEIA) segue dormente e
-    # falha fechada: sem usuarios groq semeados, nenhum cliente groq
-    # nasce (a LEITURA env.get so existe no caminho opt-in)
+def test_launcher_resolve_groq_por_ultimo():
+    assert "'AI_PROVIDERS_CHAIN': 'nvidia,gemini,openrouter,groq'" in LAN
+    assert "'AI_LLM_USERNAMES_GROQ': 'groq-1'" in LAN
+    assert "'AI_MODELS_GROQ':" in LAN
+    assert 'openai/gpt-oss-120b' in LAN
 
 
 class _CredFalso:
@@ -66,15 +63,14 @@ class _CredFalso:
         return self.entradas.get(alvo)
 
 
-def test_label_groq_pula_pro_proximo_free_vivo(tmp_path):
-    # ordem expressa do dono: label que resolve pra Groq PULA para o
-    # proximo provedor free vivo MESMO servico (pool em ordem)
+def test_label_groq_com_credencial_viva_resolve(tmp_path):
+    # item 418 revogado: label groq-1 com credencial viva resolve
     cred = _CredFalso({'groq-1@svc-x': 'k', 'gemini-1@svc-x': 'k'})
     env = {'ODT_CFG_LLM_SERVICE': 'svc-x', 'ODT_CFG_LLM_USERNAME': 'groq-1'}
-    assert boot._labels_llm(env, tmp_path, cred=cred) == ('svc-x', 'gemini-1')
+    assert boot._labels_llm(env, tmp_path, cred=cred) == ('svc-x', 'groq-1')
 
 
-def test_label_groq_sem_nenhuma_viva_falha_fechado(tmp_path):
+def test_label_groq_sem_credencial_viva_falha_fechado(tmp_path):
     cred = _CredFalso({})
     env = {'ODT_CFG_LLM_SERVICE': 'svc-x', 'ODT_CFG_LLM_USERNAME': 'groq-1'}
     with pytest.raises(boot.SemConfigLLM):
@@ -96,11 +92,11 @@ def test_labels_ausente_e_env_presente(tmp_path):
     assert boot._labels_llm(env, tmp_path, cred=cred) == ('svc-y', 'gemini-2')
 
 
-def test_labels_json_apontando_groq_pula(tmp_path):
+def test_labels_json_apontando_groq_resolve(tmp_path):
     (tmp_path / 'llm-labels.json').write_text(
         '{"llm_service": "svc-z", "llm_username": "groq-1"}')
-    cred = _CredFalso({'nvidia-1@svc-z': 'k'})
-    assert boot._labels_llm({}, tmp_path, cred=cred) == ('svc-z', 'nvidia-1')
+    cred = _CredFalso({'groq-1@svc-z': 'k'})
+    assert boot._labels_llm({}, tmp_path, cred=cred) == ('svc-z', 'groq-1')
 
 
 def test_servico_fixo_devolve_o_username_que_bateu():
@@ -129,13 +125,13 @@ def test_fallback_nunca_entra_em_provedor_pago(tmp_path):
 def test_log_da_falha_fechada_nao_vaza_username_nem_segredo(tmp_path):
     # o erro NOMEIA a cadeia tentada, mas NUNCA o username do label
     # pulado nem qualquer segredo lido do CM
-    cred = _CredFalso({'groq-1@svc-x': 'SEGREDO_SUPER_SIGILOSO'})
-    env = {'ODT_CFG_LLM_SERVICE': 'svc-x', 'ODT_CFG_LLM_USERNAME': 'groq-1'}
+    cred = _CredFalso({'anthropic-1@svc-x': 'SEGREDO_SUPER_SIGILOSO'})
+    env = {'ODT_CFG_LLM_SERVICE': 'svc-x', 'ODT_CFG_LLM_USERNAME': 'anthropic-1'}
     with pytest.raises(boot.SemConfigLLM) as exc:
         boot._labels_llm(env, tmp_path, cred=cred)
     msg = str(exc.value)
     assert 'SEGREDO_SUPER_SIGILOSO' not in msg
-    assert 'groq-1' not in msg
+    assert 'anthropic-1' not in msg
     assert 'svc-x' not in msg
     # a main do bootstrap imprime so a FLAG, nunca o texto da excecao
     import json as _json
@@ -146,7 +142,7 @@ def test_log_da_falha_fechada_nao_vaza_username_nem_segredo(tmp_path):
         rc = boot.main(['--install-dir', str(tmp_path)])
     saida = buf.getvalue()
     assert 'SEGREDO_SUPER_SIGILOSO' not in saida
-    assert 'groq-1' not in saida
+    assert 'anthropic-1' not in saida
     try:
         _json.loads(saida)
     except ValueError:
@@ -196,5 +192,16 @@ def test_label_desconhecido_aceito_com_aviso_1x_sem_segredo(tmp_path, capsys):
     assert 'SEGREDO_X' not in err2
     # a lista de free conhecidos cobre os labels em uso
     for u in ('nvidia-1', 'gemini-1', 'gemini-2', 'openrouter-1',
-              'nemotron-3-ultra'):
+              'groq-1', 'nemotron-3-ultra'):
         assert u in boot._LABELS_FREE_CONHECIDOS
+
+
+def test_campo_chave_groq_setup_e_configuracoes():
+    # campo da chave Groq existe no setup/configuracoes (engrenagem)
+    # e grava no cofre como groq-1; nenhum segredo no repo
+    from engine.api import config_local
+    assert config_local._ALVOS_SEGREDOS['llm-groq'] == (
+        'groq-1@OmniDayTrade/LLM', 'groq-1')
+    ui = (RAIZ / 'web' / 'app' / 'config'
+          / 'config-extras.tsx').read_text(encoding='utf-8')
+    assert 'nome="llm-groq"' in ui
