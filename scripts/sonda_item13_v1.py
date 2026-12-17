@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from statistics import median, quantiles
 
-VERSAO = '1.1.0'
+VERSAO = '1.2.0'
 # Dominio do hash dos identificadores (ordem do dono 04:54 12/12):
 # sha256(b'omni-item13-v1\x00' + valor). Valor bruto NUNCA vai pro
 # artefato; ausencia e' explicita ('indisponivel'), sem fallback
@@ -97,7 +97,9 @@ def valida_metadados_maquina(maquina):
 
 
 EPISODIOS = 10
-ENVIOS_POR_EPISODIO = 3
+# Quatro pares de pernas disjuntas: sem teto numerico por borda, os
+# quatro enviam na mesma janela (contrato vigente da fixture).
+ENVIOS_POR_EPISODIO = 4
 LIMITE_P95_RESIDUAL_MS = 300
 FASES = frozenset({'A0', 'A1', 'B'})
 
@@ -154,7 +156,7 @@ class Envio:
 
 
 def resumir(envios):
-    """Aceita somente uma serie completa, com 30 medidas e 30 warm-ups."""
+    """Aceita somente uma serie completa, com 40 medidas e 40 warm-ups."""
     por_episodio = {}
     for envio in envios:
         if envio.episodio not in range(EPISODIOS):

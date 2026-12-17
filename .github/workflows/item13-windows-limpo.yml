@@ -1,0 +1,205 @@
+name: item13-windows-limpo
+# Prova item 13+34 (roteiro docs/ROTEIRO_WINDOWS_LIMPO_ITEM13_34.md)
+# adaptada ao runner windows-latest (autorizado pelo dono): VM nova e
+# descartavel por job. Job build compila o instalador do commit; job
+# prova roda numa VM NOVA sem checkout, instala com PATH minimo (sem
+# depender de Node/Python/git preinstalados do runner), abre o painel
+# sem credencial (nasce DEMO), desinstala sem residuo, repete em pasta
+# nao-padrao; job p95 roda a sonda do item 13 (normal+inversa).
+# Sem segredo em log/artefato: evidencia so agregados sanitizados.
+# Token DEMO do dono e prova is_virtual nao rodam aqui (sem credencial
+# no CI): cobertos pela DEMO de campo e pela 1a configuracao do dono.
+"on":
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/item13-windows-limpo.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    name: build instalador do commit
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 'lts/*'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: evidencia DRY a partir do secret (fail-closed)
+        env:
+          DRY_EVIDENCE_JSON: ${{ secrets.DRY_EVIDENCE_JSON }}
+        shell: pwsh
+        run: |
+          if([string]::IsNullOrWhiteSpace($env:DRY_EVIDENCE_JSON)){ throw 'secret DRY_EVIDENCE_JSON ausente' }
+          New-Item -ItemType Directory -Force evidencia | Out-Null
+          [IO.File]::WriteAllText("$PWD\evidencia\dry-evidence.json", $env:DRY_EVIDENCE_JSON, (New-Object System.Text.UTF8Encoding $false))
+      - name: varredura PII da evidencia (obrigatoria, fail-closed)
+        shell: pwsh
+        run: |
+          $raw = Get-Content -Raw evidencia\dry-evidence.json
+          $n1='fab'+'io'; $n2='fab'+'in'; $n3='hen'+'rique'; $n4='corr[eê]'+'a'
+          $padroes = @("(?i)$n1","(?i)$n2","(?i)$n3","(?i)$n4",'(?i)scaling-space','[A-Za-z]:\\Users\\(?!Public)(?!Default)(?!runneradmin)[^"\\]+','(?i)"host(name)?"\s*:')
+          foreach($p in $padroes){ if($raw -match $p){ throw "evidencia reprovada na varredura PII ($p)" } }
+          Write-Output 'varredura PII: LIMPO'
+      - name: monta payload
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_payload.ps1 -RepoDir "$env:GITHUB_WORKSPACE" -EvidencePath "$env:GITHUB_WORKSPACE\evidencia\dry-evidence.json" -Commit "$env:GITHUB_SHA" -LlmService "OmniDayTrade.NVIDIA.FreePrototype" -LlmUsername "nemotron-3-ultra"
+      - name: compila instalador (Inno Setup)
+        shell: pwsh
+        run: |
+          $curto=$env:GITHUB_SHA.Substring(0,7)
+          choco install innosetup --no-progress -y
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' "/DMyAppBuild=ci-$curto" installer\omni_day_trade.iss
+          if($LASTEXITCODE -ne 0){ throw "ISCC falhou: $LASTEXITCODE" }
+      - name: SHA256SUMS
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem installer\saida\*.exe | Select-Object -First 1
+          $hash = (Get-FileHash $exe.FullName -Algorithm SHA256).Hash.ToLower()
+          [IO.File]::WriteAllText("$pwd\installer\saida\SHA256SUMS.txt", "$hash  $($exe.Name)`n", [Text.UTF8Encoding]::new($false))
+          Write-Output "EXE: $($exe.Name) SHA256: $hash"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: item13-setup-${{ github.sha }}
+          path: installer\saida\
+          retention-days: 7
+  prova:
+    name: instalacao limpa VM nova (padrao + nao-padrao + uninstall)
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: item13-setup-${{ github.sha }}
+          path: setup
+      - name: ambiente + hash do setup
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $os=(Get-CimInstance Win32_OperatingSystem).Caption
+          Write-Output "SO: $os"
+          foreach($t in 'node','python','git'){ $c=Get-Command $t -ErrorAction SilentlyContinue; Write-Output "preinstalado no runner: $t = $([bool]$c) (instalacao roda com PATH minimo, sem depender deles)" }
+          $linha=(Get-Content setup\SHA256SUMS.txt -Raw).Trim()
+          $hashPub,$nome = $linha -split '\s+',2
+          $exe=Join-Path $PWD "setup\$nome"
+          $hash=(Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+          if($hash -ne $hashPub){ throw 'hash do setup diverge do SHA256SUMS' }
+          Write-Output "HASH_OK: $nome $hash"
+          "SETUP_EXE=$exe" >> $env:GITHUB_ENV
+      - name: instala pasta padrao (PATH minimo, sem admin) + painel DEMO + uninstall sem residuo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:PATH="$env:SystemRoot\System32;$env:SystemRoot"
+          $padrao=Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'OmniDayTrade'
+          $p=Start-Process -FilePath $env:SETUP_EXE -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          if($p.ExitCode -ne 0){ throw "install padrao rc=$($p.ExitCode)" }
+          foreach($f in 'python\python.exe','app\ops\painel\omni-tray.ps1'){ if(-not (Test-Path (Join-Path $padrao $f))){ throw "ausente na pasta padrao: $f" } }
+          Write-Output 'INSTALL_PADRAO_OK'
+          $py=Join-Path $padrao 'python\python.exe'
+          $proc=Start-Process -FilePath $py -ArgumentList @('-m','engine.api.painel_readonly_main','--host','127.0.0.1','--port','3100') -WorkingDirectory (Join-Path $padrao 'app') -PassThru -WindowStyle Hidden
+          try {
+            $ok=$false; $fim=(Get-Date).AddSeconds(180)
+            while((Get-Date) -lt $fim -and -not $ok){ Start-Sleep 2; try { $r=Invoke-WebRequest 'http://127.0.0.1:3100/health' -UseBasicParsing -TimeoutSec 5; if($r.StatusCode -eq 200){ $ok=$true } } catch {} }
+            if(-not $ok){ throw 'painel nao respondeu /health 200' }
+            Write-Output 'PAINEL_OK: /health 200 sem credencial (primeira abertura)'
+          } finally { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
+          $u=Join-Path $padrao 'unins000.exe'
+          $v=Start-Process -FilePath $u -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          if($v.ExitCode -ne 0){ throw "uninstall rc=$($v.ExitCode)" }
+          Start-Sleep 2
+          if(Test-Path (Join-Path $padrao 'python\python.exe')){ throw 'residuo: python do app apos uninstall' }
+          $listen=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq 3100)
+          if($listen.Count -gt 0){ throw 'residuo: porta 3100 escutando apos uninstall' }
+          Write-Output 'UNINSTALL_SEM_RESIDUO_OK'
+      - name: instala pasta nao-padrao + painel + uninstall sem residuo
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:PATH="$env:SystemRoot\System32;$env:SystemRoot"
+          $d='C:\Omni Teste Item13'
+          $p=Start-Process -FilePath $env:SETUP_EXE -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$d`"") -Wait -PassThru
+          if($p.ExitCode -ne 0){ throw "install nao-padrao rc=$($p.ExitCode)" }
+          if(-not (Test-Path (Join-Path $d 'python\python.exe'))){ throw 'ausente na pasta nao-padrao: python\python.exe' }
+          Write-Output 'INSTALL_NAO_PADRAO_OK'
+          $py=Join-Path $d 'python\python.exe'
+          $proc=Start-Process -FilePath $py -ArgumentList @('-m','engine.api.painel_readonly_main','--host','127.0.0.1','--port','3100') -WorkingDirectory (Join-Path $d 'app') -PassThru -WindowStyle Hidden
+          try {
+            $ok=$false; $fim=(Get-Date).AddSeconds(180)
+            while((Get-Date) -lt $fim -and -not $ok){ Start-Sleep 2; try { $r=Invoke-WebRequest 'http://127.0.0.1:3100/health' -UseBasicParsing -TimeoutSec 5; if($r.StatusCode -eq 200){ $ok=$true } } catch {} }
+            if(-not $ok){ throw 'painel nao-padrao nao respondeu /health 200' }
+            Write-Output 'PAINEL_NAO_PADRAO_OK'
+          } finally { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue; Start-Sleep 1 }
+          $v=Start-Process -FilePath (Join-Path $d 'unins000.exe') -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          if($v.ExitCode -ne 0){ throw "uninstall nao-padrao rc=$($v.ExitCode)" }
+          Start-Sleep 2
+          if(Test-Path (Join-Path $d 'python\python.exe')){ throw 'residuo nao-padrao apos uninstall' }
+          $listen=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq 3100)
+          if($listen.Count -gt 0){ throw 'residuo: porta 3100 apos uninstall nao-padrao' }
+          Write-Output 'ITEM13_INSTALACAO_OK'
+  p95:
+    name: p95 item13 sonda (normal + inversa, limite 300ms)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: 'pip'
+          cache-dependency-path: requirements-dev.txt
+      - name: dependencias
+        run: python -m pip install -r requirements-dev.txt
+      - name: sonda normal e inversa
+        shell: pwsh
+        env:
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          $ErrorActionPreference='Stop'
+          foreach($ordem in 'normal','inversa'){
+            # Roteiro passo 4: amostra invalida e descartada e reposta,
+            # nunca contada como zero. Serie incompleta (runner lento,
+            # menos envios na janela) repete ate 3 tentativas.
+            $fechou=$false
+            foreach($tentativa in 1..3){
+              $out=Join-Path $env:RUNNER_TEMP "sonda-$ordem-$tentativa"
+              New-Item -ItemType Directory -Force $out | Out-Null
+              $ids = if($ordem -eq 'normal'){ 0..9 } else { 9..0 }
+              foreach($n in $ids){
+                $ep='{0:d2}' -f $n
+                $env:SONDA_ITEM13_SAIDA=$out
+                python -m pytest -q -p no:randomly -p no:cacheprovider --basetemp "$out\pytest-$ep" --junitxml "$out\episodio-$ep.xml" "scripts/rodar_sonda_item13_v1.py::test_serie_item13_v1[$n]"
+                if($LASTEXITCODE -ne 0){ throw "sonda $ordem episodio $ep rc=$LASTEXITCODE" }
+              }
+              $contagens = Get-ChildItem "$out\episodio-*.json" | ForEach-Object { (Get-Content $_.FullName -Raw | ConvertFrom-Json).envios.Count }
+              Write-Output "sonda $ordem tentativa $tentativa envios/episodio: $($contagens -join ',')"
+              $resumo = python -m scripts.sonda_item13_v1 $out 2>$null
+              if($LASTEXITCODE -eq 0){
+                $resumo | Out-File -Encoding utf8 (Join-Path $env:RUNNER_TEMP "p95-$ordem.json")
+                Write-Output "P95_${ordem}: $resumo"
+                $fechou=$true; break
+              }
+              if($LASTEXITCODE -eq 3){ throw "sonda $ordem p95 acima de 300ms: $resumo" }
+              Write-Output "sonda $ordem tentativa $tentativa invalida (rc=$LASTEXITCODE), repondo serie"
+            }
+            if(-not $fechou){ throw "sonda $ordem sem serie valida em 3 tentativas" }
+          }
+          Write-Output 'ITEM13_P95_OK'
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: item13-p95-resumo-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/p95-normal.json
+            ${{ runner.temp }}/p95-inversa.json
+          if-no-files-found: warn
+          retention-days: 7

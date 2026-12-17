@@ -76,7 +76,7 @@ def probe(args):
         with contextlib.redirect_stdout(io.StringIO()) as summary:
             status = aggregator.main([str(args.fixture / 'series')])
         counts = json.loads(summary.getvalue())
-        output['aggregator_inside_ok'] = status == 0 and counts['amostras'] == 30
+        output['aggregator_inside_ok'] = status == 0 and counts['amostras'] == 40
         forbidden_series = args.outside / 'series'
         with contextlib.redirect_stdout(io.StringIO()):
             output['aggregator_outside_denied'] = check_denied(

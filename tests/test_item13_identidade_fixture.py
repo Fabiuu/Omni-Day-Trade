@@ -28,7 +28,7 @@ def test_fixture_sintetica_preflight_forma_serie_completa_e_rejeita_artefato_aus
     comando = [*python, str(fixture / agregador.name), str(series)]
     resumo = subprocess.run(comando, check=True, capture_output=True, timeout=15)
     dados = json.loads(resumo.stdout)
-    assert dados['amostras'] == dados['aquecimentos_excluidos'] == 30
+    assert dados['amostras'] == dados['aquecimentos_excluidos'] == 40
 
     # O agregador deve falhar fechado, sem imprimir resumo parcial, nos dois formatos.
     for ext in ('json', 'xml'):

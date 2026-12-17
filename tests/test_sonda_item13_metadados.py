@@ -63,7 +63,7 @@ def test_indisponibilidade_explicita_sem_inventar(monkeypatch):
 def _serie_valida(indice):
     envios = []
     for aquecimento in (True, False):
-        for simbolo in ('AAA', 'BBB', 'CCC'):
+        for simbolo in ('AAA', 'BBB', 'CCC', 'DDD'):
             envios.append({
                 'episodio': indice, 'aquecimento': aquecimento,
                 'simbolo': simbolo, 'decisao_ns': 100,
