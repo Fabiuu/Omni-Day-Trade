@@ -451,6 +451,7 @@ class Executor:
         self._ic_checked = False
         self._schema_probed = False
         self.forex_settlement_context = forex_settlement_context
+        self._execute_lock = asyncio.Lock()
 
     def _ic(self):
         """Conexão dedicada (autocommit) às escritas de intenção/ordem/resultado.
@@ -558,6 +559,12 @@ class Executor:
         return ctx['pair_scopes'][symbol]
 
     async def execute(self, decision: Decision, pre_buy_guard=None) -> Order:
+        # Empilhar serializa por executor: a segunda compra espera a
+        # primeira sair de intent ambigua para bought, sem bloquear.
+        async with self._execute_lock:
+            return await self._execute_locked(decision, pre_buy_guard)
+
+    async def _execute_locked(self, decision: Decision, pre_buy_guard=None) -> Order:
         """Obtém proposta, compra uma vez e persiste os dados retornados pela Deriv."""
         if not decision.approved:
             raise ValueError("somente decisões aprovadas podem ser executadas")

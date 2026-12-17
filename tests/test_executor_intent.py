@@ -451,11 +451,10 @@ def test_caller_gains_transaction_after_buy_failclosed(tmp_path):
     conn.rollback()
     assert states(conn) == ["intent"]  # permanece ativa
     assert count(conn, "SELECT count(*) FROM orders") == 0
-    # Empilhar nao bloqueia na reserva; o spy repete a transacao do
-    # chamador pos-buy e o fail-closed dispara de novo.
-    with pytest.raises(sqlite3.OperationalError):
+    # Intent ativa ambigua bloqueia recompra no escopo (fail-closed).
+    with pytest.raises(UnresolvedIntent):
         run(ex.execute(new_decision(conn, 2)))
-    assert len(ex.client.buys()) == 2
+    assert len(ex.client.buys()) == 1
     conn.rollback()
 
 
