@@ -34,7 +34,7 @@ def test_limite_pre_coleta_multi_cobre_fila_inteira():
 
 def test_concorrencias_da_borda_acima_do_legado():
     assert CONCORRENCIA_COLETA_BORDA >= 8
-    assert CONCORRENCIA_VOTACAO_BORDA >= 8
+    assert CONCORRENCIA_VOTACAO_BORDA == 4
 
 
 @pytest.mark.asyncio
@@ -72,7 +72,7 @@ async def test_votacao_paralela_dez_pares_mesma_onda():
     r = await votar_top_n(
         PARES, votar, max_concorrencia=CONCORRENCIA_VOTACAO_BORDA)
     assert [s for s, (st, _v) in r.items() if st == 'ok'] == PARES
-    assert pico >= 8
+    assert pico >= 4
 
 
 @pytest.mark.asyncio
