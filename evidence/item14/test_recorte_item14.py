@@ -21,8 +21,10 @@ async def play(signals, max_pares=3):
     async def apply(ref):
         applied.append(ref['symbol'])
     candidates = montar_candidatos(signals, mapa=None)
+    # Item 14 sob a regra 20 LIGADA (padrao desligada compra o fraco).
     output = await executar_borda_async(**candidates, ativos=[], cycle_id='item14:offline',
-        max_pares=max_pares, gate=gate, aplicar=apply, registrar_sombra=regs.append)
+        max_pares=max_pares, gate=gate, aplicar=apply, registrar_sombra=regs.append,
+        regra20_ativa=True)
     assert regs == output['sombras']
     assert applied == [r['symbol'] for r in output['reservas']]
     assert len(gates) == len(applied)
