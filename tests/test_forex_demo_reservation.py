@@ -38,9 +38,9 @@ async def test_typed_evidence_quote_and_existing_atomic_reservation_only(tmp_pat
         assert row[:4]==('private-proposal',1,'intent',1)
         assert row[4].startswith('dot-') and 'DOT_FIXTURE' not in row[4]
         assert 'private-proposal' not in str(result)
-        # Mesmo slot/direcao: idempotencia por slot bloqueia duplicata
-        # (empilhar e em borda nova, nao no mesmo slot).
-        with pytest.raises(ValueError,match='slot_ja_reservado'):await prepare_demo_reservation(**kwargs)
+        # Intent ativa ambigua (sem buy confirmado) bloqueia recompra
+        # no par; empilhar e com contrato bought na mesma direcao.
+        with pytest.raises(ValueError,match='active_pair'):await prepare_demo_reservation(**kwargs)
         assert con.execute('SELECT count(*) FROM order_intents').fetchone()[0]==1
         assert all('buy' not in r for r in h.sockets[0].sent)
     finally:await port.close();con.close()
