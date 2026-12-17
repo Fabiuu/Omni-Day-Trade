@@ -14244,6 +14244,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 socket_aberto=_sa if callable(_sa) else None,
                                 log=lambda _motivo: log_cycle(
                                     symbol=symbol, direction=direction,
+                                    **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
                                     approved=False, gate_reason=_motivo,
                                     cycle_id=cycle_id))
                         else:
