@@ -104,22 +104,15 @@ def test_toda_rota_do_json_existe_no_pool_do_launcher_ou_no_default_nvidia():
     por_prov = {
         'gemini': set(pool['AI_MODELS_GEMINI'].split(',')),
         'openrouter': set(pool['AI_MODELS_OPENROUTER'].split(',')),
+        'groq': set(pool['AI_MODELS_GROQ'].split(',')),
         # nvidia: default de --llm-model do runner (sem AI_MODELS_NVIDIA)
         'nvidia': {'nvidia/nemotron-3-ultra-550b-a55b'}}
     p = ModelPolicy.from_json_file(
         str(_ROOT / 'docs' / 'politica_cadeia_pacote5.json'))
-    groq_mortos = set()
     for papel in p.roles:
         for r in p.chain_for(papel):
-            if r.provider == 'groq':
-                # groq morto para inferencia e removido (ordem expressa
-                # do dono): a rota opt-in fica dormente e falha fechada
-                groq_mortos.add(r.model)
-                continue
+            # item 418 revogado: rotas groq do json existem no pool
             assert r.model in por_prov[r.provider], (papel, r.provider)
-    # o conjunto dormente e EXATAMENTE o trilho groq do pacote 5
-    assert groq_mortos == {'openai/gpt-oss-120b', 'openai/gpt-oss-20b',
-                           'qwen/qwen3.8-27b'}
 
 
 def test_env_1_true_yes_on_usam_json_padrao_e_caminho_explicito_vale(tmp_path):
