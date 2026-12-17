@@ -45,7 +45,7 @@ class FakeBroker:
             self.accepted += 1
             if self.buy_mode == "raise_after":
                 raise RuntimeError("resposta perdida")
-            return {"buy": {"contract_id": 777, "buy_price": 10.0, "start_time": 1_800_000_000}}
+            return {"buy": {"contract_id": 776 + self.accepted, "buy_price": 10.0, "start_time": 1_800_000_000}}
         if "portfolio" in req:
             return {"portfolio": {"contracts": []}}
         raise AssertionError(req)
@@ -231,7 +231,7 @@ def test_no_buy_resolve_refuses_bought(tmp_path):
         resolve_intent_no_buy(ex._ic(), key, evidence=EV)
 
 
-def test_gather_two_decisions_only_one_buy(tmp_path):
+def test_gather_two_decisions_empilha_dois_buys(tmp_path):
     ex, dec1, conn = make(tmp_path)
     dec2 = new_decision(conn, 2)
     orig = ex.client.call
@@ -247,11 +247,11 @@ def test_gather_two_decisions_only_one_buy(tmp_path):
                                     return_exceptions=True)
 
     res = run(both())
-    assert sum(isinstance(r, UnresolvedIntent) for r in res) == 1
-    assert len(ex.client.buys()) == 1 and count(conn, "SELECT count(*) FROM orders") == 1
+    assert sum(isinstance(r, UnresolvedIntent) for r in res) == 0
+    assert len(ex.client.buys()) == 2 and count(conn, "SELECT count(*) FROM orders") == 2
 
 
-def test_two_executors_two_connections_only_one_buy(tmp_path):
+def test_two_executors_two_connections_empilha_dois_buys(tmp_path):
     ex1, dec1, conn1 = make(tmp_path)
     ex2 = Executor(FakeBroker(), sqlite3.connect(str(tmp_path / "t.db")),
                    intent_conn=open_intent_conn(str(tmp_path / "t.db"), 200))
@@ -262,16 +262,15 @@ def test_two_executors_two_connections_only_one_buy(tmp_path):
                                     return_exceptions=True)
 
     res = run(both())
-    assert sum(isinstance(r, UnresolvedIntent) for r in res) == 1
-    assert len(ex1.client.buys()) + len(ex2.client.buys()) == 1
+    assert sum(isinstance(r, UnresolvedIntent) for r in res) == 0
+    assert len(ex1.client.buys()) + len(ex2.client.buys()) == 2
 
 
-def test_bought_open_order_blocks_until_settled(tmp_path):
+def test_bought_open_order_empilha_mesma_direcao(tmp_path):
     ex, dec, conn = make(tmp_path)
     run(ex.execute(dec))
-    with pytest.raises(UnresolvedIntent):
-        run(ex.execute(new_decision(conn, 2)))
-    assert len(ex.client.buys()) == 1
+    run(ex.execute(new_decision(conn, 2)))
+    assert len(ex.client.buys()) == 2
 
 
 def test_wait_result_one_transaction_settles_and_releases(tmp_path):
@@ -286,7 +285,7 @@ def test_wait_result_one_transaction_settles_and_releases(tmp_path):
     sc = dict(((r[0], r[1]), (r[2], r[3])) for r in conn.execute(
         "SELECT agent_name, regime, wins, losses FROM agent_scores"))
     assert sc[("a1", "trend")] == (1, 0) and sc[("a2", "trend")] == (0, 1)
-    assert run(ex.execute(new_decision(conn, 3))).contract_id == 777
+    assert run(ex.execute(new_decision(conn, 3))).contract_id == 778
 
 
 def test_wait_result_crash_keeps_scope_blocked_and_result_not_lost(tmp_path):
@@ -350,8 +349,8 @@ def test_adopt_validation_atomicity_and_blocking(tmp_path):
     assert count(conn, "SELECT count(*) FROM journal WHERE kind='intent_adopted'") == 1
     with pytest.raises(ValueError):
         resolve_intent_adopt(ic, key, **good)
-    with pytest.raises(UnresolvedIntent):
-        run(ex.execute(new_decision(conn, 2)))
+    ex.client.buy_mode = "ok"
+    run(ex.execute(new_decision(conn, 2)))  # empilha mesma direcao
 
 
 def test_adopt_terminal_status_releases(tmp_path):
@@ -364,7 +363,7 @@ def test_adopt_terminal_status_releases(tmp_path):
                          evidence=EV, settle_profit="-1.0")
     assert states(conn) == ["settled"]
     ex.client.buy_mode = "ok"
-    assert run(ex.execute(new_decision(conn, 2))).contract_id == 777  # escopo liberado
+    assert run(ex.execute(new_decision(conn, 2))).contract_id == 778  # empilha/liberado
 
 
 def test_adopt_terminal_grava_resultado_lucro_e_placar(tmp_path):
@@ -450,10 +449,13 @@ def test_caller_gains_transaction_after_buy_failclosed(tmp_path):
         run(ex.execute(dec))
     assert conn.in_transaction  # nada do chamador foi commitado por nós
     conn.rollback()
-    assert states(conn) == ["intent"]  # permanece ativa: bloqueia
+    assert states(conn) == ["intent"]  # permanece ativa
     assert count(conn, "SELECT count(*) FROM orders") == 0
+    # Intent ativa ambigua bloqueia recompra no escopo (fail-closed).
     with pytest.raises(UnresolvedIntent):
         run(ex.execute(new_decision(conn, 2)))
+    assert len(ex.client.buys()) == 1
+    conn.rollback()
 
 
 def test_intent_conn_contract_is_enforced(tmp_path):
@@ -526,7 +528,7 @@ def test_v1_database_gets_table_via_install(tmp_path):
     install_intent_schema(c)
     install_intent_schema(c)  # idempotente
     assert count(c, "SELECT count(*) FROM sqlite_master WHERE name IN"
-                 " ('order_intents','one_active_intent_per_scope')") == 2
+                 " ('order_intents','active_intents_per_scope')") == 2
     from engine.execution.executor import require_intent_schema
     require_intent_schema(c)
     c.execute("INSERT INTO engine_state (key, value) VALUES ('x', '1')")
@@ -713,22 +715,23 @@ def test_schema_definition_checked_not_just_names(tmp_path):
         CREATE TABLE order_intents (idempotency_key TEXT PRIMARY KEY, decision_id INTEGER NOT NULL,
           proposal_id TEXT NOT NULL, ask_price REAL NOT NULL, created_ms INTEGER NOT NULL,
           state TEXT NOT NULL, contract_id INTEGER, order_id INTEGER);
-        CREATE UNIQUE INDEX one_active_intent_per_scope ON order_intents (decision_id);""")
+        CREATE INDEX active_intents_per_scope ON order_intents (decision_id);""")
     with pytest.raises(RuntimeError):
         require_intent_schema(v1)
-    # colunas certas, índice errado (não parcial / sem UNIQUE)
+    # colunas certas, índice errado (não parcial / único antigo)
     ex, dec, conn = make(tmp_path)
     require_intent_schema(conn)  # a definição proposta passa
-    conn.execute("DROP INDEX one_active_intent_per_scope")
-    conn.execute("CREATE INDEX one_active_intent_per_scope ON order_intents (scope)")
-    with pytest.raises(RuntimeError):
+    conn.execute("DROP INDEX active_intents_per_scope")
+    conn.execute("CREATE INDEX active_intents_per_scope ON order_intents (scope)")
+    with pytest.raises(RuntimeError):  # sem o WHERE parcial
         require_intent_schema(conn)
-    conn.execute("DROP INDEX one_active_intent_per_scope")
-    conn.execute("CREATE UNIQUE INDEX one_active_intent_per_scope ON order_intents (scope)")
-    with pytest.raises(RuntimeError):  # único mas SEM o WHERE parcial
+    conn.execute("DROP INDEX active_intents_per_scope")
+    conn.execute("CREATE UNIQUE INDEX active_intents_per_scope ON order_intents (scope)"
+                 " WHERE state NOT IN ('settled', 'resolved_no_buy')")
+    with pytest.raises(RuntimeError):  # UNIQUE antigo (1 ativa/par) recusado
         require_intent_schema(conn)
-    conn.execute("DROP INDEX one_active_intent_per_scope")
-    conn.execute("CREATE UNIQUE INDEX one_active_intent_per_scope ON order_intents (scope)"
+    conn.execute("DROP INDEX active_intents_per_scope")
+    conn.execute("CREATE INDEX active_intents_per_scope ON order_intents (scope)"
                  " WHERE state NOT IN ('settled')")
     with pytest.raises(RuntimeError):  # WHERE diferente
         require_intent_schema(conn)
@@ -739,7 +742,7 @@ def test_executor_with_incompatible_table_refuses_before_broker(tmp_path):
     path = str(tmp_path / "bad.db")
     c = connect(path)
     new_decision(c, 1)
-    c.execute("DROP INDEX one_active_intent_per_scope")
+    c.execute("DROP INDEX active_intents_per_scope")
     c.execute("DROP TABLE order_intents")
     c.execute("CREATE TABLE order_intents (idempotency_key TEXT PRIMARY KEY, state TEXT)")
     c.commit()
@@ -781,11 +784,11 @@ def tamper_executor_refuses(tmp_path, ddl_list, name):
 
 
 def test_tampered_index_and_check_are_refused(tmp_path):
-    drop_idx = "DROP INDEX one_active_intent_per_scope"
-    mk = "CREATE UNIQUE INDEX one_active_intent_per_scope ON order_intents (scope) WHERE "
+    drop_idx = "DROP INDEX active_intents_per_scope"
+    mk = "CREATE INDEX active_intents_per_scope ON order_intents (scope) WHERE "
     tamper_executor_refuses(tmp_path, [drop_idx, mk + "state NOT IN ('settled','resolved_no_buy') AND 0"], "and0")
     tamper_executor_refuses(tmp_path, [drop_idx, mk + "state NOT IN ('settled','resolved_no_buy') OR 0"], "or0")
-    tamper_executor_refuses(tmp_path, [drop_idx, "CREATE INDEX one_active_intent_per_scope ON order_intents (scope)"], "nonunique")
+    tamper_executor_refuses(tmp_path, [drop_idx, "CREATE INDEX active_intents_per_scope ON order_intents (scope)"], "nowhere")
     tamper_executor_refuses(tmp_path, ["CREATE INDEX extra_ix ON order_intents (state)"], "extraidx")
     tamper_executor_refuses(tmp_path, ["CREATE TRIGGER trg AFTER INSERT ON order_intents"
                                        " BEGIN SELECT 1; END"], "trigger")
@@ -795,7 +798,7 @@ def test_tampered_index_and_check_are_refused(tmp_path):
         "'resolved_no_buy'))", "'resolved_no_buy') OR 1)", 1)
     assert evil != INTENT_TABLE_SQL
     tamper_executor_refuses(tmp_path, [drop_idx, "DROP TABLE order_intents", evil,
-                                       "CREATE UNIQUE INDEX one_active_intent_per_scope ON order_intents (scope)"
+                                       "CREATE INDEX active_intents_per_scope ON order_intents (scope)"
                                        " WHERE state NOT IN ('settled', 'resolved_no_buy')"], "or1")
 
 
@@ -803,9 +806,9 @@ def test_probe_catches_behavior_even_if_ddl_text_were_spoofed(tmp_path):
     from engine.execution.executor import probe_intent_schema
     path = str(tmp_path / "p.db")
     c = connect(path)
-    c.execute("DROP INDEX one_active_intent_per_scope")
-    c.execute("CREATE UNIQUE INDEX one_active_intent_per_scope ON order_intents (scope)"
-              " WHERE state NOT IN ('settled', 'resolved_no_buy') AND 0")
+    c.execute("DROP INDEX active_intents_per_scope")
+    c.execute("CREATE UNIQUE INDEX active_intents_per_scope ON order_intents (scope)"
+              " WHERE state NOT IN ('settled', 'resolved_no_buy')")
     c.commit()
     ic = open_intent_conn(path)
     with pytest.raises(RuntimeError):

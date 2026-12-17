@@ -74,16 +74,17 @@ async def test_stop_com_reconexao_e_liquidacao_pendente(
         extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
     assert eventos == ['queda', 'reconexao', 'stop']
     # sem teto global: com 2 abertos a borda seguinte compra o 3o par
-    esperado = 3 if mesma_borda else 2
+    esperado = 4 if mesma_borda else 2
     assert len(compras) == esperado and resumo['orders_sent'] == esperado
     assert e <= compras[0] <= e + 5
     if mesma_borda:
         assert e <= compras[1] <= e + 5
         assert segunda <= compras[2] <= segunda + 5
+        assert segunda <= compras[3] <= segunda + 5
     else:
         assert segunda <= compras[1] <= segunda + 5
     estados = base._intents(tmp_path / 'a.sqlite')
-    assert set(estados) == ({804, 805, 806} if mesma_borda else {804, 805})
+    assert set(estados) == ({804, 805, 806, 807} if mesma_borda else {804, 805})
     assert estados[805] == 'bought_unrecorded'
 
     # A evidencia sintetica de B fica disponivel apenas no boot posterior.

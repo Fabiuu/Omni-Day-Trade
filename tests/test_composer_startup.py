@@ -42,8 +42,8 @@ def test_real_memoria_uri_e_symlink_recusados(tmp_path):
 
 
 @pytest.mark.parametrize("sabotage", [
-    "DROP INDEX one_active_intent_per_scope",                                                    # indice AUSENTE
-    "DROP INDEX one_active_intent_per_scope; CREATE INDEX one_active_intent_per_scope ON order_intents (scope)",  # nao-unico
+    "DROP INDEX active_intents_per_scope",                                                    # indice AUSENTE
+    "DROP INDEX active_intents_per_scope; CREATE INDEX active_intents_per_scope ON order_intents (scope)",  # nao-unico
     "CREATE INDEX extra_idx ON order_intents (state)",                                           # objeto extra
 ])
 def test_f16_existente_incompleto_ou_diferente_bloqueia_sem_alterar_o_arquivo(tmp_path, sabotage):

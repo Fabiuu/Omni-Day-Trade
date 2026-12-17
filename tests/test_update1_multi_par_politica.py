@@ -60,11 +60,25 @@ def test_sinais_opostos_na_moeda_nao_bloqueia():
     assert len(r['aprovados']) == 2
 
 
-def test_um_por_par():
+def test_empilha_mesma_direcao_no_mesmo_par():
+    # 2+ compras mesma direcao no mesmo par: permitidas, sem teto.
+    r = seleciona([_c('frxEURUSD', 'CALL'), _c('frxEURUSD', 'CALL', 0.9),
+                   _c('frxEURUSD', 'CALL', 0.8)],
+                  [{'symbol': 'frxEURUSD', 'direction': 'CALL'}])
+    assert len(r['aprovados']) == 3
+    assert r['recusados'] == []
+
+
+def test_direcao_oposta_no_mesmo_par_bloqueia():
+    r = seleciona([_c('frxEURUSD', 'PUT')],
+                  [{'symbol': 'frxEURUSD', 'direction': 'CALL'}])
+    assert r['aprovados'] == []
+    assert r['recusados'][0]['motivo'] == 'direcao_oposta_par'
+    # Na mesma borda: CALL aprovado bloqueia PUT seguinte do par.
     r = seleciona([_c('frxEURUSD', 'CALL'), _c('frxEURUSD', 'PUT', 0.9)],
                   [])
     assert len(r['aprovados']) == 1
-    assert r['recusados'][0]['motivo'] == 'par_ja_em_operacao'
+    assert r['recusados'][0]['motivo'] == 'direcao_oposta_par'
 
 
 def test_sem_teto_contando_ativos_aprova_todos():

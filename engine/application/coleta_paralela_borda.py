@@ -5,13 +5,13 @@ borda: uma coleta consome a maior parte do tempo entre o ranking e o
 teto E-8, e o guard de prazo encerra a fila. Este modulo coleta os
 top-N do ranking em paralelo, com teto de CONCORRENCIA (nao de
 posicoes): o requisito da versao final e sem limite global de posicoes
-abertas, mantendo no maximo 1 posicao por par e todas as protecoes
+abertas, sem teto por par (empilhar mesma direcao) e todas as protecoes
 configuradas (stake, limites de perda, HALT) nos gates existentes.
 
 Semantica preservada em relacao a coleta sequencial:
 - ordem do ranking preservada no resultado;
 - par ocupado (contrato aberto) e pulado, nunca coletado;
-- par repetido na fila entra uma vez so (1 por par);
+- par repetido na fila entra uma vez so por borda;
 - erro/timeout de um par nao derruba os demais (isolamento por par);
 - cancelamento externo propaga (compra em voo nunca e cancelada
   aqui: este modulo so coleta, nao compra).

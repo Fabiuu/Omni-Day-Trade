@@ -24,7 +24,7 @@ def _abre_ro(db_path):
     return conn
 
 
-def _mapa_exposicao(conn, conta, incluir_intent=False):
+def _mapa_exposicao(conn, conta, incluir_intent=False, excluir=None):
     """Exposicao liquida por moeda a partir das ordens abertas.
 
     Conta apenas ordens abertas (bought_unrecorded, bought), por conta
@@ -33,7 +33,7 @@ def _mapa_exposicao(conn, conta, incluir_intent=False):
     nada e nao aparece na tela).
     """
     rows = conn.execute(
-        ('SELECT i.contract_id, s.symbol, d.direction '
+        ('SELECT i.contract_id, s.symbol, d.direction, i.state '
          'FROM order_intents i '
          'JOIN decisions d ON d.id=i.decision_id '
          'JOIN signals s ON s.id=d.signal_id '
@@ -43,7 +43,9 @@ def _mapa_exposicao(conn, conta, incluir_intent=False):
     ).fetchall()
 
     exposicao = {}
-    for _contract_id, existing_symbol, existing_direction in rows:
+    for _contract_id, existing_symbol, existing_direction, existing_state in rows:
+        if excluir and existing_state in ('bought','bought_unrecorded') and (existing_symbol, existing_direction) == excluir:
+            continue  # empilha mesma direcao no mesmo par
         if existing_symbol not in FOREX_UNIVERSE_20261112:
             continue  # Ignora symbols fora do universo
         if len(existing_symbol) != 9 or not existing_symbol.startswith('frx'):
@@ -126,9 +128,9 @@ def verifica_exposicao_moeda(db_path: str, conta: str, symbol: str, direcao: str
         conn = _abre_ro(db_path)
         if incluir_intent:
             conn.execute('BEGIN')  # Mesma leitura para abertas e pendentes.
-        exposicao = _mapa_exposicao(conn, conta, incluir_intent)
+        exposicao = _mapa_exposicao(conn, conta, incluir_intent, excluir=(symbol, direcao))
         abertas = (
-            _mapa_exposicao(conn, conta)
+            _mapa_exposicao(conn, conta, excluir=(symbol, direcao))
             if incluir_intent and (base not in exposicao or cotada not in exposicao)
             else {}
         )

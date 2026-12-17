@@ -124,7 +124,7 @@ CREATE INDEX idx_journal_fdec ON journal(id) WHERE kind='forex_directional_decis
 CREATE INDEX idx_journal_fhold ON journal(id) WHERE kind='forex_directional_hold';
 CREATE INDEX idx_journal_fread ON journal(id) WHERE kind='forex_context_readings';
 CREATE INDEX idx_ticks_symbol_epoch ON ticks (symbol, epoch);
-CREATE UNIQUE INDEX one_active_intent_per_scope ON order_intents (scope) WHERE state NOT IN ('settled', 'resolved_no_buy');
+CREATE INDEX active_intents_per_scope ON order_intents (scope) WHERE state NOT IN ('settled', 'resolved_no_buy');
 CREATE TRIGGER forex_demo_json_ack_exige_outbox BEFORE INSERT ON forex_demo_json_ack
     WHEN NOT EXISTS (SELECT 1 FROM forex_demo_terminal_outbox o WHERE o.intent_key=NEW.intent_key
                      AND o.settlement_digest=NEW.settlement_digest)

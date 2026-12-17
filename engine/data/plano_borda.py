@@ -5,10 +5,10 @@ contrato, o que fazer: abrir com stake X ou registrar em SOMBRA.
 Pura, sem IO. NENHUMA reserva/compra aqui: a reserva atomica por par
 (mesmo codigo de hoje) consome este plano no dispatch, com o gate
 pre-dispatch por contrato (hotfix 4) intacto. Ordem: seleciona()
-filtra teto/perna/par/sintetico; cada aprovado passa pela cadeia do
+filtra teto/perna/direcao-oposta/sintetico; cada aprovado passa pela cadeia do
 stake; sombra=True = SEM reserva (so registro, regra 20). Sem teto
-numerico de pares no default (universo inteiro; 1 por par e perna
-repetida seguem). O clamp do
+numerico de pares no default (universo inteiro; direcao oposta
+no mesmo par e perna repetida seguem). O clamp do
 limite diario de cada candidato ja desconta o stake dos planos
 aprovados antes dele na MESMA borda (reservado em cascata).
 """

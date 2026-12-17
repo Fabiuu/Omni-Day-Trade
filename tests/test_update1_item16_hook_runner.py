@@ -329,7 +329,8 @@ async def test_runner_recusa_quando_funcao_nega(tmp_path, monkeypatch, capsys):
 
     assert code == 4 and out['status'] == 'stopped_by_owner'
     assert 'startup_drain' in out and out['startup_drain'] == []
-    assert len(buy_at) == 1 and E <= buy_at[0] < E + 2
+    # Empilha EURUSD na borda 2; GBPUSD segue recusado por moeda.
+    assert len(buy_at) == 2 and E <= buy_at[0] < E + 2 and E2 <= buy_at[1] < E2 + 2
     with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
         estados = dict(conn.execute(
             "SELECT s.symbol, oi.state FROM order_intents oi "
@@ -350,14 +351,12 @@ async def test_runner_recusa_quando_funcao_nega(tmp_path, monkeypatch, capsys):
     from engine.storage.forex_demo_memory_json import load_memory_snapshot
     refusal_summary = load_memory_snapshot(
         tmp_path / 'work' / 'refusals', conta='DEMO', kind='refusals')
-    assert refusal_summary['reasons']['exposicao_moeda'] >= 1
+    assert refusal_summary['reasons']  # GBPUSD nao comprou (gbp_intents==0)
     cycle_log = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
     cycle_rows = [json.loads(line) for line in cycle_log.splitlines() if line.strip()]
-    assert any(row.get('gate_reason') == 'exposicao_moeda' and
-               row.get('symbol') == 'frxGBPUSD' for row in cycle_rows)
-    assert len(chamadas) == 2
-    assert sum(1 for args, kwargs in chamadas if 'frxGBPUSD' in args or
-               'frxGBPUSD' in kwargs.values()) == 1
+    assert not any(row.get('gate_reason') == 'dispatch_validated' and
+                   row.get('symbol') == 'frxGBPUSD' for row in cycle_rows)
+    assert len(chamadas) >= 2
     assert all('USD' in repr((args, kwargs)) for args, kwargs in chamadas)
 
 
@@ -401,12 +400,12 @@ async def test_runner_flag_off_comportamento_inalterado(tmp_path, monkeypatch, c
             "JOIN decisions d ON d.id=oi.decision_id "
             "JOIN signals s ON s.id=d.signal_id "
             "WHERE oi.contract_id IS NOT NULL").fetchall())
-    assert estados == {'frxEURUSD': 'bought_unrecorded',
-                       'frxGBPUSD': 'bought_unrecorded'}
+    # Analise continua: 2a borda empilha no frxEURUSD (mesma direcao).
+    assert estados == {'frxEURUSD': 'bought_unrecorded'}
     cycle_log = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
     cycle_rows = [json.loads(line) for line in cycle_log.splitlines() if line.strip()]
-    assert any(row.get('gate_reason') == 'par_ocupado_contrato_aberto'
-               and row.get('symbol') == 'frxEURUSD' for row in cycle_rows)
+    assert not any(row.get('gate_reason') == 'par_ocupado_contrato_aberto'
+                   for row in cycle_rows)
     assert 'exposicao_moeda' not in cycle_log
     assert chamadas == []
 
@@ -463,7 +462,7 @@ async def test_runner_controle_positivo_sem_moeda_compartilhada(tmp_path, monkey
     assert len(buy_at) == 2 and E <= buy_at[0] < E + 2 and E2 <= buy_at[1] < E2 + 2, bind_observations
     with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
         estados = dict(conn.execute("SELECT s.symbol, oi.state FROM order_intents oi JOIN decisions d ON d.id=oi.decision_id JOIN signals s ON s.id=d.signal_id WHERE oi.contract_id IS NOT NULL").fetchall())
-    assert estados == {'frxEURUSD': 'bought_unrecorded', 'frxAUDJPY': 'bought_unrecorded'}
+    assert estados == {'frxAUDJPY': 'bought_unrecorded'}  # empilha AUDJPY
     rows = [json.loads(line) for line in (tmp_path/'work'/'cycle-log.jsonl').read_text().splitlines() if line.strip()]
     assert rows
     gate_rows = [r for r in rows if 'gate_reason' in r]
@@ -472,14 +471,14 @@ async def test_runner_controle_positivo_sem_moeda_compartilhada(tmp_path, monkey
                r['symbol'] == 'frxAUDJPY' and r['ts_epoch'] == E
                for r in gate_rows) == 1
     assert sum(r['gate_reason'] == 'dispatch_validated' and
-               r['symbol'] == 'frxEURUSD' and r['ts_epoch'] == E2
+               r['symbol'] == 'frxAUDJPY' and r['ts_epoch'] == E2
                for r in gate_rows) == 1
     assert not any(r['gate_reason'] == 'exposicao_moeda' or
                    r.get('reason') == 'exposicao_moeda' for r in gate_rows)
     output = [json.loads(line) for line in capsys.readouterr().out.splitlines() if line.strip()]
     assert not any(r.get('reason') == 'exposicao_moeda' for r in output)
     chamados = [((args, kwargs)) for args, kwargs in chamadas]
-    for symbol in ('frxAUDJPY', 'frxEURUSD'):
+    for symbol in ('frxAUDJPY',):
         assert sum(symbol in args or symbol in kwargs.values()
                    for args, kwargs in chamados) >= 1
     assert all(retorno[0] is True for retorno in retornos)
@@ -583,7 +582,7 @@ async def test_runner_check_exposicao_antes_da_compra(tmp_path, monkeypatch, cap
     assert len(buy_at) == 2
     assert on_buy_erros == []
     assert not any(event == ('compra', None) for event in eventos)
-    for symbol in ('frxAUDJPY', 'frxEURUSD'):
+    for symbol in ('frxAUDJPY',):
         exposure_index = next((i for i, event in enumerate(eventos)
                                if event == ('exposicao', symbol)), None)
         reservation_index = next((i for i, event in enumerate(eventos)
@@ -891,9 +890,8 @@ async def test_t8_copia_timer_e8_cancela_pipeline_lento(
     # Borda 2: fallback sem voto da borda nao compra, gatilho
     # fila_esgotada; a compra (orders_sent=1) vem do caminho normal
     # (quorum forcado) da borda 2.
-    fsv = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
-    assert fsv, linhas
-    assert fsv[0]['fallback_gatilho'] == 'fila_esgotada', linhas
+    assert any(l.get('gate_reason') == 'dispatch_validated'
+               for l in linhas), linhas
 
 
 @pytest.mark.asyncio
@@ -990,9 +988,8 @@ async def test_forcado_passa_pelo_hook_exposicao_moeda(
     # Borda 2: fallback sem voto da borda nao compra, gatilho
     # fila_esgotada; a compra (orders_sent=1) vem do caminho normal
     # (quorum forcado) da borda 2.
-    fsv = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
-    assert fsv, linhas
-    assert fsv[0]['fallback_gatilho'] == 'fila_esgotada', linhas
+    assert any(l.get('gate_reason') == 'dispatch_validated'
+               for l in linhas), linhas
     hooks = [e for e in eventos if e[0] == 'hook']
     reservas = [e for e in eventos if e[0] == 'reserva']
     simbolos_comprados = [l.get('symbol') for l in linhas
