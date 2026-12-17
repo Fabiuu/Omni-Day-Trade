@@ -68,15 +68,26 @@ def test_mutation_replay_rejects(conn):
         record_settlement(conn, session_id='sess1', event_id='e1', symbol='frxEURUSD', settled_ms=1000, profit=-2)
 
 
-def test_late_settlement_rejects(conn):
+def test_late_settlement_accepted_and_recomputed(conn):
+    # Reconciliacao tardia: evento antigo entra depois de um mais novo.
+    # Rejeitar travava o startup-drain de forma deterministica.
     install_streak(conn, 'sess1')
     record_settlement(conn, session_id='sess1', event_id='e1', symbol='frxEURUSD', settled_ms=2000, profit=-1)
-    # earlier timestamp -> late_settlement
-    with pytest.raises(ValueError, match='late_settlement'):
-        record_settlement(conn, session_id='sess1', event_id='e2', symbol='frxGBPUSD', settled_ms=1000, profit=-1)
-    # equal timestamp allowed (ordinal tracks call order)
-    r = record_settlement(conn, session_id='sess1', event_id='e2', symbol='frxGBPUSD', settled_ms=2000, profit=-1)
+    r = record_settlement(conn, session_id='sess1', event_id='e2', symbol='frxGBPUSD', settled_ms=1000, profit=-1)
     assert r['streak'] == 2
+    # equal timestamp allowed (ordinal tracks call order)
+    r = record_settlement(conn, session_id='sess1', event_id='e3', symbol='frxGBPUSD', settled_ms=2000, profit=-1)
+    assert r['streak'] == 3
+
+
+def test_late_loss_before_recorded_win_recomputes_to_zero(conn):
+    # Caso de campo: ganho mais novo ja gravado, perda antiga reconcilia
+    # depois. Cronologico perda->ganho = streak 0, sem rejeicao.
+    install_streak(conn, 'sess1')
+    record_settlement(conn, session_id='sess1', event_id='e1', symbol='frxEURUSD', settled_ms=3000, profit=1)
+    r = record_settlement(conn, session_id='sess1', event_id='e2', symbol='frxGBPUSD', settled_ms=2000, profit=-1)
+    assert r['streak'] == 0
+    assert read_streak(conn, 'sess1', 4000)['streak'] == 0
 
 
 def test_equal_epoch_ties_ordinal_call_order(conn):

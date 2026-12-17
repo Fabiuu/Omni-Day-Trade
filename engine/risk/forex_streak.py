@@ -1,6 +1,7 @@
 """Offline observed-settlement order, not broker order or account authority.
 
-Equal timestamps follow persisted arrival ordinal. No backfill/resorting.
+Equal timestamps follow persisted arrival ordinal. Out-of-order
+settlements are accepted and the streak is recomputed chronologically.
 Not connected to execution or reservations. Setup is explicit and separate.
 """
 import re
@@ -86,19 +87,30 @@ def record_settlement_in_tx(conn,*,session_id,event_id,symbol,settled_ms,profit,
         if old[:2]!=(symbol,settled_ms) or _profit(Decimal(old[2]))!=amount:raise ValueError('event_mismatch')
         return dict(streak=streak,pause_until_ms=pause)
     last=conn.execute('SELECT settled_ms,ordinal FROM forex_streak_events WHERE session_id=? ORDER BY ordinal DESC LIMIT 1',(session_id,)).fetchone()
-    if last and settled_ms<last[0]:raise ValueError('late_settlement')
-    # Reset pos-pausa preservado so para o historico de pausas
-    # antigas (gravadas antes do v22x36q); pausas novas nunca nascem.
-    if pause and settled_ms>=pause and (not last or last[0]<pause):streak=0
-    before=streak
-    if amount<0:streak+=1
-    elif amount>0:streak=0
+    # Liquidacao fora de ordem (reconciliacao tardia de contrato antigo
+    # apos evento mais novo ja gravado) NAO pode rejeitar: a rejeicao
+    # deterministica travava o startup-drain para sempre e o contrato
+    # nunca liquidava no banco local. Aceita e recomputa a streak na
+    # ordem cronologica de settled_ms (ordinal desempata), abaixo.
     # v22x36q (o dono + decisão registrada): na DEMO NAO ha pausa
     # automatica por sequencia de perdas - a streak segue contando para
     # estatistica, mas pause_until_ms NUNCA e armado (uma pausa ja
     # gravada fica inerte: a reserva nao a aplica - ver manager.py).
     # So o STOP/PARAR TUDO do dono para.
     conn.execute('INSERT INTO forex_streak_events VALUES(?,?,?,?,?,?)',(session_id,event_id,symbol,settled_ms,str(amount),last[1]+1 if last else 1))
+    # Recomputo cronologico completo: identico ao incremental quando os
+    # eventos chegam em ordem; correto quando um evento antigo entra
+    # depois de um mais novo. Reset pos-pausa historico preservado.
+    streak=0;prev_ms=None
+    for ev_ms,ev_profit in conn.execute(
+            'SELECT settled_ms,profit FROM forex_streak_events'
+            ' WHERE session_id=? ORDER BY settled_ms,ordinal',(session_id,)):
+        if pause and ev_ms>=pause and (prev_ms is None or prev_ms<pause):
+            streak=0
+        ev_amount=_profit(Decimal(ev_profit))
+        if ev_amount<0:streak+=1
+        elif ev_amount>0:streak=0
+        prev_ms=ev_ms
     conn.execute('UPDATE forex_streak_state SET streak=?,pause_until_ms=? WHERE session_id=?',(streak,pause,session_id))
     return dict(streak=streak,pause_until_ms=pause)
 
