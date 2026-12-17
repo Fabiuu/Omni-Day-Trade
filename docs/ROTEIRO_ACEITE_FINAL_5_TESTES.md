@@ -32,24 +32,20 @@ dono; STOP é dele (painel/sentinela), nunca dos agentes.
   modo DEMO (conta virtual, `is_virtual=1`). Qualquer evidência de conta
   REAL → **PARAR tudo e não rodar nenhum aceite**; só o dono decide o
   próximo passo.
-- **Prova escrita:** registrar o **loginid da conta** no log do aceite
-  (painel ou primeiro receipt de `work\evidence\`). Regras duras
-  (correção do dono 04:41 09/12):
-  (1) a checagem é **exata no começo da string** — o loginid tem de
-  COMEÇAR com `VRTC` (conta virtual Deriv); "conter VRTC" no meio não
-  vale;
-  (2) loginid **vazio, ausente ou ilegível é FALHA → PARAR tudo**,
-  nunca PASS — sem prova legível não há aceite;
-  (3) loginid começando com qualquer outro prefixo = conta REAL →
-  PARAR tudo, só o dono decide o próximo passo.
-  Repetir o registro no log de **cada** um dos 5 testes, pra cada
-  aceite carregar sua própria prova de DEMO. **Formato do registro
-  (dica do dono 04:50 09/12):** loginid **mascarado** — só o prefixo
-  VRTC + os 4 últimos dígitos (ex.: `VRTC…1234`), nunca o loginid
-  completo — seguido do **resultado da regra que bateu** (PASS, ou
-  PARAR + qual das 3 regras). Auditoria clara sem expor a conta.
-- **PASS:** tipo de conta confirmado como DEMO por três vias (painel +
-  config + loginid VRTC registrado) antes de seguir para o Teste 1.
+- **Prova escrita:** DEMO se prova por **tipo de conta na API**
+  (`is_virtual=1`) + **autenticação DEMO do WebSocket**, registrados
+  como resultado (PASS/PARAR) no log do aceite. Prefixo de loginid
+  não é prova. **Nenhum loginid é registrado, nem mascarado**, em
+  log, evidência ou relatório. Regras duras:
+  (1) sem `is_virtual=1` confirmado na API → **PARAR tudo**;
+  (2) sem auth DEMO do WS confirmada → **PARAR tudo**, nunca PASS —
+  sem prova não há aceite;
+  (3) qualquer evidência de conta REAL → PARAR tudo, só o dono
+  decide o próximo passo.
+  Repetir a prova (resultado, sem identificador) no log de **cada**
+  um dos 5 testes, pra cada aceite carregar sua própria prova DEMO.
+- **PASS:** tipo de conta DEMO confirmado por três vias (painel +
+  config + API/WS) antes de seguir para o Teste 1.
 
 **Pré-condição comum:** instalador final montado pelo
 `docs/PREP_INSTALADOR_FINAL.md` (checklist pré-build verde, prova do item 19
@@ -82,7 +78,7 @@ Ajustes ligados (`demo96_sem_entradas_forcadas`, `demo96_vol_extrema_sombra`).
 - **Onde ver o log:** `work\cycle-log.jsonl` (votos/gate),
   `work\evidence\` + `work\ops\` (receipt e settlement, conta=DEMO), painel.
 - **PASS:** trade settled com os 11 papéis registrados no mesmo ciclo e
-  journal `result` gravado (contract_id, won, epoch_close).
+  journal `result` gravado (won, epoch_close; nenhum contract_id em evidência pública).
 
 ## Teste 2 — entrada bloqueada perto de notícia (trava Tokei)
 
