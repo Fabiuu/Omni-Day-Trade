@@ -32,7 +32,7 @@ Drive e o dono instala. Só DEMO nos testes, free tier.
 ## Entrega
 
 - [ ] Instalador final na pasta do Drive indicada, com hash.
-- [ ] Painel instalado conferido lado a lado com a referência
-      de design e com o site de produção antes de entregar.
+- [ ] Roteiro Windows limpo (itens 13 e 34) PASS inteiro:
+      docs/ROTEIRO_WINDOWS_LIMPO_ITEM13_34.md.
 - [ ] Manual de usuário/instalação na main acompanha a versão.
 - [ ] Dono instala pessoalmente; nenhum agente instala por ele.

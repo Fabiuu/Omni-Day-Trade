@@ -1,7 +1,8 @@
 # Spec item 34 — front do instalador final
 
 - Painel instalado identico ao front novo de producao (referencia
-  visual versionada), conferido lado a lado antes da entrega.
+  visual versionada). Aceite final pelo roteiro Windows limpo dos
+  itens 13 e 34 (docs/ROTEIRO_WINDOWS_LIMPO_ITEM13_34.md).
 - Perfil de fabrica: tudo ligado, exceto remover entradas forcadas
   e trava de volatilidade extrema, que nascem desligados com toggle.
 - DEMO|REAL em um clique, sem confirmacao; abre no ultimo modo.
