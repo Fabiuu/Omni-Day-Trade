@@ -61,3 +61,95 @@ def test_texto_do_balao_sempre_rastreia_para_registro_ou_placeholder():
             assert balloon.text == PLACEHOLDER_NO_RECORD
         else:
             assert balloon.text in recorded
+
+
+# --- lote B: ligacao em GET /live -------------------------------------
+
+def _api_live(tmp_path, monkeypatch, votos):
+    from fastapi.testclient import TestClient
+
+    from engine.api import main
+    from engine.storage.db import connect
+
+    path = str(tmp_path / "panel.db")
+    monkeypatch.setattr(main, "DB_PATH", path)
+    with connect(path) as db:
+        db.execute(
+            "INSERT INTO signals(symbol,epoch,regime,indicators) "
+            "VALUES('R_100',1,'trend','{}')")
+        sid = db.execute("SELECT last_insert_rowid()").fetchone()[0]
+        db.execute(
+            "INSERT INTO decisions(signal_id,direction,payout,duration_s,"
+            "approved,stake,reasons) VALUES(?,'CALL',.9,60,1,1,'[]')",
+            (sid,))
+        for agent, approve, confidence, rationale in votos:
+            db.execute(
+                "INSERT INTO votes(signal_id,agent_name,approve,confidence,"
+                "rationale) VALUES(?,?,?,?,?)",
+                (sid, agent, approve, confidence, rationale))
+    return TestClient(main.app), sid
+
+
+def test_live_expoe_baloes_dos_votos_reais(tmp_path, monkeypatch):
+    # lote B: GET /live monta speech_balloons dos votos registrados da
+    # ultima decisao, na ordem de registro, sem tocar for/against
+    client, sid = _api_live(tmp_path, monkeypatch, [
+        ("favor", 1, 0.7, "tendência e momento alinhados"),
+        ("contra", 0, 0.6, "notícia de alto impacto atrasada"),
+        ("synthesis", 0, 0.4, ""),
+    ])
+    j = client.get("/live").json()
+    assert j["for"] == [{"agent": "favor",
+                         "reason": "tendência e momento alinhados"}]
+    assert j["against"] == [
+        {"agent": "contra", "reason": "notícia de alto impacto atrasada"},
+        {"agent": "synthesis", "reason": ""},
+    ]
+    assert j["speech_balloons"] == [
+        {"agent": "favor", "text": "tendência e momento alinhados",
+         "approve": True, "confidence": 0.7, "signal_id": sid,
+         "origin": "journal", "unavailable": False},
+        {"agent": "contra", "text": "notícia de alto impacto atrasada",
+         "approve": False, "confidence": 0.6, "signal_id": sid,
+         "origin": "journal", "unavailable": False},
+        {"agent": "synthesis", "text": PLACEHOLDER_NO_RECORD,
+         "approve": False, "confidence": 0.4, "signal_id": sid,
+         "origin": "journal", "unavailable": True},
+    ]
+
+
+def test_live_sem_decisao_sem_baloes(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from engine.api import main
+    from engine.storage.db import connect
+
+    path = str(tmp_path / "panel.db")
+    monkeypatch.setattr(main, "DB_PATH", path)
+    with connect(path):
+        pass
+    j = TestClient(main.app).get("/live").json()
+    assert j == {"operation": None, "for": [], "against": [],
+                 "speech_balloons": []}
+
+
+def test_live_delega_ao_balloons_from_vote_rows(tmp_path, monkeypatch):
+    # lote B: a rota usa o modulo, nao uma remontagem paralela
+    from engine.api import main
+
+    client, sid = _api_live(tmp_path, monkeypatch, [
+        ("favor", 1, 0.7, "fala real"),
+    ])
+    chamadas = []
+    original = main.balloons_from_vote_rows
+
+    def espiao(rows):
+        chamadas.append(rows)
+        return original(rows)
+
+    monkeypatch.setattr(main, "balloons_from_vote_rows", espiao)
+    j = client.get("/live").json()
+    assert chamadas == [[{"agent_name": "favor", "approve": 1,
+                          "confidence": 0.7, "rationale": "fala real",
+                          "signal_id": sid}]]
+    assert j["speech_balloons"][0]["text"] == "fala real"

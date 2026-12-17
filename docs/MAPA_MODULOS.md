@@ -56,7 +56,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/agents/risk_debate.py`: Debate de risco em três perfis (agressivo/conservador/neutro), sombra.
 - `engine/agents/scoreboard.py`: Placar dos agentes: peso pelo acerto, medido também por cenário.
 - `engine/agents/seletor_sombra.py`: Seletor de analise em SOMBRA (pacote 6, onda 1, opt-in ODT_SELETOR_SOMBRA, default OFF): 1 chamada a cada 5 ciclos ao qwen Groq, so registra a selecao validada, desliga sozinho acima de 70% da cota.
-- `engine/agents/speech_balloons.py` [sem-import]: Balões de fala dos agentes para a futura UI (frente D).
+- `engine/agents/speech_balloons.py` [sem-import]: Balões de fala dos agentes ligados em GET /live (lote B). {lote B: GET /live em engine/api/main.py monta speech_balloons dos votos reais da ultima decisao (verbatim, placeholder marcado sem rationale), campo aditivo sem alterar for/against; segue na lista sem-import porque as raizes do checa_modulos nao incluem o painel}
 - `engine/agents/synthesis.py`: Agente de síntese que fecha o debate em modo sombra.
 - `engine/agents/team.py`: Montagem do time de agentes do debate.
 - `engine/agents/timemachine.py`: Simulação determinística de retornos recentes em modo sombra.

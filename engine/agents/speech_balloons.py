@@ -1,4 +1,4 @@
-"""Balões de fala dos agentes para a futura UI (frente D).
+"""Balões de fala dos agentes ligados em GET /live (lote B).
 
 Contrato de dados: cada balão mostrado na interface vem SEMPRE de um voto
 real registrado (tabela votes / journal) — texto verbatim do rationale.
@@ -9,8 +9,10 @@ Sem voto ou sem rationale registrado, o balão nasce marcado
 a UI renderizar esmaecido. Um balão placeholder nunca finge ser fala do
 agente.
 
-UI continua congelada: este módulo é só o contrato + montagem, sem código
-de interface, sem rede e sem chamada de IA.
+Consumidor: GET /live (engine/api/main.py) monta os balões dos votos da
+última decisão no campo aditivo speech_balloons, sem alterar for/against.
+Este módulo segue só contrato + montagem, sem código de interface, sem
+rede e sem chamada de IA.
 """
 from __future__ import annotations
 
