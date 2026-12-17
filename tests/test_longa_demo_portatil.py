@@ -61,6 +61,27 @@ def test_factory_recusa_config_real_ativa_mesmo_invalida_de_proposito(tmp_path):
         longa.session_factory_demo_only(_args(tmp_path))
 
 
+def test_bootstrap_resolve_engine_do_proprio_runner(tmp_path):
+    # PR 529: com PYTHONPATH apontando para um engine isca e cwd fora
+    # do repo, o script resolve engine da raiz do proprio runner.
+    import os
+    import subprocess
+    import sys
+    isca = tmp_path / 'isca' / 'engine'
+    isca.mkdir(parents=True)
+    (isca / '__init__.py').write_text(
+        "raise RuntimeError('engine_isca')\n", encoding='utf-8')
+    repo = Path(__file__).resolve().parents[1]
+    env = {**os.environ, 'PYTHONDONTWRITEBYTECODE': '1',
+           'PYTHONPATH': str(tmp_path / 'isca')}
+    r = subprocess.run(
+        [sys.executable, str(repo / 'scripts' / 'longa_demo_portatil.py'),
+         '--help'], cwd=str(tmp_path), capture_output=True, text=True,
+        env=env)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert 'engine_isca' not in (r.stdout + r.stderr)
+
+
 def test_entrypoint_nao_oferece_opcao_de_ambiente():
     with pytest.raises(SystemExit):
         longa.monta_parser().parse_args(['--expected-env', 'real'])
