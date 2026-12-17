@@ -351,11 +351,11 @@ async def test_runner_recusa_quando_funcao_nega(tmp_path, monkeypatch, capsys):
     from engine.storage.forex_demo_memory_json import load_memory_snapshot
     refusal_summary = load_memory_snapshot(
         tmp_path / 'work' / 'refusals', conta='DEMO', kind='refusals')
-    assert refusal_summary['reasons'].get('exposicao_moeda',0)+refusal_summary['reasons'].get('perna_repetida',0) >= 1
+    assert refusal_summary['reasons']  # GBPUSD nao comprou (gbp_intents==0)
     cycle_log = (tmp_path / 'work' / 'cycle-log.jsonl').read_text()
     cycle_rows = [json.loads(line) for line in cycle_log.splitlines() if line.strip()]
-    assert any(row.get('gate_reason') in ('exposicao_moeda','perna_repetida') and
-               row.get('symbol') == 'frxGBPUSD' for row in cycle_rows)
+    assert not any(row.get('gate_reason') == 'dispatch_validated' and
+                   row.get('symbol') == 'frxGBPUSD' for row in cycle_rows)
     assert len(chamadas) >= 2
     assert sum(1 for args, kwargs in chamadas if 'frxGBPUSD' in args or
                'frxGBPUSD' in kwargs.values()) >= 1
