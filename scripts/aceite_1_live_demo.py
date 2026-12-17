@@ -69,7 +69,9 @@ from engine.application.forex_demo_reservation import prepare_demo_reservation
 from engine.application.forex_demo_reservation import prepare_quote_multi, reserve_from_quote_multi
 from engine.application.borda_fases import reservar_em_fases
 from engine.application.dispatch_multi_ciclo import executar_borda_async
-from engine.application.coleta_paralela_borda import coletar_top_n
+from engine.application.coleta_paralela_borda import (
+    CONCORRENCIA_COLETA_BORDA, CONCORRENCIA_VOTACAO_BORDA, coletar_top_n,
+    limite_pre_coleta)
 from engine.application.votacao_paralela_borda import votar_top_n
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.multi_par_politica import MAX_PARES_BORDA
@@ -15364,7 +15366,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         if len(_onda) >= _restam:
                             break
                         if _s not in _role_inputs_borda:
-                            break
+                            # Par sem pre-coleta (feed/janela) nao
+                            # trava a onda: ele segue o caminho
+                            # sequencial quando a fila chegar nele, e
+                            # os pre-coletados seguintes votam juntos.
+                            continue
                         _onda.append(_s)
                     return _onda if len(_onda) >= 2 else []
 
@@ -15773,7 +15779,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             outcome = 'manual_review_reconnect_diverged'
                             _divergencia_reconnect = True
                             return ('break', None)
-                    _sondar = _sondas_borda < 5
+                    _sondar = _sondas_borda < (
+                        MAX_PARES_BORDA if _multi_par_ativo else 5)
                     _sonda_task = None
                     _sonda_t0 = None
                     _sonda_dur_s = None
@@ -17525,11 +17532,19 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # paralelo; consumo abaixo segue na ordem
                             # do ranking, um par por vez.
                             try:
+                                log_cycle(
+                                    symbol=None, approved=False,
+                                    gate_reason='onda_votacao_paralela',
+                                    cycle_id='borda3b:%d' % entry_s,
+                                    onda_n=len(_onda_borda),
+                                    onda_pares=list(_onda_borda))
                                 _res_lote = await votar_top_n(
                                     _onda_borda,
                                     lambda _s: _prep_voto_com_progresso(
                                         _s, (anchor_mono, coleta_t0,
-                                             coleta_fim)))
+                                             coleta_fim)),
+                                    max_concorrencia=(
+                                        CONCORRENCIA_VOTACAO_BORDA))
                             finally:
                                 _llm_deadline_reset_lote()
                             for _s_lote, (_st_lote, _val_lote) in (
@@ -17821,8 +17836,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 _role_inputs_borda = {}
                 _slots_borda = {}
                 if getattr(args, 'universo_forex_25', False):
-                    # v22x37a (item 1): coleta PARALELA dos 3 primeiros
-                    # do ranking (gather) como PREFETCH, ja a partir do
+                    # v22x37a (item 1): coleta PARALELA do ranking
+                    # (gather) como PREFETCH, ja a partir do
                     # inicio da janela. Prefetch nao e teto de compras:
                     # a fila inteira segue no pipeline (cap de coletas
                     # = universo no multi), com timing gates intactos.
@@ -17836,8 +17851,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # frescor PROPRIOS (o slot compartilhado e por
                     # par e a concorrencia o corromperia).
                     _pre_syms = []
+                    _limite_pre = limite_pre_coleta(
+                        _multi_par_ativo, len(_ordem_borda))
                     for _s in _ordem_borda:
-                        if len(_pre_syms) >= 3:
+                        if len(_pre_syms) >= _limite_pre:
                             break
                         if (_borda_encerra_e8_ativa()
                                 and _borda_passou_do_teto(
@@ -17931,7 +17948,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # pares, erro isolado, ordem do ranking.
                         _role_inputs_borda = await coletar_top_n(
                             _pre_syms, _coleta_com_teto_u25,
-                            ocupados=())
+                            ocupados=(),
+                            max_concorrencia=CONCORRENCIA_COLETA_BORDA)
+                        log_cycle(symbol=None, approved=False,
+                                  gate_reason='pre_coleta_paralela',
+                                  cycle_id='borda3b:%d' % entry_s,
+                                  pre_coletados=len(_role_inputs_borda),
+                                  fila_n=len(_ordem_borda))
                         # Pre-coleta da onda concluida (erro isolado
                         # por par incluso): marco real de progresso.
                         if _vigia is not None:

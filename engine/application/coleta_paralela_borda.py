@@ -18,6 +18,27 @@ Semantica preservada em relacao a coleta sequencial:
 """
 import asyncio
 
+# Concorrencia da borda multi-par: teto de SIMULTANEIDADE (coleta e
+# votacao), nunca teto de posicoes/pares. Com a pre-coleta limitada a
+# 3 pares, a onda de votacao parava no 3o par e o resto da fila caia
+# na coleta+voto sequencial (20-32s/par), estourando o teto da borda
+# com 3-5 de 25 pares votando. No multi a pre-coleta cobre o universo
+# inteiro da fila e a onda vota em paralelo com esta concorrencia;
+# quorum/confianca/gates de entrada intactos a jusante.
+CONCORRENCIA_COLETA_BORDA = 8
+CONCORRENCIA_VOTACAO_BORDA = 8
+PRE_COLETA_LEGADO = 3
+
+
+def limite_pre_coleta(multi_par_ativo, tamanho_fila):
+    """Quantos pares da fila entram na pre-coleta paralela da borda.
+
+    Multi-par ligado = fila inteira (universo); desligado = legado 3
+    (rollback serial byte-identico)."""
+    if multi_par_ativo:
+        return max(0, int(tamanho_fila))
+    return min(PRE_COLETA_LEGADO, max(0, int(tamanho_fila)))
+
 
 async def coletar_top_n(simbolos, coletar, *, ocupados=(),
                         max_concorrencia=4, limite=None):
