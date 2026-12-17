@@ -166,19 +166,32 @@ jobs:
         run: |
           $ErrorActionPreference='Stop'
           foreach($ordem in 'normal','inversa'){
-            $out=Join-Path $env:RUNNER_TEMP "sonda-$ordem"
-            New-Item -ItemType Directory -Force $out | Out-Null
-            $ids = if($ordem -eq 'normal'){ 0..9 } else { 9..0 }
-            foreach($n in $ids){
-              $ep='{0:d2}' -f $n
-              $env:SONDA_ITEM13_SAIDA=$out
-              python -m pytest -q -p no:randomly -p no:cacheprovider --basetemp "$out\pytest-$ep" --junitxml "$out\episodio-$ep.xml" "scripts/rodar_sonda_item13_v1.py::test_serie_item13_v1[$n]"
-              if($LASTEXITCODE -ne 0){ throw "sonda $ordem episodio $ep rc=$LASTEXITCODE" }
+            # Roteiro passo 4: amostra invalida e descartada e reposta,
+            # nunca contada como zero. Serie incompleta (runner lento,
+            # menos envios na janela) repete ate 3 tentativas.
+            $fechou=$false
+            foreach($tentativa in 1..3){
+              $out=Join-Path $env:RUNNER_TEMP "sonda-$ordem-$tentativa"
+              New-Item -ItemType Directory -Force $out | Out-Null
+              $ids = if($ordem -eq 'normal'){ 0..9 } else { 9..0 }
+              foreach($n in $ids){
+                $ep='{0:d2}' -f $n
+                $env:SONDA_ITEM13_SAIDA=$out
+                python -m pytest -q -p no:randomly -p no:cacheprovider --basetemp "$out\pytest-$ep" --junitxml "$out\episodio-$ep.xml" "scripts/rodar_sonda_item13_v1.py::test_serie_item13_v1[$n]"
+                if($LASTEXITCODE -ne 0){ throw "sonda $ordem episodio $ep rc=$LASTEXITCODE" }
+              }
+              $contagens = Get-ChildItem "$out\episodio-*.json" | ForEach-Object { (Get-Content $_.FullName -Raw | ConvertFrom-Json).envios.Count }
+              Write-Output "sonda $ordem tentativa $tentativa envios/episodio: $($contagens -join ',')"
+              $resumo = python -m scripts.sonda_item13_v1 $out 2>$null
+              if($LASTEXITCODE -eq 0){
+                $resumo | Out-File -Encoding utf8 (Join-Path $env:RUNNER_TEMP "p95-$ordem.json")
+                Write-Output "P95_${ordem}: $resumo"
+                $fechou=$true; break
+              }
+              if($LASTEXITCODE -eq 3){ throw "sonda $ordem p95 acima de 300ms: $resumo" }
+              Write-Output "sonda $ordem tentativa $tentativa invalida (rc=$LASTEXITCODE), repondo serie"
             }
-            $resumo = python -m scripts.sonda_item13_v1 $out
-            if($LASTEXITCODE -ne 0){ throw "sonda $ordem acima do limite p95 ou serie invalida rc=$LASTEXITCODE" }
-            $resumo | Out-File -Encoding utf8 (Join-Path $env:RUNNER_TEMP "p95-$ordem.json")
-            Write-Output "P95_${ordem}: $resumo"
+            if(-not $fechou){ throw "sonda $ordem sem serie valida em 3 tentativas" }
           }
           Write-Output 'ITEM13_P95_OK'
       - uses: actions/upload-artifact@v7
