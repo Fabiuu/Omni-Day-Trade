@@ -13917,7 +13917,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # borda, fail-closed.
                     if _reconnect_on:
                         _sa_pre = getattr(session, 'socket_aberto', None)
-                        if callable(_sa_pre) and not _sa_pre():
+                        if (callable(_sa_pre) and not _sa_pre()
+                                and entry_s - utc() > 10):
                             _gate_pre, _parou_pre = await _await_com_stop(
                                 _reconecta_serializado(), stop_flag)
                             if _parou_pre:
