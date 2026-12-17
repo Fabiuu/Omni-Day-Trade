@@ -21,7 +21,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/agents/speech_balloons.py | 62 | incompleto | so outros sem-import importam: engine/api/main.py | 1 | 1 | 2 |
 | engine/api/atualizacao.py | 180 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 2 | 2 |
-| engine/api/config_local.py | 624 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 9 | 5 |
+| engine/api/config_local.py | 624 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 10 | 5 |
 | engine/api/continuo_readonly.py | 125 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 3 | 3 |
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 2 |
 | engine/api/main.py | 575 | ativo via script | importado por scripts/preview_shadow.py | 3 | 16 | 16 |
@@ -41,7 +41,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/application/omni_app_bootstrap.py | 324 | ferramenta | entrada propria | 0 | 6 | 8 |
 | engine/application/session_binding.py | 76 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 2 | 3 |
 | engine/application/sources_runner.py | 125 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/application/windows_credential.py | 120 | ativo via script | importado por installer/guarda_token_repo.py, installer/update_inplace.py | 9 | 8 | 1 |
+| engine/application/windows_credential.py | 120 | ativo via script | importado por installer/guarda_token_repo.py, installer/update_inplace.py | 9 | 9 | 1 |
 | engine/backtest/capture_confidence.py | 256 | ativo via script | importado por scripts/validate_capture.py | 1 | 1 | 2 |
 | engine/backtest/collector_sqlite_harness.py | 50 | ferramenta | citado em ops/doc | 0 | 1 | 5 |
 | engine/backtest/paper_rise_fall.py | 116 | faltando ligacao | so testes importam | 0 | 2 | 4 |
@@ -121,7 +121,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/ops/coleta_publica_escada.py | 333 | faltando ligacao | so outros sem-import importam: engine/ops/coleta_publica_deriv.py, engine/ops/coleta_universo.py | 2 | 1 | 3 |
 | engine/ops/coleta_universo.py | 467 | ativo via script | importado por scripts/coletor_universo_launch.py | 1 | 4 | 4 |
 | engine/ops/coletor_fontes.py | 91 | ativo via script | importado por scripts/run_coletor.py | 2 | 9 | 4 |
-| engine/ops/config_export.py | 156 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | 1 | 0 | 0 |
+| engine/ops/config_export.py | 156 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | 1 | 1 | 0 |
 | engine/ops/first_use_flow.py | 140 | faltando ligacao | so outros sem-import importam: engine/api/primeiro_uso.py | 1 | 2 | 2 |
 | engine/ops/health_alert.py | 68 | faltando ligacao | so outros sem-import importam: engine/api/painel_estatico.py | 1 | 2 | 3 |
 | engine/ops/http_fetchers.py | 208 | ativo via script | importado por scripts/run_coletor.py | 1 | 7 | 2 |
@@ -149,9 +149,9 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 135; o calculo acima achou 136.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 136; o calculo acima achou 136.
 - so na lista (hoje alcancaveis ou removidos): nenhum
-- so no calculo: engine/ops/config_export.py
+- so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
 
 ## Contagem por classe mecanica
