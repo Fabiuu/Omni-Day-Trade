@@ -13910,6 +13910,27 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     symbol = _pk.get('symbol')
                     if stop_flag['stop']:
                         return 'stop_borda'
+                    # Sessao de compra morta reconecta ANTES da espera
+                    # do tail: na reserva (E-3,7) o reconnect comia a
+                    # janela da evidencia (final_timing_invalid em
+                    # campo). Gate divergente = sem reserva nesta
+                    # borda, fail-closed.
+                    if _reconnect_on:
+                        _sa_pre = getattr(session, 'socket_aberto', None)
+                        if (callable(_sa_pre) and not _sa_pre()
+                                and entry_s - utc() > 10):
+                            _gate_pre, _parou_pre = await _await_com_stop(
+                                _reconecta_serializado(), stop_flag)
+                            if _parou_pre:
+                                return 'stop_borda'
+                            if _gate_pre != 'ok':
+                                return 'retry_borda'
+                            log_cycle(
+                                symbol=symbol, direction=direction,
+                                **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
+                                approved=False,
+                                gate_reason='pre_reserva_reconnect_ok',
+                                cycle_id=cycle_id)
                     # Selecao valida e nao vazia numa borda ainda nao
                     # processada nem cancelada: o dispatch terminou e o
                     # timer E-8 nao cancela mais (liga sem await no meio).
@@ -14237,11 +14258,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         return 'stop' if _parou else _gate
                     try:
                         if _reconnect_on:
-                            _sa = getattr(session, 'socket_aberto', None)
                             result, _rm, _bloqueio_rz = await _reserva_com_reconnect(
                                 _tentar_reserva,
                                 reconectar=_reconectar_reserva,
-                                socket_aberto=_sa if callable(_sa) else None,
+                                socket_aberto=None,
                                 log=lambda _motivo: log_cycle(
                                     symbol=symbol, direction=direction,
                                     **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
