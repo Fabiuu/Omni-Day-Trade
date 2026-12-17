@@ -12334,6 +12334,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # v22x37zz28 log A: ranking e razao de exclusao por par.
             'ranking', 'top2', 'candidatos_n', 'feed_ok_n', 'payout_ok_n',
             'elegiveis_n', 'excluidos', 'fila_n', 'ocupados',
+            'pre_coletados', 'onda_n', 'onda_pares',
             'payout_dir_top',
             'pares_forcados', 'memoria_motivo', 'memoria_falhas_seguidas',
             'memoria_falhas_total',
@@ -17950,15 +17951,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _pre_syms, _coleta_com_teto_u25,
                             ocupados=(),
                             max_concorrencia=CONCORRENCIA_COLETA_BORDA)
-                        log_cycle(symbol=None, approved=False,
-                                  gate_reason='pre_coleta_paralela',
-                                  cycle_id='borda3b:%d' % entry_s,
-                                  pre_coletados=len(_role_inputs_borda),
-                                  fila_n=len(_ordem_borda))
                         # Pre-coleta da onda concluida (erro isolado
                         # por par incluso): marco real de progresso.
                         if _vigia is not None:
                             _vigia.beat_progresso()
+                        if _multi_par_ativo:
+                            log_cycle(symbol=None, approved=False,
+                                      gate_reason='pre_coleta_paralela',
+                                      cycle_id='borda3b:%d' % entry_s,
+                                      pre_coletados=len(
+                                          _role_inputs_borda),
+                                      fila_n=len(_ordem_borda))
                 # v22x37b FALLBACK_FORCADO (decisão registrada + 10:56 -
                 # revoga o gatilho sequencial do 37a): a regra da DEMO
                 # e entrar em TODA borda. O pipeline de pares roda
