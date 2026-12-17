@@ -66,14 +66,23 @@ class VigiaCicloPreso:
     def beat_ciclo(self):
         self._ciclo = self._mono()
 
+    def beat_progresso(self):
+        """Marco real concluido sem linha de log (par pre-coletado ou
+        votado): reinicia a contagem do silencio, sem marcar a borda
+        como resolvida. Nao e batimento periodico: se nada concluir
+        depois do marco, o silencio volta a contar e o CICLO_PRESO
+        dispara no limite, como num travamento real."""
+        self._ciclo = self._mono()
+
     def beat_loop(self):
         self._loop = self._mono()
 
     def borda_resolvida(self):
-        """A borda atual terminou o pipeline (fila esgotada ou teto de
-        coleta): o log fica mudo de proposito ate a proxima janela, entao
-        o silencio deixa de contar como ciclo preso ate a janela fechar.
-        So silencia o CICLO_PRESO; o LOOP_PRESO segue valendo."""
+        """A borda atual esta resolvida (pipeline terminou ou skip
+        pre-pipeline pulou a borda com motivo logado): o log fica mudo
+        de proposito ate a proxima janela, entao o silencio deixa de
+        contar como ciclo preso ate a janela fechar. So silencia o
+        CICLO_PRESO; o LOOP_PRESO segue valendo."""
         self._resolvida = True
 
     def verifica(self):
