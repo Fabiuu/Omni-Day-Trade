@@ -15350,6 +15350,25 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _onda.append(_s)
                     return _onda if len(_onda) >= 2 else []
 
+                async def _prep_voto_com_progresso(_s, _timing_prev):
+                    # Votacao do par concluida (ou erro isolado do
+                    # par): marco real de progresso pro vigia, sem
+                    # batimento periodico que mascare travamento.
+                    # Cancelamento externo nao conta como progresso.
+                    try:
+                        _res_voto = await _prep_voto_par(
+                            _s, False, _lote=True,
+                            _timing_prev=_timing_prev)
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception:
+                        if _vigia is not None:
+                            _vigia.beat_progresso()
+                        raise
+                    if _vigia is not None:
+                        _vigia.beat_progresso()
+                    return _res_voto
+
                 async def _prep_voto_par(symbol, _fallback_este,
                                          _lote=False,
                                          _timing_prev=(None, None, None)):
@@ -17490,11 +17509,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             try:
                                 _res_lote = await votar_top_n(
                                     _onda_borda,
-                                    lambda _s: _prep_voto_par(
-                                        _s, False, _lote=True,
-                                        _timing_prev=(
-                                            anchor_mono, coleta_t0,
-                                            coleta_fim)))
+                                    lambda _s: _prep_voto_com_progresso(
+                                        _s, (anchor_mono, coleta_t0,
+                                             coleta_fim)))
                             finally:
                                 _llm_deadline_reset_lote()
                             for _s_lote, (_st_lote, _val_lote) in (
@@ -17527,6 +17544,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     _timing_prev=(
                                         anchor_mono, coleta_t0,
                                         coleta_fim)))
+                            # Votacao sequencial do par concluida:
+                            # marco real de progresso pro vigia.
+                            if _vigia is not None:
+                                _vigia.beat_progresso()
                     if _acao_par == 'continue':
                         continue
                     if _acao_par == 'break':
@@ -17654,6 +17675,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                       contratos_abertos=_abertos,
                                       borda_epoch=int(entry_s))
                             _entries_puladas.add(entry_s)
+                            # Skip pre-pipeline resolve a borda: o
+                            # silencio ate a proxima janela nao e
+                            # ciclo preso.
+                            if _vigia is not None:
+                                _vigia.borda_resolvida()
                             continue
                 # v22j (decisão registrada): esperar o feed pronto (timeout)
                 # ANTES de contar recusa — cobre o boot do pump (~15s).
@@ -17711,6 +17737,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   args, 'par_validado_dry', None),
                               universo=list(symbols or ()))
                     _entries_puladas.add(entry_s)
+                    # Skip pre-pipeline resolve a borda: o silencio
+                    # ate a proxima janela nao e ciclo preso.
+                    if _vigia is not None:
+                        _vigia.borda_resolvida()
                     await sleep(min(max(
                         0.001,
                         entry_s + DURATION_S - _janela_entrada - utc()),
@@ -17733,6 +17763,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   janela_ate='23:59:59',
                                   janela_campo='duration')
                     _entries_puladas.add(entry_s)
+                    # Skip pre-pipeline resolve a borda: o silencio
+                    # ate a proxima janela nao e ciclo preso.
+                    if _vigia is not None:
+                        _vigia.borda_resolvida()
                     await sleep(min(max(
                         0.001,
                         entry_s + DURATION_S - _janela_entrada - utc()),
@@ -17755,6 +17789,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   janela_ate=_ja, janela_cacheada=True,
                                   janela_campo=_jc)
                     _entries_puladas.add(entry_s)
+                    # Skip pre-pipeline resolve a borda: o silencio
+                    # ate a proxima janela nao e ciclo preso.
+                    if _vigia is not None:
+                        _vigia.borda_resolvida()
                     await sleep(min(max(
                         0.001,
                         entry_s + DURATION_S - _janela_entrada - utc()),
@@ -17847,7 +17885,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _teto = max(0.25,
                                         entry_s - 8 - utc_borda())
                             try:
-                                return await asyncio.wait_for(
+                                _res_coleta = await asyncio.wait_for(
                                     _coleta_par_u25(_sym),
                                     timeout=_teto)
                             except asyncio.CancelledError:
@@ -17858,7 +17896,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     type='COLETA_DEADLINE', symbol=_sym,
                                     teto_s=round(_teto, 3)),
                                     allow_nan=False, sort_keys=True))
+                                # Par resolvido pelo teto: marco real
+                                # de progresso, sem mascarar espera
+                                # dos demais pares.
+                                if _vigia is not None:
+                                    _vigia.beat_progresso()
                                 raise
+                            # Par pre-coletado: marco real de
+                            # progresso (nunca batimento periodico).
+                            if _vigia is not None:
+                                _vigia.beat_progresso()
+                            return _res_coleta
 
                         # Item 1: coleta paralela top-N (modulo
                         # coleta_paralela_borda): analise continua dos 25
@@ -17866,6 +17914,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _role_inputs_borda = await coletar_top_n(
                             _pre_syms, _coleta_com_teto_u25,
                             ocupados=())
+                        # Pre-coleta da onda concluida (erro isolado
+                        # por par incluso): marco real de progresso.
+                        if _vigia is not None:
+                            _vigia.beat_progresso()
                 # v22x37b FALLBACK_FORCADO (decisão registrada + 10:56 -
                 # revoga o gatilho sequencial do 37a): a regra da DEMO
                 # e entrar em TODA borda. O pipeline de pares roda
