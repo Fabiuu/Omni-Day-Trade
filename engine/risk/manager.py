@@ -377,7 +377,8 @@ class RiskManager:
                 if not value.is_finite() or abs(value)>10**9:raise ValueError('invalid_profit')
                 if status=='tie' and value!=0:raise ValueError('invalid_tie_profit')
                 if created>=session_start_ms and epoch*1000>=max(session_start_ms,day_start_ms):net+=value
-        if len(active)!=len(set(active)):raise ValueError('duplicate_active_pair')
+        # Empilhar no mesmo par e permitido (mesma direcao): active
+        # pode repetir scope; reserved_count conta cada operacao.
         result=dict(net_pnl_usd=str(net),reserved_count=len(active),
                     active_pairs=tuple(p for p in pair_scopes if pair_scopes[p] in active))
         if fora:result['fora_janela_invalidos']=tuple(fora)
@@ -457,8 +458,37 @@ class RiskManager:
             # estado persistido (fail-closed em corrupcao).
             # Limite manual configurado bloqueia.
             # Vazio=DESLIGADO nao gera razoes.
+            # Empilhar no mesmo par: mesma direcao libera sem teto;
+            # direcao oposta a aberta bloqueia. Direcao nova vem da
+            # decision ligada; sem decision legivel, par ativo segue
+            # bloqueado (fail-closed, motivo historico active_pair).
+            _dir_nova=None
+            _tem_dec=conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='decisions'").fetchone()
+            if _tem_dec:
+                _drow=conn.execute('SELECT direction FROM decisions WHERE id=?',(decision_id,)).fetchone()
+                if _drow and _drow[0] in ('CALL','PUT'):_dir_nova=_drow[0]
+            _dirs_abertas=[];_ambiguo=False
+            if symbol in exposure['active_pairs']:
+                # intent/unknown = buy ambiguo (pode ter executado):
+                # bloqueia recompra no par, qualquer direcao.
+                _ambiguo=conn.execute(
+                    "SELECT 1 FROM order_intents WHERE scope=?"
+                    " AND state IN ('intent','unknown')",
+                    (pair_scopes[symbol],)).fetchone() is not None
+                if _tem_dec:
+                    _dirs_abertas=[r[0] for r in conn.execute(
+                        "SELECT d.direction FROM order_intents i"
+                        " JOIN decisions d ON d.id=i.decision_id"
+                        " WHERE i.scope=? AND i.state IN"
+                        " ('bought_unrecorded','bought')",
+                        (pair_scopes[symbol],)).fetchall()
+                        if r[0] in ('CALL','PUT')]
+            _oposta=any(d!=_dir_nova for d in _dirs_abertas)
+            _sem_direcao=(_ambiguo or (symbol in exposure['active_pairs']
+                          and (_dir_nova is None or not _dirs_abertas)))
             reason=('forex_kill_switch' if ctrl['kill']
-                    else 'active_pair' if symbol in exposure['active_pairs']
+                    else 'direcao_oposta_par' if _oposta
+                    else 'active_pair' if _sem_direcao
                     else reasons[0] if reasons else None)
             if reason:result=ReservationDenied(reason)
             else:

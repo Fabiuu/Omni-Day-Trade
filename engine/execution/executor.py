@@ -124,7 +124,7 @@ def slot_intent_key(scope, signal_epoch, duration_s):
     return f'{scope}:slot:{slot_open}'
 
 
-INTENT_SCHEMA_VERSION = "F16v5"
+INTENT_SCHEMA_VERSION = "F16v6"
 # DDL ESPERADO (texto exato, normalizado na comparação). schema.sql contém o
 # mesmo texto (com IF NOT EXISTS) e um teste confere que não divergiram.
 INTENT_TABLE_SQL = """CREATE TABLE order_intents (
@@ -143,7 +143,9 @@ INTENT_TABLE_SQL = """CREATE TABLE order_intents (
     settle_epoch    INTEGER,
     settle_digest   TEXT
 )"""
-INTENT_INDEX_SQL = ("CREATE UNIQUE INDEX one_active_intent_per_scope ON order_intents (scope)"
+# Empilhar no mesmo par (mesma direcao) e permitido: o indice antigo
+# UNIQUE one_active_intent_per_scope vira indice comum de consulta.
+INTENT_INDEX_SQL = ("CREATE INDEX active_intents_per_scope ON order_intents (scope)"
                     " WHERE state NOT IN ('settled', 'resolved_no_buy')")
 _ALL_STATES = ("intent", "unknown", "bought_unrecorded", "bought", "settled",
                "resolved_no_buy")
@@ -158,6 +160,8 @@ def install_intent_schema(conn) -> None:
     commita, por isso recusa conexão com transação aberta."""
     if conn.in_transaction:
         raise RuntimeError("conexão com transação aberta; recusado")
+    # Migracao F16v6: remove o UNIQUE antigo (1 ativa por par).
+    conn.execute("DROP INDEX IF EXISTS one_active_intent_per_scope")
     conn.executescript(_SCHEMA_FILE.read_text(encoding="utf-8"))
 
 
@@ -187,15 +191,16 @@ def require_intent_schema(conn) -> None:
     if _norm_sql(tables[0][2]) != _norm_sql(INTENT_TABLE_SQL):
         raise bad
     named = {k: v for k, v in idx.items() if not k.startswith("sqlite_autoindex_")}
-    if set(named) != {"one_active_intent_per_scope"} or \
-            _norm_sql(named["one_active_intent_per_scope"]) != _norm_sql(INTENT_INDEX_SQL):
+    if set(named) != {"active_intents_per_scope"} or \
+            _norm_sql(named["active_intents_per_scope"]) != _norm_sql(INTENT_INDEX_SQL):
         raise bad
 
 
 def probe_intent_schema(ic) -> None:
     """PROVA POR INSERÇÃO (tudo revertido): os seis estados valem, estado
-    estranho é recusado, duas intenções ATIVAS no mesmo escopo são recusadas e
-    terminais repetidos são aceitos. Exige conexão dedicada autocommit."""
+    estranho é recusado, duas intenções ATIVAS no mesmo escopo empilham
+    (mesma direcao) e terminais repetidos são aceitos. Exige conexão
+    dedicada autocommit."""
     bad = RuntimeError("probe de order_intents falhou: restrições não se comportam "
                        "como o esperado")
     if ic.isolation_level is not None or ic.in_transaction:
@@ -212,8 +217,12 @@ def probe_intent_schema(ic) -> None:
             n += 1
             ic.execute(ins, (f"__probe__{n}", "__probe_term__", st))
         ic.execute(ins, ("__probe__a", "__probe_act__", "intent"))
-        for key, st in (("__probe__b", "bought"), ("__probe__c", "unknown"),
-                        ("__probe__d", "weird"), ("__probe__e", "")):
+        try:
+            ic.execute(ins, ("__probe__b", "__probe_act__", "bought"))
+            ic.execute(ins, ("__probe__c", "__probe_act__", "unknown"))
+        except sqlite3.IntegrityError:
+            raise bad from None
+        for key, st in (("__probe__d", "weird"), ("__probe__e", "")):
             try:
                 ic.execute(ins, (key, "__probe_act__", st))
             except sqlite3.IntegrityError:
@@ -442,6 +451,7 @@ class Executor:
         self._ic_checked = False
         self._schema_probed = False
         self.forex_settlement_context = forex_settlement_context
+        self._execute_lock = asyncio.Lock()
 
     def _ic(self):
         """Conexão dedicada (autocommit) às escritas de intenção/ordem/resultado.
@@ -549,6 +559,12 @@ class Executor:
         return ctx['pair_scopes'][symbol]
 
     async def execute(self, decision: Decision, pre_buy_guard=None) -> Order:
+        # Empilhar serializa por executor: a segunda compra espera a
+        # primeira sair de intent ambigua para bought, sem bloquear.
+        async with self._execute_lock:
+            return await self._execute_locked(decision, pre_buy_guard)
+
+    async def _execute_locked(self, decision: Decision, pre_buy_guard=None) -> Order:
         """Obtém proposta, compra uma vez e persiste os dados retornados pela Deriv."""
         if not decision.approved:
             raise ValueError("somente decisões aprovadas podem ser executadas")
@@ -594,6 +610,14 @@ class Executor:
                     symbol=symbol,decision_id=decision_id,proposal_id=proposal_id,
                     created_ms=created_ms,control_session_id=ctx['control_session_id'])
             else:
+                # Buy ambiguo (intent/unknown) no escopo bloqueia
+                # recompra; bought empilha na mesma direcao.
+                if ic.execute(
+                        "SELECT 1 FROM order_intents WHERE scope=?"
+                        " AND state IN ('intent','unknown','bought_unrecorded')",
+                        (scope,)).fetchone():
+                    raise UnresolvedIntent(
+                        "intencao ambigua ativa no escopo; buy nao enviado")
                 with _tx(ic):
                     ic.execute(
                         "INSERT INTO order_intents (idempotency_key, scope, decision_id,"

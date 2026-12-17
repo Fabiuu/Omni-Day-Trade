@@ -57,7 +57,7 @@ def carrega_sinais(conn):
 
 
 MOTIVOS_SOMBRA_3B = ('teto_pares_borda', 'perna_repetida',
-                     'par_ja_em_operacao')
+                     'par_ja_em_operacao', 'direcao_oposta_par')
 
 
 def carrega_sombras_3b(conn):

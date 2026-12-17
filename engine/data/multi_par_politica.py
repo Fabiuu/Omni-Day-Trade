@@ -1,9 +1,11 @@
 """Politica multi-par por borda (item 1 rev4) + regra de pernas (item 16).
 
-Sem teto numerico de pares por borda (requisito da versao final):
-agentes abrem quantas operacoes quiserem em pares diferentes, maximo
-1 operacao por par, sem duas apostas na mesma PERNA (moeda, mesmo
-sinal; item 16, protecao de exposicao mantida):
+Sem teto numerico de pares por borda nem por par (requisito da
+versao final): agentes abrem quantas operacoes quiserem, inclusive
+no mesmo par, desde que na MESMA direcao das abertas nesse par;
+direcao oposta no mesmo par e bloqueada. Sem duas apostas na mesma
+PERNA em pares diferentes (moeda, mesmo sinal; item 16, protecao de
+exposicao mantida):
 EURUSD CALL = EUR+ USD-; se uma moeda repetir com o MESMO sinal em outra
 aposta, a 2a e recusada (ex.: EURUSD CALL x GBPUSD CALL = USD- repetido).
 Prioridade entre candidatos = confianca ajustada (maior primeiro).
@@ -22,8 +24,9 @@ from collections import Counter
 
 from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
-# Default = tamanho do universo elegivel: com 1 operacao por par e
-# simbolo fora do universo recusado, nenhum candidato valido e
+# Default = tamanho do universo elegivel: simbolo fora do universo
+# recusado e empilhar no mesmo par nao conta par novo, nenhum
+# candidato valido e
 # cortado por quantidade. max_pares explicito menor so existe como
 # seam de teste/dry da sombra de recusados (regra 20); nenhum
 # chamador de producao passa valor menor que o universo.
@@ -87,9 +90,11 @@ def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *, sombra_sem_dispu
     ativos: [{'symbol','direction'}] das operacoes ja abertas.
     Retorna {'aprovados': [...], 'recusados': [{...,'motivo'}]}; aprovados
     em ordem de prioridade (confianca desc). No default (universo
-    inteiro) nao ha corte por quantidade: so par ja em operacao e
-    perna repetida recusam. Teto explicito conta ativos+aprovados,
-    exceto a sombra de auditoria indicada pelo chamador (item 14).
+    inteiro) nao ha corte por quantidade: so direcao oposta no mesmo
+    par e perna repetida (pares diferentes) recusam; mesma direcao
+    no mesmo par empilha sem teto. Teto explicito conta pares
+    distintos ativos+aprovados, exceto a sombra de auditoria
+    indicada pelo chamador (item 14).
     """
     if type(max_pares) is not int or isinstance(max_pares, bool) \
             or not 1 <= max_pares <= MAX_PARES_BORDA:
@@ -101,24 +106,35 @@ def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *, sombra_sem_dispu
     atv = [a for a in (ativos if type(ativos) is list else [])
            if type(a) is dict and type(a.get('symbol')) is str]
     ocupados = {a['symbol'] for a in atv}
-    pernas_abertas = [pernas(a['symbol'], a.get('direction')) for a in atv]
+    direcoes_abertas = {}
+    for a in atv:
+        if a.get('direction') in _DIRECOES:
+            direcoes_abertas.setdefault(a['symbol'], set()).add(
+                a['direction'])
+    pernas_abertas = [(a['symbol'],
+                       pernas(a['symbol'], a.get('direction')))
+                      for a in atv]
     aprovados, recusados = [], []
     for c in cand:
         sim = c['symbol']
-        if sim in ocupados:
-            recusados.append({**c, 'motivo': 'par_ja_em_operacao'})
+        # Empilhar no mesmo par: mesma direcao libera sem teto;
+        # direcao oposta a qualquer aberta no par bloqueia.
+        if any(d != c['direction']
+               for d in direcoes_abertas.get(sim, ())):
+            recusados.append({**c, 'motivo': 'direcao_oposta_par'})
             continue
-        # O runner traz um candidato por simbolo. Duplicatas de chamadores
-        # diretos mantem o caminho preexistente para evitar dois planos do par.
+        # Sombra sem disputa (item 14) segue o caminho proprio.
         if sombra_sem_disputa and repeticoes[sim] == 1 and sombra_sem_disputa(c):
             aprovados.append(c)
             continue
-        if len(ocupados) >= max_pares:
+        if sim not in ocupados and len(ocupados) >= max_pares:
             recusados.append({**c, 'motivo': 'teto_pares_borda'})
             continue
         p = pernas(sim, c['direction'])
         moeda = None
-        for q in pernas_abertas:
+        for sim_aberto, q in pernas_abertas:
+            if sim_aberto == sim:
+                continue  # empilhar no mesmo par e a ordem vigente
             moeda = conflito_pernas(p, q)
             if moeda:
                 break
@@ -128,7 +144,8 @@ def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *, sombra_sem_dispu
             continue
         aprovados.append(c)
         ocupados.add(sim)
-        pernas_abertas.append(p)
+        direcoes_abertas.setdefault(sim, set()).add(c['direction'])
+        pernas_abertas.append((sim, p))
     # candidatos invalidos tambem aparecem (auditavel), sem derrubar
     # nada; simbolo proibido/fora do universo leva o motivo especifico
     for c in (candidatos if type(candidatos) is list else []):

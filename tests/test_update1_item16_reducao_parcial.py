@@ -16,7 +16,7 @@ def test_ordem_oposta_so_passa_sem_inverter(tmp_path, monkeypatch, saldo_eur, es
     db_path = _db_abertas(tmp_path, [])
     monkeypatch.setattr(
         exposicao_moeda, '_mapa_exposicao',
-        lambda *_: {'EUR': saldo_eur, 'USD': -saldo_eur},
+        lambda *_, **__: {'EUR': saldo_eur, 'USD': -saldo_eur},
     )
     assert exposicao_moeda.verifica_exposicao_moeda(
         db_path, 'DEMO', 'frxEURUSD', 'PUT',

@@ -82,7 +82,7 @@ def test_S1_limpo_dto_e_conteudo_logico_pos_reabertura(tmp_path, wal):
     p = mk(tmp_path, wal=wal)
     before = logical(p)
     s = read_startup_state(p, ID)
-    assert (s.latch_state, s.db_identity, s.cut_epoch, s.schema_version) == ("clear", ID, 5, "F16v5")
+    assert (s.latch_state, s.db_identity, s.cut_epoch, s.schema_version) == ("clear", ID, 5, "F16v6")
     assert (s.intents_total, s.intents_terminal, s.intents_open, s.inconsistencies) == (0, 0, (), ())
     assert (s.inflight_reserved, s.inflight_sending, s.inflight_ended) == (0, 0, 0) and s.blocked is False
     assert logical(p) == before                              # conteudo logico (nao hash do arquivo) igual

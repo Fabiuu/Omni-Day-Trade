@@ -40,7 +40,7 @@ def test_G1_leitura_na_transacao_do_guard_sem_escrever(tmp_path):
     g = IntentDbGuard(p)
     with g.transaction(db_identity=ID) as tx:
         s = tx.snap
-        assert (s.latch_state, s.db_identity, s.cut_epoch, s.schema_version) == ("clear", ID, 5, "F16v5")
+        assert (s.latch_state, s.db_identity, s.cut_epoch, s.schema_version) == ("clear", ID, 5, "F16v6")
         assert g._conn.in_transaction is True
     assert g._conn.in_transaction is False
     assert g._conn.total_changes == 0                       # nada gravado (sem probe mutante)

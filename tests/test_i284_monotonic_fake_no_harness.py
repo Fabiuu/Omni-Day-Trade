@@ -109,7 +109,7 @@ async def test_atraso_real_na_cotacao_nao_mata_compra_da_borda(
         warnings.warn(f"spin do harness lento: {spin_info}")
     assert atraso['total'] > 0, 'o atraso injetado nao entrou no caminho'
     assert code == 4, f"{spin_info}\n{out}"
-    assert len(buy_at) == 3, f"{spin_info}\n{buy_at}"
+    assert len(buy_at) == 4, f"{spin_info}\n{buy_at}"  # empilha mesma direcao
 
 
 @pytest.mark.asyncio
@@ -134,4 +134,4 @@ async def test_settle_poll_na_janela_nao_liquida_antes_do_stop(
         poc_overrides=tarde, stop_at_clock=E2 + 60,
         extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
     assert code == 4, out
-    assert len(buy_at) == 3, buy_at  # sem teto global
+    assert len(buy_at) == 4, buy_at  # sem teto global nem por par

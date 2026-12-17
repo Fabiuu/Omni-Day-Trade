@@ -69,7 +69,7 @@ async def test_opcao_b_feed_nunca_atrasado_com_broker_atrasado(
         atraso_broker_s=0.01,
         extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
     assert violacoes == [], violacoes[:5]
-    assert len(buy_at) == 3, buy_at  # sem teto global: 3a compra na borda seguinte
+    assert len(buy_at) == 4, buy_at  # empilha: 2 pares x 2 bordas
 
 
 @pytest.mark.asyncio

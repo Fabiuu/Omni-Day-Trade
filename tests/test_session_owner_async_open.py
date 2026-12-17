@@ -33,7 +33,7 @@ def dbs(n=1):
 
 
 def bnd(s, **kw):
-    return binding(s._gen + 1, schema_version="F16v5", **kw)
+    return binding(s._gen + 1, schema_version="F16v6", **kw)
 
 
 def begin(s, c, g, stop=None, **kw):
@@ -47,7 +47,7 @@ async def test_H1_feliz_manifesto_vem_do_db_e_sessao_publicada(mkc, st):
         s, c = SessionOwner(), await mkc()
         gen = await s.open_from_client_async(c, binding=bnd(s), expected_currency="USD", stop=Stop(), origin=g)
         sn = s.snapshot()
-        assert gen == 1 and sn is not None and (sn.db_identity, sn.cut_epoch, sn.schema_version) == ("db-abc", int(CUT), "F16v5")
+        assert gen == 1 and sn is not None and (sn.db_identity, sn.cut_epoch, sn.schema_version) == ("db-abc", int(CUT), "F16v6")
         assert s._pending is None
         with pytest.raises(PortBlocked) as e:                       # sessao ativa: nova async recusa e nao toca a atual
             await s.open_from_client_async(c, binding=bnd(s), expected_currency="USD", stop=Stop(), origin=g)
@@ -148,7 +148,7 @@ async def test_H5_F4_invalidate_e_aberturas_legadas_invalidam_a_tentativa(mkc, s
         assert e.value.reason == "attempt_stale" and s.snapshot() is None
         a = begin(s, c, g); pa = read_manifest_ro(a.job)            # B sync open_from_client entre begin e publish
         gen = s.open_from_client(c, binding=bnd(s), expected_currency="USD",
-                                 db_manifest={"db_identity": "db-abc", "cut_epoch": int(CUT), "schema_version": "F16v5"},
+                                 db_manifest={"db_identity": "db-abc", "cut_epoch": int(CUT), "schema_version": "F16v6"},
                                  stop=Stop())
         sn = s.snapshot()
         with pytest.raises(PortBlocked):
@@ -371,7 +371,7 @@ async def test_H18_open_from_client_sync_invalida_A_mesmo_se_B_ja_foi_revogada(m
         a = begin(s, c, g); pa = read_manifest_ro(a.job)
         stpb = Stop()
         s.open_from_client(c, binding=bnd(s), expected_currency="USD", stop=stpb,
-                           db_manifest={"db_identity": "db-abc", "cut_epoch": int(CUT), "schema_version": "F16v5"})
+                           db_manifest={"db_identity": "db-abc", "cut_epoch": int(CUT), "schema_version": "F16v6"})
         stpb.stopped = True
         assert s.snapshot() is None                                  # B revogada (sem sessao ativa no momento do publish de A)
         with pytest.raises(PortBlocked) as e:
