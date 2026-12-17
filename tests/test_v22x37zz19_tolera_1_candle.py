@@ -36,6 +36,18 @@ def test_recusa_decisao_depois_de_e8():
     assert f(ANC, ANC + 60, E - 1.0, E) is None
 
 
+def test_reserva_mede_prazo_pela_decisao_pronta_nao_pelo_tail():
+    # Reproducao: decisao pronta em E-45, tail acorda em E-3.7 (espera
+    # deliberada de frescor) com 1 roll: tolera. Decisao tardia, 2
+    # rolls ou sem carimbo: recusa (fail-closed legado).
+    f = runner._candle_roll_tolerado_reserva
+    assert f(ANC, ANC + 60, E - 3.7, E, decisao_ts=E - 45.0) == 75.0
+    assert f(ANC, ANC + 60, E - 3.7, E, decisao_ts=E - 4.0) is None
+    assert f(ANC, ANC + 120, E - 3.7, E, decisao_ts=E - 45.0) is None
+    assert f(ANC, ANC + 60, E - 3.7, E) is None
+    assert f(ANC, ANC + 60, E - 3.7, E, decisao_ts=E + 10.0) is None
+
+
 def test_sem_roll_ancora_ausente_ou_desabilitado_nao_tolera():
     f = runner._candle_roll_tolerado
     assert f(ANC, ANC, E - 20.0, E) is None
