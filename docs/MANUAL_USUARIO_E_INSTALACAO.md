@@ -11,12 +11,21 @@ O desenvolvimento e os testes rodam em conta DEMO.
 
 ## Instalação (versão final)
 
+A instalação final é **limpa**: nada é exportado nem importado de uma
+instalação anterior, e exportar/importar configuração não faz parte do
+caminho de instalação. Tokens e logins são configurados na hora, na
+tela de primeira abertura, e ficam editáveis depois na engrenagem. A
+funcionalidade de exportar/importar configuração continua existindo
+como opção do usuário, fora do caminho crítico.
+
 1. Baixe o instalador final da pasta do Drive indicada pelo dono.
    O instalador não vai no repositório público.
 2. Rode o instalador no PC de operação. A instalação é feita pelo
    dono, manualmente — nenhum agente instala por ele.
-3. Atualizar por cima da instalação anterior preserva a configuração
-   salva (modo, stake, limites e toggles).
+3. Na primeira abertura, configure tokens e logins do zero. Atualizar
+   por cima de uma instalação anterior preserva a configuração salva
+   (modo, stake, limites e toggles), mas isso é atualização, não o
+   caminho da instalação final limpa.
 4. Ao abrir, o app volta no último modo usado (DEMO ou REAL).
    Se o modo salvo estiver ausente ou corrompido, abre em DEMO.
 5. Depois de um reinício (crash, HALT ou reboot), o motor volta no
