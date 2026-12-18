@@ -78,7 +78,7 @@ def _scope_for(symbol):
 
 
 def _extra_for(symbol):
-    return None
+    return None if symbol.startswith('frx') else frozenset([symbol])
 
 
 def _collect(team, contexts, symbol='frxEURUSD', clock=None,
