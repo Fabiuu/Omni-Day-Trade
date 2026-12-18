@@ -25,7 +25,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/api/continuo_readonly.py | 125 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 3 | 3 |
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 2 |
 | engine/api/main.py | 575 | ativo via script | importado por scripts/preview_shadow.py | 3 | 16 | 16 |
-| engine/api/painel_estatico.py | 364 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 11 | 3 |
+| engine/api/painel_estatico.py | 394 | incompleto | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 11 | 3 |
 | engine/api/painel_readonly.py | 165 | incompleto | so outros sem-import importam: engine/api/painel_readonly_main.py | 1 | 9 | 12 |
 | engine/api/painel_readonly_main.py | 102 | ferramenta | entrada propria | 0 | 2 | 9 |
 | engine/api/primeiro_uso.py | 186 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 2 |

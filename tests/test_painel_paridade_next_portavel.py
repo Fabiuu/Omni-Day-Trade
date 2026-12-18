@@ -115,7 +115,12 @@ def _fastapi(cenario, *, stop_bridge=False, stop_url='http://127.0.0.1:8100',
 def _compara(res_next, res_fast, chamadas_fast):
     rn = res_next['resultado']
     assert res_fast.status_code == rn['status']
-    assert res_fast.json() == rn['body']
+    corpo_fast, corpo_next = res_fast.json(), rn['body']
+    # latencia_ms e medicao real: paridade e tipo/codigo, nao o numero
+    for corpo in (corpo_fast, corpo_next):
+        if isinstance(corpo, dict) and isinstance(corpo.get('origem'), dict):
+            corpo['origem'].pop('latencia_ms', None)
+    assert corpo_fast == corpo_next
     assert (res_fast.headers.get('Cache-Control')
             == rn['headers'].get('Cache-Control'))
     return res_next

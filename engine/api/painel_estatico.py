@@ -39,22 +39,52 @@ async def _busca_json(cliente, caminho, detalhe_503, *, metodo='GET',
     """Espelha o fetch dos route.ts: QUALQUER resposta nao-ok (4xx/5xx),
     timeout, erro de rede ou corpo nao-JSON cai no MESMO 503 com o
     detail do route; 200 JSON repassa com no-store.
-    Excecao (#323, so /api/forex/status): com corpo_offline, a falha
-    devolve 200 com esse corpo em vez de 503 — PC offline nao e erro
+    Excecao (#323/#335, so /api/forex/status): com corpo_offline, so
+    falha de conexao devolve 200 pc:offline; timeout 504, HTTP
+    nao-2xx e payload invalido 502 com origem/latencia — PC offline nao e erro
     do painel; o painel ja mostra 'SEM CONEXAO COM O PC' e trata
     corpo sem schema_version como sem dado."""
+    inicio = time.monotonic()
+
+    def _origem(tipo, codigo):
+        return {'tipo': tipo, 'codigo': codigo,
+                'latencia_ms': max(0, int((time.monotonic() - inicio) * 1000))}
+
     try:
         if metodo == 'POST':
             resp = await cliente.post(caminho)
         else:
             resp = await cliente.get(caminho)
-        if not resp.is_success:
-            raise httpx.HTTPError('unavailable')
-        dados = resp.json()
-    except (httpx.HTTPError, ValueError):
+    except httpx.TimeoutException:
         if corpo_offline is not None:
-            return _json(corpo_offline, 200)
+            return _json({'detail': detalhe_503,
+                          'origem': _origem('timeout', None)}, 504, NO_STORE)
         return _json({'detail': detalhe_503}, 503)
+    except httpx.HTTPError:
+        if corpo_offline is not None:
+            corpo = dict(corpo_offline)
+            corpo['origem'] = _origem('conexao', None)
+            return _json(corpo, 200, NO_STORE)
+        return _json({'detail': detalhe_503}, 503)
+    if not resp.is_success:
+        if corpo_offline is not None:
+            return _json({'detail': detalhe_503,
+                          'origem': _origem('http', resp.status_code)},
+                         502, NO_STORE)
+        return _json({'detail': detalhe_503}, 503)
+    try:
+        dados = resp.json()
+    except ValueError:
+        if corpo_offline is not None:
+            return _json({'detail': detalhe_503,
+                          'origem': _origem('payload_invalido',
+                                             resp.status_code)},
+                         502, NO_STORE)
+        return _json({'detail': detalhe_503}, 503)
+    if corpo_offline is not None and not isinstance(dados, dict):
+        return _json({'detail': detalhe_503,
+                      'origem': _origem('payload_invalido',
+                                         resp.status_code)}, 502, NO_STORE)
     return _json(dados, 200, NO_STORE)
 
 
