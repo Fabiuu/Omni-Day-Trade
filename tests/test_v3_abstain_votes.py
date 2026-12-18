@@ -53,7 +53,7 @@ def _popula_sinais(conn):
 
 def test_migracao_v3_cria_colunas(tmp_path):
     conn, db = _conn_schema_vivo(tmp_path)
-    assert aplica_migracoes(conn, str(db), backup=False) == 3
+    assert aplica_migracoes(conn, str(db), backup=False) == 4
     cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
     assert 'abstain' in cols and 'abstain_reason' in cols
     conn.close()
@@ -61,9 +61,9 @@ def test_migracao_v3_cria_colunas(tmp_path):
 
 def test_migracao_v3_idempotente_duas_vezes(tmp_path):
     conn, db = _conn_schema_vivo(tmp_path)
-    assert aplica_migracoes(conn, str(db), backup=False) == 3
+    assert aplica_migracoes(conn, str(db), backup=False) == 4
     # segunda abertura/rodada: no-op, versão segue 3
-    assert aplica_migracoes(conn, str(db), backup=False) == 3
+    assert aplica_migracoes(conn, str(db), backup=False) == 4
     # passo v3 direto de novo: PRAGMA table_info guarda, sem erro
     migracoes._v3_abstain_votes(conn)
     cols = [r[1] for r in conn.execute('PRAGMA table_info(votes)')]
@@ -83,7 +83,7 @@ def test_banco_v2_com_votos_antigos_fixture_real_sobe_sem_perder_nada(tmp_path):
         'SELECT signal_id,agent_name,approve,confidence,rationale,conta'
         ' FROM votes ORDER BY rowid').fetchall()
     assert len(antes) == len(_VOTOS_ANTIGOS)
-    assert aplica_migracoes(conn, str(db), backup=False) == 3
+    assert aplica_migracoes(conn, str(db), backup=False) == 4
     depois = conn.execute(
         'SELECT signal_id,agent_name,approve,confidence,rationale,conta,'
         'abstain,abstain_reason FROM votes ORDER BY rowid').fetchall()

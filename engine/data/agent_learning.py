@@ -22,6 +22,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from engine.ops.linkguard import is_link
 from engine.storage.forex_agent_settlement_json import (
     normalize_agent_settlement)
 
@@ -35,6 +36,7 @@ TETO_WEIGHT = 2.0
 _PESO_NEUTRO = 1.0
 
 _MAX_LESSON_BYTES = 8192
+_CACHE_REGISTROS = {}
 _RESULTADOS = ('win', 'loss')
 _DIRECOES = ('CALL', 'PUT')
 
@@ -49,6 +51,41 @@ def _lado_vencedor(direction, result):
     return 'PUT' if direction == 'CALL' else 'CALL'
 
 
+def _assinatura_registros(directory, contas):
+    # A loja grava um arquivo imutavel por liquidacao (save atomico):
+    # nome novo/removido ou mtime do diretorio muda a assinatura. Stat
+    # arquivo a arquivo custaria quase a releitura em 3000 ops (#224).
+    assinatura = []
+    for conta in contas:
+        part = Path(directory) / conta
+        try:
+            if is_link(part) or not part.is_dir():
+                assinatura.append((conta, None))
+                continue
+            st = part.stat()
+            nomes = tuple(sorted(
+                nome for nome in os.listdir(part) if nome.endswith('.json')))
+            assinatura.append((conta, st.st_mtime_ns, nomes))
+        except OSError:
+            assinatura.append((conta, None))
+    return tuple(assinatura)
+
+
+def _copia_registro(rec):
+    copia = dict(rec)
+    for chave, valor in copia.items():
+        if type(valor) is dict:
+            copia[chave] = dict(valor)
+        elif type(valor) is list:
+            copia[chave] = list(valor)
+    return copia
+
+
+def limpar_cache_registros():
+    """Limpa o cache em memoria (testes/rotacao manual)."""
+    _CACHE_REGISTROS.clear()
+
+
 def iter_settlement_records(directory, *, extra_symbols=None,
                             conta=None):
     """Itera os registros normalizados da loja agents-memory/<conta>.
@@ -59,7 +96,13 @@ def iter_settlement_records(directory, *, extra_symbols=None,
     Arquivo ausente/invalido/grande demais e PULADO (nunca derruba o
     ciclo); registro valido segue o contrato do normalize. Leitura,
     NUNCA escrita. extra_symbols: frozenset opt-in dos pares fora do
-    trio legado (mesmo contrato do save; os 25 pares do seletor)."""
+    trio legado (mesmo contrato do save; os 25 pares do seletor).
+
+    #224: cache em memoria chaveado pela assinatura (nomes + mtime do
+    diretorio). Qualquer liquidacao nova
+    muda a assinatura e invalida; sem mudanca, nao relê nem renormaliza
+    o journal. Copias profundas evitam mutacao do cache pelo chamador.
+    """
     try:
         if conta is None:
             contas = ('DEMO', 'REAL')
@@ -69,7 +112,20 @@ def iter_settlement_records(directory, *, extra_symbols=None,
             return
     except OSError:
         return
+    try:
+        chave_dir = str(Path(directory).resolve())
+    except (OSError, RuntimeError):
+        chave_dir = str(directory)
+    chave_extra = None if extra_symbols is None else frozenset(extra_symbols)
+    chave = (chave_dir, contas, chave_extra)
+    assinatura = _assinatura_registros(directory, contas)
+    cached = _CACHE_REGISTROS.get(chave)
+    if cached is not None and cached[0] == assinatura:
+        for rec in cached[1]:
+            yield _copia_registro(rec)
+        return
     import json as _json
+    registros = []
     for _conta in contas:
         try:
             part = Path(directory) / _conta
@@ -89,10 +145,15 @@ def iter_settlement_records(directory, *, extra_symbols=None,
                     data = source.read(32769)
                 if len(data) > 32768:
                     continue
-                yield normalize_agent_settlement(
-                    _json.loads(data), extra_symbols=extra_symbols)
+                registros.append(normalize_agent_settlement(
+                    _json.loads(data), extra_symbols=extra_symbols))
             except (OSError, ValueError):
                 continue
+    # So cacheia se nada mudou durante a leitura.
+    if _assinatura_registros(directory, contas) == assinatura:
+        _CACHE_REGISTROS[chave] = (assinatura, tuple(registros))
+    for rec in registros:
+        yield _copia_registro(rec)
 
 
 def agent_hit_stats(directory, agents, *, extra_symbols=None,

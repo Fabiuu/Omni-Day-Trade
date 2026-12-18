@@ -23,6 +23,10 @@ _STOOQ_URL = 'https://stooq.com/q/d/l/?s=%s&i=d'
 _STOOQ_MAX_AGE_S = 86400
 _UA = 'omni-day-trade/1.0 (read-only)'
 _FALHA_AGE_S = 1800
+_ORCAMENTO_COLETA_S = 8.0
+_BREAKER_STOOQ = {}
+_FALHAS_STOOQ = {}
+_DEADLINE_COLETA = None
 _UA_PADRAO_HOSTS = ('fred.stlouisfed.org',)
 
 
@@ -47,6 +51,43 @@ def _get(url, *, timeout_s=5.0):
         return corpo or None
     except Exception:
         return None
+
+
+def _fetch_stooq(work_root, url, fetch, *, agora=None):
+    """#239: circuit breaker por work_root + orcamento total da coleta.
+    Duas falhas consecutivas fecham o Stooq por 30 min neste processo
+    (uma so pode ser do simbolo, nao do host);
+    cache em disco continua valendo. Fetch de producao recebe timeout
+    limitado ao orcamento restante."""
+    global _DEADLINE_COLETA
+    agora_t = time.time() if agora is None else agora
+    chave = str(Path(work_root).resolve()) if work_root else ''
+    if agora_t < _BREAKER_STOOQ.get(chave, 0):
+        return None
+    restante = None
+    if _DEADLINE_COLETA is not None:
+        restante = _DEADLINE_COLETA - time.monotonic()
+        if restante <= 0:
+            return None
+    try:
+        if fetch is _get:
+            try:
+                corpo = fetch(url, timeout_s=min(5.0, restante)
+                              if restante is not None else 5.0)
+            except TypeError:
+                corpo = fetch(url)
+        else:
+            corpo = fetch(url)
+    except Exception:
+        corpo = None
+    if corpo is None:
+        _FALHAS_STOOQ[chave] = _FALHAS_STOOQ.get(chave, 0) + 1
+        if _FALHAS_STOOQ[chave] >= 2:
+            _BREAKER_STOOQ[chave] = agora_t + _FALHA_AGE_S
+    else:
+        _FALHAS_STOOQ.pop(chave, None)
+        _BREAKER_STOOQ.pop(chave, None)
+    return corpo
 
 
 def _le_cache(pasta, nome, max_age_s, *, agora=None):
@@ -129,7 +170,7 @@ def _stooq_closes(work_root, stq, *, agora=None, fetch_fn=None,
     so_cache = bool(getattr(fetch, 'somente_cache', False))
     if _le_cache(pasta, nome[:-5] + '.falha', _FALHA_AGE_S, agora=agora):
         return None
-    corpo = fetch(_STOOQ_URL % stq)
+    corpo = _fetch_stooq(work_root, _STOOQ_URL % stq, fetch, agora=agora)
     closes = _parse_csv_stooq(corpo) if corpo is not None else None
     if saude_nome and not so_cache:
         _saude(work_root, saude_nome, bool(closes),
@@ -589,6 +630,16 @@ def stooq_indices_vies(work_root, *, agora=None, fetch_fn=None):
     fetch/dia cada); indice sem dado fica de fora e registra falha na
     saude da fonte (fail-closed por fonte, nunca inventa). Modo
     somente_cache nao registra saude (leitura da borda)."""
+    global _DEADLINE_COLETA
+    anterior = _DEADLINE_COLETA
+    _DEADLINE_COLETA = time.monotonic() + _ORCAMENTO_COLETA_S
+    try:
+        return _stooq_indices_vies(work_root, agora=agora, fetch_fn=fetch_fn)
+    finally:
+        _DEADLINE_COLETA = anterior
+
+
+def _stooq_indices_vies(work_root, *, agora=None, fetch_fn=None):
     out = {}
     for nome in INDICES_SEIS:
         stq = INDICES_STOOQ[nome]
@@ -664,11 +715,15 @@ def stooq_fechamentos(work_root, symbol, *, agora=None, fetch_fn=None):
     if type(doc) is dict and type(doc.get('closes')) is list:
         return doc['closes']
     fetch = fetch_fn or _get
-    corpo = fetch(_STOOQ_URL % stq)
-    if corpo is None:
+    if _le_cache(pasta, 'stooq-%s.falha' % stq, _FALHA_AGE_S, agora=agora):
         return None
-    closes = _parse_csv_stooq(corpo)
+    corpo = _fetch_stooq(work_root, _STOOQ_URL % stq, fetch, agora=agora)
+    closes = _parse_csv_stooq(corpo) if corpo is not None else None
     if not closes:
+        if not bool(getattr(fetch, 'somente_cache', False)):
+            _grava_cache(pasta, 'stooq-%s.falha' % stq,
+                         {'fetched_epoch': time.time() if agora is None
+                          else agora})
         return None
     closes = closes[-30:]
     _grava_cache(pasta, 'stooq-%s.json' % stq,

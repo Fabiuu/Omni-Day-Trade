@@ -58,6 +58,8 @@ def _v3_abstain_votes(conn: sqlite3.Connection) -> None:
     NUNCA significa voto contra — approve=0 continua sendo o "contra").
     Idempotente: PRAGMA table_info antes de cada ADD COLUMN."""
     cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
+    if not cols:
+        return
     if 'abstain' not in cols:
         conn.execute('ALTER TABLE votes ADD COLUMN abstain INTEGER')
     if 'abstain_reason' not in cols:
@@ -65,10 +67,23 @@ def _v3_abstain_votes(conn: sqlite3.Connection) -> None:
 
 
 # (versao_alvo, passo). Ordem estrita, versoes consecutivas a partir de 1.
+def _v4_medidor_origem(conn: sqlite3.Connection) -> None:
+    """#96: medidor_acertos antigo sem origem sobe pela migracao
+    versionada, nao por DDL/ALTER em runtime."""
+    from engine.storage.medidor_acerto import MEDIDOR_ACERTOS_DDL
+    conn.execute(MEDIDOR_ACERTOS_DDL)
+    cols = {r[1] for r in conn.execute('PRAGMA table_info(medidor_acertos)')}
+    if 'origem' not in cols:
+        conn.execute(
+            "ALTER TABLE medidor_acertos ADD COLUMN origem TEXT"
+            " NOT NULL DEFAULT 'real'")
+
+
 MIGRACOES: List[Tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _v1_baseline),
     (2, _v2_episodio_flags),
     (3, _v3_abstain_votes),
+    (4, _v4_medidor_origem),
 ]
 
 
