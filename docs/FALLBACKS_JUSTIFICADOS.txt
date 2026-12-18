@@ -23,6 +23,7 @@ engine/data/agent_selection_runtime.py:reject:1 | legado best-effort sem queda p
 engine/data/cot_semanal.py:_marca_tentativa:1 | legado best-effort sem queda para outro caminho
 engine/data/deriv_demo_readonly.py:__abort:1 | legado best-effort sem queda para outro caminho
 engine/data/deriv_demo_readonly.py:__event:1 | legado best-effort sem queda para outro caminho
+engine/data/deriv_demo_readonly.py:__release:1 | espera do leitor cancelado no release e best-effort; falha nao muda decisao nem reabre sessao (issue 241)
 engine/data/economic_calendar.py:run_calendar_loop:1 | legado best-effort sem queda para outro caminho
 engine/data/forex_context_role_provider.py:collect_context_role_inputs:1 | legado best-effort sem queda para outro caminho
 engine/data/forex_public_catalog_process.py:run:2 | legado best-effort sem queda para outro caminho

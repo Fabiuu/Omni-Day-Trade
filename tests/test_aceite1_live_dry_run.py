@@ -149,6 +149,12 @@ async def _responder(ws_holder, stop_flag, clock, poc_erro=False,
             elif 'profit_table' in req and profit_erro:
                 reply = dict(req_id=rid, msg_type='profit_table',
                              echo_req=req, error=dict(code='RateLimit'))
+            elif 'portfolio' in req:
+                # Issue 241: com roteamento por req_id o portfolio nao
+                # consome mais o frame do POC para falhar rapido; o
+                # responder devolve portfolio vazio como o broker.
+                reply = dict(req_id=rid, msg_type='portfolio', echo_req=req,
+                             portfolio=dict(contracts=[]))
             elif 'balance' in req:
                 reply = dict(req_id=rid, msg_type='balance', echo_req=req,
                              balance=dict(balance=10000, currency='USD'))
