@@ -18443,9 +18443,22 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                  if r.get('status') == 'available'
                                  and r.get('action') == _dir3
                                  and r.get('confidence') is not None]
+                        # Item 11: payout TOTAL da coleta PRE-STAGING
+                        # (proposal cotado antes de gravar o pk_3b;
+                        # ratio=payout/ask do quote). Sem re-quote no
+                        # dispatch: symbol/direction/pacote staged e
+                        # evidence binding intactos. Ratio ausente/
+                        # invalido vira payout=None e a selecao EV
+                        # recusa SO este candidato (fail-closed).
+                        try:
+                            _payout3 = float(_pk3.get('ratio'))
+                        except (TypeError, ValueError):
+                            _payout3 = None
                         _sel3 = {'symbol': _s3, 'direction': _dir3,
                                  'confianca': (sum(_cfs3) / len(_cfs3)
-                                               if _cfs3 else 0.5)}
+                                               if _cfs3 else 0.5),
+                                 'payout': _payout3,
+                                 'duration_s': DURATION_S}
                         # item 14: regime do par vai para a selecao 3B.
                         _reg3 = _regime_para_selecao_3b(_pk3, _s3)
                         if _reg3 is not None:
@@ -18505,7 +18518,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   bloqueadas=len(_out_3b['execucao']['bloqueadas']),
                                   sombras=len(_out_3b['sombras']) + _ns_3b,
                                   recusados=len(_out_3b['recusados']),
-                                  gate_chamadas=_out_3b['execucao']['gate_chamadas'])
+                                  gate_chamadas=_out_3b['execucao']['gate_chamadas'],
+                                  **({'ev15_melhor': _out_3b['ev_15min']['selecionado'],
+                                      'ev15_ev': _out_3b['ev_15min']['ev'],
+                                      'ev15_motivo': _out_3b['ev_15min']['motivo']}
+                                     if _out_3b.get('ev_15min') else {}))
 
                 if os.environ.get('ODT_COBERTURA_JANELA') == '1':
                     # log-only: bordas elegiveis (fila) vs despachadas

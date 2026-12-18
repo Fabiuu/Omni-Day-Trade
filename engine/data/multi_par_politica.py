@@ -84,12 +84,15 @@ def _candidato_valido(c):
             and not isinstance(c.get('confianca'), bool))
 
 
-def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *, sombra_sem_disputa=None):
+def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *,
+              sombra_sem_disputa=None, prioridade=None):
     """Escolhe quais candidatos podem abrir nesta borda.
     candidatos: [{'symbol','direction','confianca'}] (qualquer ordem).
     ativos: [{'symbol','direction'}] das operacoes ja abertas.
     Retorna {'aprovados': [...], 'recusados': [{...,'motivo'}]}; aprovados
-    em ordem de prioridade (confianca desc). No default (universo
+    em ordem de prioridade (confianca desc, ou `prioridade(c)` desc
+    quando o chamador injeta a chave - item 11: EV 15min; empate
+    preserva a ordem de entrada, sort estavel). No default (universo
     inteiro) nao ha corte por quantidade: so direcao oposta no mesmo
     par e perna repetida (pares diferentes) recusam; mesma direcao
     no mesmo par empilha sem teto. Teto explicito conta pares
@@ -101,7 +104,10 @@ def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *, sombra_sem_dispu
         raise ValueError('max_pares invalido')
     cand = [c for c in (candidatos if type(candidatos) is list else [])
             if _candidato_valido(c)]
-    cand.sort(key=lambda c: float(c['confianca']), reverse=True)
+    if prioridade is not None and not callable(prioridade):
+        raise ValueError('prioridade invalida')
+    cand.sort(key=prioridade or (lambda c: float(c['confianca'])),
+              reverse=True)
     repeticoes = Counter(c['symbol'] for c in cand) if sombra_sem_disputa else {}
     atv = [a for a in (ativos if type(ativos) is list else [])
            if type(a) is dict and type(a.get('symbol')) is str]
