@@ -180,16 +180,10 @@ class MedidorAcerto:
             # Conexao de escrita para persistir os resultados
             conn = sqlite3.connect(str(self.db_path), timeout=2)
             conn.execute('PRAGMA journal_mode=WAL')
-            # Tabela propria do medidor (nao existe no schema vivo): cria se faltar
-            conn.execute(MEDIDOR_ACERTOS_DDL)
-            # Migracao aditiva: tabela antiga sem coluna origem ganha a coluna
-            # (default 'real': historico pre-separacao veio de order_intents).
-            cols = {r[1] for r in conn.execute(
-                "PRAGMA table_info(medidor_acertos)").fetchall()}
-            if 'origem' not in cols:
-                conn.execute(
-                    "ALTER TABLE medidor_acertos ADD COLUMN origem TEXT"
-                    " NOT NULL DEFAULT 'real'")
+            # #96: schema so pela migracao versionada (v4 garante
+            # medidor_acertos.origem); runtime nao executa DDL/ALTER.
+            from engine.storage.migracoes import aplica_migracoes
+            aplica_migracoes(conn, str(self.db_path), backup=True)
             
             # Computa segmentos
             segmentos = self.computa_segmentos(conn)

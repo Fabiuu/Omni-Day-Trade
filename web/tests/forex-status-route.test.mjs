@@ -39,27 +39,40 @@ Module.prototype.require = origRequire;
 
 const realFetch = globalThis.fetch;
 
-test('relay fora (fetch rejeita) -> 200 {pc:offline}, sem 503', async () => {
+test('origem sem resposta (conexao) -> 200 pc:offline com diagnostico', async () => {
   let fetches = 0;
   globalThis.fetch = async () => { fetches++; throw new Error('ECONNREFUSED'); };
   const res = await GET(makeReq('frxEURUSD'));
   assert.equal(fetches, 1);
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { pc: 'offline' });
+  assert.equal(res.body.pc, 'offline');
+  assert.equal(res.body.origem.tipo, 'conexao');
+  assert.equal(res.body.origem.codigo, null);
+  assert.ok(Number.isInteger(res.body.origem.latencia_ms) && res.body.origem.latencia_ms >= 0);
 });
 
-test('relay responde !ok -> 200 {pc:offline}, sem 503', async () => {
-  globalThis.fetch = async () => ({ ok: false, status: 502, json: async () => ({}) });
+test('origem timeout -> 504, sem mascarar como pc:offline', async () => {
+  globalThis.fetch = async () => { const e = new Error('abort'); e.name = 'AbortError'; throw e; };
   const res = await GET(makeReq('frxEURUSD'));
-  assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { pc: 'offline' });
+  assert.equal(res.status, 504);
+  assert.equal(res.body.pc, undefined);
+  assert.deepEqual([res.body.origem.tipo, res.body.origem.codigo], ['timeout', null]);
 });
 
-test('relay responde ok mas corpo invalido -> 200 {pc:offline}', async () => {
+test('origem responde nao-2xx -> 502 com codigo da origem', async () => {
+  globalThis.fetch = async () => ({ ok: false, status: 503, json: async () => ({}) });
+  const res = await GET(makeReq('frxEURUSD'));
+  assert.equal(res.status, 502);
+  assert.equal(res.body.pc, undefined);
+  assert.deepEqual([res.body.origem.tipo, res.body.origem.codigo], ['http', 503]);
+});
+
+test('origem ok mas payload invalido -> 502 payload_invalido', async () => {
   globalThis.fetch = async () => ({ ok: true, status: 200, json: async () => { throw new Error('bad json'); } });
   const res = await GET(makeReq('frxEURUSD'));
-  assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { pc: 'offline' });
+  assert.equal(res.status, 502);
+  assert.equal(res.body.pc, undefined);
+  assert.deepEqual([res.body.origem.tipo, res.body.origem.codigo], ['payload_invalido', 200]);
 });
 
 test('relay online -> 200 com o status ao vivo (passthrough, sem tocar)', async () => {
