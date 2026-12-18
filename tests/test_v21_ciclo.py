@@ -72,7 +72,7 @@ def _feed(symbol, payout=1.95, n=60):
 
 
 def _scope_for(symbol):
-    if False:
+    if not symbol.startswith('frx'):
         return dict(_SCOPE, symbol=symbol, asset_class='synthetic_index')
     return dict(_SCOPE, symbol=symbol)
 
