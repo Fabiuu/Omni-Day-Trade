@@ -9996,6 +9996,29 @@ def _resolve_corte_sem_compra(conn, *, binding, ctx, now_ms, extra_syms,
         return False
 
 
+def _dispatch_tardio_frescor(kernel):
+    """issue 251: True somente na recusa exata de frescor pre-send.
+
+    Qualquer outro estado ou motivo segue o caminho generico
+    (fail-closed); nunca generalizar para outros refused_pre_send."""
+    return (getattr(kernel, 'dispatch_state', None) == 'refused_pre_send'
+            and getattr(kernel, 'dispatch_refusal_reason', None)
+            == 'dispatch_tardio_frescor')
+
+
+def _intent_resolved_no_buy(conn, binding):
+    """issue 251: confirma no journal que a intent ja esta terminal
+    resolved_no_buy (o kernel resolve antes de re-levantar). Qualquer
+    duvida = False e o chamador escala manual_review."""
+    try:
+        row = conn.execute(
+            'SELECT state FROM order_intents WHERE idempotency_key=?',
+            (binding.key,)).fetchone()
+    except Exception:
+        return False
+    return row is not None and row[0] == 'resolved_no_buy'
+
+
 _MARGEM_CORTE_1O_GUARD_S = 5.0
 
 _MARGEM_ENVIO_EPISODIO_S = 3.0
@@ -14919,6 +14942,32 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 return 'stop_borda'
                             _marca_decisao_abortada(conn, did,
                                                     'corte_dispatch')
+                            _entries_puladas.add(entry_s)
+                            return 'retry_borda'
+                        # issue 251: recusa exata de frescor pre-send. O
+                        # kernel ja resolveu a intent como resolved_no_buy
+                        # antes de re-levantar (nada saiu no fio); aqui so
+                        # confirma o estado terminal e segue sem HALT nem
+                        # manual_review. Sem confirmacao, fail-closed.
+                        if _dispatch_tardio_frescor(kernel):
+                            refusals.record(
+                                reason='dispatch_tardio_frescor')
+                            _ok_frescor = _intent_resolved_no_buy(
+                                conn, binding)
+                            log_cycle(symbol=symbol, direction=direction,
+                                      **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
+                                      approved=False,
+                                      gate_reason=(
+                                          'dispatch_tardio_frescor'
+                                          if _ok_frescor else
+                                          'dispatch_tardio_frescor_sem_resolucao'),
+                                      cycle_id=cycle_id)
+                            _comprando = False
+                            if not _ok_frescor:
+                                outcome = 'manual_review_unknown'
+                                return 'stop_borda'
+                            _marca_decisao_abortada(
+                                conn, did, 'dispatch_tardio_frescor')
                             _entries_puladas.add(entry_s)
                             return 'retry_borda'
                         _disp_diag = _diag_exc(_disp_exc)
