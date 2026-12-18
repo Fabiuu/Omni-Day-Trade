@@ -278,17 +278,94 @@ class DemoReadOnlySession:
         self.__receipt=None
         self.__receipts_multi={}
         self.__lock=asyncio.Lock()
-        # Item 8: transacao de sessao. O buy (envio + leitura do recibo) e
-        # as demais operacoes pedido/resposta do socket nunca se intercalam:
-        # uma resposta de outra operacao consumia o recibo do buy.
-        self.__tx=asyncio.Lock()
+        self.__release_lock=asyncio.Lock()
+        # Issue 241: roteamento por req_id. Um leitor dedicado por
+        # geracao despacha cada frame para o pendente dono do req_id
+        # (mapa req_id -> pendente); operacoes de leitura podem ficar
+        # em voo ao mesmo tempo (pipelining) e respostas fora de ordem
+        # chegam ao dono certo. Frame sem pendente (duplicado, atrasado
+        # ou desconhecido) e fail-closed: derruba todos os pendentes e
+        # a sessao aborta, nunca e entregue a outra operacao.
+        self.__pending={}
+        self.__pending_wildcard=None
+        self.__pending_event=asyncio.Event()
+        self.__reader_task=None
+        self.__reader_ws=None
+        self.__reader_generation=None
+        self.__send_lock=asyncio.Lock()
+        # Item 8 / issue 240 (mantido): a transacao de compra segue
+        # exclusiva contra as leituras - o req_id do buy nasce fora da
+        # sessao e o pendente do recibo so e registrado depois do
+        # envio, entao nenhuma leitura entra entre buy-send e
+        # receipt-recv. Leituras entre si sao compartilhadas (issue
+        # 241); connect/close sao escritores exclusivos e esperam as
+        # operacoes em voo drenarem, como o lock legado fazia.
+        self.__gate=asyncio.Condition()
+        self.__gate_readers=0
+        self.__gate_buy_active=False
+        self.__gate_buy_waiting=0
+        self.__gate_writer_active=False
+        self.__gate_writer_waiting=0
+
+    async def __gate_acquire(self,kind):
+        async with self.__gate:
+            if kind=='read':
+                while (self.__gate_buy_active or self.__gate_buy_waiting
+                        or self.__gate_writer_active
+                        or self.__gate_writer_waiting):
+                    await self.__gate.wait()
+                self.__gate_readers+=1
+            elif kind=='buy':
+                self.__gate_buy_waiting+=1
+                try:
+                    while (self.__gate_buy_active or self.__gate_readers
+                            or self.__gate_writer_active
+                            or self.__gate_writer_waiting):
+                        await self.__gate.wait()
+                    self.__gate_buy_active=True
+                finally:
+                    self.__gate_buy_waiting-=1
+                    self.__gate.notify_all()
+            else:  # writer: connect/close
+                self.__gate_writer_waiting+=1
+                try:
+                    while (self.__gate_writer_active
+                            or self.__gate_buy_active
+                            or self.__gate_readers):
+                        await self.__gate.wait()
+                    self.__gate_writer_active=True
+                finally:
+                    self.__gate_writer_waiting-=1
+                    self.__gate.notify_all()
+
+    async def __gate_release(self,kind):
+        async with self.__gate:
+            if kind=='read':
+                self.__gate_readers-=1
+            elif kind=='buy':
+                self.__gate_buy_active=False
+            else:
+                self.__gate_writer_active=False
+            self.__gate.notify_all()
+
+    @contextlib.asynccontextmanager
+    async def __leitura(self):
+        await self.__gate_acquire('read')
+        try:
+            yield
+        finally:
+            await asyncio.shield(self.__gate_release('read'))
 
     @contextlib.asynccontextmanager
     async def transacao_compra(self):
-        """Segura a transacao da sessao durante buy-send + receipt-recv.
-        Ordem de locks fixa: transacao (externo) e lock do socket (interno)."""
-        async with self.__tx:
+        """Segura a transacao da sessao durante buy-send + receipt-recv
+        (issue 240): exclusiva contra leituras e contra outra compra;
+        leituras entre si nao se excluem mais (issue 241)."""
+        await self.__gate_acquire('buy')
+        try:
             yield
+        finally:
+            await asyncio.shield(self.__gate_release('buy'))
 
     def envios_recentes(self, janela_s=60.0) -> int:
         try:
@@ -335,12 +412,175 @@ class DemoReadOnlySession:
             except Exception:
                 pass  # A diagnostic callback cannot prevent socket cleanup.
 
+    # --- issue 241: pendentes + leitor dedicado ---------------------
+    def __refresh_pending_event(self):
+        pendentes=list(self.__pending.values())
+        if self.__pending_wildcard is not None:
+            pendentes.append(self.__pending_wildcard)
+        if any(p['sent'] and not p['future'].done() for p in pendentes):
+            self.__pending_event.set()
+        else:
+            self.__pending_event.clear()
+
+    def __fail_pendentes(self,exc):
+        pendentes=list(self.__pending.values())
+        self.__pending.clear()
+        if self.__pending_wildcard is not None:
+            pendentes.append(self.__pending_wildcard)
+            self.__pending_wildcard=None
+        for pendente in pendentes:
+            futuro=pendente['future']
+            if not futuro.done():
+                # Stop novo por pendente: mesma causa, sem compartilhar
+                # traceback entre operacoes concorrentes.
+                futuro.set_exception(
+                    type(exc)(*exc.args) if isinstance(exc,common.Stop)
+                    else exc)
+        self.__refresh_pending_event()
+
+    def __cancel_reader(self):
+        task=self.__reader_task
+        self.__reader_task=None
+        self.__reader_ws=None
+        self.__reader_generation=None
+        if task is not None and not task.done():
+            task.cancel()
+        return task
+
+    def __ensure_reader(self,generation,ws):
+        task=self.__reader_task
+        if (task is not None and not task.done()
+                and self.__reader_ws is ws
+                and self.__reader_generation==generation):
+            return
+        self.__cancel_reader()
+        self.__reader_ws=ws
+        self.__reader_generation=generation
+        self.__reader_task=asyncio.ensure_future(
+            self.__reader_loop(generation,ws))
+
+    async def __reader_loop(self,generation,ws):
+        # Leitor dedicado da geracao (issue 241): so chama recv com
+        # pendente enviado aguardando resposta - socket ocioso nao e
+        # drenado e frame nao solicitado fica no buffer ate a proxima
+        # operacao, onde cai na politica fail-closed de frame sem
+        # pendente. Cada frame vai para o dono do req_id; o recibo do
+        # buy sem req_id conhecido (chamada legada) usa o pendente
+        # wildcard unico, validado pelo parser do chamador.
+        try:
+            while True:
+                await self.__pending_event.wait()
+                if (generation!=self.__generation or self.__ws is not ws
+                        or self.__stopped):
+                    return
+                raw=await ws.recv()
+                self.__ultimo_trafego=time.time()
+                common.require(type(raw) in (str,bytes)
+                               and len(raw)<=262144,'WS_SIZE')
+                obj=json.loads(
+                    raw,object_pairs_hook=common.pairs,
+                    parse_constant=lambda _:(_ for _ in ()).throw(
+                        common.Stop('NONFINITE')))
+                req_id=obj.get('req_id') if type(obj) is dict else None
+                pendente=None
+                if type(req_id) is int and not isinstance(req_id,bool):
+                    pendente=self.__pending.pop(req_id,None)
+                if pendente is None and self.__pending_wildcard is not None:
+                    pendente=self.__pending_wildcard
+                    self.__pending_wildcard=None
+                if pendente is None:
+                    # Frame sem pendente: duplicado, atrasado ou
+                    # desconhecido. Fail-closed: nenhum pendente recebe
+                    # frame alheio e a sessao aborta pelas operacoes.
+                    self.__fail_pendentes(common.Stop('WS_CORRELATION'))
+                    return
+                self.__refresh_pending_event()
+                futuro=pendente['future']
+                if futuro.done():
+                    self.__fail_pendentes(common.Stop('WS_CORRELATION'))
+                    return
+                futuro.set_result((raw,obj))
+        except asyncio.CancelledError as exc:
+            if asyncio.current_task().cancelling():
+                raise
+            # recv levantou CancelledError sem cancelamento do leitor:
+            # e falha do socket, nao parada do leitor - pendentes
+            # falham fechados e a operacao propaga o cancelamento.
+            self.__fail_pendentes(exc)
+        except Exception as exc:
+            # Socket morto, frame malformado ou oversize: todos os
+            # pendentes em voo falham fechados com a mesma causa
+            # mascarada de sempre; a operacao dona aborta a sessao.
+            self.__fail_pendentes(exc)
+
+    def __register_pending(self,req_id,generation,ws,sent):
+        pendente={'future':asyncio.get_running_loop().create_future(),
+                  'generation':generation,'ws':ws,'sent':sent,
+                  'req_id':req_id}
+        if req_id is None:
+            common.require(self.__pending_wildcard is None,
+                           'WS_CORRELATION')
+            self.__pending_wildcard=pendente
+        else:
+            common.require(req_id not in self.__pending,'WS_CORRELATION')
+            self.__pending[req_id]=pendente
+        self.__ensure_reader(generation,ws)
+        self.__refresh_pending_event()
+        return pendente
+
+    def __drop_pending(self,pendente):
+        if pendente['req_id'] is None:
+            if self.__pending_wildcard is pendente:
+                self.__pending_wildcard=None
+        elif self.__pending.get(pendente['req_id']) is pendente:
+            del self.__pending[pendente['req_id']]
+        futuro=pendente['future']
+        if futuro.done() and not futuro.cancelled():
+            # Recolhe excecao de pendente ja derrubado (stop/abort) para
+            # nao vazar 'exception never retrieved'; o erro da operacao
+            # ja subiu pelo caminho dela.
+            futuro.exception()
+        self.__refresh_pending_event()
+
+    async def __roundtrip(self,payload):
+        """Envia payload allowlisted com req_id novo e aguarda SO a
+        resposta desse req_id (issue 241). Retorna (raw,obj,req)."""
+        ws=self.__ws
+        generation=self.__generation
+        self.__guard(generation,ws)
+        common.require(ws is not None and self.__verified==generation,
+                       'NOT_VERIFIED')
+        self.__rid+=1
+        req=dict(payload,req_id=self.__rid)
+        pendente=self.__register_pending(req['req_id'],generation,ws,
+                                         sent=False)
+        try:
+            _registra_envio(self.__account_pin)
+            async def _send():
+                async with self.__send_lock:
+                    await ws.send(json.dumps(req,allow_nan=False,
+                                             separators=(',',':')))
+            await asyncio.wait_for(_send(),5)
+            self.__ultimo_trafego=time.time()
+            pendente['sent']=True
+            self.__refresh_pending_event()
+            self.__guard(generation,ws)
+            raw,obj=await asyncio.wait_for(pendente['future'],15)
+            self.__guard(generation,ws)
+            return raw,obj,req
+        finally:
+            self.__drop_pending(pendente)
+
     def stop(self):
         self.__stopped=True
         self.__verified=None
         self.__receipt=None
         self.__receipts_multi={}
         self.__generation+=1
+        # Issue 241: pendentes em voo falham fechados na hora; o leitor
+        # da geracao morta e cancelado e nunca entrega frame dela.
+        self.__fail_pendentes(common.Stop('GENERATION_INVALID'))
+        self.__cancel_reader()
         self.__event('demo_readonly_stopped')
 
     def __guard(self, generation, ws=None):
@@ -380,43 +620,83 @@ class DemoReadOnlySession:
                              else None),
             pings='a_cada_30s')
 
-    async def __release(self):
-        owner=self.__owner
-        self.__ws=None
-        self.__conectado_em=None
-        self.__verified=None
-        self.__receipt=None
-        self.__receipts_multi={}
-        if owner is not None:
-            try:
-                await asyncio.wait_for(owner.__aexit__(None,None,None),6)
-                self.__owner=None
-            except Exception:
-                self.__event('demo_readonly_cleanup_failed')
-                raise DemoReadOnlyError() from None
+    async def __release(self,ws=None):
+        # Issue 241: liberar derruba pendentes em voo e o leitor da
+        # geracao antes de fechar o socket - reconexao nunca herda
+        # pendente nem frame da conexao anterior. Com ws dado, so
+        # libera se ele ainda e o socket corrente: abort de operacao
+        # da geracao antiga nao fecha o socket novo da reconexao.
+        async with self.__release_lock:
+            if ws is not None and self.__ws is not ws:
+                return
+            self.__fail_pendentes(common.Stop('SESSION_ABORTED'))
+            reader=self.__cancel_reader()
+            owner=self.__owner
+            self.__ws=None
+            self.__conectado_em=None
+            self.__verified=None
+            self.__receipt=None
+            self.__receipts_multi={}
+            if reader is not None and reader is not asyncio.current_task():
+                try:
+                    await asyncio.wait_for(asyncio.shield(reader),2)
+                except asyncio.CancelledError:
+                    if asyncio.current_task().cancelling():
+                        raise
+                except Exception:
+                    pass
+            if owner is not None:
+                try:
+                    await asyncio.wait_for(owner.__aexit__(None,None,None),6)
+                    self.__owner=None
+                except Exception:
+                    self.__event('demo_readonly_cleanup_failed')
+                    raise DemoReadOnlyError() from None
 
-    async def __falhar(self, exc):
+    async def __falhar(self, exc, ws=None):
         # v22x36zf (Driver 23:32): snapshot do socket ANTES do abort -
         # o estado pre-abort (nao-OPEN, close_code, ultimo trafego,
         # pong e idade da conexao) segue no erro como prova da causa
         # no cycle-log. Regra fail-closed INTACTA: o abort e a falha
         # acontecem exatamente como antes.
+        # Issue 241: operacao de geracao ja substituida (socket trocado
+        # pela reconexao ou ja liberado por outro abort) so reporta a
+        # causa mascarada - nunca aborta a sessao nova.
         snap = self._diagnostico_socket()
-        await self.__abort()
+        if ws is None or self.__ws is ws:
+            await self.__abort(ws)
         diag = _diagnostico_de(exc)
         diag['ws_estado'] = snap
         raise DemoReadOnlyError(**diag) from None
 
-    async def __abort(self):
+    async def __abort(self,ws=None):
+        if ws is not None and self.__ws is not ws:
+            return
         self.__generation+=1
         self.__verified=None
         self.__event('demo_readonly_failed')
+        # Pendentes em voo falham fechados ja, antes do release: com
+        # leituras em paralelo, nenhuma fica esperando frame de uma
+        # sessao morta nem recebe resposta de outra operacao.
+        self.__fail_pendentes(common.Stop('SESSION_ABORTED'))
+        self.__cancel_reader()
         try:
-            await self.__release()
+            await self.__release(ws)
         except Exception:
             pass
 
     async def connect_and_verify(self):
+        # Issue 241: escritor exclusivo - espera leituras/compra em voo
+        # drenarem (pendentes da geracao antiga terminam ou falham
+        # fechados antes da reconexao) e bloqueia operacoes novas ate
+        # a sessao nova estar verificada, como o lock legado fazia.
+        await self.__gate_acquire('writer')
+        try:
+            return await self.__connect_and_verify_locked()
+        finally:
+            await asyncio.shield(self.__gate_release('writer'))
+
+    async def __connect_and_verify_locked(self):
         async with self.__lock:
             self.__generation+=1
             generation=self.__generation
@@ -469,13 +749,14 @@ class DemoReadOnlySession:
                 common.require(getattr(getattr(self.__ws,'state',None),'name',None)=='OPEN','SOCKET_INVALID')
                 self.__verified=generation
                 self.__rid=0
+                self.__ensure_reader(generation,self.__ws)
                 self.__event('demo_readonly_verified')
                 return dict(environment=self.__expected_env,currency='USD',verified=True,can_buy=False,account_type=self.__expected_env)
             except asyncio.CancelledError:
-                await self.__abort()
+                await self.__abort(self.__ws)
                 raise
             except Exception as exc:
-                await self.__falhar(exc)
+                await self.__falhar(exc,self.__ws)
             finally:
                 auth.clear()
                 token=None
@@ -490,22 +771,7 @@ class DemoReadOnlySession:
             and payload.get('duration')==CONTRATO_DURACAO_S//60 and payload.get('duration_unit')=='m'
             and payload.get('contract_type') in {'CALL','PUT'} and payload.get('underlying_symbol') in self.__symbols)
         common.require(allowed,'READONLY_ALLOWLIST')
-        ws=self.__ws
-        generation=self.__generation
-        self.__guard(generation,ws)
-        common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
-        self.__rid+=1
-        req=dict(payload,req_id=self.__rid)
-        _registra_envio(self.__account_pin)
-        await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
-        self.__ultimo_trafego=time.time()
-        self.__guard(generation,ws)
-        raw=await asyncio.wait_for(ws.recv(),15)
-        self.__ultimo_trafego=time.time()
-        self.__guard(generation,ws)
-        common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
-        obj=json.loads(raw,object_pairs_hook=common.pairs,
-            parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+        raw,obj,req=await self.__roundtrip(payload)
         if type(obj) is not dict or 'error' in obj or 'errors' in obj:
             erro = obj.get('error') if type(obj) is dict else None
             cod = erro.get('code') if type(erro) is dict else None
@@ -531,7 +797,8 @@ class DemoReadOnlySession:
         return obj[kind]
 
     async def balance(self):
-        async with self.__tx, self.__lock:
+        async with self.__leitura():
+            ws=self.__ws
             try:
                 value=await self.__request({'balance':1},'balance')
                 amount=common.number(value.get('balance'))
@@ -540,12 +807,13 @@ class DemoReadOnlySession:
                 return dict(environment=self.__expected_env,currency='USD',balance=str(amount),can_buy=False,
                     response_schema={k:type(value[k]).__name__ for k in ('balance','currency','loginid','account_id') if k in value})
             except asyncio.CancelledError:
-                await self.__abort();raise
+                await self.__abort(ws);raise
             except Exception as exc:
-                await self.__falhar(exc)
+                await self.__falhar(exc,ws)
 
     async def __quote(self, *, symbol, direction, receipt, multi=False):
-        async with self.__tx, self.__lock:
+        async with self.__leitura():
+            ws=self.__ws
             try:
                 common.require(type(symbol) is str and symbol in self.__symbols and type(direction) is str
                     and direction in {'CALL','PUT'},'PROPOSAL_SCOPE')
@@ -571,9 +839,9 @@ class DemoReadOnlySession:
                     self.__receipt=item
                 return handle
             except asyncio.CancelledError:
-                await self.__abort();raise
+                await self.__abort(ws);raise
             except Exception as exc:
-                await self.__falhar(exc)
+                await self.__falhar(exc,ws)
 
     async def proposal(self, *, symbol, direction):
         return await self.__quote(symbol=symbol,direction=direction,receipt=False)
@@ -663,31 +931,41 @@ class DemoReadOnlySession:
                 and getattr(getattr(target,'state',None),'name',None)=='OPEN')
         return ws,guard
 
-    async def _await_incoming_message(self,*,timeout_s):
-        """Additive: receive the NEXT frame on the verified socket for the caller's
-        own parser (e.g. a buy receipt after a boundary write). Never sends."""
+    async def _await_incoming_message(self,*,timeout_s,req_id=None):
+        """Recibo do buy roteado por req_id (issue 241): registra o
+        pendente do req_id exato do buy e recebe SO o frame dele, mesmo
+        com leituras em voo; frame de outra operacao vai para o dono e
+        frame sem pendente derruba a sessao fail-closed. Sem req_id
+        (chamada legada), pendente wildcard unico recebe o proximo
+        frame sem dono e o parser do chamador valida a correlacao.
+        Nunca envia."""
         if type(timeout_s) not in (int,float) or isinstance(timeout_s,bool) or not 0<timeout_s<=60:
             raise DemoReadOnlyError()
-        async with self.__lock:
+        if req_id is not None and (type(req_id) is not int
+                or isinstance(req_id,bool) or not 0<req_id<=2**53):
+            raise DemoReadOnlyError()
+        ws=self.__ws;generation=self.__generation
+        if ws is None:
+            raise DemoReadOnlyError()
+        try:
+            self.__guard(generation,ws)
+            common.require(self.__verified==generation,'NOT_VERIFIED')
+            pendente=self.__register_pending(req_id,generation,ws,sent=True)
             try:
-                ws=self.__ws;generation=self.__generation
-                self.__guard(generation,ws)
-                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
-                raw=await asyncio.wait_for(ws.recv(),timeout_s)
-                self.__guard(generation,ws)
-                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
-                obj=json.loads(raw,object_pairs_hook=common.pairs,
-                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
-                if type(obj) is not dict or 'error' in obj or 'errors' in obj:
-                    erro = obj.get('error') if type(obj) is dict else None
-                    cod = erro.get('code') if type(erro) is dict else None
-                    raise _ErroApi(cod if type(cod) is str and
-                                   re.fullmatch(r'[A-Za-z]{2,64}', cod) else None)
-                return raw if type(raw) is str else raw.decode('utf-8')
-            except asyncio.CancelledError:
-                await self.__abort();raise
-            except Exception as exc:
-                await self.__falhar(exc)
+                raw,obj=await asyncio.wait_for(pendente['future'],timeout_s)
+            finally:
+                self.__drop_pending(pendente)
+            self.__guard(generation,ws)
+            if type(obj) is not dict or 'error' in obj or 'errors' in obj:
+                erro = obj.get('error') if type(obj) is dict else None
+                cod = erro.get('code') if type(erro) is dict else None
+                raise _ErroApi(cod if type(cod) is str and
+                               re.fullmatch(r'[A-Za-z]{2,64}', cod) else None)
+            return raw if type(raw) is str else raw.decode('utf-8')
+        except asyncio.CancelledError:
+            await self.__abort(ws);raise
+        except Exception as exc:
+            await self.__falhar(exc,ws)
 
     async def _proposal_open_contract_message(self, contract_id):
         """v22m (decisão registrada): leitura ADITIVA allowlisted
@@ -698,23 +976,12 @@ class DemoReadOnlySession:
         if type(contract_id) is not int or isinstance(contract_id, bool) \
                 or contract_id <= 0:
             raise DemoReadOnlyError()
-        async with self.__tx, self.__lock:
+        async with self.__leitura():
+            ws=self.__ws
             try:
-                ws=self.__ws;generation=self.__generation
-                self.__guard(generation,ws)
-                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
-                self.__rid+=1
-                rid=self.__rid
-                req={'proposal_open_contract':1,'contract_id':contract_id,
-                     'req_id':rid}
-                _registra_envio(self.__account_pin)
-                await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
-                self.__guard(generation,ws)
-                raw=await asyncio.wait_for(ws.recv(),15)
-                self.__guard(generation,ws)
-                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
-                obj=json.loads(raw,object_pairs_hook=common.pairs,
-                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+                raw,obj,req=await self.__roundtrip(
+                    {'proposal_open_contract':1,'contract_id':contract_id})
+                rid=req['req_id']
                 if type(obj) is not dict or 'error' in obj or 'errors' in obj:
                     erro = obj.get('error') if type(obj) is dict else None
                     cod = erro.get('code') if type(erro) is dict else None
@@ -726,9 +993,9 @@ class DemoReadOnlySession:
                 common.require(type(obj.get('proposal_open_contract')) is dict,'WS_RESULT')
                 return (raw if type(raw) is str else raw.decode('utf-8')),rid
             except asyncio.CancelledError:
-                await self.__abort();raise
+                await self.__abort(ws);raise
             except Exception as exc:
-                await self.__falhar(exc)
+                await self.__falhar(exc,ws)
 
     async def _portfolio_message(self):
         """v22m (decisão registrada): leitura ADITIVA allowlisted {'portfolio':1}
@@ -736,22 +1003,11 @@ class DemoReadOnlySession:
         TODA reconexao, pega contrato aberto que a memoria nao conhece.
         Read-only; nunca canal de buy/ordem. Retorna (raw_text, req_id),
         mesmo contrato de _profit_table_message."""
-        async with self.__tx, self.__lock:
+        async with self.__leitura():
+            ws=self.__ws
             try:
-                ws=self.__ws;generation=self.__generation
-                self.__guard(generation,ws)
-                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
-                self.__rid+=1
-                rid=self.__rid
-                req={'portfolio':1,'req_id':rid}
-                _registra_envio(self.__account_pin)
-                await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
-                self.__guard(generation,ws)
-                raw=await asyncio.wait_for(ws.recv(),15)
-                self.__guard(generation,ws)
-                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
-                obj=json.loads(raw,object_pairs_hook=common.pairs,
-                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+                raw,obj,req=await self.__roundtrip({'portfolio':1})
+                rid=req['req_id']
                 if type(obj) is not dict or 'error' in obj or 'errors' in obj:
                     erro = obj.get('error') if type(obj) is dict else None
                     cod = erro.get('code') if type(erro) is dict else None
@@ -763,9 +1019,9 @@ class DemoReadOnlySession:
                 common.require(type(obj.get('portfolio')) is dict,'WS_RESULT')
                 return (raw if type(raw) is str else raw.decode('utf-8')),rid
             except asyncio.CancelledError:
-                await self.__abort();raise
+                await self.__abort(ws);raise
             except Exception as exc:
-                await self.__falhar(exc)
+                await self.__falhar(exc,ws)
 
     async def _time_message(self):
         """v22n (decisão registrada): leitura ADITIVA allowlisted {'time':1}
@@ -773,22 +1029,11 @@ class DemoReadOnlySession:
         offset local (janela de 5s e bordas do ciclo corrigidas).
         Read-only; retorna (raw_text, req_id), mesmo contrato de
         _portfolio_message."""
-        async with self.__tx, self.__lock:
+        async with self.__leitura():
+            ws=self.__ws
             try:
-                ws=self.__ws;generation=self.__generation
-                self.__guard(generation,ws)
-                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
-                self.__rid+=1
-                rid=self.__rid
-                req={'time':1,'req_id':rid}
-                _registra_envio(self.__account_pin)
-                await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
-                self.__guard(generation,ws)
-                raw=await asyncio.wait_for(ws.recv(),15)
-                self.__guard(generation,ws)
-                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
-                obj=json.loads(raw,object_pairs_hook=common.pairs,
-                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+                raw,obj,req=await self.__roundtrip({'time':1})
+                rid=req['req_id']
                 if type(obj) is not dict or 'error' in obj or 'errors' in obj:
                     erro = obj.get('error') if type(obj) is dict else None
                     cod = erro.get('code') if type(erro) is dict else None
@@ -800,9 +1045,9 @@ class DemoReadOnlySession:
                 common.require(type(obj.get('time')) is int,'WS_RESULT')
                 return (raw if type(raw) is str else raw.decode('utf-8')),rid
             except asyncio.CancelledError:
-                await self.__abort();raise
+                await self.__abort(ws);raise
             except Exception as exc:
-                await self.__falhar(exc)
+                await self.__falhar(exc,ws)
 
     async def _profit_table_message(self, date_from=None):
         """Additive allowlisted {'profit_table':1} read for caller-side reconciliation.
@@ -812,26 +1057,16 @@ class DemoReadOnlySession:
         canonico completo: o echo_req do broker bate com a reconstrucao do
         parser (response_correlation); sem ele, o echo minimo diverge e TODA
         reconciliacao falharia fechada contra o broker real."""
-        async with self.__tx, self.__lock:
+        async with self.__leitura():
+            ws=self.__ws
             try:
-                ws=self.__ws;generation=self.__generation
-                self.__guard(generation,ws)
-                common.require(ws is not None and self.__verified==generation,'NOT_VERIFIED')
-                self.__rid+=1
-                rid=self.__rid
                 if type(date_from) is int and not isinstance(date_from, bool):
-                    req={'profit_table':1,'date_from':date_from,'limit':500,
-                         'offset':0,'sort':'DESC','req_id':rid}
+                    payload={'profit_table':1,'date_from':date_from,
+                             'limit':500,'offset':0,'sort':'DESC'}
                 else:
-                    req={'profit_table':1,'req_id':rid}
-                _registra_envio(self.__account_pin)
-                await asyncio.wait_for(ws.send(json.dumps(req,allow_nan=False,separators=(',',':'))),5)
-                self.__guard(generation,ws)
-                raw=await asyncio.wait_for(ws.recv(),15)
-                self.__guard(generation,ws)
-                common.require(type(raw) in (str,bytes) and len(raw)<=262144,'WS_SIZE')
-                obj=json.loads(raw,object_pairs_hook=common.pairs,
-                    parse_constant=lambda _:(_ for _ in ()).throw(common.Stop('NONFINITE')))
+                    payload={'profit_table':1}
+                raw,obj,req=await self.__roundtrip(payload)
+                rid=req['req_id']
                 if type(obj) is not dict or 'error' in obj or 'errors' in obj:
                     erro = obj.get('error') if type(obj) is dict else None
                     cod = erro.get('code') if type(erro) is dict else None
@@ -843,9 +1078,9 @@ class DemoReadOnlySession:
                 common.require(type(obj.get('profit_table')) is dict,'WS_RESULT')
                 return (raw if type(raw) is str else raw.decode('utf-8')),rid
             except asyncio.CancelledError:
-                await self.__abort();raise
+                await self.__abort(ws);raise
             except Exception as exc:
-                await self.__falhar(exc)
+                await self.__falhar(exc,ws)
 
     def socket_aberto(self):
         # v22x36zt (decisão registrada): leitura LOCAL do estado do
@@ -859,5 +1094,14 @@ class DemoReadOnlySession:
     async def close(self):
         self.__generation+=1
         self.__verified=None
-        async with self.__lock:
-            await self.__release()
+        # Issue 241: pendentes em voo falham fechados e o leitor para
+        # antes do release; o gate de escritor espera as operacoes
+        # drenarem para nao liberar socket com leitura em andamento.
+        self.__fail_pendentes(common.Stop('SESSION_ABORTED'))
+        self.__cancel_reader()
+        await self.__gate_acquire('writer')
+        try:
+            async with self.__lock:
+                await self.__release()
+        finally:
+            await asyncio.shield(self.__gate_release('writer'))
