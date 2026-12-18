@@ -49,3 +49,72 @@ def plano_borda(candidatos, ativos, *, calibrada, kelly_apto=False,
                        'confianca': c['confianca'],
                        'confianca_rotulo': r['confianca_rotulo']})
     return {'planos': planos, 'recusados': sel['recusados']}
+
+
+def seleciona_contrato_15min(candidatos):
+    """issue 61 item 11: melhor contrato de 15 min por EV/payout.
+
+    Pura, sem IO e sem dispatch: candidatos sao dicts com symbol,
+    direction ('CALL'/'PUT'), duration_s (exatamente 900), payout
+    (TOTAL > 1) e confianca em [0, 1]. EV por unidade de stake =
+    confianca * payout - 1; breakeven = 1 / payout. Vence o maior
+    EV; empate desempata por maior payout, maior confianca e ordem
+    (symbol, direction), deterministico. Candidato invalido e
+    recusado com motivo (fail-closed). Melhor EV <= 0 nao seleciona
+    (sem vantagem esperada). Retorna {'selecionado', 'ranking',
+    'recusados', 'motivo'}."""
+    ranking = []
+    recusados = []
+    for c in candidatos or []:
+        if type(c) is not dict:
+            recusados.append({'symbol': None, 'motivo': 'invalido'})
+            continue
+        symbol = c.get('symbol')
+        direction = c.get('direction')
+        duration_s = c.get('duration_s')
+        payout = c.get('payout')
+        confianca = c.get('confianca')
+        motivo = None
+        if type(symbol) is not str or not symbol:
+            motivo = 'symbol_invalido'
+        elif direction not in ('CALL', 'PUT'):
+            motivo = 'direction_invalida'
+        elif type(duration_s) is not int or duration_s != 900:
+            motivo = 'duracao_nao_15min'
+        elif type(payout) not in (int, float) \
+                or isinstance(payout, bool) \
+                or payout != payout \
+                or payout in (float('inf'), float('-inf')) \
+                or payout <= 1.0:
+            motivo = 'payout_invalido'
+        elif type(confianca) not in (int, float) \
+                or isinstance(confianca, bool) \
+                or confianca != confianca \
+                or confianca in (float('inf'), float('-inf')) \
+                or not 0.0 <= confianca <= 1.0:
+            motivo = 'confianca_invalida'
+        if motivo is not None:
+            recusados.append({'symbol': symbol
+                              if type(symbol) is str else None,
+                              'motivo': motivo})
+            continue
+        payout = float(payout)
+        confianca = float(confianca)
+        ranking.append({
+            'symbol': symbol, 'direction': direction,
+            'duration_s': 900, 'payout': payout,
+            'confianca': confianca,
+            'breakeven': 1.0 / payout,
+            'ev': confianca * payout - 1.0,
+            'proposal_id': c.get('proposal_id')
+            if type(c.get('proposal_id')) is str else None})
+    ranking.sort(key=lambda r: (-r['ev'], -r['payout'], -r['confianca'],
+                                r['symbol'], r['direction']))
+    if not ranking:
+        return {'selecionado': None, 'ranking': [],
+                'recusados': recusados, 'motivo': 'sem_candidato_valido'}
+    if ranking[0]['ev'] <= 0:
+        return {'selecionado': None, 'ranking': ranking,
+                'recusados': recusados, 'motivo': 'ev_nao_positivo'}
+    return {'selecionado': ranking[0], 'ranking': ranking,
+            'recusados': recusados, 'motivo': 'melhor_ev'}
