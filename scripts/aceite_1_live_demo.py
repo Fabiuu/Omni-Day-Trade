@@ -9003,12 +9003,16 @@ def _banda96_vol(contexts):
     regime = None
     atr = None
     close = None
+    granularity_s = 60
     for per in (contexts or {}).values():
         if type(per) is not dict:
             continue
         if regime is None and type(per.get('regime')) is str \
                 and per.get('regime'):
             regime = per['regime']
+        if type(per.get('granularity_s')) is int \
+                and per['granularity_s'] > 0:
+            granularity_s = per['granularity_s']
         ind = per.get('indicators')
         if atr is None and type(ind) is dict:
             v = ind.get('atr_14')
@@ -9020,7 +9024,7 @@ def _banda96_vol(contexts):
                 and not isinstance(c, bool) and c > 0):
             close = float(c)
     ratio = (atr / close) if (atr is not None and close) else None
-    return banda_vol_alta(regime, ratio)
+    return banda_vol_alta(regime, ratio, granularity_s)
 
 
 def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols,
@@ -9039,12 +9043,16 @@ def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols,
         regime = None
         atr = None
         close = None
+        granularity_s = 60
         for per in (contexts or {}).values():
             if type(per) is not dict:
                 continue
             if regime is None and type(per.get('regime')) is str \
                     and per.get('regime'):
                 regime = per['regime']
+            if type(per.get('granularity_s')) is int \
+                    and per['granularity_s'] > 0:
+                granularity_s = per['granularity_s']
             ind = per.get('indicators')
             if atr is None and type(ind) is dict:
                 v = ind.get('atr_14')
@@ -9062,7 +9070,7 @@ def _raiden_vol_gate_leitura(contexts, work_root, extra_symbols,
         return raiden_guard_vol(
             Path(work_root) / 'agents-memory',
             regime_atual=regime, atr_ratio_atual=ratio,
-            extra_symbols=extra_symbols, **kw)
+            extra_symbols=extra_symbols, granularity_s=granularity_s, **kw)
     except Exception as exc:
         import logging
         logging.getLogger('odt.cadeia').error(

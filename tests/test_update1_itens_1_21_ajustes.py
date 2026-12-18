@@ -91,10 +91,15 @@ def test_config_local_host_loopback_ok():
 
 
 def test_faixa_vol_extrema_e_a_do_raiden():
-    assert VOL_ALTA_LIMIAR == 0.004
+    import math
+    # Alias = limiar na granularidade do motor (M1), fonte unica
+    # calibrada no percentil 99,9 real M15 (0,0022 em 900s).
+    assert VOL_ALTA_LIMIAR == 0.0022 * math.sqrt(60 / 900)
     assert banda_vol_alta('volatile', None) is True
-    assert banda_vol_alta(None, 0.005) is True
-    assert banda_vol_alta(None, 0.003) is False
+    assert banda_vol_alta(None, 0.0006) is True
+    assert banda_vol_alta(None, 0.0005) is False
+    assert banda_vol_alta(None, 0.0023, 900) is True
+    assert banda_vol_alta(None, 0.0021, 900) is False
     assert banda_vol_alta(None, None) is False
 
 
@@ -152,7 +157,13 @@ def test_runner_banda96_vol_extrai_do_contexts():
     assert runner._banda96_vol(
         {'p': {'indicators': {'atr_14': 0.05}, 'close': 10.0}}) is True
     assert runner._banda96_vol(
-        {'p': {'indicators': {'atr_14': 0.03}, 'close': 10.0}}) is False
+        {'p': {'indicators': {'atr_14': 0.005}, 'close': 10.0}}) is False
+    assert runner._banda96_vol(
+        {'p': {'indicators': {'atr_14': 0.006}, 'close': 10.0}}) is True
+    # Context M15 usa o limiar M15, nao o do M1.
+    assert runner._banda96_vol(
+        {'p': {'indicators': {'atr_14': 0.006}, 'close': 10.0,
+               'granularity_s': 900}}) is False
     assert runner._banda96_vol({'p': {'regime': 'calm'}}) is False
 
 

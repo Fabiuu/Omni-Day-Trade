@@ -104,7 +104,7 @@ async def test_shared_epoch_no_duplicate_or_300_in_context(tmp_path):
     # setup_db has 80 candles -> 79 returns max, but limited to 120
     assert len(ctx["returns"]) <= 79
     # Close should be from last 60s candle (not 300s)
-    last_60_close = 100 + 79 * 0.1
+    last_60_close = 100 + 79 * 0.01
     assert ctx["close"] == last_60_close
     # No 300s price contamination in indicators
     assert max(abs(x) for x in ctx["returns"]) < .01

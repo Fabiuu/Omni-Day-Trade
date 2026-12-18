@@ -26,9 +26,9 @@ class FakeAgent:
 def setup_db(path, *, base_epoch=CANDLE_BASE):
     conn = connect(str(path))
     for index in range(80):
-        close = 100 + index * 0.1
+        close = 100 + index * 0.01
         conn.execute("INSERT INTO candles(symbol,granularity_s,epoch,open,high,low,close) VALUES(?,?,?,?,?,?,?)",
-                     ("R_100", 60, base_epoch + index * 60, close - 0.05, close + 0.15, close - 0.1, close))
+                     ("R_100", 60, base_epoch + index * 60, close - 0.005, close + 0.015, close - 0.01, close))
     conn.execute("INSERT INTO stats_regime_hour(symbol,regime,hour_utc,samples,wins) VALUES('R_100','trend',0,100,75)")
     conn.commit()
     return conn

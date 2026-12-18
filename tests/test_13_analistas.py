@@ -17,7 +17,7 @@ def make_candidate(direction=Direction.CALL, payout=0.9, duration_s=300):
 def make_context(**updates):
     context = {
         "indicators": {"rsi_14": 60, "macd_hist": 1, "ema_20": 101,
-                       "ema_50": 100, "adx_14": 25, "atr_14": 0.1},
+                       "ema_50": 100, "adx_14": 25, "atr_14": 0.03},
         "regime": "trend", "close": 102, "duration_s": 300,
         "granularity_s": 60, "payout": 0.9, "returns": [0.01] * 40,
         "news_summary": "",
@@ -41,6 +41,11 @@ async def test_volatility_analyst():
     agent = VolatilityAnalyst()
     assert not (await agent.analyze(make_candidate(), make_context(regime="volatile"))).approve
     assert (await agent.analyze(make_candidate(), make_context(regime="trend"))).approve
+    # ATR/close acima do limiar calibrado M1 veta mesmo sem regime volatile.
+    extremo = make_context(regime="trend", indicators={
+        "rsi_14": 60, "macd_hist": 1, "ema_20": 101, "ema_50": 100,
+        "adx_14": 25, "atr_14": 0.1})
+    assert not (await agent.analyze(make_candidate(), extremo)).approve
 
 
 @pytest.mark.asyncio

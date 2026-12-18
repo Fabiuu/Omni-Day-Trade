@@ -1,7 +1,8 @@
 """update1 (Raiden aprende, decisão registrada + desenho confirmado 13:11):
 bloqueio NOVO tighten-only por volatilidade alta - so bloqueia
 entrada quando o historico mostra >=30 trades liquidados na faixa de
-vol alta (regime 'volatile' ou ATR/close > 0.004) com taxa abaixo do
+vol alta (regime 'volatile' ou ATR/close acima do limiar calibrado
+    da granularidade, M1 no motor) com taxa abaixo do
 breakeven (1/(1+payout)) com margem de 5%. Sem dados NUNCA bloqueia;
 soma ao guard (calendario/Tokei), NUNCA libera; ligado por padrao,
 sem flag opt-in; motivo visivel no diario (guard_reason).
@@ -58,9 +59,9 @@ def test_fora_da_faixa_nunca_bloqueia(tmp_path):
 
 
 def test_atr_ratio_atual_conta_como_faixa(tmp_path):
-    out = raiden_guard_vol(tmp_path, atr_ratio_atual=0.005)
+    out = raiden_guard_vol(tmp_path, atr_ratio_atual=0.0006)
     assert out['reason_code'] == 'raiden_sem_amostra'
-    out2 = raiden_guard_vol(tmp_path, atr_ratio_atual=0.003)
+    out2 = raiden_guard_vol(tmp_path, atr_ratio_atual=0.0005)
     assert out2['reason_code'] == 'raiden_fora_da_faixa'
 
 
