@@ -1,5 +1,15 @@
 # Analise offline
 
+## Replay de decisoes rotuladas (issue 63)
+
+Replay offline e deterministico das decisoes gravadas ja liquidadas
+(rotulo conhecido), com relatorio de acerto vs breakeven por total,
+direcao e par. Sem rede, sem ordem, journal somente-leitura.
+
+```bash
+python3 analysis/replay_decisoes.py --journal <db> --saida ./replay-relatorio
+```
+
 ## Medicao por par, hora, direcao e agente (item 2)
 
 Relatorio offline com os 4 cortes, lendo o banco do motor (so
