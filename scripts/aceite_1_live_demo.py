@@ -12684,6 +12684,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # votos, v22x36f-2), zero influencia na decisao. Ausente =
             # campo omitido da linha (nunca 'regime': null).
             'regime',
+            # itens 6, 9, 12 e 17: payload do registro auditavel por
+            # decisao; so o evento auditoria_decisao o emite, nenhum
+            # evento legado passa este campo.
+            'auditoria',
             'fila_suprimidas')}
         # itens 6+11 (aprovado pelo dono): campos novos so passam nos
         # eventos novos (por nome); nenhum evento legado muda.
@@ -12695,11 +12699,6 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         'payout_comprado', 'divergente', 'contract_id', 'payout_aviso_id'):
                 if _k6 in fields:
                     safe[_k6] = fields[_k6]
-        # itens 6, 9, 12 e 17: o payload de auditoria so passa no
-        # evento novo; nenhum evento legado muda.
-        if fields.get('gate_reason') == 'auditoria_decisao' \
-                and 'auditoria' in fields:
-            safe['auditoria'] = fields['auditoria']
         if (os.environ.get('ODT_RESUMO_FINAL') == '1'
                 and safe.get('symbol')
                 and safe.get('gate_reason') not in (

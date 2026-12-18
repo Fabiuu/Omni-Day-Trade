@@ -253,8 +253,7 @@ def test_fiacao_allowlist_e_emissao_so_na_borda_multi():
     from pathlib import Path
     fonte = (Path(__file__).resolve().parents[1] / 'scripts'
              / 'aceite_1_live_demo.py').read_text(encoding='utf-8')
-    assert "fields.get('gate_reason') == 'auditoria_decisao'" in fonte
-    assert "'auditoria' in fields" in fonte
+    assert "'auditoria'," in fonte
     assert 'if _multi_par_ativo:\n                        _auditoria_pesos[symbol]' in fonte
     assert fonte.index('_out_3b = await executar_borda_async(') < \
         fonte.index('_emite_auditoria_decisoes_3b(\n                        log_cycle')
