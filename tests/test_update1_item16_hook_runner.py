@@ -737,6 +737,10 @@ def _t8_kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=None,
     # relogio real a compra sai mas o desfecho nao registra
     # (orders_unknown / manual_review_unknown).
     monkeypatch.setattr(runner, '_utc_ms', lambda: int(clock['t'] * 1000))
+    # #550: recibo esta a caminho nestes cenarios; o timeout real de
+    # 0,5s do harness expirava sob carga do xdist e virava
+    # manual_review_unknown. Producao segue 15s.
+    monkeypatch.setattr(runner, 'RECEIPT_TIMEOUT_S', 10)
     kw.update(extra)
     return kw
 
