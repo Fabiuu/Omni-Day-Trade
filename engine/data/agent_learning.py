@@ -22,6 +22,7 @@ import re
 import tempfile
 from pathlib import Path
 
+from engine.ops.linkguard import is_link
 from engine.storage.forex_agent_settlement_json import (
     normalize_agent_settlement)
 
@@ -58,7 +59,7 @@ def _assinatura_registros(directory, contas):
     for conta in contas:
         part = Path(directory) / conta
         try:
-            if part.is_symlink() or not part.is_dir():
+            if is_link(part) or not part.is_dir():
                 assinatura.append((conta, None))
                 continue
             st = part.stat()
