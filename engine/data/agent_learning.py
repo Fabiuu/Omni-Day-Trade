@@ -23,6 +23,7 @@ import tempfile
 from pathlib import Path
 
 from engine.ops.linkguard import is_link
+from engine.signals.indicators import limiar_vol_extrema
 from engine.storage.forex_agent_settlement_json import (
     normalize_agent_settlement)
 
@@ -841,34 +842,35 @@ def consolidado_para_prompt(consolidado, *, symbol=None, dias=3):
     return saida
 
 
-_RAIDEN_VOL_LIMIAR = 0.004  # mesmo limiar ATR/close do filtro legado
-
-# Item 21 (ordem registrada 03/12): a faixa de volatilidade extrema e a
-# MESMA do Raiden (fonte unica, sem exigencia de historico de 30 trades
-# no consumidor). Alias publico para nao importar o privado.
+# Item 21: a faixa de volatilidade extrema e a MESMA do Raiden (fonte
+# unica em engine.signals.indicators, sem exigencia de historico de 30
+# trades no consumidor). Os registros e contexts do motor sao M1, por
+# isso o alias publico e o limiar na granularidade do motor (60s).
+_RAIDEN_VOL_LIMIAR = limiar_vol_extrema(60)
 VOL_ALTA_LIMIAR = _RAIDEN_VOL_LIMIAR
 
 
-def banda_vol_alta(regime, atr_ratio):
+def banda_vol_alta(regime, atr_ratio, granularity_s=60):
     """Alias publico de _banda_vol_alta (item 21, fonte unica)."""
-    return _banda_vol_alta(regime, atr_ratio)
+    return _banda_vol_alta(regime, atr_ratio, granularity_s)
 
 
-def _banda_vol_alta(regime, atr_ratio):
+def _banda_vol_alta(regime, atr_ratio, granularity_s=60):
     """Faixa de volatilidade alta: regime 'volatile' ou ATR/close acima
-    do limiar legado (0.004). Registro/condicao sem dado suficiente =
-    fora da faixa (conservador: nunca inventa classificacao)."""
+    do limiar calibrado da granularidade (padrao M1 do motor).
+    Registro/condicao sem dado suficiente = fora da faixa
+    (conservador: nunca inventa classificacao)."""
     if regime == 'volatile':
         return True
     return (type(atr_ratio) in (int, float)
             and not isinstance(atr_ratio, bool)
             and atr_ratio == atr_ratio and abs(atr_ratio) != float('inf')
-            and atr_ratio > _RAIDEN_VOL_LIMIAR)
+            and atr_ratio > limiar_vol_extrema(granularity_s))
 
 
 def raiden_guard_vol(directory, *, regime_atual=None, atr_ratio_atual=None,
                      extra_symbols=None, payout_medio=None, min_amostra=30,
-                     margem=0.05):
+                     margem=0.05, granularity_s=60):
     """Bloqueio tighten-only do Raiden (decisão registrada, desenho
     confirmado): entradas em volatilidade alta so sao bloqueadas
     quando o HISTORICO mostra que elas perdem - amostra >= min_amostra
@@ -918,7 +920,7 @@ def raiden_guard_vol(directory, *, regime_atual=None, atr_ratio_atual=None,
             'raiden_payout_fallback origem=%s piso=%.2f', origem, piso)
     breakeven = _breakeven_total(payout_medio)
     out['breakeven_ref'] = round(breakeven * (1.0 - margem), 6)
-    if not _banda_vol_alta(regime_atual, atr_ratio_atual):
+    if not _banda_vol_alta(regime_atual, atr_ratio_atual, granularity_s):
         out['reason_code'] = 'raiden_fora_da_faixa'
         return out
     ops = {}

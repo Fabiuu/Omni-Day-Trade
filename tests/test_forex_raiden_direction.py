@@ -20,7 +20,7 @@ def _make_candidate(direction: Direction) -> Candidate:
 def _base_context() -> dict:
     return {
         "indicators": {
-            "atr_14": 0.002,
+            "atr_14": 0.0002,
             "ema_20": 1.0900,
             "ema_50": 1.0850,
             "macd_hist": 0.0005,
@@ -259,11 +259,11 @@ class TestLegacyVolatilityAnalystUnchanged:
 
     @pytest.mark.asyncio
     async def test_legacy_analyze_high_atr_rejects(self):
-        """ATR/close > 0.004 => approve=False (comportamento legado)."""
+        """ATR/close acima do limiar calibrado => approve=False."""
         agent = VolatilityAnalyst()
         cand = _make_candidate(Direction.CALL)
         ctx = _base_context()
-        ctx["indicators"]["atr_14"] = 0.006  # 0.006/1.092 > 0.004
+        ctx["indicators"]["atr_14"] = 0.006  # 0.006/1.092 >> limiar M1
         ctx["regime"] = "normal"
         result = await agent.analyze(cand, ctx)
         assert result.approve is False

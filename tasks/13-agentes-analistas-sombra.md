@@ -44,7 +44,7 @@ rationale curta em português). Determinísticas: nenhuma recebe `LlmClient`.
   rejeita, `confidence = min(0.9, 0.5 + 0.15 * max(-score, 0))`.
 - `VolatilityAnalyst` (`name = "analyst_volatility"`): se
   `context["regime"] == "volatile"` ou
-  `indicators["atr_14"] / context["close"] > 0.004`, `approve=False`,
+  `indicators["atr_14"] / context["close"] > limiar_vol_extrema(context.get("granularity_s", 60))` (fonte unica calibrada, ver tarefa 03), `approve=False`,
   `confidence=0.8`, rationale "volatilidade alta: risco de pavio"; senão
   `approve=True`, `confidence=0.5`, rationale "volatilidade dentro do
   normal".

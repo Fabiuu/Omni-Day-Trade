@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from engine.models import Candidate, Direction, Vote
+from engine.signals.indicators import limiar_vol_extrema
 
 
 class TechnicalAnalyst:
@@ -39,7 +40,8 @@ class VolatilityAnalyst:
         del candidate
         indicators = context["indicators"]
         if (context["regime"] == "volatile"
-                or indicators["atr_14"] / context["close"] > 0.004):
+                or indicators["atr_14"] / context["close"]
+                > limiar_vol_extrema(context.get("granularity_s", 60))):
             return Vote(self.name, False, 0.8, "volatilidade alta: risco de pavio")
         return Vote(self.name, True, 0.5, "volatilidade dentro do normal")
 

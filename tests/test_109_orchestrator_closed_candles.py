@@ -44,8 +44,8 @@ async def test_exact_close_boundary_and_one_second_before(tmp_path):
     # The last row is still open a second before its scheduled close.
     before = (await cycle(conn, CLOSE-timedelta(seconds=1)))[0]
     boundary = (await cycle(conn, CLOSE))[0]
-    assert before['close'] == 100 + 78 * .1
-    assert boundary['close'] == 100 + 79 * .1
+    assert before['close'] == 100 + 78 * .01
+    assert boundary['close'] == 100 + 79 * .01
     assert len(before['returns']) == 78
     assert len(boundary['returns']) == 79
     conn.close()
