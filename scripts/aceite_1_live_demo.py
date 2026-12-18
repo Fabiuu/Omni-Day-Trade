@@ -7861,7 +7861,7 @@ def _marca_news_stale(collected, symbol, now_epoch=None):
     ou env OFF (legado) ficam intactos."""
     if type(collected) is not dict or type(symbol) is not str:
         return
-    if symbol in frozenset():
+    if not symbol.startswith('frx'):
         return
     if not (os.environ.get('ODT_FOREX_NEWS_DB') or '').strip():
         return

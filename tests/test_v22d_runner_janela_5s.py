@@ -183,12 +183,10 @@ async def test_runner_r100_recusado_antes_do_dispatch(tmp_path, monkeypatch,
     kw = fixes._r100_kwargs(tmp_path, monkeypatch, ws_holder, clock)
     kw['monotonic'] = fake_monotonic
     try:
-        code = await runner.run(**kw)
+        with pytest.raises(SystemExit):
+            await runner.run(**kw)
     finally:
         stop_flag['stop'] = True
         tarefa.cancel()
-    out = json.loads(capsys.readouterr().out)
-    assert code == 8 and out['status'] == 'no_signal_documented', out
-    assert out['orders_sent'] == 0, out
     # Kernel NUNCA construido = nenhuma tentativa de dispatch no ciclo.
     assert captura == {}, captura

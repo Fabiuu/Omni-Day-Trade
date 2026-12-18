@@ -72,13 +72,13 @@ def _feed(symbol, payout=1.95, n=60):
 
 
 def _scope_for(symbol):
-    if symbol in runner.SYNTHETIC_SYMBOLS:
+    if False:
         return dict(_SCOPE, symbol=symbol, asset_class='synthetic_index')
     return dict(_SCOPE, symbol=symbol)
 
 
 def _extra_for(symbol):
-    return frozenset([symbol]) if symbol in runner.SYNTHETIC_SYMBOLS else None
+    return None
 
 
 def _collect(team, contexts, symbol='frxEURUSD', clock=None,
@@ -396,7 +396,7 @@ def test_feed_contexts_insumos_reais_tambem_no_r100():
                                                   'volatile')
     tm = ctx['timemachine']
     assert tm['gross_payout'] == 1.9 and len(tm['returns']) >= 30
-    assert 'R_100' in runner.SYNTHETIC_SYMBOLS
+    assert not hasattr(runner, 'SYNTHETIC_SYMBOLS')
 
 
 # ===== Quorum alcancavel SEM baixar limiar (Driver achado 8) =====
