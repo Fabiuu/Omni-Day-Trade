@@ -313,7 +313,7 @@ function Build-RunnerArgv([hashtable]$Cfg, [string]$Runner, $Trial,
   # byte-identico (R_100 sintetico). SyntheticMode=`$false + Symbols
   # explicitos = aceite FOREX (controladores ensaio 3/4 parametrizados);
   # SyntheticMode=`$false sem Symbols = universo forex PAIRS original.
-  $syntheticMode = $true
+  $syntheticMode = $false
   if ($Cfg.ContainsKey('SyntheticMode')) { $syntheticMode = [bool]$Cfg.SyntheticMode }
   $symbols = @()
   if ($null -ne $Cfg.Symbols) { $symbols = @($Cfg.Symbols) }
@@ -323,7 +323,7 @@ function Build-RunnerArgv([hashtable]$Cfg, [string]$Runner, $Trial,
     }
     $argv += @('--symbols', ($symbols -join ','))
   } elseif ($syntheticMode) {
-    $argv += '--synthetic-r100'
+    throw 'sintetico proibido: universo somente forex'
   }
   # Args extras opt-in do runner (ex.: '--feed-tick-log' da emenda v14;
   # padrao @() = build aprovado 381fa7a SEM nenhuma mudanca de linha).

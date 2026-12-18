@@ -1396,7 +1396,7 @@ export function DiagnosticoLegado() {
   }
   async function refreshShadow() {
     try {
-      const structure = await fetch('/api/painel/shadow/structure?symbol=R_100').then(r => r.json());
+      const structure = await fetch('/api/painel/shadow/structure?symbol=frxEURUSD').then(r => r.json());
       const confidence = await fetch('/api/painel/shadow/confidence').then(r => r.json());
       const validation = await fetch('/api/painel/shadow/validation').then(r => r.json());
       setShadowData({ structure, confidence, validation });

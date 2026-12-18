@@ -20,7 +20,11 @@ def test_default_sem_flag_universo_forex_pairs():
 
 
 def test_synthetic_r100_segue_r100():
-    assert runner._runner_symbols(_args(synthetic=True)) == ['R_100']
+    try:
+        runner._runner_symbols(_args(synthetic=True))
+    except SystemExit:
+        return
+    raise AssertionError('sintetico devia ser proibido')
 
 
 def test_symbols_fixa_universo_forex():
@@ -56,5 +60,8 @@ def test_symbols_vazio_falha():
 
 
 def test_symbols_r100_explicito_aceito():
-    # R_100 por --symbols (sem a flag sintetica) e valido e agnostico.
-    assert runner._runner_symbols(_args(symbols='R_100')) == ['R_100']
+    try:
+        runner._runner_symbols(_args(symbols='R_100'))
+    except SystemExit:
+        return
+    raise AssertionError('R_100 explicito devia ser proibido')

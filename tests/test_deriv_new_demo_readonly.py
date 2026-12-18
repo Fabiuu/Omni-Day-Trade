@@ -387,9 +387,9 @@ def test_factory_universo_25_passa_forex_extra_v22x36x(monkeypatch, tmp_path):
     captured.clear()
     mod._real_session_factory(NS(synthetic_r100=True,
                                  universo_forex_25=True, **base))
-    assert captured['extra_symbols'] == frozenset({'R_100'})
+    assert captured['extra_symbols'] is None
     assert captured['forex_extra'] is None
-    assert captured['reserve_universe'] == frozenset({'R_100'})
+    assert captured['reserve_universe'] is None
 
 
 @pytest.mark.asyncio

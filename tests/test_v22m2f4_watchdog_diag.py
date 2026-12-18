@@ -56,7 +56,7 @@ def test_config_do_ensaio5_com_watchdog_e_valida(tmp_path, capsys):
     async def _probe_boom(**kw):
         raise AssertionError('probe nao pode rodar no validate-only')
 
-    argv = ['--aceite1-live-demo', '--synthetic-r100',
+    argv = ['--aceite1-live-demo',
             '--db-path', str(tmp_path / 'a.sqlite'),
             '--work-root', str(tmp_path / 'work'),
             '--service', 'deriv', '--username', 'u', '--pin', '1234',
@@ -1603,7 +1603,7 @@ def test_ensaio_recursos_flag_validacao_e_default_off():
     SHA40 = 'a' * 40
     base = dict(aceite1_live_demo=True, aceite1_feed_smoke=False,
                 aceite2_tokei_scan=False, aceite2_tokei_live=False,
-                synthetic_r100=True, max_minutes=60, code_hash=SHA40,
+                synthetic_r100=False, max_minutes=60, code_hash=SHA40,
                 service='d', username='u', pin='p',
                 llm_service='n', llm_username='lu', smoke_seconds=120,
                 feed_reconnect_max_total_s=120.0)

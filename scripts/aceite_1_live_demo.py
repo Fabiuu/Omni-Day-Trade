@@ -128,11 +128,7 @@ DEFAULT_WORK_ROOT = 'C:/omnidayt/aceite1'
 # Derivado da FONTE UNICA da proposta Deriv (o dono/assistente) -
 # antes: constante duplicada. Contrato M15 (900s).
 DURATION_S = CONTRATO_DURACAO_S
-# Opt-in Driver v15 (ensaios tecnicos 3/4/5 em indice sintetico 24/7 da
-# Deriv, NUNCA aceite oficial forex): --synthetic-r100 troca o universo
-# do runner para R_100. PAIRS segue pinada e o default (sem a flag) e
-# byte-identico ao comportamento forex anterior.
-SYNTHETIC_SYMBOLS = frozenset({'R_100'})
+# Universo do runner: somente forex. Sintetico nao e opcao.
 
 
 def _tx_compra(session):
@@ -157,35 +153,35 @@ def _runner_symbols(args):
     # v22 (registro:25, opt-in ADITIVO): --symbols a,b,c fixa o
     # universo do ciclo (aceite FOREX de 1 simbolo, ex.: frxEURUSD).
     # Sem a flag o comportamento e BYTE-IDENTICO ao anterior: R_100 com
-    # --synthetic-r100, universo PAIRS sem flag nenhuma. As duas flags
+    # sintetico, universo PAIRS sem flag nenhuma. As duas flags
     # juntas ou simbolo desconhecido = erro (fail-closed).
     symbols = getattr(args, 'symbols', None)
     # v22x36h (decisão registrada): universo forex COMPLETO (25
     # pares de FOREX_UNIVERSE_20261112) por flag ADITIVA. Default OFF
     # byte-identico: sem a flag nada muda (PAIRS de 3 / --symbols /
-    # --synthetic-r100 seguem exatamente como antes). Exclusiva com as
+    # sintetico seguem exatamente como antes). Exclusiva com as
     # outras duas (fail-closed).
     if getattr(args, 'universo_forex_25', False):
         if symbols:
             raise SystemExit('--universo-forex-25 e --symbols sao exclusivos')
         if getattr(args, 'synthetic_r100', False):
             raise SystemExit(
-                '--universo-forex-25 e --synthetic-r100 sao exclusivos')
+                '--universo-forex-25 e sintetico sao exclusivos')
         from engine.data.forex_universe_20261112 import (
             FOREX_UNIVERSE_20261112)
         out = sorted(FOREX_UNIVERSE_20261112)
     elif symbols:
         if getattr(args, 'synthetic_r100', False):
-            raise SystemExit('--symbols e --synthetic-r100 sao exclusivos')
+            raise SystemExit('--symbols e sintetico sao exclusivos')
         out = sorted({s.strip() for s in symbols.split(',') if s.strip()})
         unknown = [s for s in out
-                   if s not in PAIRS and s not in SYNTHETIC_SYMBOLS]
+                   if s not in PAIRS]
         if unknown:
             raise SystemExit('simbolos desconhecidos: ' + ','.join(unknown))
         if not out:
             raise SystemExit('--symbols vazio')
     elif getattr(args, 'synthetic_r100', False):
-        out = sorted(SYNTHETIC_SYMBOLS)
+        raise SystemExit('sintetico proibido: universo somente forex')
     else:
         out = sorted(PAIRS)
     # issue 70 fatia 2b (criterio do dono): --excluir-symbols ADITIVO
@@ -216,7 +212,8 @@ def _extra_syms_feed(symbols):
 
 
 def _scope_ns(symbol):
-    return ('synthetic_index' if symbol in SYNTHETIC_SYMBOLS else 'forex')
+    # Legado: drain/reconciliacao de contratos antigos; universo novo e forex.
+    return 'forex' if str(symbol).startswith('frx') else 'synthetic_index'
 
 def _simbolo_do_scope(scope):
     # Simbolo de um escopo 'conta:<classe>:<simbolo>'; None se a forma
@@ -4021,7 +4018,7 @@ def _sanitize_pump_error(exc, phase, symbol, feeds, *, pong_s=None,
     # texto livre de excecao de rede (pode ecoar dado privado do servidor).
     info = dict(exception=type(exc).__name__, phase=phase)
     if type(symbol) is str and (symbol in PAIRS
-                                or symbol in SYNTHETIC_SYMBOLS):
+                                or symbol in frozenset()):
         info['symbol'] = symbol
     # f9t (Driver 09:31, teste 5 09:24:41): websockets 17 deprecou
     # exc.code/.reason (propriedades com warning que retornam IntEnum
@@ -4164,7 +4161,7 @@ def _diag_pares_feed(feeds, agora_mono, stale_s=20.0):
         nbytes = 0
         for _s, _f in (feeds or {}).items():
             if type(_s) is not str or not (_s in PAIRS
-                                           or _s in SYNTHETIC_SYMBOLS
+                                           or _s in frozenset()
                                            or _s.startswith('frx')):
                 continue
             _fr = getattr(_f, 'frames', 0)
@@ -7864,7 +7861,7 @@ def _marca_news_stale(collected, symbol, now_epoch=None):
     ou env OFF (legado) ficam intactos."""
     if type(collected) is not dict or type(symbol) is not str:
         return
-    if symbol in SYNTHETIC_SYMBOLS:
+    if symbol in frozenset():
         return
     if not (os.environ.get('ODT_FOREX_NEWS_DB') or '').strip():
         return
@@ -8258,7 +8255,7 @@ def _sonda_session_factory_demo(args):
         return None
     if getattr(args, 'synthetic_r100', False):
         _fx_extra = _fx_universo = None
-        _syn = SYNTHETIC_SYMBOLS
+        _syn = None
     elif getattr(args, 'universo_forex_25', False):
         from engine.data.forex_universe_20261112 import (
             FOREX_UNIVERSE_20261112)
@@ -8301,7 +8298,7 @@ def _cura_session_factory_demo(args):
     _stake = _stake_config_ler(Path(getattr(args, 'work_root', '') or '.'))[0]
     if getattr(args, 'synthetic_r100', False):
         _fx_extra = _fx_universo = None
-        _syn = SYNTHETIC_SYMBOLS
+        _syn = None
     elif getattr(args, 'universo_forex_25', False):
         from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
         _fx_extra = FOREX_UNIVERSE_20261112 - PAIRS
@@ -11388,8 +11385,7 @@ def _valida_config_inicial(args):
                             args.aceite2_tokei_scan, args.aceite2_tokei_live) if m)
     if modes > 1:
         return 'config_invalid', ['mode']
-    if args.synthetic_r100 and not (args.aceite1_live_demo
-                                    or args.aceite1_feed_smoke):
+    if getattr(args, 'synthetic_r100', False):
         # Ensaio sintetico so nos modos demo: nunca mistura com scan/live
         # Tokei (forex) e nunca com modos futuros.
         return 'config_invalid', ['synthetic_r100']
@@ -11450,7 +11446,7 @@ def _valida_config_inicial(args):
         return 'config_invalid', ['feed_reconnect_dead_escalacao_s']
     # v22w (decisão registrada): --feed-fallback-par e forex DEMO
     # puro: exige o universo COMPLETO de candidatos (sem --symbols que
-    # estreita e sem --synthetic-r100); par alternativo sem prova de
+    # estreita e sem sintetico); par alternativo sem prova de
     # saude/payout fica de fora por desenho.
     if (getattr(args, 'feed_fallback_par', False)
             and (getattr(args, 'synthetic_r100', False)
@@ -11462,7 +11458,7 @@ def _valida_config_inicial(args):
     _pv = getattr(args, 'par_validado_dry', None)
     if _pv is not None:
         if (type(_pv) is not str
-                or (_pv not in PAIRS and _pv not in SYNTHETIC_SYMBOLS)):
+                or (_pv not in PAIRS and _pv not in frozenset())):
             return 'config_invalid', ['par_validado_dry']
         _syms = getattr(args, 'symbols', None)
         if (_syms and _pv not in {s.strip() for s in _syms.split(',')
@@ -12112,9 +12108,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     parser.add_argument('--work-root', default=DEFAULT_WORK_ROOT)
     parser.add_argument('--max-minutes', type=int, default=30)
     parser.add_argument('--code-hash')
-    parser.add_argument('--synthetic-r100', action='store_true')
     # v22 (registro:25, opt-in, default OFF): universo explicito de
-    # simbolos (csv). Exclusivo com --synthetic-r100; desconhecido = erro.
+    # simbolos (csv). Exclusivo com sintetico; desconhecido = erro.
     parser.add_argument('--symbols', default=None)
     parser.add_argument('--universo-forex-25', action='store_true')
     # issue 70 fatia 2b (criterio do dono): pares bloqueados por
@@ -12136,7 +12131,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     # v22w (decisão registrada): se o feed de um par morrer, a borda tenta
     # os demais pares candidatos (snapshot fresco + payout>=1.75,
     # fail-closed). Forex DEMO puro; exige universo completo (sem
-    # --symbols/--synthetic-r100). O seletor-ativo assume depois.
+    # --symbols/sintetico). O seletor-ativo assume depois.
     parser.add_argument('--feed-fallback-par', action='store_true')
     parser.add_argument('--perfil-demo-96', action='store_true')
     # v22x4 (decisão registrada): escalonamento dos arranques dos
@@ -12286,7 +12281,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     # Antes: os 22 pares frx fora de PAIRS viravam extra_symbols e o
     # directional_contract derrubava com invalid_scope. NAO relaxa o gate
     # (_extra_ok segue rejeitando frx em extra_symbols; so nao passamos frx).
-    extra_syms = (SYNTHETIC_SYMBOLS if args.synthetic_r100 else None)
+    extra_syms = None
     # v22x36l (Driver 21:50): a allowlist do FEED e SEPARADA do escopo do
     # DirectionalContract. O contrato forex segue SEM extra_symbols (None,
     # v22x36k); o FEED precisa cobrir symbols\PAIRS (os 22 do universo 25;
@@ -16922,7 +16917,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # v20 (decisão registrada): R_100 sintetico NAO tem pacote
                     # de noticias — abstencao EXPLICITA do analyst_news
                     # ('no_news_for_synthetic'), nunca confundida com stale.
-                    if symbol in SYNTHETIC_SYMBOLS:
+                    if symbol in frozenset():
                         _rec = (collected.get('records') or {}).get('analyst_news')
                         if type(_rec) is dict and _rec.get('status') != 'available':
                             _rec['reason_code'] = 'no_news_for_synthetic'
@@ -19197,7 +19192,7 @@ def _real_session_factory(args):
     # (byte-identica). NAO relaxa validacao: fora do universo, rejeita.
     if getattr(args, 'synthetic_r100', False):
         _fx_extra = _fx_universo = None
-        _syn = SYNTHETIC_SYMBOLS
+        _syn = None
     elif getattr(args, 'universo_forex_25', False):
         from engine.data.forex_universe_20261112 import (
             FOREX_UNIVERSE_20261112)

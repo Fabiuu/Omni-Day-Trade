@@ -435,7 +435,7 @@ while ($sw.Elapsed.TotalSeconds -lt $windowS) {
   $argLine = (@(
     '-X', 'utf8', '-I', '-B', $StreamWrapper, '--log', $log, '--',
     $runner,
-    '--aceite1-live-demo', '--synthetic-r100', '--code-hash', $CodeHash,
+    '--aceite1-live-demo', '--code-hash', $CodeHash,
     '--feed-reconnect', 'on', '--feed-tick-watchdog-s', '10',
     '--max-minutes', "$mm", '--db-path', $DbPathExec,
     '--work-root', $WorkRootExec,

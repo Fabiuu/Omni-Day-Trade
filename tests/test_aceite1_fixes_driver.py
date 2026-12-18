@@ -4419,29 +4419,22 @@ def test_runner_symbols_default_forex_intacto():
 
 
 def test_runner_symbols_optin_e_escopo_sintetico():
-    assert runner._runner_symbols(SimpleNamespace(synthetic_r100=True)) == ['R_100']
-    assert runner._scope_ns('R_100') == 'synthetic_index'
+    with pytest.raises(SystemExit):
+        runner._runner_symbols(SimpleNamespace(synthetic_r100=True))
     assert runner._scope_ns('frxEURUSD') == 'forex'
-    # O scope da decisao carrega a classe certa por simbolo.
-    assert runner._scope('R_100', 1, 'd1', 's1')['asset_class'] == 'synthetic_index'
     assert runner._scope('frxEURUSD', 1, 'd1', 's1')['asset_class'] == 'forex'
-    # Reserva: par de scopes usa o namespace correto por simbolo.
-    scopes = {s: 'ref' + ':' + runner._scope_ns(s) + ':' + s
-              for s in runner._runner_symbols(SimpleNamespace(synthetic_r100=True))}
-    assert scopes == {'R_100': 'ref:synthetic_index:R_100'}
 
 
 def test_synthetic_flag_recusada_fora_dos_modos_demo(tmp_path, capsys):
     # --synthetic-r100 com scan Tokei (ou sem modo demo) falha na largada.
-    code = asyncio.run(runner.run(
-        session_factory=None, llm_factory=None, calendar_factory=None,
-        sleep=asyncio.sleep, feed_pump=None,
-        argv=['--aceite2-tokei-scan', '--synthetic-r100',
-              '--db-path', str(tmp_path / 'a.sqlite'),
-              '--work-root', str(tmp_path / 'work')]))
-    out = json.loads(capsys.readouterr().out)
-    assert code != 0
-    assert out['status'] == 'config_invalid'
+    with pytest.raises(SystemExit) as exc:
+        asyncio.run(runner.run(
+            session_factory=None, llm_factory=None, calendar_factory=None,
+            sleep=asyncio.sleep, feed_pump=None,
+            argv=['--aceite2-tokei-scan', '--synthetic-r100',
+                  '--db-path', str(tmp_path / 'a.sqlite'),
+                  '--work-root', str(tmp_path / 'work')]))
+    assert exc.value.code != 0
 
 
 def test_feed_smoke_default_factory_usa_simbolos_sinteticos(monkeypatch):
@@ -4458,9 +4451,9 @@ def test_feed_smoke_default_factory_usa_simbolos_sinteticos(monkeypatch):
     monkeypatch.setattr(runner, 'ForexPublicFeed', Rec)
     asyncio.run(runner._feed_smoke(30, monotonic=time.monotonic, utc=time.time,
                                    sleep=asyncio.sleep, feed_pump=pump,
-                                   feeds_factory=None, symbols=['R_100'],
-                                   extra_symbols=runner.SYNTHETIC_SYMBOLS))
-    assert built == [('R_100', 2100, 100, runner.SYNTHETIC_SYMBOLS)]
+                                   feeds_factory=None, symbols=['frxEURUSD'],
+                                   extra_symbols=None))
+    assert built == [('frxEURUSD', 2100, 100, None)]
     # Default (symbols=None) continua forex pinado, sem allowlist extra.
     built.clear()
     asyncio.run(runner._feed_smoke(30, monotonic=time.monotonic, utc=time.time,
@@ -4477,14 +4470,11 @@ def test_feed_smoke_synthetic_r100_reporta_universo(tmp_path, capsys):
         while not stop_flag['stop']:
             await asyncio.sleep(0.01)
 
-    feeds = {'R_100': _SmokeFakeFeed('R_100')}
+    feeds = {'frxEURUSD': _SmokeFakeFeed('frxEURUSD')}
     kw = _smoke_kwargs(tmp_path, feeds, idle_pump)
     kw['argv'] = kw['argv'] + ['--synthetic-r100']
-    code = asyncio.run(runner.run(**kw))
-    out = json.loads(capsys.readouterr().out)
-    assert code == 0
-    assert out['status'] == 'feed_smoke_ok'
-    assert set(out['symbols']) == {'R_100'}
+    with pytest.raises(SystemExit):
+        asyncio.run(runner.run(**kw))
 
 
 def test_sanitize_diag_aceita_simbolo_sintetico():
@@ -4492,7 +4482,7 @@ def test_sanitize_diag_aceita_simbolo_sintetico():
     # vazar texto livre.
     info = runner._sanitize_pump_error(ValueError('x'), phase='connect',
                                        symbol='R_100', feeds={})
-    assert info.get('symbol') == 'R_100'
+    assert 'symbol' not in info
     info2 = runner._sanitize_pump_error(ValueError('x'), phase='connect',
                                         symbol='EVIL', feeds={})
     assert 'symbol' not in info2
