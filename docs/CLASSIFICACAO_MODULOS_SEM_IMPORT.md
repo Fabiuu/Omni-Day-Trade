@@ -408,3 +408,29 @@ Classes: (a) util = ligado pelo consumidor real ou preparado com teste, ligacao 
 - `engine/storage/forex_shadow_json_export.py` — (c) lixo candidato: legado parado sem consumidor vivo; caminho atual e o pipeline forex/multi-par; nao apagar sem revisao do dono; Exportação explícita do outbox DEMO para espelho JSON, sem ack nem ordens. [com teste na suite]
 
 Total de linhas classificadas: 170.
+## Atualizacao pos-35/35 (snapshot atual, nada apagado)
+
+Inventario regenerado por `scripts/inventario_modulos.py` e conferido por
+`scripts/checa_modulos.py`: **359 modulos engine, 223 alcancaveis das 3
+raizes, 136 sem import alcancavel**. A lista conhecida
+(`docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt`) bate exatamente com os 136.
+
+Diferenca para a classificacao historica acima (6 nomes):
+
+- Entraram na lista sem-import das 3 raizes, mas sao **ativos fora das
+  raizes** pelo painel local, com teste: `engine/api/atualizacao.py`
+  (atualizacao 1 clique) e `engine/ops/config_export.py`
+  (exportar/importar configuracao cifrada). Classe (a) util ligado.
+- Sairam da lista por ligacao real posterior:
+  `engine/agents/memory_archive_index.py`,
+  `engine/agents/memory_capacity.py`,
+  `engine/agents/memory_consolidation.py` (ciclo noturno) e
+  `engine/ops/backup_durable.py`. Classe (a) util ligado.
+
+Classes mecanicas atuais dos 136: ativo via script 33, faltando
+ligacao 71, ferramenta 18, incompleto 14. Os **29 lixo candidatos**
+seguem somente lista para conferencia do dono, modulo a modulo;
+nenhum modulo ou arquivo foi apagado. Modulos com funcao real sem
+consumidor seguro (bridge/UI/compra/setup/memoria) ficam preparados
+com teste e so ligam em etapa propria com consumidor real, nunca as
+cegas. Remocao de qualquer item exige revisao do dono desta lista.

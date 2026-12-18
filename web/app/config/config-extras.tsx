@@ -19,6 +19,8 @@ import { agregaInvalidParse } from '../../lib/invalid-parse-painel';
 import type { InvalidParseContagem } from '../../lib/invalid-parse-painel';
 import { isFaixaAmostraInsuficiente } from '../../lib/calibracao-faixa-painel';
 import { FOREX_PARES, rotuloPar } from '../../lib/forex-pares';
+import { useI18n } from '../I18nProvider';
+import type { Lang } from '../../lib/i18n';
 
 type EstadoSegredo = 'carregando' | 'vazio' | 'gravado';
 
@@ -98,11 +100,12 @@ function SegredoCard(props: { nome: string; titulo: string; descricao: string; p
 // URL do Kaggle dele (opcional), canal de atualizacao e relay online
 // opcional. Banco padrao: SQLite local; Google/Drive opcional.
 export function PrimeiraAberturaSection() {
+  const { lang, setLang } = useI18n();
   const [prefs, setPrefs] = useState<any>(null);
   const [msg, setMsg] = useState('');
   useEffect(() => {
     fetch('/config/preferencias', { cache: 'no-store' }).then((r) => r.json())
-      .then((j) => setPrefs(j)).catch(() => {});
+      .then((j) => { setPrefs(j); if (j && ['pt','en','es'].includes(j.idioma)) setLang(j.idioma as Lang); }).catch(() => {});
   }, []);
   async function gravar(parcial: any) {
     const r = await fetch('/config/preferencias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(parcial) });
@@ -115,7 +118,7 @@ export function PrimeiraAberturaSection() {
     <div className="v7-cfg-sub"><h3>Primeira abertura</h3><p>Suas contas e chaves ficam no seu PC (cofre do Windows + banco SQLite local). Google/Drive e painel online são opcionais.</p></div>
     <div className="v7-cfg-row"><div><h3>Idioma e fuso horário</h3><p>Idioma da interface e fuso usado nos relatórios.</p></div>
       <div className="v7-cfg-ctl">
-        <select className="v7-cfg-input" value={prefs.idioma || 'pt'} onChange={(e) => gravar({ idioma: e.target.value })}>
+        <select className="v7-cfg-input" value={lang} onChange={(e) => { const idioma = e.target.value as Lang; setLang(idioma); gravar({ idioma }); }}>
           <option value="pt">Português</option><option value="en">English</option><option value="es">Español</option>
         </select>
         <input className="v7-cfg-input" defaultValue={prefs.fuso_horario || 'UTC'} placeholder="Ex.: America/Sao_Paulo"

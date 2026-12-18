@@ -439,6 +439,7 @@ export const MESSAGES: Record<string, [string, string]> = {
   "Retomar": ["Resume", "Reanudar"],
   "Retome no botão RETOMAR. Nenhuma operação nova é aberta.": ["Resume with the RESUME button. No new trade is opened.", "Reanuda con el botón REANUDAR. Ninguna operación nueva se abre."],
   "Robô operando · Forex 15 min": ["Robot operating · Forex 15 min", "Robot operando · Forex 15 min"],
+  "Robô em HALT · Forex 15 min": ["Robot in HALT · Forex 15 min", "Robot en HALT · Forex 15 min"],
   "Robô pausado · Forex 15 min": ["Robot paused · Forex 15 min", "Robot pausado · Forex 15 min"],
   "Robô · Forex 15 min": ["Robot · Forex 15 min", "Robot · Forex 15 min"],
   "Rodapé do gráfico do painel antigo: envio de ordens e estado do robô.": ["Old panel chart footer: order sending and robot state.", "Pie del gráfico del panel antiguo: envío de órdenes y estado del robot."],

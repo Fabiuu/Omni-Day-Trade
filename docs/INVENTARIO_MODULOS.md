@@ -20,7 +20,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/pipeline_trace.py | 530 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 2 | 3 | 1 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/agents/speech_balloons.py | 62 | incompleto | so outros sem-import importam: engine/api/main.py | 1 | 1 | 2 |
-| engine/api/atualizacao.py | 180 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 2 | 2 |
+| engine/api/atualizacao.py | 180 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 2 | 3 |
 | engine/api/config_local.py | 624 | ativo via script | importado por scripts/evidencia_harness/segmento_demo_windows.py | 3 | 10 | 5 |
 | engine/api/continuo_readonly.py | 125 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 3 | 3 |
 | engine/api/forex_readonly.py | 34 | faltando ligacao | so outros sem-import importam: engine/api/painel_readonly.py | 1 | 2 | 2 |
@@ -102,7 +102,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/jobs/metric_context_cycle.py | 143 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/local_ecosystem_cycle.py | 1 | 5 | 3 |
 | engine/jobs/paper_calibration_cycle.py | 239 | ativo via script | importado por scripts/run_paper_cycle.py | 1 | 4 | 1 |
 | engine/jobs/retencao.py | 109 | ferramenta | entrada propria | 0 | 2 | 2 |
-| engine/jobs/rss_continuous.py | 327 | ferramenta | entrada propria | 0 | 1 | 3 |
+| engine/jobs/rss_continuous.py | 327 | ferramenta | entrada propria | 0 | 1 | 4 |
 | engine/launcher/__main__.py | 169 | incompleto | so outros sem-import importam: engine/coletor.py | 1 | 3 | 4 |
 | engine/launcher/controller.py | 317 | faltando ligacao | so outros sem-import importam: engine/launcher/__main__.py | 1 | 2 | 2 |
 | engine/launcher/win_api.py | 75 | faltando ligacao | so outros sem-import importam: engine/launcher/__main__.py, engine/launcher/controller.py | 3 | 3 | 2 |
@@ -121,7 +121,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/ops/coleta_publica_escada.py | 333 | faltando ligacao | so outros sem-import importam: engine/ops/coleta_publica_deriv.py, engine/ops/coleta_universo.py | 2 | 1 | 3 |
 | engine/ops/coleta_universo.py | 467 | ativo via script | importado por scripts/coletor_universo_launch.py | 1 | 4 | 4 |
 | engine/ops/coletor_fontes.py | 91 | ativo via script | importado por scripts/run_coletor.py | 2 | 9 | 4 |
-| engine/ops/config_export.py | 156 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | 1 | 1 | 1 |
+| engine/ops/config_export.py | 156 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py | 1 | 1 | 2 |
 | engine/ops/first_use_flow.py | 140 | faltando ligacao | so outros sem-import importam: engine/api/primeiro_uso.py | 1 | 2 | 2 |
 | engine/ops/health_alert.py | 68 | faltando ligacao | so outros sem-import importam: engine/api/painel_estatico.py | 1 | 2 | 3 |
 | engine/ops/http_fetchers.py | 208 | ativo via script | importado por scripts/run_coletor.py | 1 | 7 | 2 |
