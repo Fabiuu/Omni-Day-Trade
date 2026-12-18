@@ -38,7 +38,7 @@ def session_factory_demo_only(args, *, session_cls=None):
     DemoReadOnlySession.connect_and_verify (ambiente/conta/socket DEMO).
     """
     from scripts.aceite_1_live_demo import (
-        PAIRS, SYNTHETIC_SYMBOLS, _stake_config_ler, _windows_token)
+        PAIRS, _stake_config_ler, _windows_token)
     if session_cls is None:
         from engine.data.deriv_demo_readonly import DemoReadOnlySession
         session_cls = DemoReadOnlySession
@@ -49,7 +49,7 @@ def session_factory_demo_only(args, *, session_cls=None):
     stake_ativo, _ = _stake_config_ler(work_root)
     if getattr(args, 'synthetic_r100', False):
         fx_extra = fx_universo = None
-        syn = SYNTHETIC_SYMBOLS
+        syn = None
     elif getattr(args, 'universo_forex_25', False):
         from engine.data.forex_universe_20261112 import (
             FOREX_UNIVERSE_20261112)

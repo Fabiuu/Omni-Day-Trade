@@ -412,7 +412,7 @@ while ($sw.Elapsed.TotalSeconds -lt $windowS) {
   $argLine = (@(
     '-I', '-B', $StreamWrapper, '--log', $log, '--',
     $runner,
-    '--aceite1-live-demo', '--synthetic-r100', '--code-hash', $CodeHash,
+    '--aceite1-live-demo', '--code-hash', $CodeHash,
     '--max-minutes', "$mm", '--db-path', $DbPathExec,
     '--work-root', $WorkRootExec,
     '--service', $Service, '--username', $Username, '--pin', $pinPlain,

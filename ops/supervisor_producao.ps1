@@ -253,7 +253,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
     $argv = @(
       '-I', '-B', $Cfg.StreamWrapper, '--log', $att.Log, '--',
       $runner,
-      '--aceite1-live-demo', '--synthetic-r100', '--code-hash', $Cfg.CodeHash,
+      '--aceite1-live-demo', '--code-hash', $Cfg.CodeHash,
       '--max-minutes', "$($Cfg.MaxMinutes)", '--db-path', $trial.DbPath,
       '--work-root', $trial.WorkRoot,
       '--service', $Cfg.Service, '--username', $Cfg.Username,

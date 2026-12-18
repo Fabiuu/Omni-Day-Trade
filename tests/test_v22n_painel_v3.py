@@ -99,7 +99,7 @@ def test_v3_pagina_usa_proxy_local_e_modo_por_flag():
     # (modo de execucao, NAO remocao - decisão registrada).
     assert "fetch('/api/painel/mode')" in src
     assert "fetch('/api/painel' + p)" in src
-    assert "fetch('/api/painel/shadow/structure?symbol=R_100')" in src
+    assert "fetch('/api/painel/shadow/structure?symbol=frxEURUSD')" in src
     assert "disabled={readonly}" in src
     assert "if (readonlyRef.current) return;" in src
     assert "fetch(legadoApi + '/stop'" in src  # feature mantida p/ modo completo

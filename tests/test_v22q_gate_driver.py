@@ -176,7 +176,7 @@ def test_fumi_available_nao_e_marcado(monkeypatch):
 def test_sintetico_nunca_news_stale(monkeypatch):
     monkeypatch.setenv('ODT_FOREX_NEWS_DB', '/qualquer/db.sqlite')
     collected = {'records': {'analyst_news': {'status': 'unavailable'}}}
-    runner._marca_news_stale(collected, sorted(runner.SYNTHETIC_SYMBOLS)[0])
+    runner._marca_news_stale(collected, 'R_100')
     assert 'reason_code' not in collected['records']['analyst_news']
 
 

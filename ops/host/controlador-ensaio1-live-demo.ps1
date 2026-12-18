@@ -81,7 +81,7 @@ param(
  [string]$DryEvidence='',
  # t2b (decisao registrada): simbolo opcional; R_100 segue default e
  # byte-identico (sintetico). Forex roda o MESMO caminho.
- [ValidateSet('R_100','frxEURUSD','frxGBPUSD','frxUSDJPY')][string]$Symbol='R_100',
+ [ValidateSet('frxEURUSD','frxGBPUSD','frxUSDJPY')][string]$Symbol='frxEURUSD',
  [int]$MaxMinutes=30,
  # Item 267 (ordem do dono): porta do stop-server do painel. -1 (padrao)
  # = nao informada -> o supervisor escolhe uma porta LIVRE em runtime;
@@ -344,7 +344,7 @@ $cfg=@{Pythonw=($RuntimeRoot+'\venv\Scripts\pythonw.exe');PythonExe=($RuntimeRoo
 if ($StopServerPorta -ge 0) { $cfg['StopServerPorta'] = $StopServerPorta }
 # t2b (decisao registrada): forex exige SyntheticMode=$false + Symbols no
 # supervisor; R_100 segue o default sintetico (byte-identico).
-if($Symbol -ne 'R_100'){$cfg.SyntheticMode=$false;$cfg.Symbols=@($Symbol)}
+$cfg.SyntheticMode=$false;$cfg.Symbols=@($Symbol)
 # v22x (commit 6): universo forex = SyntheticMode desligado e SEM
 # Symbols. v22x36h (decisao registrada): universo forex COMPLETO
 # = os 25 pares via --universo-forex-25 (sem a flag o supervisor
@@ -354,7 +354,7 @@ if($Symbol -ne 'R_100'){$cfg.SyntheticMode=$false;$cfg.Symbols=@($Symbol)}
 # $extrasEnsaio), e injetar so no cfg ja montado PERDIA a flag nos
 # dois ramos. Assim os 25 pares rodam no DRY e no BUY.
 if($UniversoForexCompleto){
- if($Symbol -ne 'R_100'){throw 'UNIVERSO_EXCLUI_SYMBOL'}
+ if($PSBoundParameters.ContainsKey('Symbol')){throw 'UNIVERSO_EXCLUI_SYMBOL'}
  $cfg.SyntheticMode=$false
  $cfg.Symbols=@()
  $extrasEnsaio=$extrasEnsaio+@('--universo-forex-25')

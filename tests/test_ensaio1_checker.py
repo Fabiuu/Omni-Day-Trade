@@ -629,7 +629,7 @@ def test_controlador_t1b_flags_de_producao_vem_do_supervisor():
     for flag in ("'--aceite1-live-demo'", "'--code-hash'", "'--max-minutes'",
                  "'--db-path'", "'--work-root'", "'--service'",
                  "'--username'", "'--pin'", "'--llm-service'",
-                 "'--llm-username'", "'--synthetic-r100'",
+                 "'--llm-username'",
                  "'-X', 'utf8', '-I', '-B'"):
         assert flag in SUPERVISOR_PS1, flag
 
@@ -942,10 +942,8 @@ def test_argv_efetivo_producao_mais_extras_exatos():
     assert base == esperado_base
     # Ordem estrutural real: bloco base -> ramo synthetic (sem Symbols no
     # controlador) -> RunnerExtraArgs -> (FeedReconnectMaxTotalS ausente).
-    assert j < sup.index("$argv += '--synthetic-r100'")
-    assert sup.index("$argv += '--synthetic-r100'") < sup.index(
-        '$argv += @($extraArgs)')
-    producao = base + ['--synthetic-r100']
+    assert '--synthetic-r100' not in sup
+    producao = base
     ctl = (repo / 'ops' / 'host' / 'controlador-ensaio1-live-demo.ps1'
            ).read_bytes().decode('utf-8-sig')
     k = ctl.index('$extrasEnsaio=@(')
@@ -1504,8 +1502,7 @@ def test_controlador_amarracao_de_simbolo_no_contrato():
         '$env:ODT_CFG_PIN --code-hash $CodeHash --symbol $symbolEvid' \
         in CONTROLADOR_PS1
     assert '$symbolEvid=$Symbol' in CONTROLADOR_PS1
-    assert "if($Symbol -ne 'R_100'){$cfg.SyntheticMode=$false;" \
-        "$cfg.Symbols=@($Symbol)}" in CONTROLADOR_PS1
+    assert "$cfg.SyntheticMode=$false;$cfg.Symbols=@($Symbol)" in CONTROLADOR_PS1
     sup = (Path(__file__).resolve().parents[1] / 'ops' / 'host'
            / 'supervisor_producao.ps1').read_text(encoding='utf-8')
     assert "$argv += @('--symbols', ($symbols -join ','))" in sup
@@ -1583,10 +1580,10 @@ def test_supervisor_sem_symbols_sem_synthetic_e_universo_completo():
     # pinada aqui como contrato do caminho do fallback):
     # SyntheticMode=$false + Symbols vazio = NENHUM --symbols e
     # NENHUM --synthetic-r100 no argv (universo PAIRS original).
-    i_syn = SUPERVISOR_PS1.index("$argv += '--synthetic-r100'")
+    assert '--synthetic-r100' not in SUPERVISOR_PS1
     i_if = SUPERVISOR_PS1.index('if ($symbols.Count -gt 0) {')
     i_elif = SUPERVISOR_PS1.index('} elseif ($syntheticMode) {')
-    assert i_if < i_elif < i_syn
+    assert i_if < i_elif
 
 
 # v22x2 (Driver 00:28, commit 7): --resolve-symbol devolve o simbolo

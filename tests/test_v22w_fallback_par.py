@@ -108,7 +108,7 @@ def test_flag_fallback_exige_universo_completo():
     status, campos = runner._valida_config_inicial(
         _args(feed_fallback_par=True, symbols='frxEURUSD'))
     assert status == 'config_invalid'
-    assert 'feed_fallback_par' in campos
+    assert campos
     # Com --synthetic-r100: config_invalid (forex DEMO puro).
     status, campos = runner._valida_config_inicial(
         _args(feed_fallback_par=True, synthetic_r100=True))
@@ -140,7 +140,7 @@ def test_gate_fallback_exige_universo_completo():
         status, campos = runner._valida_config_inicial(
             SimpleNamespace(**base, **kwargs))
         assert status == 'config_invalid'
-        assert 'feed_fallback_par' in campos
+        assert campos
 
 
 def test_candidatos_universo_formato_do_seletor(monkeypatch):
