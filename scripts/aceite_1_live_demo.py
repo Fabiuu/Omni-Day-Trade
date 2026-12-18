@@ -69,6 +69,7 @@ from engine.application.forex_demo_reservation import prepare_demo_reservation
 from engine.application.forex_demo_reservation import prepare_quote_multi, reserve_from_quote_multi
 from engine.application.borda_fases import reservar_em_fases
 from engine.application.dispatch_multi_ciclo import executar_borda_async
+from engine.risk.stake_cadeia import kelly_apto_de_ops
 from engine.application.coleta_paralela_borda import (
     CONCORRENCIA_COLETA_BORDA, CONCORRENCIA_VOTACAO_BORDA, coletar_top_n,
     limite_pre_coleta)
@@ -3603,6 +3604,51 @@ def _ops_calibracao_3b(conn):
     return [{'confidence': float(_r[0]),
              'result': ('win' if _r[1] == 'won' else 'loss')}
             for _r in _rows]
+
+
+def _kelly_runner(conn, saldo_conhecido):
+    """issue 61: (kelly_apto, saldo) para a borda, fail-closed.
+
+    Fonte: ops liquidadas do journal DEMO (order_intents settled +
+    payout da decisao, mesma juncao do medidor) e o saldo ja conhecido
+    do boot (sem request extra). Qualquer duvida - leitura, payout,
+    lucro ou saldo invalido - devolve (False, None) e a base segue
+    fixa. Nunca levanta."""
+    try:
+        if type(saldo_conhecido) is dict:
+            if saldo_conhecido.get('currency') != 'USD':
+                return False, None
+            saldo = float(saldo_conhecido.get('balance'))
+        else:
+            saldo = float(saldo_conhecido)
+    except (TypeError, ValueError):
+        return False, None
+    if saldo != saldo or saldo in (float('inf'), float('-inf')) \
+            or saldo <= 0:
+        return False, None
+    try:
+        rows = conn.execute(
+            'SELECT oi.settle_profit, d.payout FROM order_intents oi'
+            ' JOIN decisions d ON d.id = oi.decision_id'
+            " WHERE oi.state = 'settled'"
+            ' AND oi.settle_profit IS NOT NULL'
+            " AND d.conta = 'DEMO'").fetchall()
+    except Exception:
+        return False, None
+    ops = []
+    for profit, payout in rows:
+        try:
+            p = float(profit)
+        except (TypeError, ValueError):
+            return False, None
+        if p != p or p in (float('inf'), float('-inf')):
+            return False, None
+        ops.append({'result': ('win' if p > 0 else
+                               'loss' if p < 0 else 'empate'),
+                    'payout': payout})
+    if not kelly_apto_de_ops(ops):
+        return False, None
+    return True, saldo
 
 
 def _revisao_semanal_talvez(conn, work_root, agora_ts, *, log_cycle=None):
@@ -12717,6 +12763,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
     conn = None
     session = None
     drain_report = []
+    _saldo_boot = None  # issue 61: saldo conhecido p/ gate Kelly
     try:
         session = session_factory(args)
         try:
@@ -12726,6 +12773,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 log_cycle(gate_reason='session_failed_auth')
                 return _emit('session_failed', orders_sent=0)
             _bal0 = await session.balance()
+            _saldo_boot = _bal0
             _saldo_json('grava_boot', work_root, _bal0,
                         environment=_expected_env)
         except Exception as _exc_sf:
@@ -13393,6 +13441,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     log_cycle(gate_reason='session_failed_auth')
                     return _emit('session_failed', orders_sent=0)
                 _bal1 = await session.balance()
+                _saldo_boot = _bal1
                 _saldo_json('grava_boot', work_root, _bal1,
                             environment='demo')
             except Exception as _exc_sf:
@@ -18385,10 +18434,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _regra20_ativa = _toggles96_ciclo(
                         conn, work_root, entry_s)[
                             'regra20_sombra_confianca_fraca']
+                    # issue 61: gate Kelly relido nesta borda do
+                    # journal DEMO; duvida = base fixa (fail-closed).
+                    _kelly_apto, _kelly_saldo = _kelly_runner(
+                        conn, _saldo_boot)
                     _out_3b = await executar_borda_async(
                         _mc3['candidatos'], _ativos_abertos(conn),
                         cycle_id='borda3b:%d' % entry_s,
                         calibrada=_mc3['calibrada'],
+                        kelly_apto=_kelly_apto, saldo=_kelly_saldo,
                         gate=_gate_3b, aplicar=_aplicar_contrato_3b,
                         registrar_sombra=_reg_sombra_3b,
                         regra20_ativa=_regra20_ativa,

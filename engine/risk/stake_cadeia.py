@@ -43,6 +43,47 @@ BASE_FIXA_USD = 1.0
 KELLY_FRACAO = 0.01
 KELLY_MIN_USD = 1.0
 KELLY_MAX_USD = 5.0
+# issue 61: gate do Kelly (item 10) - amostra minima e margem sobre o
+# breakeven. O clamp/base acima nao muda.
+KELLY_MIN_OPS = 200
+KELLY_MARGEM = 0.02
+
+
+def kelly_apto_de_ops(ops):
+    """issue 61: True somente com >=200 ops liquidadas (win/loss) E
+    acerto > breakeven(payout medio) + 2pp. Empate sai da contagem.
+    Qualquer duvida (entrada invalida, payout fora do TOTAL, resultado
+    desconhecido) = False, fail-closed. Pura, sem IO."""
+    from engine.storage.medidor_estatistica import breakeven
+    try:
+        lista = list(ops)
+    except TypeError:
+        return False
+    wins = 0
+    n = 0
+    payout_soma = 0.0
+    for op in lista:
+        if type(op) is not dict:
+            return False
+        resultado = op.get('result')
+        if resultado not in ('win', 'loss', 'empate'):
+            return False
+        payout = op.get('payout')
+        if type(payout) not in (int, float) or isinstance(payout, bool):
+            return False
+        payout = float(payout)
+        if payout != payout or payout in (float('inf'), float('-inf')) \
+                or payout <= 1.0:
+            return False
+        if resultado == 'empate':
+            continue
+        n += 1
+        wins += 1 if resultado == 'win' else 0
+        payout_soma += payout
+    if n < KELLY_MIN_OPS:
+        return False
+    acerto = wins / n
+    return acerto > breakeven(payout_soma / n) + KELLY_MARGEM
 
 
 def _num(nome, v, *, positivo=False, nao_negativo=False):
