@@ -13,8 +13,13 @@ from engine.data.confidence_calibration import aplica
 
 
 def montar_candidatos(selecoes, *, mapa=None):
-    """selecoes: [{'symbol','direction','confianca','forcada'?,'regime'?}] com
-    direction CALL/PUT e confianca em [0,1]. 'regime' e opcional (None ou
+    """selecoes: [{'symbol','direction','confianca','forcada'?,'regime'?,
+    'payout'?,'duration_s'?}] com
+    direction CALL/PUT e confianca em [0,1]. 'payout' (TOTAL) e
+    'duration_s' sao a coleta pre-staging do item 11: repassados
+    VERBATIM (inclusive None) para a selecao EV 15min recusar a
+    duvida por candidato no dispatch, sem derrubar a borda inteira
+    nem trocar symbol/direction do pacote staged. 'regime' e opcional (None ou
     um dos valores de engine.models.Regime); quando presente, e repassado
     ao candidato para a cadeia do stake (item 14: lateral + sinal fraco
     = sombra). Retorna
@@ -44,5 +49,8 @@ def montar_candidatos(selecoes, *, mapa=None):
             c['regime'] = reg
         if s.get('forcada') is True:
             c['forcada'] = True
+        for k in ('payout', 'duration_s'):
+            if k in s:
+                c[k] = s[k]
         out.append(c)
     return {'candidatos': out, 'calibrada': calibrada}
