@@ -3776,6 +3776,7 @@ def _limites_config_gravar(work_root, chave, *, promover=None, limpar=False):
     if limpar:
         cfg.pop(chave, None)
     cfg.pop(chave + '_pendente', None)
+    cfg.pop(chave + '_origem', None)  # issue 228: marcador sai com o pendente
     tmp = caminho.with_suffix('.json.tmp')
     tmp.write_text(json.dumps(cfg, allow_nan=False, sort_keys=True),
                    encoding='utf-8')
@@ -3819,7 +3820,6 @@ def _aplica_limites_pendentes(work_root, risk, *, real_conta, alerta):
     Limpezas ('') primeiro. Recusa = so tira o pendente + alerta. Aplica
     trocando risk.forex_cfg por um ForexCfg NOVO. Devolve [(chave, resultado]]."""
     arq = _limites_cfg_ler(work_root)
-    origem = arq.get('origem')
     chaves = [c for c in (_LIM_DIA, _LIM_SES) if (c + '_pendente') in arq]
     chaves.sort(key=lambda c: arq[c + '_pendente'] != '')
     saida = []
@@ -3829,7 +3829,10 @@ def _aplica_limites_pendentes(work_root, risk, *, real_conta, alerta):
         motivo = None
         if pend != '' and not _limite_texto_valido(pend):
             motivo = 'formato'
-        elif real_conta and origem != 'humano':
+        elif real_conta and arq.get(chave + '_origem',
+                                    arq.get('origem')) != 'humano':
+            # issue 228: origem do PROPRIO limite; a global so vale
+            # como fallback de pendente legado (sem marcador proprio)
             motivo = 'real_sem_humano'
         elif pend != '' and getattr(risk.forex_cfg, outra) is not None:
             motivo = 'exclusividade'

@@ -371,6 +371,12 @@ def executar_comando(work_root, kind, payload=None, *, pin_loader=None):
                             or _limite_valido(cfg.get(chave_outro + '_pendente'))):
             return f'{kind}_recusado_exclusividade'
         cfg[chave + '_pendente'] = valor
+        # issue 228: origem POR LIMITE (a global era ultima-escrita-ganha
+        # e o runner nao sabia qual comando gravou o marcador). Sem
+        # origem valida grava '' explicito: marcador velho do mesmo
+        # limite nunca autoriza pendente novo. A global segue gravada
+        # p/ runner antigo em atualizacao rolante.
+        cfg[chave + '_origem'] = origem if type(origem) is str else ''
         if type(origem) is str:
             cfg['origem'] = origem
         tmp = cfg_path.with_suffix('.json.tmp')
