@@ -77,6 +77,7 @@ from engine.application.votacao_paralela_borda import votar_top_n
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.multi_par_politica import MAX_PARES_BORDA
 from engine.data.confidence_calibration import mapa_isotonic
+from engine.data.auditoria_decisao import monta_auditoria_decisao
 from engine.config import Settings
 from engine.data.payout_peso import confianca_exigida, le_flag_item6
 from engine.storage.payout_sinal_medicao import mede_payout_comprado
@@ -2938,6 +2939,89 @@ def _aplica_peso_regime_ciclo(policy_weights, versao, conn, work_root, *,
         from engine.data.falha_memoria import registra_falha
         registra_falha('peso_regime_neutro', _exc)
         return policy_weights, versao
+
+
+def _amostras_papeis_auditoria(work_root, symbol, extra_symbols=None):
+    """Itens 6 e 17: amostra por papel (global e do par) para o
+    registro auditavel da borda. So leitura da agents-memory (cache
+    de registros do agent_learning); falha = {} (amostra sai None no
+    payload, nunca derruba o ciclo)."""
+    try:
+        from engine.data.agent_learning import (agent_hit_stats,
+                                                agent_hit_stats_par)
+        raiz = Path(work_root) / 'agents-memory'
+        glob = agent_hit_stats(raiz, AGENT_IDS,
+                               extra_symbols=extra_symbols)
+        par = agent_hit_stats_par(raiz, AGENT_IDS, symbol,
+                                  extra_symbols=extra_symbols)
+        return {papel: {'global': glob.get(papel), 'par': par.get(papel)}
+                for papel in AGENT_IDS}
+    except Exception as _exc:
+        from engine.data.falha_memoria import registra_falha
+        registra_falha('auditoria_amostra_neutra', _exc)
+        return {}
+
+
+def _emite_auditoria_decisoes_3b(log_cycle, *, selecoes, candidatos,
+                                 planos, pesos_por_simbolo, cycle_id,
+                                 stake_configurado_usd,
+                                 limite_perda_sessao_usd,
+                                 limite_perda_diaria_usd, calibrada,
+                                 calibracao_amostra, regra20_ativa,
+                                 kelly_apto):
+    """Itens 6, 9, 12 e 17: uma linha auditoria_decisao por selecao
+    da borda multi-par (planejada, em sombra ou recusada antes do
+    plano), com peso/teto/amostra por papel, stake e limites
+    configurados, confianca bruta/aplicada com tier e o delta de
+    peso por regime. So observabilidade: nao decide nem altera
+    plano; falha de registro vira linha propria com a classe do
+    erro e nunca derruba a borda."""
+    def _fila(itens):
+        filas = {}
+        for item in itens or ():
+            if type(item) is dict and type(item.get('symbol')) is str:
+                filas.setdefault(item['symbol'], []).append(item)
+        return filas
+
+    cand_por_simbolo = _fila(candidatos)
+    plano_por_simbolo = _fila(planos)
+    for sel in selecoes or ():
+        if type(sel) is not dict:
+            continue
+        simbolo = sel.get('symbol')
+        try:
+            cand = (cand_por_simbolo.get(simbolo) or [None]).pop(0) \
+                if cand_por_simbolo.get(simbolo) else None
+            plano = (plano_por_simbolo.get(simbolo) or [None]).pop(0) \
+                if plano_por_simbolo.get(simbolo) else None
+            pesos = (pesos_por_simbolo or {}).get(simbolo) or {}
+            payload = monta_auditoria_decisao(
+                symbol=simbolo, direction=sel.get('direction'),
+                regime=sel.get('regime') or pesos.get('regime'),
+                pesos_finais=pesos.get('finais') or (),
+                pesos_pre_regime=pesos.get('pre_regime') or (),
+                amostras=pesos.get('amostras'),
+                versao_pesos=pesos.get('versao'),
+                stake_configurado_usd=stake_configurado_usd,
+                limite_perda_sessao_usd=limite_perda_sessao_usd,
+                limite_perda_diaria_usd=limite_perda_diaria_usd,
+                confianca_bruta=sel.get('confianca'),
+                confianca_aplicada=(cand or {}).get('confianca'),
+                calibrada=calibrada,
+                calibracao_amostra=calibracao_amostra,
+                plano=plano, regra20_ativa=regra20_ativa,
+                kelly_apto=kelly_apto)
+            log_cycle(symbol=simbolo, direction=sel.get('direction'),
+                      gate_reason='auditoria_decisao', cycle_id=cycle_id,
+                      auditoria=payload)
+        except Exception as _exc:
+            try:
+                log_cycle(symbol=simbolo if type(simbolo) is str else None,
+                          gate_reason='auditoria_decisao_falhou',
+                          cycle_id=cycle_id,
+                          error_class=type(_exc).__name__)
+            except Exception:
+                pass
 
 
 TOLERA_1_CANDLE_PRAZO_LLM_S = 12
@@ -12611,8 +12695,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         'payout_comprado', 'divergente', 'contract_id', 'payout_aviso_id'):
                 if _k6 in fields:
                     safe[_k6] = fields[_k6]
+        # itens 6, 9, 12 e 17: o payload de auditoria so passa no
+        # evento novo; nenhum evento legado muda.
+        if fields.get('gate_reason') == 'auditoria_decisao' \
+                and 'auditoria' in fields:
+            safe['auditoria'] = fields['auditoria']
         if (os.environ.get('ODT_RESUMO_FINAL') == '1'
-                and safe.get('symbol') and safe.get('gate_reason') != 'resumo_ciclo'):
+                and safe.get('symbol')
+                and safe.get('gate_reason') not in (
+                    'resumo_ciclo', 'auditoria_decisao',
+                    'auditoria_decisao_falhou')):
             _RESUMO_ESTADO[str(safe['symbol'])] = {
                 k: safe[k] for k in ('gate_reason', 'approved', 'direction',
                                      'quorum', 'quorum_dir', 'quorum_regra')
@@ -16432,14 +16524,31 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         conta=_conta_args(args), extra_symbols=extra_syms)
                     # item 17 (fiacao): peso por regime, depois do peso do
                     # scorecard (flag ODT_APRENDIZADO_LLM, default OFF).
+                    # O walrus guarda o peso pre-regime para o delta
+                    # auditavel (itens 6 e 17) sem statement novo entre
+                    # scorecard e a marca de prep.
                     _pw, _wv = _aplica_peso_regime_ciclo(
-                        _pw, _wv, conn, work_root, contexts=contexts,
+                        (_pw_pre_regime := _pw), _wv, conn, work_root,
+                        contexts=contexts,
                         conta=_conta_args(args), extra_symbols=extra_syms)
                     # Ciclo noturno (issue 342): piso 0,90 no peso final
                     # de todas as rotas, antes do select.
                     _pw, _wv = _aplica_piso_cerebro_ciclo(_pw, _wv)
                     _prep_marks['prep_numerico_s'] = round(
                         monotonic() - _pm_t, 3)
+                    # itens 6 e 17: guarda o peso final (o que entra
+                    # no select), o pre-regime e a amostra por papel
+                    # deste par; a emissao acontece na borda 3B, uma
+                    # linha por decisao. Serial (rollback) nao emite.
+                    if _multi_par_ativo:
+                        _auditoria_pesos[symbol] = {
+                            'finais': _pw,
+                            'pre_regime': _pw_pre_regime,
+                            'versao': _wv,
+                            'regime': _regime_do_ciclo(contexts),
+                            'amostras': _amostras_papeis_auditoria(
+                                work_root, symbol,
+                                extra_symbols=extra_syms)}
                     _loop_close_t0 = monotonic()
                     # v21/v22b (registro:35/07:42:45; decisão registrada):
                     # ancora do ciclo = epoch do ultimo candle fechado NO
@@ -18263,6 +18372,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # NUNCA comprou (compra marcaria traded). Uma
                 # tentativa.
                 _aprovados_borda = {}
+                # itens 6 e 17: pesos/amostras por par da borda,
+                # para a linha auditoria_decisao da orquestracao 3B.
+                _auditoria_pesos = {}
                 _staged_3b = []  # 3B: pares com pacote de compra gravado (multi)
                 _aplicador_3b = {'fn': None}  # 3B: closure do tail p/ pos-pipeline
                 _fallback_tentado = False
@@ -18476,7 +18588,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # Mapa isotonico das ops 3B liquidadas: >=100 = mapa e
                     # calibrada=True; abaixo disso None = confianca BRUTA
                     # rotulada e comportamento byte-identico ao anterior.
-                    _mapa_3b = mapa_isotonic(_ops_calibracao_3b(conn))
+                    _ops_3b = _ops_calibracao_3b(conn)
+                    _mapa_3b = mapa_isotonic(_ops_3b)
                     _mc3 = montar_candidatos(_sels_3b, mapa=_mapa_3b)
                     # Regra 20: chave da engrenagem relida nesta borda
                     # (ausente/invalida = DESLIGADA, confianca fraca
@@ -18518,6 +18631,32 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         except Exception:
                             refusals.record(reason='sombra_3b_persist_falhou')
                     _ns_3b = len(_somb_rec_3b)
+                    # itens 6, 9, 12 e 17: registro auditavel por
+                    # decisao desta borda (peso/teto/amostra, stake e
+                    # limites configurados em vigor, confianca
+                    # bruta/aplicada com tier, delta por regime).
+                    def _usd_auditoria(_valor):
+                        try:
+                            return float(_valor) \
+                                if _valor is not None else None
+                        except (TypeError, ValueError):
+                            return None
+                    _emite_auditoria_decisoes_3b(
+                        log_cycle, selecoes=_sels_3b,
+                        candidatos=_mc3['candidatos'],
+                        planos=_out_3b['plano'],
+                        pesos_por_simbolo=_auditoria_pesos,
+                        cycle_id='borda3b:%d' % entry_s,
+                        stake_configurado_usd=_usd_auditoria(
+                            risk.forex_cfg.stake_usd),
+                        limite_perda_sessao_usd=_usd_auditoria(
+                            risk.forex_cfg.limite_perda_sessao_usd),
+                        limite_perda_diaria_usd=_usd_auditoria(
+                            risk.forex_cfg.limite_perda_diaria_usd),
+                        calibrada=_mc3['calibrada'],
+                        calibracao_amostra=len(_ops_3b),
+                        regra20_ativa=_regra20_ativa,
+                        kelly_apto=_kelly_apto)
                     log_cycle(symbol=None,
                                   approved=bool(_out_3b['execucao']['executadas']),
                                   gate_reason='orquestracao_3b',
