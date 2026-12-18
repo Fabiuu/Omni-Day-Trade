@@ -50,6 +50,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from dataclasses import dataclass, field, replace
@@ -1257,31 +1258,95 @@ def _registra(cfg, evento):
     append_linha(alvo, evento)
 
 
-def _data_local_ciclo(agora_s):
-    """Data local do ciclo noturno (issue 342), sem importar o motor."""
+_CICLO_HORA_LOCAL = (2, 30)
+_CICLO_INTERVALO_S = 10.0
+_CICLO_RETRY_BASE_S = 60.0
+_CICLO_RETRY_MAX_S = 900.0
+_CICLO_STATUS_ERRO = frozenset({'erro_casos', 'erro_estado'})
+_CICLO_ADIADO_LOGADO = set()
+_CICLO_ADIADO_LOCK = threading.Lock()
+
+
+def _agora_local_ciclo(agora_s):
     from datetime import datetime, timedelta, timezone
     try:
         from zoneinfo import ZoneInfo
         tz = ZoneInfo('America/Sao_Paulo')
     except Exception:
         tz = timezone(timedelta(hours=-3))
-    return datetime.fromtimestamp(agora_s, tz).date().isoformat()
+    return datetime.fromtimestamp(agora_s, tz)
+
+
+def _data_local_ciclo(agora_s):
+    """Data local do ciclo noturno (issue 342), sem importar o motor."""
+    return _agora_local_ciclo(agora_s).date().isoformat()
+
+
+def _ciclo_vencido(agora_s):
+    """(data local, ja passou da hora do ciclo) da issue 342."""
+    local = _agora_local_ciclo(agora_s)
+    return (local.date().isoformat(),
+            (local.hour, local.minute) >= _CICLO_HORA_LOCAL)
+
+
+def _ciclo_ultima_data(work):
+    """Data da ultima execucao gravada no estado (issue 342), lida sem
+    importar o motor; estado ausente/ilegivel = None."""
+    try:
+        estado = json.loads(
+            (Path(work) / 'cerebro_estado.json').read_text(
+                encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if type(estado) is not dict:
+        return None
+    valor = estado.get('ultima_execucao_data')
+    return valor if type(valor) is str else None
+
+
+def _registra_ciclo_adiado(cfg, data_local, motivo):
+    """Motivo do None com o ciclo vencido (issue 342), uma vez por
+    data/motivo neste processo: a checagem periodica nao inunda a
+    trilha, mas o adiamento nunca fica invisivel."""
+    chave = (str(cfg.work_root), data_local, motivo)
+    with _CICLO_ADIADO_LOCK:
+        if chave in _CICLO_ADIADO_LOGADO:
+            return
+        _CICLO_ADIADO_LOGADO.add(chave)
+    try:
+        _registra(cfg, {'evento': 'ciclo_noturno_adiado',
+                        'motivo': motivo, 'data_local': data_local})
+    except OSError as exc:
+        with _CICLO_ADIADO_LOCK:
+            _CICLO_ADIADO_LOGADO.discard(chave)
+        print('ciclo_noturno_adiado nao registrado: %s motivo=%s'
+              % (type(exc).__name__, motivo), file=sys.stderr)
 
 
 def _ciclo_noturno_default(cfg, agora_s):
-    """Agenda do ciclo noturno completo (issue 342), entre episodios.
+    """Ciclo noturno completo (issue 342) quando vencido na data local.
 
     Ligado de fabrica: so o opt-out explicito ODT_CICLO_NOTURNO=0 no
-    processo do launcher desliga. Sem banco ou sem memoria de agentes
-    ainda nao ha o que refletir/treinar: devolve None sem registrar e
-    a proxima iteracao do loop reavalia. Vencido na data local, roda
-    uma vez (idempotente no estado) e devolve o registro auditavel.
+    processo do launcher desliga. Antes da hora, ou ja executado na
+    data, devolve None sem registrar. Vencido mas bloqueado (opt-out,
+    sem banco, sem memoria de agentes) devolve None COM o motivo
+    registrado uma vez por data/motivo. Vencido e livre, roda uma vez
+    (idempotente no estado) e devolve o registro auditavel.
     """
-    if os.environ.get('ODT_CICLO_NOTURNO') == '0':
+    data_local, vencido = _ciclo_vencido(agora_s)
+    if not vencido:
         return None
     work = Path(cfg.work_root)
-    if not Path(cfg.db_path).is_file() \
-            or not (work / 'agents-memory').is_dir():
+    if _ciclo_ultima_data(work) == data_local:
+        return None
+    if os.environ.get('ODT_CICLO_NOTURNO') == '0':
+        _registra_ciclo_adiado(cfg, data_local, 'opt_out')
+        return None
+    if not Path(cfg.db_path).is_file():
+        _registra_ciclo_adiado(cfg, data_local, 'sem_banco')
+        return None
+    if not (work / 'agents-memory').is_dir():
+        _registra_ciclo_adiado(cfg, data_local, 'sem_memoria_agentes')
         return None
     from engine.agents.memory_runtime import (
         nightly_account_ref, nightly_due, nightly_last_run_date,
@@ -1292,6 +1357,122 @@ def _ciclo_noturno_default(cfg, agora_s):
     return run_nightly_cycle(
         work, cfg.db_path, environment='demo',
         account_ref=nightly_account_ref(cfg.pin), now_epoch=agora_i)
+
+
+class _AgendaCicloNoturno:
+    """Timer do ciclo noturno no processo pai (issue 342).
+
+    A checagem so no topo do loop perdia a hora quando um episodio
+    atravessava o horario ou quando um loop de pausa nao voltava ao
+    topo. Esta agenda checa periodicamente numa thread propria, sem
+    interromper episodio nem pausa: idempotente por data local (uma
+    execucao em andamento ou concluida por data; o estado duravel do
+    ciclo cobre reinicio do processo), None reavalia na proxima
+    checagem e erro (excecao ou status de erro do registro) agenda
+    retry com backoff no mesmo dia em vez de suprimir a data.
+    """
+
+    def __init__(self, cfg, ciclo, agora,
+                 intervalo_s=_CICLO_INTERVALO_S):
+        self._cfg = cfg
+        self._ciclo = ciclo
+        self._agora = agora
+        self._intervalo_s = max(0.01, float(intervalo_s))
+        self._lock = threading.Lock()
+        self._feitas = set()
+        self._em_andamento = set()
+        self._falhas = {}
+        self._proxima = {}
+        self._parar = threading.Event()
+        self._thread = None
+
+    def _registra_seguro(self, evento):
+        try:
+            _registra(self._cfg, evento)
+        except OSError as exc:
+            print('evento %s nao registrado: %s'
+                  % (evento.get('evento'), type(exc).__name__),
+                  file=sys.stderr)
+
+    def _agenda_retry(self, data_local, agora_s, detalhe):
+        with self._lock:
+            self._em_andamento.discard(data_local)
+            tentativas = self._falhas.get(data_local, 0) + 1
+            self._falhas[data_local] = tentativas
+            espera = min(
+                _CICLO_RETRY_BASE_S * (2 ** (tentativas - 1)),
+                _CICLO_RETRY_MAX_S)
+            self._proxima[data_local] = agora_s + espera
+        self._registra_seguro(dict(
+            evento='ciclo_noturno_erro', data_local=data_local,
+            tentativa=tentativas, retry_em_s=int(espera), **detalhe))
+
+    def checa(self):
+        """Uma checagem sincrona; devolve o registro ou None."""
+        agora_s = self._agora()
+        data_local = _data_local_ciclo(agora_s)
+        with self._lock:
+            if data_local in self._feitas \
+                    or data_local in self._em_andamento \
+                    or agora_s < self._proxima.get(data_local, 0.0):
+                return None
+            self._em_andamento.add(data_local)
+        try:
+            resultado = self._ciclo(self._cfg, agora_s)
+        except Exception as exc:
+            self._agenda_retry(data_local, agora_s,
+                               {'erro': type(exc).__name__})
+            return None
+        if resultado is None:
+            with self._lock:
+                self._em_andamento.discard(data_local)
+            return None
+        status = (resultado.get('status')
+                  if type(resultado) is dict else None)
+        if status in _CICLO_STATUS_ERRO:
+            self._agenda_retry(data_local, agora_s,
+                               {'erro': status,
+                                'motivo': resultado.get('motivo')})
+            return None
+        with self._lock:
+            self._em_andamento.discard(data_local)
+            self._feitas.add(data_local)
+            self._falhas.pop(data_local, None)
+            self._proxima.pop(data_local, None)
+        self._registra_seguro({
+            'evento': 'ciclo_noturno', 'data_local': data_local,
+            'status': status,
+            'troca': (resultado.get('troca')
+                      if type(resultado) is dict else None),
+            'motivo': (resultado.get('motivo')
+                       if type(resultado) is dict else None)})
+        return resultado
+
+    def inicia(self):
+        if self._thread is not None and self._thread.is_alive():
+            return
+
+        def _roda():
+            while not self._parar.wait(self._intervalo_s):
+                try:
+                    self.checa()
+                except Exception as exc:
+                    print('checagem do ciclo noturno falhou: %s'
+                          % type(exc).__name__, file=sys.stderr)
+
+        self._thread = threading.Thread(
+            target=_roda, name='ciclo-noturno', daemon=True)
+        self._thread.start()
+
+    def para(self):
+        self._parar.set()
+        if self._thread is not None:
+            # Espera a checagem em andamento terminar para nao truncar
+            # a auditoria do ciclo no encerramento (issue 342).
+            self._thread.join(timeout=300)
+            if self._thread.is_alive():
+                print('thread do ciclo noturno ainda viva apos espera',
+                      file=sys.stderr)
 
 
 def _estado_path(cfg):
@@ -1992,7 +2173,8 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                   git_head=None, audit_limpo=None,
                   manifesto=None, stop_server=None,
                   status_final=None, prova_terminal=None,
-                  state_writer=None, ciclo_noturno=None):
+                  state_writer=None, ciclo_noturno=None,
+                  ciclo_intervalo_s=_CICLO_INTERVALO_S):
     """Loop continuo. Desfechos: 'stop' (sentinela/stopped_by_owner),
     'gate_evidencia', 'runner_commit_diverge', 'halt' (parada
     automatica com HALT_SISTEMA gravado), 'exit_after_current'
@@ -2051,7 +2233,12 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
     _registra(cfg, {'evento': ('news_irmao_ativo' if news_irmao
                                else 'news_irmao_indisponivel'),
                     'motivo': news_erro})
+    # Ciclo noturno (issue 342): timer no processo pai checa durante o
+    # episodio e nos loops de pausa, nao so no topo entre episodios.
+    agenda_ciclo = _AgendaCicloNoturno(
+        cfg, ciclo_noturno, agora, intervalo_s=ciclo_intervalo_s)
     try:
+        agenda_ciclo.inicia()
         if not confere_runner_commit(cfg, git_head=git_head,
                                      manifesto=manifesto):
             _registra(cfg, {'evento': 'runner_commit_diverge'})
@@ -2068,7 +2255,6 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
         rede_falhas = 0
         rede_longa_avisada = False
         episodio = 0
-        ciclo_tentativas = set()  # issue 342: uma tentativa por data/processo
         piso = None  # 9d4: market_closed reagenda a borda SEM gravar terminal
         terminou_episodio = False  # v22x24: saida versionada so ENTRE episodios
         while True:
@@ -2077,27 +2263,11 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                 _registra(cfg, {'evento': 'stop', 'sentinela': nome,
                                 'episodios': episodio})
                 return 'stop', nome
-            # Ciclo noturno completo (issue 342): entre episodios, uma
-            # tentativa por data local neste processo. Nao vencido =
-            # None e nada e marcado (reavalia na proxima iteracao).
-            # Falha do ciclo nunca derruba o loop nem troca versao: o
-            # registro fica na auditoria e a proxima noite tenta de novo.
-            _data_ciclo = _data_local_ciclo(agora())
-            if _data_ciclo not in ciclo_tentativas:
-                try:
-                    _resultado_ciclo = ciclo_noturno(cfg, agora())
-                except Exception as _exc_ciclo:
-                    ciclo_tentativas.add(_data_ciclo)
-                    _registra(cfg, {'evento': 'ciclo_noturno_erro',
-                                    'erro': type(_exc_ciclo).__name__})
-                else:
-                    if _resultado_ciclo is not None:
-                        ciclo_tentativas.add(_data_ciclo)
-                        _registra(cfg, {
-                            'evento': 'ciclo_noturno',
-                            'status': _resultado_ciclo.get('status'),
-                            'troca': _resultado_ciclo.get('troca'),
-                            'motivo': _resultado_ciclo.get('motivo')})
+            # Ciclo noturno completo (issue 342): checagem no topo e,
+            # em paralelo, o timer da agenda durante episodio/pausa.
+            # Idempotente por data; erro agenda retry no mesmo dia e
+            # nunca derruba o loop nem troca versao sozinho.
+            agenda_ciclo.checa()
             # Anomalia de espera de contrato: nenhum spawn novo, saida
             # limpa e visivel (nada e morto; o episodio ja retornou).
             if anomalia_espera:
@@ -2520,6 +2690,7 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
 
 
     finally:
+        agenda_ciclo.para()
         state_writer['stop'] = True
         _LOCK_VIVO.clear()
         try:

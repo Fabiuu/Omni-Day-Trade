@@ -206,7 +206,7 @@ def _ciclo_noturno_portatil(cfg, agora_s):
 
 
 def main(argv=None, *, run_func=None, verifica=None, session_cls=None,
-         ciclo_func=None, agora_func=None):
+         ciclo_func=None, agora_func=None, ciclo_intervalo_s=None):
     """Sobe a longa DEMO-only (ou a prova read-only, com
     --prova-sem-ordens). Ordem das travas (todas fail-closed, antes de
     qualquer sessao/ordem): REAL ativo no work_root -> runner_commit ->
@@ -237,22 +237,25 @@ def main(argv=None, *, run_func=None, verifica=None, session_cls=None,
     if agora_func is None:
         import time
         agora_func = time.time
-    # Antes e depois do episodio (issue 342): episodio que atravessa
-    # as 02:30 executa em atraso ao terminar (catch-up do
-    # nightly_due); episodio que comeca depois ja executa na entrada.
-    # Idempotente por data local: a segunda chamada nao regrava.
-    # Falha do ciclo nunca derruba a DEMO nem mascara o resultado.
-    try:
-        ciclo_func(cfg, agora_func())
-    except Exception:
-        pass
+    # Ciclo noturno (issue 342) com timer no processo pai: checa na
+    # entrada, periodicamente DURANTE o episodio (episodio que
+    # atravessa o horario grava no horario, sem esperar o fim) e na
+    # saida. Idempotente por data local; erro fica registrado com
+    # retry no mesmo dia e nunca derruba a DEMO nem mascara o
+    # resultado do episodio.
+    from scripts.launcher_demo_continuo import (
+        _AgendaCicloNoturno, _CICLO_INTERVALO_S)
+    agenda = _AgendaCicloNoturno(
+        cfg, ciclo_func, agora_func,
+        intervalo_s=(_CICLO_INTERVALO_S if ciclo_intervalo_s is None
+                     else ciclo_intervalo_s))
+    agenda.checa()
+    agenda.inicia()
     try:
         return run_func(cmd, args.work_root)
     finally:
-        try:
-            ciclo_func(cfg, agora_func())
-        except Exception:
-            pass
+        agenda.checa()
+        agenda.para()
 
 
 def _codigo_saida(resultado):
