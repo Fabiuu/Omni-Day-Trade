@@ -470,7 +470,7 @@ export const MESSAGES: Record<string, [string, string]> = {
   "Sem conexão com a rota de pausa.": ["No connection to the pause route.", "Sin conexión con la ruta de pausa."],
   "Sem conexão com a rota de valor da entrada.": ["No connection to the entry-value route.", "Sin conexión con la ruta de valor de entrada."],
   "Sem conexão com o motor — preferência só local.": ["No connection to the engine — preference kept locally only.", "Sin conexión con el motor — preferencia solo local."],
-  "Sem conexão com o relay — os limites só mudam pelo relay.": ["No connection to the relay — limits only change through the relay.", "Sin conexión con el relay — los límites solo cambian por el relay."],
+  "Sem conexão com o motor — os limites mudam pelo relay ou pela engrenagem local com o motor ligado.": ["No connection to the engine — limits change through the relay or the local settings gear with the engine running.", "Sin conexión con el motor — los límites cambian por el relay o por el engranaje local con el motor encendido."],
   "Sem conexão. Tentando reconectar automaticamente.": ["No connection. Trying to reconnect automatically.", "Sin conexión. Intentando reconectar automáticamente."],
   "Sem dado do relay": ["No relay data", "Sin datos del relay"],
   "Sem dado do relay.": ["No relay data.", "Sin datos del relay."],

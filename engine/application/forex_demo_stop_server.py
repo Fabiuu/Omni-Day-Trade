@@ -22,6 +22,9 @@ class _DemoStopHandler(BaseHTTPRequestHandler):
         if self.path == '/forex/demo/stake':
             self._stake()
             return
+        if self.path == '/forex/demo/limite':
+            self._limite()
+            return
         if self.path == '/forex/demo/shutdown':
             self._shutdown()
             return
@@ -144,6 +147,113 @@ class _DemoStopHandler(BaseHTTPRequestHandler):
         self._send_json(200, {"ok": True, "environment": "demo",
                               "stake_usd_pendente": valor})
 
+    # issue 65: limite de perda manual pela engrenagem LOCAL, sem
+    # depender do relay. Mesmo contrato do comando remoto
+    # set_limite_diario/set_limite_sessao: grava o PENDENTE em
+    # odt-config.json (atomico), o runner (limit_watch) valida e
+    # promove ou reverte. "" = desligar. Fail-closed: formato,
+    # exclusividade sessao x diario e, com REAL ativo, origem
+    # 'humano' (clique do dono; nunca agente/automacao).
+    _LIMITE_CHAVES = {
+        'set_limite_diario': 'limite_perda_diaria_usd',
+        'set_limite_sessao': 'limite_perda_sessao_usd',
+    }
+
+    @staticmethod
+    def _limite_valido_local(valor):
+        import re as _re
+        if type(valor) is not str or not valor:
+            return False
+        if _re.fullmatch(r'[0-9]{1,6}(\.[0-9]{1,2})?', valor) is None:
+            return False
+        from decimal import Decimal, InvalidOperation
+        try:
+            numero = Decimal(valor)
+        except InvalidOperation:
+            return False
+        return numero.is_finite() and numero > 0
+
+    def _cfg_local(self):
+        stop_file = self.server.stop_file
+        if stop_file is None:
+            return None, None
+        cfg_path = stop_file.parent / 'odt-config.json'
+        cfg = {}
+        try:
+            atual = json.loads(cfg_path.read_text(encoding='utf-8'))
+            if type(atual) is dict:
+                cfg = atual
+        except (OSError, ValueError):
+            pass
+        return cfg_path, cfg
+
+    def _limite_status(self):
+        cfg_path, cfg = self._cfg_local()
+        if cfg_path is None:
+            self._send_json(404, {"detail": "not found"})
+            return
+        from engine.ops import real_config
+        corpo = {"ok": True, "environment": "demo",
+                 "real_ativo": real_config.ativo_e_valido(
+                     real_config.carregar(cfg_path.parent))}
+        for chave in self._LIMITE_CHAVES.values():
+            for sufixo in ('', '_pendente'):
+                valor = cfg.get(chave + sufixo)
+                corpo[chave + sufixo] = (
+                    valor if self._limite_valido_local(valor) else None)
+        self._send_json(200, corpo)
+
+    def _limite(self):
+        cfg_path, cfg = self._cfg_local()
+        if cfg_path is None:
+            self._send_json(404, {"detail": "not found"})
+            return
+        try:
+            length = int(self.headers.get('Content-Length') or '0')
+            corpo = json.loads(self.rfile.read(
+                min(length, 4096)).decode('utf-8'))
+        except (ValueError, UnicodeDecodeError):
+            corpo = None
+        kind = corpo.get('kind') if type(corpo) is dict else None
+        chave = self._LIMITE_CHAVES.get(kind)
+        valor = corpo.get('valor') if type(corpo) is dict else None
+        origem = corpo.get('origem') if type(corpo) is dict else None
+        if chave is None or type(valor) is not str or (
+                valor != '' and not self._limite_valido_local(valor)):
+            self._send_json(400, {"ok": False, "environment": "demo",
+                                  "error": "limite_formato"})
+            return
+        from engine.ops import real_config
+        if real_config.ativo_e_valido(
+                real_config.carregar(cfg_path.parent)) \
+                and origem != 'humano':
+            self._send_json(403, {"ok": False, "environment": "demo",
+                                  "error": "limite_real_sem_humano"})
+            return
+        chave_outro = next(c for c in self._LIMITE_CHAVES.values()
+                           if c != chave)
+        if valor != '' and (
+                self._limite_valido_local(cfg.get(chave_outro))
+                or self._limite_valido_local(
+                    cfg.get(chave_outro + '_pendente'))):
+            self._send_json(409, {"ok": False, "environment": "demo",
+                                  "error": "limite_exclusividade"})
+            return
+        cfg[chave + '_pendente'] = valor
+        if type(origem) is str:
+            cfg['origem'] = origem
+        try:
+            tmp = cfg_path.with_suffix('.json.tmp')
+            tmp.write_text(json.dumps(cfg, allow_nan=False,
+                                      sort_keys=True), encoding='utf-8')
+            tmp.replace(cfg_path)
+        except OSError:
+            self._send_json(503, {"ok": False, "environment": "demo",
+                                  "error": "limite_write_failed"})
+            return
+        self._send_json(200, {"ok": True, "environment": "demo",
+                              chave + '_pendente': valor or None})
+
     def _shutdown(self):
         # v22x36m (ordem 21:54): encerramento REAL do servidor por
         # endpoint versionado (o supervisor NAO usa mais Stop-Process em
@@ -250,6 +360,9 @@ class _DemoStopHandler(BaseHTTPRequestHandler):
             return
         if rota == '/forex/real/status':
             self._real_status()
+            return
+        if rota == '/forex/demo/limite':
+            self._limite_status()
             return
         self._send_json(405, {"detail": "method not allowed"})
 
