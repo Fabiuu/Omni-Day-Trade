@@ -10049,6 +10049,15 @@ def _dispatch_tardio_frescor(kernel):
             == 'dispatch_tardio_frescor')
 
 
+def _dispatch_tokei_blocked(kernel):
+    """Guarda de calendario negou no guard final, antes de qualquer
+    frame: intent ja resolved_no_buy pelo kernel. Retry na proxima
+    borda, sem manual_review; outros motivos seguem fail-closed."""
+    return (getattr(kernel, 'dispatch_state', None) == 'refused_pre_send'
+            and getattr(kernel, 'dispatch_refusal_reason', None)
+            == 'tokei_blocked')
+
+
 def _intent_resolved_no_buy(conn, binding):
     """issue 251: confirma no journal que a intent ja esta terminal
     resolved_no_buy (o kernel resolve antes de re-levantar). Qualquer
@@ -15012,6 +15021,31 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 return 'stop_borda'
                             _marca_decisao_abortada(
                                 conn, did, 'dispatch_tardio_frescor')
+                            _entries_puladas.add(entry_s)
+                            return 'retry_borda'
+                        if _dispatch_tokei_blocked(kernel):
+                            refusals.record(reason='tokei_blocked')
+                            _ok_tokei = _intent_resolved_no_buy(
+                                conn, binding)
+                            _sub = getattr(kernel,
+                                           'dispatch_refusal_detail',
+                                           None)
+                            log_cycle(symbol=symbol, direction=direction,
+                                      **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
+                                      approved=False,
+                                      gate_reason=(
+                                          'dispatch_tokei_blocked'
+                                          if _ok_tokei else
+                                          'dispatch_tokei_sem_resolucao'),
+                                      guard_reason=_sub
+                                      if type(_sub) is str else None,
+                                      cycle_id=cycle_id)
+                            _comprando = False
+                            if not _ok_tokei:
+                                outcome = 'manual_review_unknown'
+                                return 'stop_borda'
+                            _marca_decisao_abortada(
+                                conn, did, 'dispatch_tokei_blocked')
                             _entries_puladas.add(entry_s)
                             return 'retry_borda'
                         _disp_diag = _diag_exc(_disp_exc)

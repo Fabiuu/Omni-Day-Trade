@@ -137,7 +137,10 @@ def _bind_decision_evidence(*,conn,decision_id,scope,records,received_mono,now_m
         raise EvidenceBindingError('current_context_readings_required')
     readings=prepare_role_readings(enabled=True,symbol=row[2],as_of_epoch=now_ms/1000,extra_symbols=extra_symbols,official_gate=official_gate,vol_gate=vol_gate,tokei_factor=tokei_factor,**role_inputs)
     if readings['block_new_entries']:
-        raise EvidenceBindingError('tokei_blocked')
+        _err=EvidenceBindingError('tokei_blocked')
+        _err.guard_reason_code=(readings.get('readings',{})
+            .get('entry_timer',{}).get('reason_code'))
+        raise _err
     if cycle_context is not None:
         # v22d (registro:19 achado 2 + contrato): identidade de ciclo
         # VINCULADA a esta evidencia — compara de verdade no dispatch.

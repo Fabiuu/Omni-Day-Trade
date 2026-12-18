@@ -75,6 +75,7 @@ class DemoDispatchKernel:
         self._guard_chamadas=0
         # issue 251: motivo da recusa pre-send (None = sem recusa registrada).
         self.dispatch_refusal_reason=None
+        self.dispatch_refusal_detail=None
 
     @property
     def written(self):
@@ -147,7 +148,11 @@ class DemoDispatchKernel:
         try:
             await self._boundary.write_once(ws=self._ws,text=json.dumps(request,sort_keys=True,separators=(',',':')),
                 final_guard=self._guard,persist_unknown=unknown)
-        except EvidenceBindingError:
+        except EvidenceBindingError as _ebe:
+            if _ebe.args==('tokei_blocked',):
+                self.dispatch_refusal_reason='tokei_blocked'
+                self.dispatch_refusal_detail=getattr(
+                    _ebe,'guard_reason_code',None)
             # v22x37zz32 (issue 64): final_guard negou o buy ANTES de qualquer
             # frame sair -> a reserva vai para 'resolved_no_buy' na MESMA
             # transacao do desfecho (persist_demo_corte_no_buy, a mesma dos
