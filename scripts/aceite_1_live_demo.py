@@ -11750,6 +11750,15 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
             _saldo_json('aplica_settle', work_root,
                         getattr(res, 'sell_price', None))
             _terminal_observed_ms = now_ms()
+            # Issue 241: a evidencia acabou de ser lida da sessao
+            # verificada corrente; reconexao de outra task (adocao de
+            # recibo perdido) troca a geracao e o guard capturado na
+            # reserva fica stale sem a sessao estar morta. Reamarra o
+            # guard a sessao corrente (mesma conta pinada) antes de
+            # aplicar; sessao morta levanta aqui, fail-closed.
+            ws, guard = session._verified_transport()
+            session_guard = (lambda account, sock=None, g=guard:
+                             account == ref and g(account, sock))
             apply_demo_profit_table(
                 enabled=True, conn=conn, binding=binding, context=ctx,
                 risk=risk, raw=raw2, request_id=rid2,
@@ -14871,7 +14880,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _fases['dispatch_s'] = round(
                                 monotonic() - _disp_t0, 3)
                             orders_sent = 1
-                            raw = await session._await_incoming_message(timeout_s=RECEIPT_TIMEOUT_S)
+                            raw = await session._await_incoming_message(timeout_s=RECEIPT_TIMEOUT_S, req_id=_buy_request_id)
                         receipt = kernel.record_buy_receipt(raw)
                         if _demo96_paralelo and kernel.contract_id is not None:
                             _run_contract_ids.add(kernel.contract_id)
@@ -15285,6 +15294,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _saldo_json('aplica_settle', work_root,
                                             getattr(res, 'sell_price', None))
                                 _terminal_observed_ms = now_ms()
+                                # Issue 241: idem settle paralelo -
+                                # guard reamarrado a sessao verificada
+                                # corrente que leu a evidencia.
+                                ws, guard = session._verified_transport()
+                                session_guard = (
+                                    lambda account, sock=None, g=guard:
+                                    account == ref and g(account, sock))
                                 apply_demo_profit_table(
                                     enabled=True, conn=conn, binding=binding, context=ctx,
                                     risk=risk, raw=raw2, request_id=rid2,
