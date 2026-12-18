@@ -2,7 +2,10 @@
 ODT_MULTI_PAR): o UNICO ponto de composicao que o dispatch chama por
 borda quando a flag esta ligada. Cadeia por borda:
 
-  candidatos da borda -> plano_borda (seleciona + cadeia do stake,
+  candidatos da borda -> plano_borda (item 11: com a coleta
+  pre-staging payout/duration_s, prioridade = EV do contrato 15min
+  e duvida recusa so o candidato, sem trocar symbol/direction do
+  pacote staged/evidence binding; seleciona + cadeia do stake,
   cascata do limite diario) -> reservas_do_plano (cycle_id+symbol)
   -> executar_reservas (gate hotfix 4 re-lido ANTES DE CADA
   CONTRATO; PAUSAR entre a 1a e a 2a compra barra so as seguintes)
@@ -48,7 +51,7 @@ def executar_borda(candidatos, ativos, *, cycle_id, calibrada, gate,
     execucao = executar_reservas(prep['reservas'], gate=gate, aplicar=aplicar)
     return {'plano': plano['planos'], 'recusados': plano['recusados'],
             'reservas': prep['reservas'], 'sombras': sombras,
-            'execucao': execucao}
+            'execucao': execucao, 'ev_15min': plano.get('ev_15min')}
 
 
 async def executar_borda_async(candidatos, ativos, *, cycle_id, calibrada,
@@ -89,4 +92,4 @@ async def executar_borda_async(candidatos, ativos, *, cycle_id, calibrada,
                                                  aplicar=aplicar)
     return {'plano': plano['planos'], 'recusados': plano['recusados'],
             'reservas': prep['reservas'], 'sombras': sombras,
-            'execucao': execucao}
+            'execucao': execucao, 'ev_15min': plano.get('ev_15min')}

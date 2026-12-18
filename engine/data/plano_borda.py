@@ -21,11 +21,70 @@ def plano_borda(candidatos, ativos, *, calibrada, kelly_apto=False,
                 saldo=None, mult_streak=1.0, limite_diario_usd=None,
                 perda_acumulada_usd=0.0, reservado_usd=0.0,
                 max_pares=MAX_PARES_BORDA, regra20_ativa=False):
-    """Retorna {'planos': [...], 'recusados': [...]}.
+    """Retorna {'planos': [...], 'recusados': [...], 'ev_15min': ...}.
     planos: [{'symbol','direction','stake','sombra','motivos',
-    'confianca','confianca_rotulo'}] em ordem de prioridade."""
+    'confianca','confianca_rotulo'}] em ordem de prioridade.
+
+    Item 11 (issue 61): quando algum candidato traz a coleta
+    pre-staging ('payout' TOTAL e/ou 'duration_s' do proposal ja
+    cotado ANTES do staging), a prioridade do dispatch vira o EV do
+    contrato de 15min (seleciona_contrato_15min): melhor EV compra
+    primeiro e vence a disputa de perna/limite em cascata. A selecao
+    NUNCA troca symbol/direction do candidato (o pacote staged e o
+    evidence binding seguem os mesmos; sem re-quote aqui). Duvida
+    fail-closed: candidato sem payout/duracao validos de 900s nesse
+    modo e recusado com motivo auditavel, os demais seguem. EV <= 0
+    NAO bloqueia (vai por ultimo): quem manda em sombra/stake segue
+    sendo a cadeia do stake/regra 20, sem teto novo. Sem nenhum
+    candidato com coleta (legado/dry), comportamento identico ao
+    anterior e ev_15min=None."""
+    candidatos = candidatos if type(candidatos) is list else []
+    ev_modo = any(type(c) is dict and ('payout' in c or 'duration_s' in c)
+                  for c in candidatos)
+    ev_15min = None
+    recusados_ev = []
+    prioridade = None
+    if ev_modo:
+        # proposal_id temporario = indice: mapeia o ranking de volta
+        # ao candidato exato (duplicados do mesmo par inclusos) sem
+        # tocar symbol/direction/confianca do pacote staged.
+        entradas = [dict(c, proposal_id=str(i)) if type(c) is dict else c
+                    for i, c in enumerate(candidatos)]
+        sel_ev = seleciona_contrato_15min(entradas)
+        por_indice = {int(r['proposal_id']): r for r in sel_ev['ranking']}
+        ordenados = []
+        for r in sel_ev['ranking']:
+            c = dict(candidatos[int(r['proposal_id'])])
+            c['ev'] = r['ev']
+            c['payout'] = r['payout']
+            c['duration_s'] = 900
+            ordenados.append(c)
+        for i, c in enumerate(candidatos):
+            if i in por_indice:
+                continue
+            rec = {'motivo': 'ev_candidato_invalido'}
+            if type(c) is dict:
+                for k in ('symbol', 'direction', 'confianca'):
+                    if k in c:
+                        rec[k] = c[k]
+            recusados_ev.append(rec)
+        # Motivo especifico da funcao pura por candidato recusado,
+        # na ordem de entrada (recusados dela seguem a mesma ordem).
+        motivos = [r['motivo'] for r in sel_ev['recusados']]
+        for rec, motivo in zip(recusados_ev, motivos):
+            rec['motivo'] = 'ev_' + motivo
+        candidatos = ordenados
+        prioridade = lambda c: c['ev']  # noqa: E731
+        melhor = sel_ev['selecionado']
+        ev_15min = {
+            'motivo': sel_ev['motivo'],
+            'selecionado': (melhor['symbol'] if melhor else None),
+            'direction': (melhor['direction'] if melhor else None),
+            'ev': (melhor['ev'] if melhor else None),
+            'ranking': [r['symbol'] for r in sel_ev['ranking']],
+        }
     sel = seleciona(
-        candidatos, ativos, max_pares=max_pares,
+        candidatos, ativos, max_pares=max_pares, prioridade=prioridade,
         sombra_sem_disputa=lambda c: e_sombra_lateral_fraca(
             c['confianca'], c.get('regime'), forcada=c.get('forcada'),
             regra20_ativa=regra20_ativa),
@@ -43,12 +102,18 @@ def plano_borda(candidatos, ativos, *, calibrada, kelly_apto=False,
                         regime=c.get('regime'), regra20_ativa=regra20_ativa)
         if not r['sombra'] and r['stake'] > 0:
             reservado_em_cascata += r['stake']
-        planos.append({'symbol': c['symbol'], 'direction': c['direction'],
-                       'stake': r['stake'], 'sombra': r['sombra'],
-                       'motivos': r['motivos'],
-                       'confianca': c['confianca'],
-                       'confianca_rotulo': r['confianca_rotulo']})
-    return {'planos': planos, 'recusados': sel['recusados']}
+        plano = {'symbol': c['symbol'], 'direction': c['direction'],
+                 'stake': r['stake'], 'sombra': r['sombra'],
+                 'motivos': r['motivos'],
+                 'confianca': c['confianca'],
+                 'confianca_rotulo': r['confianca_rotulo']}
+        if ev_modo:
+            plano.update({'ev': c['ev'], 'payout': c['payout'],
+                          'duration_s': 900})
+        planos.append(plano)
+    return {'planos': planos,
+            'recusados': recusados_ev + sel['recusados'],
+            'ev_15min': ev_15min}
 
 
 def seleciona_contrato_15min(candidatos):
