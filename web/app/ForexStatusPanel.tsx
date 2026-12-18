@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { haltView, haltMeasurement } from '../lib/halt-painel';
-import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll } from '../lib/frescor-painel';
+import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll, pillRobo } from '../lib/frescor-painel';
 import { pulaRotasLocais } from '../lib/fonte-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
 // quando a API local nao existe (Vercel) - ultimo trade, votos,
@@ -462,8 +462,9 @@ export default function ForexStatusPanel() {
   const acertoTotal=totalTrades!==null&&totalTrades>0&&typeof stats?.wins_total==='number'?stats.wins_total/totalTrades:null;
   const errosTxt=erros===null?'fonte de erros indisponível':erros.length===0?'sem erros recentes do motor':`${erros.length} erro${erros.length>1?'s':''} recente${erros.length>1?'s':''} · último há ${typeof erros[0].ts_epoch==='number'?Math.max(0,Math.floor((nowMs/1000-erros[0].ts_epoch)/60))+' min':'sem hora'}`;
   const relayTxt=ehRelay?(observed?'relay vivo':'relay sem dados'):connection;
-  const pillTxt=rotRobo.semConexao?rotRobo.texto:(offerResume?'Robô pausado · Forex 15 min':observed?'Robô operando · Forex 15 min':'Robô · Forex 15 min');
-  const pillDot=rotRobo.semConexao?'v7-pill-dot ambar':offerResume?'v7-pill-dot ambar':'v7-pill-dot';
+  const pill=pillRobo({semConexao:rotRobo.semConexao,textoSemConexao:rotRobo.texto,halt:!!haltInfo,pausado:offerResume,observado:observed});
+  const pillTxt=pill.texto;
+  const pillDot=pill.dot;
 
   // ui/painel-novo (decisão 15:29 + rodada 3, item 4): a coluna mostra
   // SO o numero (ex.: 0.68), como na referencia — sem "CALL · 68%".

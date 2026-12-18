@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 const lib = createRequire(import.meta.url)('/tmp/frescor-build/frescor-painel.js');
 
 test('sem dado nunca mostra PAUSADO, com hora quando houve sinal', () => {
@@ -99,4 +100,23 @@ test('heartbeat com skew pequeno de relogio segue vivo', () => {
   assert.equal(lib.heartbeatVivo(agora + lib.SKEW_FUTURO_S, agora), true);
   assert.equal(lib.heartbeatVivo(0, 100), false);
   assert.equal(lib.heartbeatVivo(agora, NaN), false);
+});
+
+test('pill nunca mostra operando junto com HALT observado', () => {
+  const p = lib.pillRobo({ semConexao: false, textoSemConexao: 'SEM CONEXÃO COM O PC', halt: true, pausado: false, observado: true });
+  assert.equal(p.texto, 'Robô em HALT · Forex 15 min');
+  assert.ok(!p.texto.includes('operando'));
+  assert.equal(p.dot, 'v7-pill-dot ambar');
+});
+test('pill sem conexao nao mostra HALT velho; pausado e operando intactos', () => {
+  assert.equal(lib.pillRobo({ semConexao: true, textoSemConexao: 'SEM CONEXÃO COM O PC', halt: true, pausado: false, observado: false }).texto, 'SEM CONEXÃO COM O PC');
+  assert.equal(lib.pillRobo({ semConexao: false, textoSemConexao: '', halt: false, pausado: true, observado: true }).texto, 'Robô pausado · Forex 15 min');
+  assert.equal(lib.pillRobo({ semConexao: false, textoSemConexao: '', halt: false, pausado: false, observado: true }).texto, 'Robô operando · Forex 15 min');
+});
+
+test('select de idioma da primeira abertura chama setLang e grava preferencia', () => {
+  const src = readFileSync(new URL('../app/config/config-extras.tsx', import.meta.url), 'utf8');
+  assert.ok(src.includes('const { lang, setLang } = useI18n();'));
+  assert.ok(src.includes('value={lang}'));
+  assert.ok(src.includes('setLang(idioma); gravar({ idioma })'));
 });
