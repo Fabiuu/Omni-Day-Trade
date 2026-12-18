@@ -59,3 +59,23 @@ export const POLL_DESCONECTADO_MS = 30000;
 export function intervaloPoll(temDado: boolean, baseMs: number): number {
   return temDado ? baseMs : POLL_DESCONECTADO_MS;
 }
+
+// Pill do topo: HALT observado vence qualquer rotulo de operacao.
+// Sem conexao continua vencendo estado velho (nunca mostra HALT velho).
+export interface EntradaPillRobo {
+  semConexao: boolean;
+  textoSemConexao: string;
+  halt: boolean;
+  pausado: boolean;
+  observado: boolean;
+}
+
+export interface PillRobo { texto: string; dot: string }
+
+export function pillRobo(e: EntradaPillRobo): PillRobo {
+  if (e.semConexao) return { texto: e.textoSemConexao, dot: 'v7-pill-dot ambar' };
+  if (e.halt) return { texto: 'Robô em HALT · Forex 15 min', dot: 'v7-pill-dot ambar' };
+  if (e.pausado) return { texto: 'Robô pausado · Forex 15 min', dot: 'v7-pill-dot ambar' };
+  if (e.observado) return { texto: 'Robô operando · Forex 15 min', dot: 'v7-pill-dot' };
+  return { texto: 'Robô · Forex 15 min', dot: 'v7-pill-dot' };
+}
