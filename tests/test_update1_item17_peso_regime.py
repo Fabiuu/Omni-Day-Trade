@@ -87,7 +87,7 @@ def _journal(tmp_path, ops):
 
 def _voto(tmp_path, cid, agente, voto_dir, direction='CALL',
           symbol='frxEURUSD', result='win', profit=0.95,
-          decided=1700000000, settled=1700000900):
+          decided=1700000000, settled=1700000900, regime=None):
     rec = dict(schema_version=1, memory_id='op:%d:%s' % (cid, agente),
                conta='DEMO', operation_id='op:%d' % cid,
                contract_id=cid, cycle_id='ciclo-%d' % cid,
@@ -99,6 +99,8 @@ def _voto(tmp_path, cid, agente, voto_dir, direction='CALL',
                      'rationale': 'teste', 'status': 'ok'},
                control=None, provenance='demo_verified',
                code_hash=CODE_HASH)
+    if regime is not None:
+        rec['regime'] = regime
     save_agent_settlement(tmp_path / 'agents-memory', rec)
 
 
@@ -170,6 +172,50 @@ def test_adaptador_regime_invalido_fica_fora(tmp_path):
         _voto(tmp_path, cid, 'favor', 'CALL')
     ds = decisoes_regime(conn, tmp_path, **CTX)
     assert sorted(d[1] for d in ds) == ['sideways', 'trend']
+
+
+def test_adaptador_fallback_regime_da_memoria_item17(tmp_path):
+    # Item 17: signals.regime legado/invalido nao descarta op liquidada
+    # real quando a agents-memory gravou o regime real da mesma op,
+    # valido e consistente entre os registros dela.
+    conn = _journal(tmp_path, [
+        _op(contract=111, regime='live'),
+        _op(contract=222, regime='unknown'),
+        _op(contract=333, regime='volatile'),
+    ])
+    _voto(tmp_path, 111, 'favor', 'CALL', regime='trend')
+    _voto(tmp_path, 111, 'contra', 'PUT', regime='trend')
+    _voto(tmp_path, 222, 'favor', 'CALL', regime='sideways')
+    _voto(tmp_path, 333, 'favor', 'CALL', regime='volatile')
+    ds = decisoes_regime(conn, tmp_path, **CTX)
+    assert sorted((d[0].agent, d[1]) for d in ds) == [
+        ('contra', 'trend'), ('favor', 'sideways'),
+        ('favor', 'trend'), ('favor', 'volatile')]
+
+
+def test_adaptador_fallback_divergencia_fica_fora_item17(tmp_path):
+    # Item 17: qualquer divergencia deixa a op fora (fail-closed):
+    # registros da mesma op divergentes, memoria divergente de signals
+    # valido, regime de memoria invalido e legado sem regime na memoria.
+    conn = _journal(tmp_path, [
+        _op(contract=111, regime='live'),
+        _op(contract=222, regime='trend'),
+        _op(contract=333, regime='live'),
+        _op(contract=444, regime='live'),
+        _op(contract=555, regime='live'),
+    ])
+    _voto(tmp_path, 111, 'favor', 'CALL', regime='trend')
+    _voto(tmp_path, 111, 'contra', 'PUT', regime='sideways')
+    _voto(tmp_path, 222, 'favor', 'CALL', regime='sideways')
+    _voto(tmp_path, 333, 'favor', 'CALL', regime='live')
+    _voto(tmp_path, 444, 'favor', 'CALL')
+    _voto(tmp_path, 555, 'favor', 'CALL', regime='trend')
+    _voto(tmp_path, 555, 'contra', 'PUT')
+    ds = decisoes_regime(conn, tmp_path, **CTX)
+    # So a 555 entra: um registro com regime valido consistente e outro
+    # sem regime (ausencia nao e divergencia).
+    assert sorted((d[0].agent, d[1]) for d in ds) == [
+        ('contra', 'trend'), ('favor', 'trend')]
 
 
 def test_adaptador_perda_e_void(tmp_path):
