@@ -63,9 +63,16 @@ def decisoes_regime(conn, work_root, *, broker, product, environment,
     a mesma juncao PROVADA de relatorio_breakeven.le_operacoes
     (order_intents JOIN decisions JOIN signals, state='settled') e a
     mesma juncao com os votos da agents-memory por contract_id.
-    Op sem payout valido, voto sem op, voto com par divergente, profit 0
-    (void) e op sem regime valido ('trend'/'sideways'/'volatile') ficam
-    fora — nunca se inventa payout nem regime.
+    Op sem payout valido, voto sem op, voto com par divergente e profit
+    0 (void) ficam fora — nunca se inventa payout nem regime.
+
+    Regime (item 17): signals.regime valido ('trend'/'sideways'/
+    'volatile') tem precedencia. Com signals.regime invalido/legado, o
+    regime do registro da agents-memory da mesma op e aceito somente
+    se for valido e consistente: todos os registros da op (mesmo par)
+    que trazem regime tem de trazer o MESMO regime valido; divergencia
+    entre registros, regime de memoria invalido, ausencia de regime na
+    memoria ou divergencia memoria != signals valido deixam a op fora.
 
     broker/product/environment/provenance sao o contexto fixo do runner
     (explicitos, sem default inventado): quem chama diz a origem. conta
@@ -107,8 +114,9 @@ def decisoes_regime(conn, work_root, *, broker, product, environment,
                 continue
             if type(symbol) is not str or not symbol:
                 continue
-            if regime not in _REGIMES:
-                continue
+            # Item 17: regime invalido/legado NAO descarta a op aqui; a
+            # resolucao (signals valido, senao memoria consistente, senao
+            # fora) acontece depois da leitura da agents-memory.
             if direction not in _DIRECOES:
                 continue
             payout_v = float(payout)
@@ -144,10 +152,41 @@ def decisoes_regime(conn, work_root, *, broker, product, environment,
     decisoes = []
     try:
         from pathlib import Path as _Path
-        registros = iter_settlement_records(
+        registros = list(iter_settlement_records(
             _Path(work_root) / 'agents-memory',
-            extra_symbols=extra_symbols, conta=conta)
+            extra_symbols=extra_symbols, conta=conta))
     except Exception:
+        return []
+    # Item 17: resolve o regime de cada op ANTES de emitir decisoes.
+    # signals valido tem precedencia; memoria divergente dele, registros
+    # da mesma op divergentes entre si, regime de memoria invalido ou
+    # ausencia de regime na memoria com signals invalido = op fora.
+    regimes_memoria = {}
+    for rec in registros:
+        try:
+            contract_id = rec.get('contract_id')
+            op = ops.get(contract_id)
+            if op is None or rec.get('symbol') != op['symbol']:
+                continue
+            regime_rec = rec.get('regime')
+            if regime_rec is None:
+                continue
+            if type(regime_rec) is not str:
+                regime_rec = ('regime-invalido',)
+            regimes_memoria.setdefault(contract_id, set()).add(regime_rec)
+        except (TypeError, ValueError, AttributeError):
+            continue
+    for contract_id, op in list(ops.items()):
+        da_memoria = regimes_memoria.get(contract_id, set())
+        if op['regime'] in _REGIMES:
+            if da_memoria and da_memoria != {op['regime']}:
+                del ops[contract_id]
+        elif len(da_memoria) == 1 \
+                and next(iter(da_memoria)) in _REGIMES:
+            op['regime'] = next(iter(da_memoria))
+        else:
+            del ops[contract_id]
+    if not ops:
         return []
     for rec in registros:
         try:

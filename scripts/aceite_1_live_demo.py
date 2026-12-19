@@ -15179,6 +15179,22 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _sub = getattr(kernel,
                                            'dispatch_refusal_detail',
                                            None)
+                            # Item 5: mesma evidencia sanitizada da
+                            # pre-coleta quando o guard final nega por
+                            # noticia de alto impacto; sem eventos
+                            # validos, nenhum campo e inventado.
+                            _extra_tokei = {}
+                            if _sub == 'high_impact_news':
+                                try:
+                                    _ev_tokei = _tokei_event_evidence(
+                                        (role_inputs or {}).get('events')
+                                        if type(role_inputs) is dict
+                                        else None,
+                                        symbol, utc())
+                                except Exception:
+                                    _ev_tokei = None
+                                if _ev_tokei is not None:
+                                    _extra_tokei['tokei_events'] = _ev_tokei
                             log_cycle(symbol=symbol, direction=direction,
                                       **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
                                       approved=False,
@@ -15188,7 +15204,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                           'dispatch_tokei_sem_resolucao'),
                                       guard_reason=_sub
                                       if type(_sub) is str else None,
-                                      cycle_id=cycle_id)
+                                      cycle_id=cycle_id, **_extra_tokei)
                             _comprando = False
                             if not _ok_tokei:
                                 outcome = 'manual_review_unknown'
