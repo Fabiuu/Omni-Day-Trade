@@ -57,3 +57,22 @@ def test_stake_zero_ou_ausente_vai_para_sombra_registro():
 
 def test_plano_vazio():
     assert reservas_do_plano([], cycle_id='c1') == {'reservas': [], 'sombras': []}
+
+
+def test_empilha_mesmo_par_mesma_direcao_na_mesma_borda():
+    # Sem teto por par: 2 candidatos do mesmo par na mesma direcao
+    # na mesma borda viram 2 reservas com proposal_id unico.
+    planos = _planos([A, dict(A, confianca=0.9)])
+    r = reservas_do_plano(planos, cycle_id='c1')
+    assert [q['symbol'] for q in r['reservas']] == ['frxEURUSD'] * 2
+    assert [q['proposal_id'] for q in r['reservas']] == [
+        'c1:frxEURUSD', 'c1:frxEURUSD:2']
+    assert r['sombras'] == []
+
+
+def test_empilha_tres_no_mesmo_par_sem_teto():
+    planos = [{'symbol': 'frxEURUSD', 'direction': 'CALL',
+               'stake': 1.0, 'motivos': []}] * 3
+    r = reservas_do_plano(planos, cycle_id='c1')
+    assert len(r['reservas']) == 3
+    assert len({q['proposal_id'] for q in r['reservas']}) == 3

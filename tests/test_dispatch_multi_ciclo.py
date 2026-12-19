@@ -70,3 +70,16 @@ def test_sintetico_nao_chega_a_reserva():
                          aplicar=lambda r: aplicadas.append(r))
     assert aplicadas == [] and out['reservas'] == []
     assert out['recusados'][0]['motivo'] == 'sintetico_proibido'
+
+
+def test_empilha_mesmo_par_mesma_direcao_na_mesma_borda():
+    # Regra vigente: sem teto por par, so direcao oposta bloqueia.
+    # 2 candidatos do mesmo par/direcao na mesma borda executam os 2.
+    aplicadas = []
+    out = executar_borda([A, dict(A, confianca=0.9)],
+                         [{'symbol': 'frxEURUSD', 'direction': 'CALL'}],
+                         cycle_id='c1', calibrada=True,
+                         gate=lambda: None,
+                         aplicar=lambda r: aplicadas.append(r['proposal_id']))
+    assert aplicadas == ['c1:frxEURUSD', 'c1:frxEURUSD:2']
+    assert out['recusados'] == []

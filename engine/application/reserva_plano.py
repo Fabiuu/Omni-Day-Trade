@@ -25,14 +25,21 @@ def reservas_do_plano(planos, *, cycle_id):
         raise ValueError('cycle_id_invalido')
     reservas = []
     sombras = []
-    vistos = set()
+    # Empilhar: 2+ planos do mesmo par na MESMA direcao geram 2+
+    # reservas (sem teto por par); direcao oposta no mesmo par na
+    # mesma borda segue fail-closed. proposal_id ganha sufixo de
+    # ocorrencia a partir da 2a reserva do par para seguir unico.
+    direcoes_vistas = {}
+    ocorrencias = {}
     for p in planos:
         symbol = p['symbol']
         if type(symbol) is not str or not symbol:
             raise ValueError('symbol_invalido')
-        if symbol in vistos:
+        if p.get('direction') not in ('CALL', 'PUT'):
+            raise ValueError('direction_invalida')
+        vista = direcoes_vistas.setdefault(symbol, p['direction'])
+        if vista != p['direction']:
             raise ValueError('par_duplicado_na_borda')
-        vistos.add(symbol)
         if p.get('sombra') is True or not p.get('stake'):
             sombras.append({'symbol': symbol,
                             'direction': p['direction'],
@@ -43,9 +50,13 @@ def reservas_do_plano(planos, *, cycle_id):
         stake = p['stake']
         if type(stake) not in (int, float) or not stake > 0:
             raise ValueError('stake_invalido')
+        ocorrencias[symbol] = ocorrencias.get(symbol, 0) + 1
+        sufixo = ('' if ocorrencias[symbol] == 1
+                  else ':%d' % ocorrencias[symbol])
         reservas.append({'symbol': symbol,
                          'direction': p['direction'],
                          'stake': float(stake),
-                         'proposal_id': '%s:%s' % (cycle_id, symbol),
+                         'proposal_id': '%s:%s%s' % (cycle_id, symbol,
+                                                     sufixo),
                          'motivos': list(p.get('motivos') or [])})
     return {'reservas': reservas, 'sombras': sombras}
