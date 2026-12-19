@@ -2910,14 +2910,18 @@ def _regime_para_selecao_3b(pk3, symbol):
     regime no contexto do papel de volatilidade), nunca por simbolo:
     a leitura e a mesma do item 17 (_regime_do_ciclo sobre os contexts
     do pacote do par), para selecao e auditoria concordarem. Sem
-    regime = None (sem regime, comportamento anterior). Valor
-    invalido NAO e filtrado aqui: str passa e o
-    montar_candidatos/stake_final falham fechado (fail-closed).
+    regime = None (sem regime, comportamento anterior). So o
+    vocabulario do item 14 passa ('trend', 'sideways', 'volatile',
+    'unknown'): regime de outra fonte com outro vocabulario vira
+    None em vez de derrubar a borda no montar_candidatos
+    (fail-closed sem derrubar; sombra lateral so com 'sideways').
     symbol fica na assinatura pelo call-site; o pacote ja e do par."""
     contexts = pk3.get('contexts') if type(pk3) is dict else None
     if type(contexts) is not dict:
         return None
-    return _regime_do_ciclo(contexts)
+    regime = _regime_do_ciclo(contexts)
+    return regime if regime in ('trend', 'sideways', 'volatile',
+                                 'unknown') else None
 
 
 def _aplica_peso_regime_ciclo(policy_weights, versao, conn, work_root, *,

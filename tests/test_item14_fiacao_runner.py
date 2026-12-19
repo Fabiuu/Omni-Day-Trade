@@ -58,8 +58,14 @@ def test_helper_regime_ausente_ou_invalido_retorna_none():
 
 
 def test_helper_regime_invalido_passa_fail_closed():
+    # Regime de outra fonte com outro vocabulario nao passa para a
+    # selecao (derrubaria a borda no montar_candidatos): vira None,
+    # sem sombra lateral inventada e sem derrubar o ciclo.
+    for invalido in ('lateral', 'normal', 'trend_up', 'calm'):
+        assert runner._regime_para_selecao_3b(
+            _pk3_vivo(invalido), 'frxEURUSD') is None
     assert runner._regime_para_selecao_3b(
-        _pk3_vivo('lateral'), 'frxEURUSD') == 'lateral'
+        _pk3_vivo('unknown'), 'frxEURUSD') == 'unknown'
 
 
 def test_shape_vivo_lateral_vira_sombra_com_regra20_ligada():
