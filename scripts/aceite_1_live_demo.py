@@ -2978,7 +2978,7 @@ def _emite_auditoria_decisoes_3b(log_cycle, *, selecoes, candidatos,
                                  limite_perda_sessao_usd,
                                  limite_perda_diaria_usd, calibrada,
                                  calibracao_amostra, regra20_ativa,
-                                 kelly_apto, recusados=()):
+                                 kelly_apto, recusados=(), ativos=()):
     """Itens 6, 9, 12 e 17: uma linha auditoria_decisao por selecao
     da borda multi-par (planejada, em sombra ou recusada antes do
     plano), com peso/teto/amostra por papel, stake e limites
@@ -3040,7 +3040,8 @@ def _emite_auditoria_decisoes_3b(log_cycle, *, selecoes, candidatos,
                 kelly_apto=kelly_apto,
                 ev=_coleta('ev'), payout=_coleta('payout'),
                 duration_s=_coleta('duration_s'),
-                motivo_recusa=(recusado or {}).get('motivo'))
+                motivo_recusa=(recusado or {}).get('motivo'),
+                ativos=ativos)
             log_cycle(symbol=simbolo, direction=sel.get('direction'),
                       gate_reason='auditoria_decisao', cycle_id=cycle_id,
                       auditoria=payload)
@@ -3532,7 +3533,8 @@ def _registrar_sombra_recusados_3b(recusados):
     return out
 
 
-def _persist_sombra_decisao_3b(conn, *, symbol, direction, epoch, motivo):
+def _persist_sombra_decisao_3b(conn, *, symbol, direction, epoch, motivo,
+                               regime=None):
     """Sombra de DECISAO 3B no MESMO livro do medidor de acerto
     (scripts/acerto_direcional.py): 1 signal + 1 decision approved=1,
     stake 0, reasons '<VERSION>:sombra_3b_<motivo>' - contada SEPARADA
@@ -3547,7 +3549,10 @@ def _persist_sombra_decisao_3b(conn, *, symbol, direction, epoch, motivo):
     with _tx(conn):
         cur = conn.execute(
             'INSERT INTO signals(symbol,epoch,regime,indicators,conta)'
-            " VALUES(?,?,?,?,'DEMO')", (symbol, epoch, 'live', '{}'))
+            " VALUES(?,?,?,?,'DEMO')",
+            (symbol, epoch,
+             regime if regime in ('trend', 'sideways', 'volatile',
+                                  'unknown') else 'live', '{}'))
         sid = cur.lastrowid
         conn.execute(
             'INSERT INTO decisions(signal_id,direction,payout,duration_s,'
@@ -10276,7 +10281,7 @@ def _stake_igual_decisao(aplicado, decisao):
 
 def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
                       quorum='sim', desempate=None, stake_usd,
-                      collected=None):
+                      collected=None, regime=None):
     # v22x4 (decisão registrada): quorum='nao' marca a entrada forcada do
     # perfil DEMO 96 em reasons (default 'sim' = linha byte-identica).
     if not stake_valido(stake_usd):
@@ -10293,9 +10298,14 @@ def _persist_decision(conn, *, symbol, direction, payout, epoch, now_ms,
                    if desempate else []))
     with _tx(conn):
         # conta SEMPRE explicita (decisão registrada): runner DEMO-only.
+        # item 17: regime real do ciclo (vocabulario fechado); sem
+        # regime valido mantem o rotulo legado, nunca inventa.
         cur = conn.execute('INSERT INTO signals(symbol,epoch,regime,indicators,conta)'
                            " VALUES(?,?,?,?,'DEMO')",
-                           (symbol, epoch, 'live', '{}'))
+                           (symbol, epoch,
+                            regime if regime in ('trend', 'sideways',
+                                                 'volatile', 'unknown')
+                            else 'live', '{}'))
         sid = cur.lastrowid
         cur = conn.execute(
             "INSERT INTO decisions(signal_id,direction,payout,duration_s,approved,stake,reasons,conta)"
@@ -10392,7 +10402,8 @@ def _insere_votos_decisao(conn, sid, collected, direction):
                  razao))
 
 
-def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection):
+def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection,
+                         regime=None):
     """v22m2f7c (decisão registrada, opcao escolhida; Driver 23:58; SEM
     dado ficticio): persiste o painel REAL avaliado do ciclo — 1 signal, os votos reais
     de cada especialista (records/rationals, a MESMA fonte do journal e
@@ -10406,7 +10417,9 @@ def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection):
         cur = conn.execute(
             'INSERT INTO signals(symbol,epoch,regime,indicators,conta)'
             " VALUES(?,?,?,?,'DEMO')",
-            (symbol, epoch, 'live', '{}'))
+            (symbol, epoch,
+             regime if regime in ('trend', 'sideways', 'volatile',
+                                  'unknown') else 'live', '{}'))
         sid = cur.lastrowid
         records = collected.get('records') or {}
         rationales = collected.get('rationales')
@@ -12722,6 +12735,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # orquestracao_3b (melhor par, EV e motivo); sem estes
             # campos na allowlist o resumo sumia em silencio.
             'ev15_melhor', 'ev15_ev', 'ev15_motivo',
+            # item 14: motivos/confianca da sombra na linha propria.
+            'sombra_motivos', 'sombra_motivo', 'confianca',
             'fila_suprimidas')}
         # itens 6+11 (aprovado pelo dono): campos novos so passam nos
         # eventos novos (por nome); nenhum evento legado muda.
@@ -14269,7 +14284,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         payout=float(ratio), epoch=now // 1000, now_ms=now,
                         quorum=('nao' if _quorum_forcado_lado else 'sim'),
                         desempate=_desempate_motivo,
-                        stake_usd=stake_decisao, collected=collected)
+                        stake_usd=stake_decisao, collected=collected,
+                        regime=_regime_do_ciclo(contexts))
                     scope = _scope(symbol, now, did, sid)
                     if (conf_3b is not None
                             and conf_3b.get('confianca_bruta') is not None):
@@ -16083,7 +16099,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                       gate_reason='tokei_live_skipped_clear')
                             return ('continue', None)
                     _pw, _wv = _policy_weights_selecao(
-                        work_root, extra_symbols=extra_syms, symbol=symbol)
+                        work_root,
+                        extra_symbols=_syms_persistencia(
+                            extra_syms, _forex_reserva),
+                        symbol=symbol)
                     scope = _scope(symbol, now, 0, 0, memory_version=e4_mem_ver,
                                    weight_version=_wv)
                     candidate = type('Candidate', (), dict(
@@ -16554,7 +16573,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # fator numerico (flag ODT_APRENDIZADO_LLM, default OFF).
                     _pw, _wv = _aplica_peso_scorecard_ciclo(
                         _pw, _wv, conn, work_root, symbol=symbol,
-                        conta=_conta_args(args), extra_symbols=extra_syms)
+                        conta=_conta_args(args),
+                        extra_symbols=_syms_persistencia(
+                            extra_syms, _forex_reserva))
                     # item 17 (fiacao): peso por regime, depois do peso do
                     # scorecard (flag ODT_APRENDIZADO_LLM, default OFF).
                     # O walrus guarda o peso pre-regime para o delta
@@ -16563,10 +16584,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _pw, _wv = _aplica_peso_regime_ciclo(
                         (_pw_pre_regime := _pw), _wv, conn, work_root,
                         contexts=contexts,
-                        conta=_conta_args(args), extra_symbols=extra_syms)
+                        conta=_conta_args(args),
+                        extra_symbols=_syms_persistencia(
+                            extra_syms, _forex_reserva))
                     # Ciclo noturno (issue 342): piso 0,90 no peso final
                     # de todas as rotas, antes do select.
                     _pw, _wv = _aplica_piso_cerebro_ciclo(_pw, _wv)
+                    # item 17: o mesmo piso no pre-regime auditado,
+                    # senao o piso vira delta de regime falso.
+                    _pw_pre_regime = _aplica_piso_cerebro_ciclo(
+                        _pw_pre_regime, _wv)[0]
                     _prep_marks['prep_numerico_s'] = round(
                         monotonic() - _pm_t, 3)
                     # itens 6 e 17: guarda o peso final (o que entra
@@ -16581,7 +16608,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             'regime': _regime_do_ciclo(contexts),
                             'amostras': _amostras_papeis_auditoria(
                                 work_root, symbol,
-                                extra_symbols=extra_syms)}
+                                extra_symbols=_syms_persistencia(
+                                    extra_syms, _forex_reserva))}
                     _loop_close_t0 = monotonic()
                     # v21/v22b (registro:35/07:42:45; decisão registrada):
                     # ancora do ciclo = epoch do ultimo candle fechado NO
@@ -17354,7 +17382,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 return ('continue', None)
                             _persist_panel_cycle(
                                 conn, symbol=symbol, epoch=anchor_candle,
-                                collected=collected, selection=selection)
+                                collected=collected, selection=selection,
+                                regime=_regime_do_ciclo(contexts))
                             if getattr(args, 'persist_panel_json', ''):
                                 # v22n f9g (decisão registrada): espelho
                                 # JSON do MESMO ciclo (fechar/reabrir
@@ -17603,7 +17632,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             return ('continue', None)
                         _persist_panel_cycle(
                             conn, symbol=symbol, epoch=anchor_candle,
-                            collected=collected, selection=selection)
+                            collected=collected, selection=selection,
+                                regime=_regime_do_ciclo(contexts))
                         if getattr(args, 'persist_panel_json', ''):
                             # v22n f9g (decisão registrada): espelho JSON do
                             # MESMO ciclo aprovado (sem ordem), aditivo.
@@ -18559,10 +18589,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                              or {}).get('pk_3b'), conf_3b=_conf_3b,
                             fase=_fase)
                     def _reg_sombra_3b(_sombra):
+                        # item 14: motivo e confianca na propria
+                        # linha, sem depender de join com a auditoria.
                         log_cycle(symbol=_sombra.get('symbol'),
                                   direction=_sombra.get('direction'), approved=False,
                                   gate_reason='sombra_regra20_3b',
-                                  cycle_id=_sombra.get('cycle_id'))
+                                  cycle_id=_sombra.get('cycle_id'),
+                                  sombra_motivos=_sombra.get('motivos'),
+                                  sombra_motivo=_sombra.get('motivo'),
+                                  confianca=_sombra.get('confianca'))
                     def _fechar_pendentes_3b(_fases):
                         # item 8: reserva que NAO chegou ao dispatch fecha como
                         # resolved_no_buy (so toca intent em estado 'intent').
@@ -18634,8 +18669,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # journal DEMO; duvida = base fixa (fail-closed).
                     _kelly_apto, _kelly_saldo = _kelly_runner(
                         conn, _saldo_boot)
+                    _ativos_3b = _ativos_abertos(conn)
                     _out_3b = await executar_borda_async(
-                        _mc3['candidatos'], _ativos_abertos(conn),
+                        _mc3['candidatos'], _ativos_3b,
                         cycle_id='borda3b:%d' % entry_s,
                         calibrada=_mc3['calibrada'],
                         kelly_apto=_kelly_apto, saldo=_kelly_saldo,
@@ -18660,7 +18696,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _persist_sombra_decisao_3b(
                                 conn, symbol=_sr3['symbol'],
                                 direction=_sr3['direction'],
-                                epoch=entry_s, motivo=_sr3['motivo'])
+                                epoch=entry_s, motivo=_sr3['motivo'],
+                                regime=next(
+                                    (_s.get('regime') for _s in _sels_3b
+                                     if _s.get('symbol')
+                                     == _sr3['symbol']), None))
                         except Exception:
                             refusals.record(reason='sombra_3b_persist_falhou')
                     _ns_3b = len(_somb_rec_3b)
@@ -18690,7 +18730,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         calibracao_amostra=len(_ops_3b),
                         regra20_ativa=_regra20_ativa,
                         kelly_apto=_kelly_apto,
-                        recusados=_out_3b['recusados'])
+                        recusados=_out_3b['recusados'], ativos=_ativos_3b)
                     log_cycle(symbol=None,
                                   approved=bool(_out_3b['execucao']['executadas']),
                                   gate_reason='orquestracao_3b',

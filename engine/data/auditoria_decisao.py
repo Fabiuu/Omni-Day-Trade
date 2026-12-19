@@ -156,7 +156,7 @@ def monta_auditoria_decisao(*, symbol, direction, regime=None,
                             calibracao_amostra=None,
                             plano=None, regra20_ativa=None,
                             kelly_apto=None, ev=None, payout=None,
-                            duration_s=None, motivo_recusa=None):
+                            duration_s=None, motivo_recusa=None, ativos=None):
     """Payload auditavel de uma decisao da borda (itens 6, 9, 11, 12, 17).
 
     plano: o dict do plano da borda ({'stake','sombra','motivos',
@@ -180,6 +180,12 @@ def monta_auditoria_decisao(*, symbol, direction, regime=None,
         elif calibrada is False:
             rotulo = 'bruta_nao_calibrada'
     papeis = _papeis(pesos_finais, pesos_pre_regime, amostras)
+    ativos_lista = [
+        {'symbol': a['symbol'], 'direction': a['direction']}
+        for a in (ativos or ())[:32]
+        if type(a) is dict and type(a.get('symbol')) is str
+        and _SIMBOLO_RE.fullmatch(a['symbol'])
+        and a.get('direction') in _DIRECOES]
     mudaram = [p['papel'] for p in papeis
                if p['delta_regime'] not in (None, 0.0)]
     return {
@@ -225,6 +231,10 @@ def monta_auditoria_decisao(*, symbol, direction, regime=None,
             'calibracao_min_ops': CALIBRACAO_MIN_OPS,
             **tier_confianca(confianca_aplicada),
         },
+        'ativos_abertos': ativos_lista,
+        'empilhou_mesma_direcao': any(
+            a['symbol'] == symbol and a['direction'] == direction
+            for a in ativos_lista),
         'item11_ev': {
             'ev': _num(ev, minimo=-1.0, maximo=10.0),
             'payout': _num(payout, minimo=0.0, maximo=100.0),
