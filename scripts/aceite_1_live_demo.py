@@ -2906,12 +2906,22 @@ def _regime_do_ciclo(contexts):
 
 def _regime_para_selecao_3b(pk3, symbol):
     """Item 14: regime do par para a selecao 3B (fonte pk_3b['contexts']).
-    str nao-vazia passa; qualquer outra coisa = None (sem regime, comportamento
-    byte-identico ao anterior). Valor invalido NAO e filtrado aqui: str passa
-    e o montar_candidatos/stake_final falham fechado (fail-closed)."""
-    ctx = (pk3.get('contexts') or {}).get(symbol) or {}
-    reg = ctx.get('regime')
-    return reg if (type(reg) is str and reg) else None
+    O shape vivo de contexts e por papel (contexts[agent.name], com o
+    regime no contexto do papel de volatilidade), nunca por simbolo:
+    a leitura e a mesma do item 17 (_regime_do_ciclo sobre os contexts
+    do pacote do par), para selecao e auditoria concordarem. Sem
+    regime = None (sem regime, comportamento anterior). So o
+    vocabulario do item 14 passa ('trend', 'sideways', 'volatile',
+    'unknown'): regime de outra fonte com outro vocabulario vira
+    None em vez de derrubar a borda no montar_candidatos
+    (fail-closed sem derrubar; sombra lateral so com 'sideways').
+    symbol fica na assinatura pelo call-site; o pacote ja e do par."""
+    contexts = pk3.get('contexts') if type(pk3) is dict else None
+    if type(contexts) is not dict:
+        return None
+    regime = _regime_do_ciclo(contexts)
+    return regime if regime in ('trend', 'sideways', 'volatile',
+                                 'unknown') else None
 
 
 def _aplica_peso_regime_ciclo(policy_weights, versao, conn, work_root, *,
@@ -2968,12 +2978,14 @@ def _emite_auditoria_decisoes_3b(log_cycle, *, selecoes, candidatos,
                                  limite_perda_sessao_usd,
                                  limite_perda_diaria_usd, calibrada,
                                  calibracao_amostra, regra20_ativa,
-                                 kelly_apto):
+                                 kelly_apto, recusados=()):
     """Itens 6, 9, 12 e 17: uma linha auditoria_decisao por selecao
     da borda multi-par (planejada, em sombra ou recusada antes do
     plano), com peso/teto/amostra por papel, stake e limites
     configurados, confianca bruta/aplicada com tier e o delta de
-    peso por regime. So observabilidade: nao decide nem altera
+    peso por regime. Item 11: EV, payout e duration_s da coleta
+    pre-staging e o motivo da recusa (inclusive recusa EV) entram
+    no mesmo payload. So observabilidade: nao decide nem altera
     plano; falha de registro vira linha propria com a classe do
     erro e nunca derruba a borda."""
     def _fila(itens):
@@ -2985,6 +2997,7 @@ def _emite_auditoria_decisoes_3b(log_cycle, *, selecoes, candidatos,
 
     cand_por_simbolo = _fila(candidatos)
     plano_por_simbolo = _fila(planos)
+    recusado_por_simbolo = _fila(recusados)
     for sel in selecoes or ():
         if type(sel) is not dict:
             continue
@@ -2994,7 +3007,21 @@ def _emite_auditoria_decisoes_3b(log_cycle, *, selecoes, candidatos,
                 if cand_por_simbolo.get(simbolo) else None
             plano = (plano_por_simbolo.get(simbolo) or [None]).pop(0) \
                 if plano_por_simbolo.get(simbolo) else None
+            # Item 11: recusa so consome a fila quando nao houve
+            # plano (mesmo par empilhado: plano e recusa coexistem).
+            recusado = None
+            if plano is None and recusado_por_simbolo.get(simbolo):
+                recusado = recusado_por_simbolo[simbolo].pop(0)
             pesos = (pesos_por_simbolo or {}).get(simbolo) or {}
+
+            def _coleta(campo):
+                # Item 11: plano traz o valor validado; recusa,
+                # candidato e selecao trazem a coleta pre-staging.
+                for fonte in (plano, recusado, cand, sel):
+                    if type(fonte) is dict and campo in fonte:
+                        return fonte[campo]
+                return None
+
             payload = monta_auditoria_decisao(
                 symbol=simbolo, direction=sel.get('direction'),
                 regime=sel.get('regime') or pesos.get('regime'),
@@ -3010,7 +3037,10 @@ def _emite_auditoria_decisoes_3b(log_cycle, *, selecoes, candidatos,
                 calibrada=calibrada,
                 calibracao_amostra=calibracao_amostra,
                 plano=plano, regra20_ativa=regra20_ativa,
-                kelly_apto=kelly_apto)
+                kelly_apto=kelly_apto,
+                ev=_coleta('ev'), payout=_coleta('payout'),
+                duration_s=_coleta('duration_s'),
+                motivo_recusa=(recusado or {}).get('motivo'))
             log_cycle(symbol=simbolo, direction=sel.get('direction'),
                       gate_reason='auditoria_decisao', cycle_id=cycle_id,
                       auditoria=payload)
@@ -12688,6 +12718,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # decisao; so o evento auditoria_decisao o emite, nenhum
             # evento legado passa este campo.
             'auditoria',
+            # item 11: resumo da selecao EV 15min na linha
+            # orquestracao_3b (melhor par, EV e motivo); sem estes
+            # campos na allowlist o resumo sumia em silencio.
+            'ev15_melhor', 'ev15_ev', 'ev15_motivo',
             'fila_suprimidas')}
         # itens 6+11 (aprovado pelo dono): campos novos so passam nos
         # eventos novos (por nome); nenhum evento legado muda.
@@ -18655,7 +18689,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         calibrada=_mc3['calibrada'],
                         calibracao_amostra=len(_ops_3b),
                         regra20_ativa=_regra20_ativa,
-                        kelly_apto=_kelly_apto)
+                        kelly_apto=_kelly_apto,
+                        recusados=_out_3b['recusados'])
                     log_cycle(symbol=None,
                                   approved=bool(_out_3b['execucao']['executadas']),
                                   gate_reason='orquestracao_3b',

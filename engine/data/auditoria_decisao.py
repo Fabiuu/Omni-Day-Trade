@@ -16,7 +16,11 @@ reconstruir estado:
   rotulo calibrada/bruta, amostra do mapa e o tier aplicado com os
   limiares vigentes da cadeia do stake;
 - item 17: regime do ciclo, peso de cada papel antes e depois do
-  fator de regime, o delta por papel e se algum peso mudou.
+  fator de regime, o delta por papel e se algum peso mudou;
+- item 11: EV, payout e duration_s da coleta pre-staging do
+  contrato de 15min e o motivo da recusa quando o candidato nao
+  virou plano (inclusive recusa EV); ausencia sai como None
+  explicito, nunca numero inventado.
 
 Somente observabilidade: nada aqui decide, filtra ou altera stake,
 peso ou confianca. Fail-closed de leitura: valor invalido vira None
@@ -151,13 +155,17 @@ def monta_auditoria_decisao(*, symbol, direction, regime=None,
                             confianca_aplicada=None, calibrada=None,
                             calibracao_amostra=None,
                             plano=None, regra20_ativa=None,
-                            kelly_apto=None):
-    """Payload auditavel de uma decisao da borda (itens 6, 9, 12, 17).
+                            kelly_apto=None, ev=None, payout=None,
+                            duration_s=None, motivo_recusa=None):
+    """Payload auditavel de uma decisao da borda (itens 6, 9, 11, 12, 17).
 
     plano: o dict do plano da borda ({'stake','sombra','motivos',
     'confianca_rotulo'}) quando o candidato foi planejado; recusado
     antes do plano entra com plano=None e stake_final_usd=None, sem
     perder os blocos de peso/confianca/stake configurado.
+    ev/payout/duration_s: coleta pre-staging do item 11 (o plano
+    validado quando houve plano; a coleta cotada quando recusado);
+    motivo_recusa: motivo auditavel da recusa sem plano.
     """
     plano = plano if type(plano) is dict else {}
     motivos = plano.get('motivos')
@@ -216,5 +224,13 @@ def monta_auditoria_decisao(*, symbol, direction, regime=None,
             'calibracao_amostra': _contagem(calibracao_amostra),
             'calibracao_min_ops': CALIBRACAO_MIN_OPS,
             **tier_confianca(confianca_aplicada),
+        },
+        'item11_ev': {
+            'ev': _num(ev, minimo=-1.0, maximo=10.0),
+            'payout': _num(payout, minimo=0.0, maximo=100.0),
+            'duration_s': _contagem(duration_s),
+            'motivo_recusa': motivo_recusa
+            if type(motivo_recusa) is str
+            and _MOTIVO_RE.fullmatch(motivo_recusa) else None,
         },
     }

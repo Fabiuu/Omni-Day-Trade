@@ -1,8 +1,14 @@
 """Guardas da fiacao do regime no runner do item 14.
 
+Shape vivo de contexts: por papel (contexts[agent.name], regime no
+contexto do papel de volatilidade), nunca por simbolo. Os testes do
+helper usam esse shape; o shape por simbolo nao e fonte no runner.
+
 Mutantes que morrem:
 (a) helper sempre None => os testes 2 e 3 falham;
-(b) chave 'regime' incluida mesmo quando None => o teste 3 falha.
+(b) chave 'regime' incluida mesmo quando None => o teste 3 falha;
+(c) helper lendo contexts[symbol] => o shape vivo retorna None e
+    os testes do helper e da sombra lateral falham.
 """
 import ast
 
@@ -13,36 +19,72 @@ from engine.data.plano_borda import plano_borda
 
 # --- helper do runner ---
 
-def test_helper_regime_valido():
-    pk3 = {'contexts': {'frxEURUSD': {'regime': 'trend'}}}
-    assert runner._regime_para_selecao_3b(pk3, 'frxEURUSD') == 'trend'
+def _pk3_vivo(regime):
+    # Shape vivo: contexts por papel, regime so no papel de
+    # volatilidade; os demais papeis nao carregam a chave.
+    return {'contexts': {
+        'favor': {'indicators': {}},
+        'analyst_technical': {'indicators': {}},
+        'analyst_volatility': {'indicators': {}, 'close': 1.1,
+                               'regime': regime},
+    }}
 
-    pk3 = {'contexts': {'frxEURUSD': {'regime': 'sideways'}}}
-    assert runner._regime_para_selecao_3b(pk3, 'frxEURUSD') == 'sideways'
+
+def test_helper_regime_valido():
+    assert runner._regime_para_selecao_3b(
+        _pk3_vivo('trend'), 'frxEURUSD') == 'trend'
+    assert runner._regime_para_selecao_3b(
+        _pk3_vivo('sideways'), 'frxEURUSD') == 'sideways'
 
 
 def test_helper_regime_ausente_ou_invalido_retorna_none():
-    pk3 = {'contexts': {'frxEURUSD': {}}}
+    pk3 = {'contexts': {'analyst_volatility': {'indicators': {}}}}
     assert runner._regime_para_selecao_3b(pk3, 'frxEURUSD') is None
 
-    pk3 = {'contexts': {'frxEURUSD': {'regime': None}}}
-    assert runner._regime_para_selecao_3b(pk3, 'frxEURUSD') is None
-
-    pk3 = {'contexts': {'frxEURUSD': {'regime': 123}}}
-    assert runner._regime_para_selecao_3b(pk3, 'frxEURUSD') is None
+    assert runner._regime_para_selecao_3b(
+        _pk3_vivo(None), 'frxEURUSD') is None
+    assert runner._regime_para_selecao_3b(
+        _pk3_vivo(123), 'frxEURUSD') is None
+    assert runner._regime_para_selecao_3b(
+        _pk3_vivo(''), 'frxEURUSD') is None
 
     pk3 = {'contexts': {}}
     assert runner._regime_para_selecao_3b(pk3, 'frxEURUSD') is None
 
-    pk3 = {'contexts': {'frxGBPUSD': {'regime': 'trend'}}}
-    assert runner._regime_para_selecao_3b(pk3, 'frxEURUSD') is None
-
     assert runner._regime_para_selecao_3b({}, 'frxEURUSD') is None
+    assert runner._regime_para_selecao_3b(None, 'frxEURUSD') is None
+    pk3 = {'contexts': 'quebrado'}
+    assert runner._regime_para_selecao_3b(pk3, 'frxEURUSD') is None
 
 
 def test_helper_regime_invalido_passa_fail_closed():
-    pk3 = {'contexts': {'frxEURUSD': {'regime': 'lateral'}}}
-    assert runner._regime_para_selecao_3b(pk3, 'frxEURUSD') == 'lateral'
+    # Regime de outra fonte com outro vocabulario nao passa para a
+    # selecao (derrubaria a borda no montar_candidatos): vira None,
+    # sem sombra lateral inventada e sem derrubar o ciclo.
+    for invalido in ('lateral', 'normal', 'trend_up', 'calm'):
+        assert runner._regime_para_selecao_3b(
+            _pk3_vivo(invalido), 'frxEURUSD') is None
+    assert runner._regime_para_selecao_3b(
+        _pk3_vivo('unknown'), 'frxEURUSD') == 'unknown'
+
+
+def test_shape_vivo_lateral_vira_sombra_com_regra20_ligada():
+    # Regressao item 14: regime lido do shape vivo alimenta a
+    # selecao e a sombra lateral dispara com a regra 20 ligada;
+    # desligada (padrao), o mesmo sinal compra no tier metade.
+    regime = runner._regime_para_selecao_3b(
+        _pk3_vivo('sideways'), 'frxEURUSD')
+    selecoes = [{'symbol': 'frxEURUSD', 'direction': 'CALL',
+                 'confianca': 0.60, 'regime': regime}]
+    r = montar_candidatos(selecoes, mapa=None)
+    p = plano_borda(r['candidatos'], [], calibrada=True,
+                    regra20_ativa=True)
+    assert p['planos'][0]['sombra'] is True
+    assert 'mercado_lateral_sombra' in p['planos'][0]['motivos']
+    p = plano_borda(r['candidatos'], [], calibrada=True,
+                    regra20_ativa=False)
+    assert p['planos'][0]['sombra'] is False
+    assert p['planos'][0]['stake'] == 0.5
 
 
 # --- ponta a ponta pela cadeia publica ---

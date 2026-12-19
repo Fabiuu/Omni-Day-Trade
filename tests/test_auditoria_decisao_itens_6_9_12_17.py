@@ -222,6 +222,74 @@ def test_fiacao_emite_uma_linha_por_decisao_da_borda():
     assert segunda['item12_confianca']['tier'] == 'abaixo_metade'
 
 
+def test_item11_ev_payout_duration_no_payload_do_plano():
+    payload = _payload(ev=0.36, payout=1.7, duration_s=900)
+    assert payload['item11_ev'] == {
+        'ev': 0.36, 'payout': 1.7, 'duration_s': 900,
+        'motivo_recusa': None}
+
+
+def test_item11_recusa_ev_registra_motivo_e_coleta():
+    payload = _payload(plano=None, ev=None, payout=0.9,
+                       duration_s=900,
+                       motivo_recusa='ev_payout_invalido')
+    assert payload['item11_ev'] == {
+        'ev': None, 'payout': 0.9, 'duration_s': 900,
+        'motivo_recusa': 'ev_payout_invalido'}
+    assert payload['item9_stake']['stake_final_usd'] is None
+
+
+def test_item11_ausente_ou_invalido_vira_none_explicito():
+    assert _payload()['item11_ev'] == {
+        'ev': None, 'payout': None, 'duration_s': None,
+        'motivo_recusa': None}
+    payload = _payload(ev=float('nan'), payout=-1, duration_s='900',
+                       motivo_recusa='motivo com espaco')
+    assert payload['item11_ev'] == {
+        'ev': None, 'payout': None, 'duration_s': None,
+        'motivo_recusa': None}
+    json.dumps(payload, allow_nan=False, sort_keys=True)
+
+
+def test_fiacao_item11_plano_e_recusa_ev_nas_linhas():
+    import scripts.aceite_1_live_demo as runner
+    linhas = []
+    runner._emite_auditoria_decisoes_3b(
+        lambda **kw: linhas.append(kw),
+        selecoes=[{'symbol': 'frxEURUSD', 'direction': 'CALL',
+                   'confianca': 0.8, 'payout': 1.7, 'duration_s': 900},
+                  {'symbol': 'frxGBPUSD', 'direction': 'PUT',
+                   'confianca': 0.5, 'payout': 0.9, 'duration_s': 900}],
+        candidatos=[{'symbol': 'frxEURUSD', 'direction': 'CALL',
+                     'confianca': 0.8, 'payout': 1.7,
+                     'duration_s': 900},
+                    {'symbol': 'frxGBPUSD', 'direction': 'PUT',
+                     'confianca': 0.5, 'payout': 0.9,
+                     'duration_s': 900}],
+        planos=[{'symbol': 'frxEURUSD', 'direction': 'CALL',
+                 'stake': 1.0, 'sombra': False,
+                 'motivos': ['base_fixa_usd1'],
+                 'confianca_rotulo': 'calibrada',
+                 'ev': 0.36, 'payout': 1.7, 'duration_s': 900}],
+        recusados=[{'symbol': 'frxGBPUSD', 'direction': 'PUT',
+                    'confianca': 0.5,
+                    'motivo': 'ev_payout_invalido'}],
+        pesos_por_simbolo={}, cycle_id='borda3b:123',
+        stake_configurado_usd=1.0, limite_perda_sessao_usd=None,
+        limite_perda_diaria_usd=None, calibrada=True,
+        calibracao_amostra=140, regra20_ativa=False,
+        kelly_apto=False)
+    assert linhas[0]['auditoria']['item11_ev'] == {
+        'ev': 0.36, 'payout': 1.7, 'duration_s': 900,
+        'motivo_recusa': None}
+    # Recusada EV: sem plano, mas motivo e coleta cotada registrados.
+    assert linhas[1]['auditoria']['item11_ev'] == {
+        'ev': None, 'payout': 0.9, 'duration_s': 900,
+        'motivo_recusa': 'ev_payout_invalido'}
+    assert linhas[1]['auditoria']['item9_stake'][
+        'stake_final_usd'] is None
+
+
 def test_fiacao_falha_de_registro_nao_derruba_a_borda():
     import scripts.aceite_1_live_demo as runner
     linhas = []
