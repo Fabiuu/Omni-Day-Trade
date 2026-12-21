@@ -39,7 +39,7 @@ def test_maioria_se_abstendo_nao_gera_voto_e_dispara_condicao_do_alerta():
     orch.memory_context = _Mem()
     orch._memory_blocked = False
     nomes = ('analyst_technical', 'analyst_volatility', 'analyst_news',
-             'multiround_debate', 'risk_debate')
+             'multiround_debate', 'risk_debate', 'favor')  # frente 1: 6 de 10 = maioria
     for n in nomes:
         _explode(orch, n)
     col = _coleta(orch, agent_timeout_s=5.0)

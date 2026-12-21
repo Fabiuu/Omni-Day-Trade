@@ -63,8 +63,8 @@ async def run_factory_probe(client, model, *, cycles, candle_s, collector, clock
     inert = SimpleNamespace(agents=team)
     bound_collect = Orchestrator.collect_forex_votes.__get__(inert, Orchestrator)
 
-    # ---- legacy numeric agents (no analyze_direction) ----
-    legacy_numeric = {"entry_timer", "analyst_context_score"}
+    # frente 1: os 11 tem analyze_direction; nenhum legado.
+    legacy_numeric = set()
 
     # ---- per-cycle accumulation ----
     per_agent_latencies = {aid: [] for aid in AGENT_IDS}
@@ -122,7 +122,7 @@ async def run_factory_probe(client, model, *, cycles, candle_s, collector, clock
                         per_agent_latencies[_name].append(dur)
                 agent.analyze_direction = timed_analyze
 
-        # ---- directional collection (9 agents) ----
+        # ---- directional collection (11 agents) ----
         directional_start = checked_clock()
         try:
             result = await bound_collect(candidate, trusted_scope=trusted_scope,
@@ -196,8 +196,8 @@ async def run_factory_probe(client, model, *, cycles, candle_s, collector, clock
 
     # ---- final report ----
     return {"mode": "DEMO", "diagnostic_only": True, "input_data_synthetic": True, "live_trading": False,
-        "orders": 0, "full_directional_cycle_complete": False, "missing_directional_agents": ["entry_timer", "analyst_context_score"],
-        "factory_agents": 11, "ia_agents": 6, "numeric_agents": 5, "legacy_numeric_agents": 2,
+        "orders": 0, "full_directional_cycle_complete": True, "missing_directional_agents": [],
+        "factory_agents": 11, "ia_agents": 6, "numeric_agents": 5, "legacy_numeric_agents": 0,
         "provenance": {"cycles_requested": cycles, "cycles_completed": len(cycle_summaries),
             "candle_s": candle_s, "model": model},
         "per_agent": per_agent, "cycle": cycle_metrics,

@@ -398,11 +398,11 @@ def _verifica_ciclo(work_root, clog, dec, sinal, symbol, motivos,
     return linha['cycle_id']
 
 
-# t1d (decisão registrada): Tokei e gate e Atlas e modificador de
-# confianca — NENHUM dos dois vota CALL/PUT. Os votantes sao os 9
-# direcionais; os 2 controles entram no bloco separado 'controles'.
+# frente 1: os 11 votam CALL/PUT/ESPERAR. Tokei (gate) e Atlas
+# (modificador) seguem tambem no bloco separado 'controles' com a
+# leitura do guard/ajuste, alem do voto direcional deles.
 _CONTROLES = ('entry_timer', 'analyst_context_score')
-PAPEIS_VOTANTES = tuple(p for p in AGENT_IDS if p not in _CONTROLES)
+PAPEIS_VOTANTES = tuple(AGENT_IDS)
 
 
 ORIGEM_FALLBACK_CEGO = 'sem_par_aprovado_ultimo_candle'
@@ -446,10 +446,9 @@ def _ramo_cego_sem_votos(work_root, clog, dec, ciclo_id):
 
 
 def _verifica_votos(work_root, cycle_id, motivos, *, symbol='R_100'):
-    """(t1d, decisão registrada) 9 votos direcionais + gate do
-    Tokei (pass e reason) + modificador do Atlas (valor aplicado), os
-    tres na MESMA linha do export de votos (logo, MESMA cycle_id).
-    Tokei/Atlas NUNCA sao exigidos como voto."""
+    """11 votos direcionais (frente 1) + gate do Tokei (pass e
+    reason) + modificador do Atlas (valor aplicado), na MESMA linha
+    do export de votos (logo, MESMA cycle_id)."""
     arquivos = sorted(Path(work_root).glob('votes-*.jsonl'))
     if not arquivos:
         motivos.append('votes_jsonl_ausente')

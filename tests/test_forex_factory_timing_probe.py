@@ -77,7 +77,7 @@ def _make_clock():
 
 @pytest.mark.asyncio
 async def test_one_cycle_11_agents_6_model_calls():
-    """One cycle: 11 agents, 9 directional + 2 legacy, 6 model calls (fake counts)."""
+    """One cycle: 11 directional agents, 6 model calls (fake counts)."""
     client = FakeLlmClient('{"direction":"CALL","confidence":0.9,"rationale":"deterministic-fixture"}')
     call_count = [0]
     collected_data = _make_contexts()
@@ -92,12 +92,12 @@ async def test_one_cycle_11_agents_6_model_calls():
     assert report["input_data_synthetic"] is True
     assert report["live_trading"] is False
     assert report["orders"] == 0
-    assert report["full_directional_cycle_complete"] is False
-    assert report["missing_directional_agents"] == ["entry_timer", "analyst_context_score"]
+    assert report["full_directional_cycle_complete"] is True
+    assert report["missing_directional_agents"] == []
     assert report["factory_agents"] == 11
     assert report["ia_agents"] == 6
     assert report["numeric_agents"] == 5
-    assert report["legacy_numeric_agents"] == 2
+    assert report["legacy_numeric_agents"] == 0
 
     # Provenance
     assert report["provenance"]["cycles_requested"] == 1
@@ -129,9 +129,9 @@ async def test_one_cycle_11_agents_6_model_calls():
     assert cycle_rec["legacy_latency_s"] >= 0.0
     assert cycle_rec["total_latency_s"] >= 0.0
 
-    # Status counts: legacy agents marked missing_directional_list
-    assert report["status_counts"]["entry_timer"]["legacy_numeric_only"] == 1
-    assert report["status_counts"]["analyst_context_score"]["legacy_numeric_only"] == 1
+    # frente 1: entry_timer/contexto votam como os demais numericos
+    assert "legacy_numeric_only" not in report["status_counts"]["entry_timer"]
+    assert "legacy_numeric_only" not in report["status_counts"]["analyst_context_score"]
 
     # Exactly 6 model calls (LLM agents with analyze_direction)
     assert len(client.calls) == 6
@@ -305,7 +305,7 @@ async def test_non_monotonic_clock_raises():
 
 @pytest.mark.asyncio
 async def test_tokei_atlas_not_directional_converted():
-    """Proves entry_timer (Tokei) and analyst_context_score (Atlas) are legacy numeric; not converted to directional."""
+    """Frente 1: entry_timer (Tokei) e analyst_context_score (Atlas) votam direcao."""
     client = FakeLlmClient('{"direction":"CALL","confidence":0.9,"rationale":"deterministic-fixture"}')
     call_count = [0]
     collected_data = _make_contexts()
@@ -314,13 +314,10 @@ async def test_tokei_atlas_not_directional_converted():
 
     report = await run_factory_probe(client, "fake-model", cycles=1, candle_s=900, collector=collector, clock=clock)
 
-    # entry_timer (Tokei) and analyst_context_score (Atlas) are legacy numeric
-    # status_counts should show legacy_numeric_only == 1
-    assert report["status_counts"]["entry_timer"]["legacy_numeric_only"] == 1
-    assert report["status_counts"]["analyst_context_score"]["legacy_numeric_only"] == 1
-
-    # missing_directional_agents should list both legacy agents
-    assert report["missing_directional_agents"] == ["entry_timer", "analyst_context_score"]
+    # frente 1: nenhum papel fica fora do ciclo direcional
+    assert "legacy_numeric_only" not in report["status_counts"]["entry_timer"]
+    assert "legacy_numeric_only" not in report["status_counts"]["analyst_context_score"]
+    assert report["missing_directional_agents"] == []
 
     # timemachine (Azathoth) is numeric directional with analyze_direction
     assert report["per_agent"]["timemachine"]["n"] == 1

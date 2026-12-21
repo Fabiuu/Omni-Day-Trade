@@ -11,6 +11,46 @@ export function ownerEmail(): string | null {
   const v = (process.env.PANEL_OWNER_EMAIL || '').trim().toLowerCase();
   return v === '' ? null : v;
 }
+// maxAge do cookie de access a partir do expires_at da sessao
+// (epoch em segundos, como o Supabase devolve): o cookie morre junto
+// com o token, nunca depois. Sem expires_at legivel, tenta o exp do
+// JWT; sem nenhum dos dois, 1h (padrao historico). expires_at no
+// passado = 0 (cookie nasce morto, fail-closed).
+export function accessMaxAgeSegundos(
+  session: { access_token?: string; expires_at?: unknown; expires_in?: unknown } | null | undefined,
+  agoraSeg: number = Date.now() / 1000,
+): number {
+  const exp = session?.expires_at;
+  if (typeof exp === 'number' && Number.isFinite(exp) && exp > 0) {
+    return Math.max(0, Math.floor(exp - agoraSeg));
+  }
+  const token = session?.access_token || '';
+  try {
+    const parte = token.split('.')[1] || '';
+    const json = JSON.parse(atob(parte.replace(/-/g, '+').replace(/_/g, '/')));
+    if (typeof json.exp === 'number' && json.exp > 0) {
+      return Math.max(0, Math.floor(json.exp - agoraSeg));
+    }
+  } catch { /* token ilegivel: cai no padrao abaixo */ }
+  const dentro = session?.expires_in;
+  if (typeof dentro === 'number' && Number.isFinite(dentro) && dentro > 0) {
+    return Math.floor(dentro);
+  }
+  return 60 * 60;
+}
+
+// So invalid_grant prova que o refresh token morreu de vez (revogado/
+// expirado no servidor de auth). Erro transitorio (rede, 5xx, rate
+// limit) NAO pode limpar os cookies: a sessao de 30d sobrevive a uma
+// falha passageira e o proximo request tenta de novo.
+export function ehInvalidGrant(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const e = error as Record<string, unknown>;
+  if (e.code === 'invalid_grant' || e.error === 'invalid_grant') return true;
+  const msg = typeof e.message === 'string' ? e.message : '';
+  return msg.includes('invalid_grant');
+}
+
 export const ACCESS_COOKIE = 'odt_sb_access';
 export const REFRESH_COOKIE = 'odt_sb_refresh';
 // v22x31: code_verifier do PKCE (login Google), cookie de 10 min.

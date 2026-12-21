@@ -78,7 +78,8 @@ async def test_loop_logs_cycle_error_and_continues(tmp_path):
     stop.set()
     await task
     row = conn.execute("SELECT payload FROM journal WHERE kind='error'").fetchone()
-    assert json.loads(row[0]) == {"step": "run_cycle", "message": "falha de teste"}
+    _p = json.loads(row[0]); assert isinstance(_p.pop("_mono_ns"), int)  # issue 432
+    assert _p == {"step": "run_cycle", "message": "falha de teste"}
     assert orchestrator.calls >= 2
     conn.close()
 
@@ -215,5 +216,6 @@ async def test_serve_without_model_logs_error_and_keeps_services_running(monkeyp
     await _serve_with_fakes(monkeypatch, tmp_path, "")
     conn = connect(str(tmp_path / "serve.sqlite"))
     row = conn.execute("SELECT payload FROM journal WHERE kind='error'").fetchone()
-    assert json.loads(row[0]) == {"step": "motor_start", "message": "AI_MODEL_CHEAP não configurado"}
+    _p = json.loads(row[0]); assert isinstance(_p.pop("_mono_ns"), int)  # issue 432
+    assert _p == {"step": "motor_start", "message": "AI_MODEL_CHEAP não configurado"}
     conn.close()

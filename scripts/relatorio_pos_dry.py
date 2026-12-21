@@ -81,7 +81,7 @@ def classe_voto(v):
     if rc.startswith('invalid') or v.get('falha_clara') \
             or isinstance(v.get('invalid_provedor'), dict):
         return 'invalido'
-    if rc == 'abstain':
+    if rc in ('abstain', 'esperar'):
         return 'abstencao'
     return 'missing'
 

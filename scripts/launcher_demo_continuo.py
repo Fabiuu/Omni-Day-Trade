@@ -503,9 +503,8 @@ def argv_runner(cfg):
 # ambiente do supervisor. news_db/news_status sao caminhos DA MAQUINA
 # (cfg), nunca versionados em codigo.
 _PERFIL_ENV_FIXA = {
-    # Pacote 5: seletor forex so com os 8 de direcao (filtros nunca votam).
-    # Opt-in; virar default num pacote futuro, com testes novos.
-    'ODT_FOREX_SO_8_DIRECAO': '1',
+    # Frente 1: os 11 agentes votam (CALL/PUT/ESPERAR); o seletor nao
+    # exclui mais volatilidade/entry_timer/context_score.
     'PYTHONUTF8': '1',
     'PYTHONDONTWRITEBYTECODE': '1',
     'ODT_FEED_WARMUP': '1',
@@ -833,6 +832,16 @@ def _spawn_default(cfg, borda_s, *, run=subprocess.run, reconcile=False):
     env.update(_PERFIL_ENV_FIXA)
     for _k, _v in _PERFIL_ENV_POOL_LLM.items():
         env.setdefault(_k, _v)
+    # Frente 1 (fallback free no caminho vivo): o pool define os
+    # usernames de gemini/openrouter/groq, mas o da nvidia caia no
+    # --llm-username do bootstrap, que pode ser QUALQUER label vivo
+    # do pool (ex.: so a chave gemini configurada). Com label do pool
+    # diferente de nvidia-1, a rota nvidia usaria a chave errada;
+    # fixa o username dela. Label customizado fora do pool segue
+    # valendo como username da nvidia (legado).
+    if getattr(cfg, 'llm_username', '') in (
+            'gemini-1', 'gemini-2', 'openrouter-1', 'groq-1'):
+        env.setdefault('AI_LLM_USERNAMES', 'nvidia-1')
     _qwen_no_groq_se_cadeia(env)
     # decisão registrada: o soak lancado sem news_db/news_status deixava o
     # runner sem injecao de noticias (Fumi 'missing'). Sem caminho em

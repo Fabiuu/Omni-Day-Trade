@@ -188,7 +188,7 @@ ANTI_BIAS_INSTRUCTION = (
     "\nRegra de evidencia: quando o snapshot for neutro (sem "
     "tendencia, momentum ou catalisador), NAO invente vies: vote na "
     "direcao apenas com evidencia citada do snapshot; se nao houver "
-    "evidencia direcional, use confianca <= 0.5 e declare \"snapshot "
+    "evidencia direcional, vote ESPERAR e declare \"snapshot "
     "neutro, sem evidencia direcional\" na rationale. Cite SOMENTE "
     "dados presentes no snapshot; nunca cite historico, estatistica "
     "externa ou padrao de mercado que nao esteja nos dados.")
