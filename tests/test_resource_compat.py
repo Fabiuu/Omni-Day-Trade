@@ -6,7 +6,7 @@ import pytest
 
 CODIGO = (
     "import sys; sys.modules['resource'] = None; sys.path.insert(0, '.')\n"
-    "import engine.jobs.forex_public_smoke, engine.jobs.hunter_shadow_rehearsal as h\nassert h.resource.getrusage(h.resource.RUSAGE_SELF).ru_utime >= 0\n"
+    "import engine.jobs.hunter_shadow_rehearsal as h\nassert h.resource.getrusage(h.resource.RUSAGE_SELF).ru_utime >= 0\n"
     "from engine.relay.resource_guard import resource_compat as r\n"
     "ru = r.getrusage(r.RUSAGE_SELF)\n"
     "assert ru.ru_maxrss >= 0 and ru.ru_utime >= 0 and ru.ru_stime == 0.0\n"

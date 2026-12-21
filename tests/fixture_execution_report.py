@@ -1,4 +1,8 @@
-"""Read-only reporting of T234 synthetic lifecycle evidence, never actual P&L."""
+"""Read-only reporting of T234 synthetic lifecycle evidence, never actual P&L.
+
+Ferramenta de teste (frente 3 lote 3): movido de engine/jobs/ para
+tests/, onde fica o unico consumidor; nao e modulo do motor.
+"""
 import math
 
 

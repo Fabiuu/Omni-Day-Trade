@@ -18,11 +18,13 @@ def test_doc_versionado_bate_com_a_geracao():
 
 def test_contagem_fecha_com_checa_modulos():
     todos = set(cm.modulos(RAIZ))
-    sem = todos - cm.alcancaveis(RAIZ)
+    alc = cm.alcancaveis(RAIZ)
+    ferr = cm.alcancaveis_ferramenta(RAIZ)
+    sem = todos - alc - ferr
     texto = inv.gera(RAIZ)
-    assert ('modulos engine: %d; alcancaveis das raizes: %d; sem import '
-            'alcancavel: %d.' % (len(todos), len(todos) - len(sem),
-                                 len(sem))) in texto
+    assert ('modulos engine: %d; alcancaveis das raizes vivas: %d; '
+            'alcancaveis so por ferramenta: %d; sem import alcancavel: %d.'
+            % (len(todos), len(alc), len(ferr), len(sem))) in texto
     # todo sem-import tem exatamente uma linha na tabela
     linhas = [l for l in texto.splitlines()
               if l.startswith('| engine/')]

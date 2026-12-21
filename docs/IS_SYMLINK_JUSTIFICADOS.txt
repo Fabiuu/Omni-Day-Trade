@@ -11,9 +11,7 @@ engine/data/candle_import.py:1 | resto (fora de raiz/seguranca), depois das fami
 engine/data/ff_calendar.py:2 | resto (fora de raiz/seguranca), depois das familias F1-F4
 engine/data/forex_public_catalog_process.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
 engine/jobs/ecosystem_health.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
-engine/jobs/forex_demo_host.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
 engine/jobs/hunter_shadow_rehearsal.py:2 | resto (fora de raiz/seguranca), depois das familias F1-F4
-engine/jobs/local_ecosystem_cycle.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
 engine/jobs/rss_continuous.py:1 | resto (fora de raiz/seguranca), depois das familias F1-F4
 engine/jobs/rss_recovery.py:2 | resto (fora de raiz/seguranca), depois das familias F1-F4
 engine/ops/coleta_publica_deriv.py:1 | checagem EQUIVALENTE ja inline (reparse 0x400); paridade com linkguard em tests/test_coletor_reparse_paridade_linkguard.py (junction simulada recusada nos dois); migrar mudaria arquivo pinado sem ganho
