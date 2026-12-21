@@ -3,7 +3,7 @@ import json
 import sqlite3
 import pytest
 from engine.jobs.forex_context_demo import run_context_demo
-from engine.jobs.forex_demo_host import DisabledOrders,PAIRS
+from engine.jobs.forex_demo_host import DisabledOrders,MAJORS_PAIRS as PAIRS
 from engine.storage.forex_operation_json import load_operation
 from test_ff_calendar import runtime,row
 from test_forex_demo_host import fixture

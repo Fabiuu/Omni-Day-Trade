@@ -47,10 +47,14 @@ def _state(conn,session_id):
     return row
 
 
-def record_settlement(conn,*,session_id,event_id,symbol,settled_ms,profit,extra_symbols=None):
-    """Atomic append in observed order. Replay never changes state."""
+def record_settlement(conn,*,session_id,event_id,symbol,settled_ms,profit,extra_symbols=None,forex_symbols=None):
+    """Atomic append in observed order. Replay never changes state.
+
+    forex_symbols aditivo (issue 8: universo de 25); default None
+    mantem os majors fail-closed, como no _in_tx.
+    """
     with _tx(conn):
-        return record_settlement_in_tx(conn,session_id=session_id,event_id=event_id,symbol=symbol,settled_ms=settled_ms,profit=profit,extra_symbols=extra_symbols)
+        return record_settlement_in_tx(conn,session_id=session_id,event_id=event_id,symbol=symbol,settled_ms=settled_ms,profit=profit,extra_symbols=extra_symbols,forex_symbols=forex_symbols)
 
 
 def record_settlement_in_tx(conn,*,session_id,event_id,symbol,settled_ms,profit,extra_symbols=None,forex_symbols=None):

@@ -11,7 +11,8 @@ async def run_context_demo(root, *, agents, packet_provider, roles_enabled=False
                            atlas_max_adjustment=0.05, operation_json_enabled=False,
                            max_cycles=1, clock=None, monotonic=None, code_hash=None,
                            payout_total_config=None, memory_account_ref=None,
-                           capture_observed_evidence=False, observe_cycle_journal=False):
+                           capture_observed_evidence=False, observe_cycle_journal=False,
+                           pairs=None):
     if type(capture_observed_evidence) is not bool:
         raise ValueError('strict_capture_boolean_required')
     if type(observe_cycle_journal) is not bool or (observe_cycle_journal and not capture_observed_evidence):
@@ -45,4 +46,5 @@ async def run_context_demo(root, *, agents, packet_provider, roles_enabled=False
         forex_context_role_provider=role_provider if roles_enabled else None,
         forex_atlas_max_adjustment=atlas_max_adjustment,
         operation_json_enabled=operation_json_enabled,
-        operation_json_exporter=export_shadow_operations if operation_json_enabled else None)
+        operation_json_exporter=export_shadow_operations if operation_json_enabled else None,
+        pairs=pairs)

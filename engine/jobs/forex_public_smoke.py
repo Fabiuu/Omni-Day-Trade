@@ -2,7 +2,10 @@
 import asyncio,json,math,os,time
 from datetime import datetime,timezone
 from types import SimpleNamespace
-from engine.jobs.forex_demo_host import run_forex_demo,checked,PAIRS,_validate_code_hash
+from engine.jobs.forex_demo_host import run_forex_demo,checked,MAJORS_PAIRS,_validate_code_hash
+# Smoke limitado segue nos 3 majors de proposito (timeline/orcamento
+# dimensionados pra 3); o host aceita os 25 via pairs=PAIRS (issue 8).
+PAIRS = MAJORS_PAIRS
 from engine.data.forex_public_feed import ForexPublicFeed,time_request as public_time_request
 from engine.relay.public_api_diagnostic import PUBLIC_OPTIONS_WS
 from engine.relay.resource_guard import ResourceGuard,Sample,resource_compat as resource
@@ -252,7 +255,7 @@ async def run_smoke(root,*,connector,duration_s=1200,settlement_margin_s=300,mon
                     scope=dict(broker='deriv',asset_class='forex',product='options',contract_family='rise_fall',environment='demo',symbol=symbol,duration_s=900,decision_id=f'smoke-{calls[0]}',signal_id=f'smoke-{calls[0]}',horizon_id=f'h{n}',evidence_asof_ms=int(now*1000),weight_version='fixed1',config_version='public_smoke_v1',memory_version='off')
                     log_event('decision_snapshot',symbol,decision_id=f'smoke-{calls[0]}',scope_id=f'smoke-{calls[0]}',refresh_received_utc=last_refresh_received.get(symbol),wait_cycle_ms=decision_wait_ms[0])
                     return dict(candidate=SimpleNamespace(signal=SimpleNamespace(symbol=symbol),duration_s=900),trusted_scope=scope,eligible_symbols=frozenset([symbol]),contexts=contexts,**({'candle_shadow_evidence':{'candles':[{'symbol':symbol,'epoch':c.epoch,'close':str(c.close)} for c in closed]}} if view['snapshot_status']=='available' else {}),timing=dict(next_entry_ms=int((first_entry if now<first_entry else first_entry+900)*1000),candle_asof_ms=asof))
-                report=await run_forex_demo(root,agents=agents,packet_provider=provider,max_cycles=len(schedule),clock=lambda:datetime.fromtimestamp(utc(),timezone.utc),monotonic=monotonic,code_hash=code_hash)
+                report=await run_forex_demo(root,agents=agents,packet_provider=provider,max_cycles=len(schedule),clock=lambda:datetime.fromtimestamp(utc(),timezone.utc),monotonic=monotonic,code_hash=code_hash,pairs=PAIRS)
                 await wait_until(duration_s)
                 for task in tasks:task.cancel()
                 await asyncio.gather(*tasks,return_exceptions=True);tasks.clear()

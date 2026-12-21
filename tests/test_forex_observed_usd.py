@@ -33,7 +33,7 @@ def test_exact_existing_calculation_full_basket_bound_to_ingress_and_no_order_pa
     # observa o universo do motor (forex_universe_20261112); a guarda deste
     # teste e anti-expansao de ORDEM: ordens seguem restritas aos 3 pares.
     assert len(FRX_PAIRS)==5 and set(PAIRS)==set(_UNI)
-    assert set(_ORDER_PAIRS)=={'frxEURUSD','frxGBPUSD','frxUSDJPY'}
+    assert set(_ORDER_PAIRS)==set(_UNI)  # proposal nos 25 (issue 8)
     assert receipt.digest==hashlib.sha256(receipt.canonical_json.encode()).hexdigest()
     assert data['source_provider']=='pending_selection' and data['research_only'] is True
     assert data['source_authenticity_verified'] is receipt.purchase_allowed is False

@@ -12,7 +12,7 @@ from engine.agents.directional_contract import AGENT_IDS
 from engine.agents.llm import FakeLlmClient
 from engine.agents.team import build_team
 from engine.data.forex_proposal import DerivForexProposal, REQUIRED_ENDPOINT
-from engine.jobs.forex_demo_host import run_forex_demo, PAIRS
+from engine.jobs.forex_demo_host import run_forex_demo, MAJORS_PAIRS as PAIRS
 from engine.orchestrator import Orchestrator
 from test_directional_selection import S, record
 from test_forex_demo_host import fixture

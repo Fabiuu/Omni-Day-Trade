@@ -3,8 +3,9 @@
 Os 3 pares pinados (frxEURUSD/frxGBPUSD/frxUSDJPY) eram escopo de estreia
 do demo; o motor opera FOREX_UNIVERSE_20261112 (25) por outro caminho
 (coleta_universo -> candles -> hunter/w3_selector). Esta fatia alinha
-SOMENTE as constantes PAIRS de forex_demo_host e forex_public_feed;
-o motor, o coleta_universo e a fila sombra (DDL) ficam fora desta fatia.
+As constantes PAIRS de forex_demo_host e forex_public_feed; o ciclo
+default do host segue nos majors (MAJORS_PAIRS) e pairs=PAIRS roda os
+25 - ver tests/test_issue8_host_25.py.
 Fail-closed preservado: simbolo fora do universo segue recusado
 sem opt-in explicito.
 """
@@ -18,7 +19,6 @@ import engine.jobs.forex_demo_host as host
 UNIVERSO_ORDENADO = tuple(sorted(FOREX_UNIVERSE_20261112))
 
 
-@pytest.mark.skip(reason='demo host PAIRS sobe junto com a fatia DDL da shadow_queue (acoplamento PROVADO: _validate_pair rejeita par fora dos 3; ordem 16:01 separou as fatias)')
 def test_demo_host_pairs_e_o_universo_25():
     assert host.PAIRS == UNIVERSO_ORDENADO
     assert len(host.PAIRS) == 25

@@ -2,7 +2,7 @@ import asyncio,json,sqlite3,math
 from contextlib import closing
 import pytest
 from engine.jobs.forex_public_smoke import run_smoke
-from engine.jobs.forex_demo_host import PAIRS
+from engine.jobs.forex_public_smoke import PAIRS
 from engine.relay.resource_guard import Sample
 from engine.ops.durable_json import OwnerLease
 from engine.relay.public_api_diagnostic import PUBLIC_OPTIONS_WS
@@ -297,7 +297,7 @@ async def test_timeline_records_refresh_minute_snapshot_and_decision_timestamps(
 @pytest.mark.asyncio
 async def test_refresh_received_utc_and_timeline_consistency(tmp_path):
     from engine.jobs.forex_public_smoke import run_smoke
-    from engine.jobs.forex_demo_host import PAIRS
+    from engine.jobs.forex_public_smoke import PAIRS
     from engine.relay.resource_guard import Sample
     import json, os, stat
 
@@ -422,7 +422,7 @@ async def test_refresh_received_utc_and_timeline_consistency(tmp_path):
 async def test_public_smoke_closed_candle_evidence_and_queue(tmp_path, monkeypatch):
     """Integration: closed candle evidence wired to host queue, entry aligned."""
     import engine.jobs.forex_public_smoke as m
-    from engine.jobs.forex_demo_host import PAIRS
+    from engine.jobs.forex_public_smoke import PAIRS
 
 
     k = Clock()
@@ -503,7 +503,7 @@ async def test_public_smoke_closed_candle_evidence_and_queue(tmp_path, monkeypat
 async def test_public_smoke_entry_boundary_alignment(tmp_path, monkeypatch, start_utc):
     """Entry boundary alignment with various start UTC offsets."""
     import engine.jobs.forex_public_smoke as m
-    from engine.jobs.forex_demo_host import PAIRS
+    from engine.jobs.forex_public_smoke import PAIRS
 
     class BoundaryClock:
         def __init__(self): self.t = 0.
@@ -603,7 +603,7 @@ def test_smoke_invalid_duration_margin_rejected_before_files(duration, margin, t
 async def test_smoke_35min_hypothetical_settlement_end_to_end(tmp_path, monkeypatch):
     """35min (2100s) smoke: hypothetical settlement end-to-end, no orders."""
     import engine.jobs.forex_public_smoke as m
-    from engine.jobs.forex_demo_host import PAIRS
+    from engine.jobs.forex_public_smoke import PAIRS
     import json
     import math
     from decimal import Decimal

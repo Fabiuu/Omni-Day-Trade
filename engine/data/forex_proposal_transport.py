@@ -12,15 +12,17 @@ import re
 import time
 from dataclasses import dataclass
 from typing import Any
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
 
 REQUIRED_ENDPOINT = "wss://api.derivws.com/trading/v1/options/ws/demo"
-ALLOWED_PAIRS = frozenset({"frxEURUSD", "frxGBPUSD", "frxUSDJPY"})
+# issue 8: os 25 pares do recibo publico; fora = invalid_symbol.
+ALLOWED_PAIRS = FOREX_UNIVERSE_20261112
 ALLOWED_SIDES = frozenset({"CALL", "PUT"})
 MAX_RAW_FRAME = 65536
 SEND_TIMEOUT = 5.0
 RECV_TIMEOUT = 10.0
-MAX_REQUESTS = 6
+MAX_REQUESTS = 50  # 25 pares x 2 lados por sessao (issue 8)
 
 
 class TransportError(Exception):

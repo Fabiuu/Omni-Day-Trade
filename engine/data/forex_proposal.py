@@ -13,8 +13,10 @@ from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from typing import Callable, Awaitable
 from engine.data.stake_json import stake_json
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
-ALLOWED_PAIRS = frozenset({"frxEURUSD", "frxGBPUSD", "frxUSDJPY"})
+# issue 8: os 25 pares do recibo publico; fora = invalid_symbol.
+ALLOWED_PAIRS = FOREX_UNIVERSE_20261112
 ALLOWED_SIDES = frozenset({"CALL", "PUT"})
 REQUIRED_ACCOUNT_TYPE = "demo"
 REQUIRED_CURRENCY = "USD"
@@ -24,7 +26,7 @@ STAKE = Decimal("1")
 DURATION_S = 900
 DEFAULT_MAX_AGE_S = 5
 MAX_MAX_AGE_S = 10
-MAX_REGISTRY_SIZE = 6
+MAX_REGISTRY_SIZE = 50  # 25 pares x 2 lados (issue 8)
 PROPOSAL_ID_RE = re.compile(r'^[A-Za-z0-9_-]{1,128}$')
 
 
@@ -319,7 +321,7 @@ class DerivForexProposal:
             payout_is_live=True,
         )
 
-        # Register quote in bounded registry (max 6 keys for 3 pairs x 2 sides)
+        # Register quote in bounded registry (max 50 keys: 25 pairs x 2 sides)
         key = (symbol, side)
         if len(self._issued) >= MAX_REGISTRY_SIZE and key not in self._issued:
             raise ProposalError("registry_full")

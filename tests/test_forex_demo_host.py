@@ -4,7 +4,7 @@ from datetime import datetime,timezone
 from contextlib import closing
 from pathlib import Path
 import pytest
-from engine.jobs.forex_demo_host import run_forex_demo,DisabledOrders,PAIRS,FOREX_HOST_APP_ID
+from engine.jobs.forex_demo_host import run_forex_demo,DisabledOrders,MAJORS_PAIRS as PAIRS,FOREX_HOST_APP_ID
 from engine.ops.durable_json import OwnerLease,StatusOwnerBusy
 from test_forex_run_cycle_gate import enabled
 
@@ -157,7 +157,7 @@ def test_static_host_has_no_order_import_or_invocation():
                     assert normalized in ("SELECT rowid, payload FROM journal WHERE kind='forex_directional_hold' AND rowid > ? ORDER BY rowid")
             else:assert name not in forbidden
     # stake_json: funcao pura (Decimal -> int/float), sem caminho de ordem; fonte unica do JSON do stake.
-    assert set(imports)=={'pathlib','contextlib','sqlite3','engine.jobs.backup','engine.ops.durable_json','engine.orchestrator','engine.storage.db','engine.agents.forex_shadow_baselines','engine.jobs.forex_shadow_queue','engine.agents.forex_candle_shadow_settlement','json','os','inspect','decimal','engine.data.forex_proposal','engine.data.stake_json'}
+    assert set(imports)=={'pathlib','contextlib','sqlite3','engine.jobs.backup','engine.ops.durable_json','engine.orchestrator','engine.storage.db','engine.agents.forex_shadow_baselines','engine.jobs.forex_shadow_queue','engine.agents.forex_candle_shadow_settlement','json','os','inspect','decimal','engine.data.forex_proposal','engine.data.stake_json','engine.data.forex_universe_20261112'}  # universo: constante pura dos 25 (issue 8)
     blocked=next(n for n in tree.body if isinstance(n,ast.ClassDef) and n.name=='DisabledOrders')
     method=next(n for n in blocked.body if isinstance(n,ast.AsyncFunctionDef))
     assert len(method.body)==1 and isinstance(method.body[0],ast.Raise)

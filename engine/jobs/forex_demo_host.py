@@ -14,12 +14,30 @@ from engine.data.stake_json import stake_json
 from engine.agents.forex_shadow_baselines import plan_baselines, settle_baselines
 from engine.jobs.forex_shadow_queue import ForexShadowQueue
 from engine.agents.forex_candle_shadow_settlement import VALID_TIE_POLICIES
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
 FOREX_HOST_APP_ID = 0x46444858
-# issue 8: host finito segue subconjunto de 3 do universo de 25
-# (fila/baselines/feed aceitam os 25; ampliar o host exige alinhar
-# orchestrator/risk/proposal, que ainda validam os 3 - nao mexer aqui).
-PAIRS = ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY')
+# issue 8: host aceita os 25 pares do recibo publico (PAIRS), com
+# orchestrator/proposal/transport alinhados ao mesmo universo e o
+# risco ja aditivo via forex_symbols. O ciclo default segue nos 3
+# majors (MAJORS_PAIRS): custo de votacao por ciclo e a captura
+# observada (fontes de noticia mapeadas so pros majors) nao sobem
+# sem decisao explicita - quem quer os 25 passa pairs=PAIRS.
+PAIRS = tuple(sorted(FOREX_UNIVERSE_20261112))
+MAJORS_PAIRS = ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY')
+
+
+def _validate_pairs(pairs):
+    # Subconjunto nao-vazio e sem repeticao do universo de 25;
+    # fora dele (sintetico/ouro) recusa fail-closed, sem inventar.
+    if pairs is None:
+        return MAJORS_PAIRS
+    if (type(pairs) not in (tuple, list) or not pairs
+            or any(type(s) is not str or s not in FOREX_UNIVERSE_20261112
+                   for s in pairs)
+            or len(set(pairs)) != len(pairs)):
+        raise ValueError('pairs must be a non-empty subset of the 25 forex pairs')
+    return tuple(pairs)
 STAKE = 1
 CURRENCY = 'USD'
 DURATION_S = 900
@@ -197,7 +215,13 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
                          operation_json_enabled=False, operation_json_exporter=None,
                          forex_context_roles_enabled=False, forex_context_role_provider=None,
                          forex_atlas_max_adjustment=0.05, memory_account_ref=None,
-                         capture_observed_evidence=False,observed_evidence_factory=None):
+                         capture_observed_evidence=False,observed_evidence_factory=None,
+                         pairs=None):
+    pairs = _validate_pairs(pairs)
+    if capture_observed_evidence and not set(pairs) <= set(MAJORS_PAIRS):
+        # Captura observada mapeia fontes de noticia so pros majors;
+        # nao inventar fonte pros outros 22 (issue 8, bloqueio honesto).
+        raise ValueError('observed capture supports majors pairs only')
     if type(capture_observed_evidence) is not bool:
         raise ValueError('capture_observed_evidence must be bool')
     if capture_observed_evidence and not callable(observed_evidence_factory):
@@ -329,7 +353,7 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
                 conn=conn,
                 mode=Mode.OBSERVE,
                 payout_provider=payout_provider,
-                symbols=list(PAIRS),
+                symbols=list(pairs),
                 agents=agents,
                 duration_s=900,
                 forex_directional_enabled=True,
@@ -361,7 +385,7 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
                 profit_is_estimate = False
 
             log_journal(conn, 'forex_demo_host_start', dict(
-            currency=CURRENCY, stake=(STAKE if forex_stake_usd is None else stake_json(forex_stake_usd)), duration_s=DURATION_S, pairs=PAIRS, orders=False,
+            currency=CURRENCY, stake=(STAKE if forex_stake_usd is None else stake_json(forex_stake_usd)), duration_s=DURATION_S, pairs=pairs, orders=False,
                 context_roles_enabled=forex_context_roles_enabled,
                 atlas_max_adjustment=forex_atlas_max_adjustment,
                 payout_source=payout_source,
@@ -376,7 +400,7 @@ async def run_forex_demo(root, *, agents, packet_provider, max_cycles=1, clock=N
                 shadow_resumed_pending_count=shadow_resumed_pending_count,
             ))
             for _ in range(max_cycles):
-                for symbol in PAIRS:
+                for symbol in pairs:
                     packet = packet_provider(symbol)
                     if inspect.isawaitable(packet):
                         packet = await packet

@@ -11,7 +11,7 @@ def test_issue8_sombra_alinhada_25():
     from engine.jobs.forex_demo_host import PAIRS
     from engine.data.forex_public_feed import PAIRS as FEED_PAIRS
     assert set(VALID_PAIRS) == set(FOREX_UNIVERSE_20261112) and len(VALID_PAIRS) == 25
-    assert set(PAIRS) <= set(FOREX_UNIVERSE_20261112)  # host finito: subconjunto
+    assert set(PAIRS) == set(FOREX_UNIVERSE_20261112) and len(PAIRS) == 25  # host: 25 (issue 8)
     assert set(FEED_PAIRS) == set(FOREX_UNIVERSE_20261112)
 
 
