@@ -88,8 +88,9 @@ async def test_atraso_real_na_cotacao_nao_mata_compra_da_borda(
                                 direction=direction)
 
         monkeypatch.setattr(readonly_mod.DemoReadOnlySession, nome, wrapper)
-    # os DOIS contratos seguem ABERTOS alem do STOP (ver docstring).
-    tarde = {804: dict(sell_time=E + 1900), 805: dict(sell_time=E + 1900)}
+    # TODOS os contratos (3 pares x 2 bordas) seguem ABERTOS alem do
+    # STOP (ver docstring).
+    tarde = {cid: dict(sell_time=E + 1900) for cid in range(804, 810)}
     code, buy_at, out = await fx._run_opcao_b(
         tmp_path, monkeypatch, capsys, feeds=_feeds(),
         rx_schedule=_rx_ate(E, E2),
@@ -109,7 +110,7 @@ async def test_atraso_real_na_cotacao_nao_mata_compra_da_borda(
         warnings.warn(f"spin do harness lento: {spin_info}")
     assert atraso['total'] > 0, 'o atraso injetado nao entrou no caminho'
     assert code == 4, f"{spin_info}\n{out}"
-    assert len(buy_at) == 4, f"{spin_info}\n{buy_at}"  # empilha mesma direcao
+    assert len(buy_at) == 6, f"{spin_info}\n{buy_at}"  # 3 pares x 2 bordas
 
 
 @pytest.mark.asyncio
@@ -120,13 +121,13 @@ async def test_settle_poll_na_janela_nao_liquida_antes_do_stop(
     # E+900) ANTES do STOP — janela larga [E+900, E+960) (60s fake;
     # a janela original de 5s nao garante slot do settle: a main
     # atravessa em rajada). SETTLE_POLL_S=1 => varios polls na janela
-    # em QUALQUER seed: a corrida vira condicao estrutural. Com os 2
-    # contratos abertos alem do STOP (sell_time E+1900), nenhum poll
+    # em QUALQUER seed: a corrida vira condicao estrutural. Com TODOS
+    # os contratos abertos alem do STOP (sell_time E+1900), nenhum poll
     # liquida: desfecho stopped_by_owner (rc 4) — a corrida ACABOU.
     # Controle negativo (805 no default base+900) liquida na janela e
     # sai rc 0, como na iteracao vermelha.
     monkeypatch.setattr(runner, 'SETTLE_POLL_S', 1)
-    tarde = {804: dict(sell_time=E + 1900), 805: dict(sell_time=E + 1900)}
+    tarde = {cid: dict(sell_time=E + 1900) for cid in range(804, 810)}
     code, buy_at, out = await fx._run_opcao_b(
         tmp_path, monkeypatch, capsys, feeds=_feeds(),
         rx_schedule=_rx_ate(E, E2),
@@ -134,4 +135,4 @@ async def test_settle_poll_na_janela_nao_liquida_antes_do_stop(
         poc_overrides=tarde, stop_at_clock=E2 + 60,
         extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
     assert code == 4, out
-    assert len(buy_at) == 4, buy_at  # sem teto global nem por par
+    assert len(buy_at) == 6, buy_at  # 3 pares x 2 bordas, sem teto/perna

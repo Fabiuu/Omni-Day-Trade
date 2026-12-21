@@ -37,9 +37,7 @@ def reservas_do_plano(planos, *, cycle_id):
             raise ValueError('symbol_invalido')
         if p.get('direction') not in ('CALL', 'PUT'):
             raise ValueError('direction_invalida')
-        vista = direcoes_vistas.setdefault(symbol, p['direction'])
-        if vista != p['direction']:
-            raise ValueError('par_duplicado_na_borda')
+        direcoes_vistas.setdefault(symbol, p['direction'])
         if p.get('sombra') is True or not p.get('stake'):
             sombras.append({'symbol': symbol,
                             'direction': p['direction'],

@@ -96,23 +96,27 @@ async def test_reducao_real_recusa_ciclo_com_journal(
         for linha in linhas)
     assert any(linha.get('gate_reason') == 'streak_stake_diverge'
                for linha in linhas)
-    assert _contador(tmp_path) == {'consecutivas': 2}
-    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists()
+    # sem trava de perna, os 3 candidatos sao recusados na mesma
+    # borda: contador chega a 3 e o HALT do 1c dispara ja neste ciclo
+    assert _contador(tmp_path) == {'consecutivas': 3}
+    assert (tmp_path / 'work' / 'HALT_SISTEMA').exists()
 
 
 @pytest.mark.asyncio
 async def test_tres_recusas_reais_disparam_halt_sistema(
         tmp_path, monkeypatch, capsys):
-    """T2: com o streak REAL ativo, a 3a recusa persistida (2o boot)
-    encerra o DEMO com o HALT_SISTEMA do 1c."""
+    """T2: com o streak REAL ativo, as 3 recusas da borda (3 candidatos
+    sem trava de perna) encerram o DEMO com o HALT_SISTEMA do 1c ja no
+    1o boot, e o 2o boot segue parado pelo HALT persistido."""
     monkeypatch.setenv('ODT_FLAG_STREAK_STAKE', '1')
     _seed_ops(tmp_path / 'a.sqlite',
               [('lost', BORDA - 300), ('lost', BORDA - 200),
                ('lost', BORDA - 100)])
     code, buy_at, out = await _ciclo(tmp_path, monkeypatch, capsys, BORDA)
-    assert code is not None and out is not None and buy_at == []
-    assert _contador(tmp_path) == {'consecutivas': 2}
-    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists()
+    assert code == 4 and out is not None and buy_at == []
+    assert out['status'] == 'halt_sistema'
+    assert _contador(tmp_path) == {'consecutivas': 3}
+    assert (tmp_path / 'work' / 'HALT_SISTEMA').exists()
     borda2 = BORDA + runner.DURATION_S
     code2, buy_at2, out2 = await _ciclo(
         tmp_path, monkeypatch, capsys, borda2)
@@ -206,6 +210,11 @@ async def test_vermelho_forex_stake_do_buy_identico_com_flag_on(
     finally:
         con.close()
     _seed_ops(tmp_path / 'a.sqlite', [('won', BORDA - 50)], inicio=prox)
+    # as 3 recusas da 1a borda dispararam o HALT_SISTEMA; o dono limpa
+    # o HALT apos revisao para o ciclo seguinte poder comprar
+    halt = tmp_path / 'work' / 'HALT_SISTEMA'
+    assert halt.exists()
+    halt.unlink()
     borda2 = BORDA + runner.DURATION_S
     code2, buy_at2, out2 = await _ciclo(
         tmp_path, monkeypatch, capsys, borda2)

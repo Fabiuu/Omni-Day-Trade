@@ -407,7 +407,10 @@ def _prepara_streak_para_divergir(monkeypatch, ao_aplicar=None):
 async def test_tres_recusas_em_dois_boots_param_com_halt_sistema(
     tmp_path, monkeypatch, capsys
 ):
-    """Item 1c: a terceira divergencia persistida encerra o DEMO."""
+    """Item 1c: a terceira divergencia persistida encerra o DEMO.
+    Sem trava de perna/teto, os 3 candidatos da mesma borda chegam ao
+    gate: as 3 recusas caem no 1o boot e o HALT dispara nele; o 2o
+    boot prova que o HALT persistido mantem o DEMO parado."""
     _prepara_streak_para_divergir(monkeypatch)
     borda = 1000800
     feeds = {
@@ -427,16 +430,16 @@ async def test_tres_recusas_em_dois_boots_param_com_halt_sistema(
         clock_start=borda - 30,
     )
 
-    assert code is not None
-    assert out is not None
+    assert code == 4
+    assert out is not None and out['status'] == 'halt_sistema'
     assert buy_at == []
     contador = tmp_path / 'work' / 'stake_diverge_consecutivas.json'
     assert json.loads(contador.read_text(encoding='utf-8')) == {
-        'consecutivas': 2,
+        'consecutivas': 3,
     }
-    assert not (tmp_path / 'work' / 'HALT_SISTEMA').exists()
+    assert (tmp_path / 'work' / 'HALT_SISTEMA').exists()
     linhas = _ciclo_log(tmp_path / 'work')
-    assert not any(
+    assert any(
         linha.get('gate_reason') == MOTIVO_PARADA_STAKE
         for linha in linhas
     )
@@ -641,7 +644,7 @@ async def test_persist_com_erro_inesperado_nao_crasha_e_segue_recusando(
     assert 'RuntimeError' in erro.getvalue()
     contador = tmp_path / 'work' / 'stake_diverge_consecutivas.json'
     assert json.loads(contador.read_text(encoding='utf-8')) == {
-        'consecutivas': 2,
+        'consecutivas': 3,
     }
     linhas = _ciclo_log(tmp_path / 'work')
     assert any(

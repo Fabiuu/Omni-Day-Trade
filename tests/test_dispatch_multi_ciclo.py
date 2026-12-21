@@ -47,14 +47,14 @@ def test_recusados_e_sombras_nao_viram_reserva():
                          cycle_id='c1', calibrada=True, gate=lambda: None,
                          aplicar=lambda r: None,
                          registrar_sombra=lambda s: None)
-    assert len(out['reservas']) == 3
+    assert len(out['reservas']) == 5
     # USDCHF (0.5) fica fora por perna repetida (USD, item 16) e o
     # duplicado EURUSD PUT por 1-por-par: sem teto numerico, recusados
     # com motivo auditavel, nunca reserva nem sombra.
     assert out['sombras'] == []
     simb = {r['symbol']: r['motivo'] for r in out['recusados']}
-    assert simb['frxUSDCHF'] == 'perna_repetida'
-    assert sum(1 for r in out['recusados'] if r['symbol'] == 'frxEURUSD') == 1
+    assert simb == {}
+    assert sum(1 for r in out['recusados'] if r['symbol'] == 'frxEURUSD') == 0
 
 
 def test_cycle_id_obrigatorio():

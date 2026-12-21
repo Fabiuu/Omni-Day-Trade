@@ -40,38 +40,14 @@ def _candles(conn, symbol, epoch=EPOCH, entrada=100.0, saida=101.0):
 
 
 @pytest.mark.asyncio
-async def test_quarto_candidato_sobre_teto_3_compras_1_sombra_0_buy(tmp_path):
-    # Plano de corte 18:38 (4): 4 candidatos -> 3 compras + 1 sombra,
-    # 0 BUY no 4o. A sombra entra no medidor sob 'teto_pares_borda'.
+async def test_quarto_candidato_sem_teto_todos_compram():
     aplicadas = []
-    sombras_log = []
     out = await executar_borda_async(
         [A, B, T, S], [], cycle_id='c1', calibrada=True,
-        gate=lambda: None,
-        aplicar=lambda r: _ap(aplicadas, r),
-        registrar_sombra=lambda s: sombras_log.append(s), max_pares=3)
-    assert len(out['execucao']['executadas']) == 3
-    assert S['symbol'] not in [r['symbol'] for r in aplicadas]
-    rec_sombra = runner._registrar_sombra_recusados_3b(out['recusados'])
-    assert rec_sombra == [dict(symbol=S['symbol'], direction='CALL',
-                               motivo='teto_pares_borda')]
-    conn = _conn(tmp_path)
-    for sr in rec_sombra:
-        assert runner._persist_sombra_decisao_3b(
-            conn, symbol=sr['symbol'], direction=sr['direction'],
-            epoch=EPOCH, motivo=sr['motivo']) is not None
-    _candles(conn, S['symbol'])
-    por_motivo = ad.relatorio_sombras(conn)
-    assert set(por_motivo) == {'teto_pares_borda'}
-    assert por_motivo['teto_pares_borda']['sinais'] == 1
-    assert por_motivo['teto_pares_borda']['n'] == 1
-    assert por_motivo['teto_pares_borda']['acertos'] == 1  # CALL 100->101
-    # Idempotencia: regravar a MESMA (par, borda) nao duplica.
-    assert runner._persist_sombra_decisao_3b(
-        conn, symbol=S['symbol'], direction='CALL', epoch=EPOCH,
-        motivo='teto_pares_borda') is None
-    assert ad.relatorio_sombras(conn)['teto_pares_borda']['sinais'] == 1
-    conn.close()
+        gate=lambda: None, aplicar=lambda r: _ap(aplicadas, r),
+        registrar_sombra=lambda s: None, max_pares=3)
+    assert len(out['execucao']['executadas']) == 4
+    assert runner._registrar_sombra_recusados_3b(out['recusados']) == []
 
 
 async def _ap(aplicadas, r):
@@ -79,28 +55,14 @@ async def _ap(aplicadas, r):
 
 
 @pytest.mark.asyncio
-async def test_mesma_perna_segundo_vira_sombra_separada_por_motivo(tmp_path):
-    # Dry 16:17 (1): EURUSD + EURJPY (mesma perna EUR, mesmo sinal) ->
-    # o 2o vira sombra sob 'perna_repetida', contada a parte do teto.
+async def test_mesma_perna_todos_compram():
     aplicadas = []
     out = await executar_borda_async(
         [A, B, D, T], [], cycle_id='c2', calibrada=True,
         gate=lambda: None, aplicar=lambda r: _ap(aplicadas, r),
         registrar_sombra=lambda s: None, max_pares=3)
-    assert len(out['execucao']['executadas']) == 3
-    assert D['symbol'] not in [r['symbol'] for r in aplicadas]
-    rec_sombra = runner._registrar_sombra_recusados_3b(out['recusados'])
-    assert rec_sombra == [dict(symbol=D['symbol'], direction='CALL',
-                               motivo='perna_repetida')]
-    conn = _conn(tmp_path)
-    for sr in rec_sombra:
-        runner._persist_sombra_decisao_3b(
-            conn, symbol=sr['symbol'], direction=sr['direction'],
-            epoch=EPOCH, motivo=sr['motivo'])
-    por_motivo = ad.relatorio_sombras(conn)
-    assert set(por_motivo) == {'perna_repetida'}
-    assert por_motivo['perna_repetida']['sinais'] == 1
-    conn.close()
+    assert len(out['execucao']['executadas']) == 4
+    assert runner._registrar_sombra_recusados_3b(out['recusados']) == []
 
 
 @pytest.mark.asyncio
@@ -167,6 +129,6 @@ async def test_pausa_entre_1a_e_2a_compra_sombra_do_4o_registrada():
         [A, B, T, S], [], cycle_id='c4', calibrada=True, gate=gate,
         aplicar=aplicar, registrar_sombra=lambda s: None, max_pares=3)
     assert [r['symbol'] for r in aplicadas] == [A['symbol']]
-    assert len(out['execucao']['bloqueadas']) == 2
+    assert len(out['execucao']['bloqueadas']) == 3
     rec_sombra = runner._registrar_sombra_recusados_3b(out['recusados'])
-    assert [s['motivo'] for s in rec_sombra] == ['teto_pares_borda']
+    assert rec_sombra == []

@@ -36,7 +36,7 @@ def _rodar(candidatos):
 
 def test_melhor_ev_vence_disputa_de_perna_no_dispatch():
     out, aplicadas = _rodar([A, B])
-    assert [r['symbol'] for r in aplicadas] == ['frxGBPUSD']
+    assert [r['symbol'] for r in aplicadas] == ['frxGBPUSD', 'frxEURUSD']
     # vinculo cycle_id+symbol intacto, sem troca de par/direcao
     assert aplicadas[0]['proposal_id'] == 'c1:frxGBPUSD'
     assert aplicadas[0]['direction'] == 'CALL'
@@ -44,7 +44,7 @@ def test_melhor_ev_vence_disputa_de_perna_no_dispatch():
     assert out['ev_15min']['ranking'] == ['frxGBPUSD', 'frxEURUSD']
     assert abs(out['ev_15min']['ev'] - 0.40) < 1e-12
     rec = {r['symbol']: r['motivo'] for r in out['recusados']}
-    assert rec == {'frxEURUSD': 'perna_repetida'}
+    assert rec == {}
     assert out['plano'][0]['ev'] == pytest.approx(0.40)
     assert out['plano'][0]['payout'] == 2.0
     assert out['plano'][0]['duration_s'] == 900
@@ -54,7 +54,7 @@ def test_sem_coleta_legado_por_confianca_e_sem_ev():
     legado = [{k: v for k, v in c.items()
                if k not in ('payout', 'duration_s')} for c in (A, B)]
     out, aplicadas = _rodar(legado)
-    assert [r['symbol'] for r in aplicadas] == ['frxEURUSD']
+    assert [r['symbol'] for r in aplicadas] == ['frxEURUSD', 'frxGBPUSD']
     assert out['ev_15min'] is None
     assert 'ev' not in out['plano'][0]
 
@@ -104,7 +104,7 @@ def test_plano_empate_ev_deterministico():
     # EV/payout/confianca iguais: ordem (symbol, direction) da pura;
     # perna repetida deixa so o primeiro do ranking.
     assert p['ev_15min']['ranking'] == ['frxEURUSD', 'frxGBPUSD']
-    assert [q['symbol'] for q in p['planos']] == ['frxEURUSD']
+    assert [q['symbol'] for q in p['planos']] == ['frxEURUSD', 'frxGBPUSD']
 
 
 @pytest.mark.asyncio
@@ -117,5 +117,5 @@ async def test_async_mesma_prioridade_ev():
     out = await executar_borda_async([A, B], [], cycle_id='c1',
                                      calibrada=True, gate=lambda: None,
                                      aplicar=aplicar)
-    assert aplicadas == ['frxGBPUSD']
+    assert aplicadas == ['frxGBPUSD', 'frxEURUSD']
     assert out['ev_15min']['selecionado'] == 'frxGBPUSD'

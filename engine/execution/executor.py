@@ -102,7 +102,7 @@ def _tx(ic):
         raise
 
 
-def slot_intent_key(scope, signal_epoch, duration_s):
+def slot_intent_key(scope, signal_epoch, duration_s, decision_id=None):
     """Candle fix 1.1.0 (ordem do dono 13:35:04 + 13:49:28): chave
     idempotente POR SLOT = f'{scope}:slot:{slot_open}'. O scope JA
     identifica o par (pair_scopes: symbol -> scope, ex.
@@ -121,6 +121,12 @@ def slot_intent_key(scope, signal_epoch, duration_s):
             or signal_epoch <= 0 or duration_s <= 0):
         raise ValueError('invalid_slot_key_part')
     slot_open = -((-signal_epoch) // duration_s) * duration_s
+    # Sem cadencia 1/par/slot: cada decisao tem chave propria;
+    # a mesma decisao repetida segue idempotente/bloqueada.
+    if decision_id is not None:
+        if type(decision_id) is not int or isinstance(decision_id, bool) or decision_id <= 0:
+            raise ValueError('invalid_slot_key_part')
+        return f'{scope}:slot:{slot_open}:dec:{decision_id}'
     return f'{scope}:slot:{slot_open}'
 
 

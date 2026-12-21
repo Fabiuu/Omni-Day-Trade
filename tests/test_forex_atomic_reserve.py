@@ -36,7 +36,7 @@ def reserve_with_limit(c,**kwargs):
 
 def test_three_pairs_then_same_pair_blocked(conn):
     ddl=conn.execute('SELECT name,sql FROM sqlite_master ORDER BY name').fetchall()
-    for i,p in enumerate(PAIRS):assert reserve(conn,symbol=p,decision_id=i+1)==PAIRS[p]+':slot:87300'
+    for i,p in enumerate(PAIRS):assert reserve(conn,symbol=p,decision_id=i+1)==PAIRS[p]+f':slot:87300:dec:{i+1}'
     assert conn.execute('SELECT count(*) FROM order_intents WHERE state=\'intent\' AND ask_price=1').fetchone()[0]==3
     with pytest.raises(ValueError,match='active_pair'):reserve(conn,decision_id=4)
     assert conn.execute('SELECT name,sql FROM sqlite_master ORDER BY name').fetchall()==ddl
@@ -47,8 +47,8 @@ def test_net_boundary_sem_bloqueio_de_exposure_na_demo(conn):
     # da sessao (net e exposicao reservada contra o mesmo teto) NAO
     # bloqueia a DEMO - a 2a reserva passa e tudo segue persistido.
     seed(conn,'loss',state='settled',profit='-9',epoch=DAY//1000+3)
-    assert reserve(conn)=='eur:slot:87300'
-    assert reserve(conn,symbol='frxGBPUSD',decision_id=2)=='gbp:slot:87300'
+    assert reserve(conn)=='eur:slot:87300:dec:1'
+    assert reserve(conn,symbol='frxGBPUSD',decision_id=2)=='gbp:slot:87300:dec:2'
     assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==3
     assert not conn.in_transaction
 
@@ -67,8 +67,8 @@ def test_limites_desligados_reserva_atomica_formato_real(conn):
     # formato real ref:ns:par: perda de -10 nao bloqueia, a seed fica intacta, sem rollback,
     # e a reserva e gravada inteira (1 linha por par, mesmo par de novo e recusado).
     seed(conn,'loss',scope='dot-a:forex:frxEURUSD',state='settled',profit='-10',epoch=DAY//1000+3)
-    assert reserve(conn,pair_scopes=ACC)=='dot-a:forex:frxEURUSD:slot:87300'
-    assert conn.execute('SELECT idempotency_key FROM order_intents ORDER BY rowid').fetchall()==[('loss',),('dot-a:forex:frxEURUSD:slot:87300',)]
+    assert reserve(conn,pair_scopes=ACC)=='dot-a:forex:frxEURUSD:slot:87300:dec:1'
+    assert conn.execute('SELECT idempotency_key FROM order_intents ORDER BY rowid').fetchall()==[('loss',),('dot-a:forex:frxEURUSD:slot:87300:dec:1',)]
     assert not conn.in_transaction
     with pytest.raises(ValueError,match='active_pair'):reserve(conn,pair_scopes=ACC,decision_id=2)
     assert conn.execute('SELECT count(*) FROM order_intents').fetchone()[0]==2
@@ -76,14 +76,14 @@ def test_limites_desligados_reserva_atomica_formato_real(conn):
 
 def test_limites_desligados_reopen_ganho_e_dia_seguinte_formato_real(conn):
     seed(conn,'loss',scope='dot-a:forex:frxEURUSD',state='settled',profit='-10',epoch=DAY//1000+3)
-    assert reserve(conn,pair_scopes=ACC)=='dot-a:forex:frxEURUSD:slot:87300'
+    assert reserve(conn,pair_scopes=ACC)=='dot-a:forex:frxEURUSD:slot:87300:dec:1'
     path=conn.execute('PRAGMA database_list').fetchone()[2]
     other=sqlite3.connect(path,isolation_level=None)
     try:
         other.execute("UPDATE order_intents SET settle_profit='2',settle_status='won' WHERE idempotency_key='loss'")
-        assert reserve(other,pair_scopes=ACC,symbol='frxGBPUSD',decision_id=2)=='dot-a:forex:frxGBPUSD:slot:87300'
+        assert reserve(other,pair_scopes=ACC,symbol='frxGBPUSD',decision_id=2)=='dot-a:forex:frxGBPUSD:slot:87300:dec:2'
         assert other.execute("SELECT count(*) FROM order_intents WHERE state='intent'").fetchone()[0]==2
-        assert reserve(other,pair_scopes=ACC,symbol='frxUSDJPY',created_ms=2*DAY+2000,day_start_ms=2*DAY,decision_id=3)=='dot-a:forex:frxUSDJPY:slot:173700'
+        assert reserve(other,pair_scopes=ACC,symbol='frxUSDJPY',created_ms=2*DAY+2000,day_start_ms=2*DAY,decision_id=3)=='dot-a:forex:frxUSDJPY:slot:173700:dec:3'
     finally:other.close()
 
 def test_limites_desligados_lock_de_escrita_nao_grava_nada_formato_real(conn):
@@ -94,7 +94,7 @@ def test_limites_desligados_lock_de_escrita_nao_grava_nada_formato_real(conn):
         with pytest.raises(sqlite3.OperationalError):reserve(other,pair_scopes=ACC)
         conn.rollback()
         assert other.execute('SELECT count(*) FROM order_intents').fetchone()[0]==0
-        assert reserve(other,pair_scopes=ACC)=='dot-a:forex:frxEURUSD:slot:87300'
+        assert reserve(other,pair_scopes=ACC)=='dot-a:forex:frxEURUSD:slot:87300:dec:1'
     finally:other.close()
 
 def test_limite_diario_configurado_com_refs_misturados_e_fail_closed(conn):
@@ -194,8 +194,8 @@ def test_limite_diario_reopen_ganho_e_dia_seguinte(conn):
     try:
         with pytest.raises(ValueError,match="forex_session_net_loss_limit"):reserve_with_limit(other,pair_scopes=ACC)
         other.execute("UPDATE order_intents SET settle_profit='2',settle_status='won' WHERE idempotency_key='loss'")
-        assert reserve_with_limit(other,pair_scopes=ACC,symbol='frxGBPUSD',decision_id=2)=='dot-a:forex:frxGBPUSD:slot:87300'
-        assert reserve_with_limit(other,pair_scopes=ACC,symbol='frxUSDJPY',created_ms=2*DAY+2000,day_start_ms=2*DAY,decision_id=3)=='dot-a:forex:frxUSDJPY:slot:173700'
+        assert reserve_with_limit(other,pair_scopes=ACC,symbol='frxGBPUSD',decision_id=2)=='dot-a:forex:frxGBPUSD:slot:87300:dec:2'
+        assert reserve_with_limit(other,pair_scopes=ACC,symbol='frxUSDJPY',created_ms=2*DAY+2000,day_start_ms=2*DAY,decision_id=3)=='dot-a:forex:frxUSDJPY:slot:173700:dec:3'
     finally:other.close()
 
 
@@ -208,7 +208,7 @@ def test_pause_reopen_does_not_block_new_intent(conn):
     path=conn.execute('PRAGMA database_list').fetchone()[2]
     other=sqlite3.connect(path,isolation_level=None)
     try:
-        assert reserve(other)=='eur:slot:87300'
+        assert reserve(other)=='eur:slot:87300:dec:1'
         assert other.execute('SELECT count(*) FROM order_intents').fetchone()[0]==1
     finally:other.close()
 
@@ -244,30 +244,15 @@ def test_slot_key_fronteiras():
         slot_intent_key('eur', 87300, 0)
 
 
-def test_double_reserve_mesmo_slot_so_um_passa(conn):
-    # Ordem do dono 13:49:28 + 13:51:15 (o double-reserve E o teste de
-    # concorrencia): dois disparos no MESMO slot com decisions
-    # DISTINTAS (o caso do restart no meio do slot, que recria a
-    # decision) — o INSERT puro da reserva deixa passar SO 1; o
-    # perdedor recebe ValueError('slot_ja_reservado') com ZERO buy e a
-    # linha gravada segue a do vencedor, pendente (contract_id NULL).
-    k1 = reserve(conn, decision_id=1)
-    assert k1 == 'eur:slot:87300'
-    # Restart: a linha pendente (contract_id NULL) foi reconciliada com a
-    # Deriv (portfolio/profit_table) e marcou resolved_no_buy — estado
-    # terminal que o active_pair NAO cobre. O 2o disparo no mesmo slot
-    # (decision nova, recriada no boot) so chega ao INSERT: a chave do
-    # slot e a mesma, o INSERT puro deixa passar SO 1.
-    conn.execute("UPDATE order_intents SET state='resolved_no_buy'")
+def test_double_reserve_mesmo_slot_decisoes_distintas_passam(conn):
+    # Sem cadencia 1/par/slot: decisoes distintas no mesmo par e
+    # slot reservam; a MESMA decisao repetida segue bloqueada.
+    assert reserve(conn, decision_id=1) == 'eur:slot:87300:dec:1'
+    conn.execute("UPDATE order_intents SET state='bought'")
+    assert reserve(conn, decision_id=2) == 'eur:slot:87300:dec:2'
+    conn.execute("UPDATE order_intents SET state='bought'")
     with pytest.raises(ValueError, match='slot_ja_reservado'):
         reserve(conn, decision_id=2)
-    rows = conn.execute(
-        'SELECT idempotency_key,decision_id,state,contract_id'
-        ' FROM order_intents').fetchall()
-    assert rows == [('eur:slot:87300', 1, 'resolved_no_buy', None)]
-    # O slot SEGUINTE do mesmo par segue livre (chave por slot).
-    k2 = reserve(conn, decision_id=3, created_ms=DAY + 2000 + 900_000)
-    assert k2 == 'eur:slot:88200'
 
 
 def test_chaves_legadas_decision_coexistem_pos_migracao(conn):
@@ -279,7 +264,7 @@ def test_chaves_legadas_decision_coexistem_pos_migracao(conn):
     #     distintos, e o slot_open do slot novo e outro);
     seed(conn, 'dot-a:forex:frxEURUSD:decision:41', scope='eur',
          state='settled', profit='1', epoch=DAY // 1000 + 3)
-    assert reserve(conn) == 'eur:slot:87300'
+    assert reserve(conn) == 'eur:slot:87300:dec:1'
     # (b) linha legada ATIVA ('intent', pendente com contract_id NULL)
     #     segue bloqueando o par via active_pair — a exposure le
     #     scope+state, o FORMATO da chave e irrelevante = nao duplica.

@@ -154,7 +154,7 @@ async def test_e2e_entrada_sai_com_candle_fechado_por_ticks(
     # code 4 (borda aberta no fim) ou 0 (tudo liquidado no fim) — a
     # saida exata depende do instante do poll de settle; ambas ok.
     assert code in (0, 4), out
-    assert len(buy_at) == 4, buy_at  # sem teto global nem por par
+    assert len(buy_at) == 6, buy_at  # 3 pares x 2 bordas, sem teto/perna
     gates = _gate_reasons(tmp_path)
     fb = [g for g in gates if g['gate_reason'] == 'candle_fechado_por_ticks']
     assert fb, f'sem candle_fechado_por_ticks no cycle-log: {gates}'

@@ -302,7 +302,7 @@ async def test_runner_pendente_do_painel_vira_limite_e_recusa_a_compra(
         tmp_path, monkeypatch, capsys, pendente='1', perdas=[-1])
     assert code == 8 and buy_at == [] and out['orders_sent'] == 0, out
     recusas = _recusas_limite(tmp_path)
-    assert len(recusas) == 2
+    assert len(recusas) == 3  # 3 candidatos ao gate, limite recusa todos
     for r in recusas:
         ultima = r['gate_erro_tb_full'].strip().splitlines()[-1]
         assert ultima == 'ValueError: forex_daily_net_loss_limit'
