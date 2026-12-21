@@ -18200,6 +18200,247 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         return _ret_par
                     break
             # ---- fim de _pipeline_pares; o ciclo de bordas segue ----
+
+            # Frente 2 (analise continua): staging por par FORA da
+            # borda ligado no runner. Default do codigo OFF; perfil
+            # do instalador liga ODT_ANALISE_CONTINUA=1 (launcher).
+            # Coleta/voto/evidence reusam os blocos do pipeline da
+            # borda (collect_context_role_inputs, build_team,
+            # Orchestrator.collect_forex_votes, select); o pacote
+            # fresco entra no staging 3B da proxima borda e despacha
+            # pelo MESMO dispatch (stake/limite/HALT intactos). A
+            # compra fora da borda no vivo NAO liga aqui: o tail e
+            # amarrado a borda (espera/janela); dispatch continuo
+            # fora da borda e provado no dry/soak DEMO. Sem quorum
+            # nao stageia (sombra/sem candidato, nunca forcado).
+            _staging_continuo = None
+            _task_continua = None
+            if (os.environ.get('ODT_ANALISE_CONTINUA') == '1'
+                    and _multi_par_ativo
+                    and getattr(args, 'universo_forex_25', False)
+                    and not getattr(args, 'dry_dispatch', False)):
+                try:
+                    from engine.agents.medidor_cota import (
+                        MedidorCota as _MedidorCont,
+                        limites_cadeia as _limites_cadeia_cont)
+                    from engine.application.analise_continua import (
+                        EscalonadorContinuo as _EscalonadorCont)
+                    from engine.application.analise_continua_runner import (
+                        StagingContinuo as _StagingCont,
+                        loop_continuo as _loop_continuo)
+                    _staging_continuo = _StagingCont(clock=utc_borda)
+                    _med_cont = getattr(llm, 'medidor', None)
+                    _modelo_cont = os.environ.get(
+                        'ODT_ANALISE_CONTINUA_MODELO',
+                        'qwen/qwen3.8-27b')
+                    _chave_cont = None
+                    if _med_cont is None or not _med_cont.conhece(
+                            _modelo_cont):
+                        # Sem medidor compartilhado com limite
+                        # conhecido: medidor proprio com os limites
+                        # medidos da cadeia (contagem so do
+                        # scheduler; lacuna declarada, fail-closed
+                        # se nem assim houver cota configurada).
+                        _med_cont = _MedidorCont(
+                            _limites_cadeia_cont(), clock=utc_borda)
+                        _chave_cont = 'groq/' + _modelo_cont
+                    else:
+                        _chave_cont = _modelo_cont
+                    _esc_cont = _EscalonadorCont(
+                        medidor=_med_cont, provedor='groq',
+                        modelo=_modelo_cont,
+                        tokens_est=int(os.environ.get(
+                            'ODT_ANALISE_CONTINUA_TOKENS_EST', '1000')),
+                        simbolos=[_s for _s in symbols
+                                  if _s in _forex_reserva] or None,
+                        clock=utc_borda,
+                        chave_cota_override=_chave_cont)
+
+                    async def _analisar_continuo(symbol):
+                        if not broker_status(symbol):
+                            return None
+                        _anchor_utc_c = utc()
+                        _anchor_mono_c = monotonic()
+                        _role_c = await collect_context_role_inputs(
+                            symbol, calendar_runtime=calendar,
+                            broker_status=broker_status,
+                            usd_context_provider=usd_context_provider,
+                            max_age_s=120,
+                            **({'extra_symbols': extra_syms}
+                               if extra_syms else {}))
+                        if type(_role_c) is not dict:
+                            return None
+                        _pw_c, _wv_c = _policy_weights_selecao(
+                            work_root,
+                            extra_symbols=_syms_persistencia(
+                                extra_syms, _forex_reserva),
+                            symbol=symbol)
+                        _scope_c = _scope(
+                            symbol, now_ms(), 0, 0,
+                            memory_version=e4_mem_ver,
+                            weight_version=_wv_c)
+                        _cand_c = type('Candidate', (), dict(
+                            signal=type('Signal', (), dict(
+                                symbol=symbol))(),
+                            duration_s=DURATION_S))()
+                        _agents_c = build_team(
+                            BudgetedLlmClient(
+                                llm, LLM_BUDGET_PER_DECISION),
+                            args.llm_model, profile='forex_v1',
+                            directional_enabled=True,
+                            numeric_directional_enabled=True,
+                            azathoth_directional_enabled=True,
+                            memory_enabled=e4_mem_on,
+                            tolerant_parse=True,
+                            retry_invalid_response=True,
+                            rationale_max=1000,
+                            retry_policy='seletivo',
+                            prompt_variant=args.prompt_variant,
+                            pre_treino_enabled=(
+                                os.environ.get('ODT_PRE_TREINO')
+                                or '') == '1',
+                            grafico_enabled=(
+                                os.environ.get('ODT_GRAFICO')
+                                or '') == '1')
+                        _agents_c = _wrap_agent_analyze(_agents_c)
+                        _contexts_c = _feed_contexts(
+                            _agents_c, {symbol: feeds[symbol]})
+                        _og_c = _gate_oficial_do_ciclo(
+                            official_cal, symbol, utc)
+                        _orch_c = Orchestrator(conn=None,
+                                               agents=_agents_c)
+                        _collected_c = await _orch_c.collect_forex_votes(
+                            _cand_c, trusted_scope=_scope_c,
+                            eligible_symbols=frozenset({symbol}),
+                            contexts=_contexts_c,
+                            monotonic=monotonic,
+                            parallel_specialists=True,
+                            parallel_concurrency=6,
+                            stagger_specialists_s=(
+                                getattr(args, 'agentes_stagger_s', 1.2)
+                                or None),
+                            parallel_favor_contra=True,
+                            cycle_anchor_mono=_anchor_mono_c,
+                            context_roles_enabled=True,
+                            context_role_inputs=dict(
+                                events=_role_c['events'],
+                                as_of_epoch=utc(),
+                                broker_market_open=_role_c[
+                                    'broker_market_open'],
+                                usd_context=_role_c['usd_context'],
+                                max_age_s=120),
+                            official_gate=_og_c(),
+                            vol_gate=_raiden_vol_gate_leitura(
+                                _contexts_c, work_root, extra_syms,
+                                feeds=feeds),
+                            tokei_factor=_tokei_fator_leitura(
+                                work_root, extra_syms),
+                            extra_symbols=extra_syms,
+                            agent_timeout_s=_mapa_timeout_coleta())
+                        if _collected_c.get('block_new_entries'):
+                            log_cycle(
+                                symbol=symbol, approved=False,
+                                gate_reason='analise_continua_tokei')
+                            return None
+                        from engine.agents.directional_selection import (
+                            select as _select_cont)
+                        _sel_c = _select_cont(
+                            _collected_c['records'],
+                            trusted_scope=_scope_c,
+                            eligible_symbols=frozenset({symbol}),
+                            received_mono=_collected_c['received_mono'],
+                            now_mono=monotonic(),
+                            cycle_anchor_mono=_anchor_mono_c,
+                            policy_weights=_pw_c, profile='forex_v1',
+                            trusted_stake=1, weight_version=_wv_c,
+                            config_version=VERSION,
+                            memory_version=e4_mem_ver,
+                            extra_symbols=extra_syms)
+                        _dir_c = getattr(_sel_c, 'result', None)
+                        if _dir_c not in ('CALL', 'PUT'):
+                            log_cycle(
+                                symbol=symbol, approved=False,
+                                gate_reason='analise_continua_sem_quorum')
+                            return None
+                        _probe_c = await asyncio.wait_for(
+                            session.proposal(symbol=symbol,
+                                             direction=_dir_c),
+                            QUOTE_TIMEOUT_S)
+                        _ratio_c = float(
+                            Decimal(str(_probe_c['payout']))
+                            / Decimal(str(_probe_c['ask_price'])))
+                        _recs_c = _collected_c.get('records') or {}
+                        _cfs_c = [float(_r['confidence'])
+                                  for _r in _recs_c.values()
+                                  if _r.get('status') == 'available'
+                                  and _r.get('action') == _dir_c
+                                  and _r.get('confidence') is not None]
+                        _candidato_c = {
+                            'symbol': symbol, 'direction': _dir_c,
+                            'confianca': (sum(_cfs_c) / len(_cfs_c)
+                                          if _cfs_c else 0.5),
+                            'payout': _ratio_c,
+                            'duration_s': DURATION_S}
+                        _pk_c = {
+                            'symbol': symbol, 'direction': _dir_c,
+                            'collected': _collected_c,
+                            'contexts': _contexts_c,
+                            'selection': _sel_c,
+                            'role_inputs': _role_c,
+                            'ratio': _ratio_c,
+                            'cycle_id': 'cont:%d:%s' % (
+                                int(_anchor_utc_c), symbol),
+                            'anchor_utc': _anchor_utc_c,
+                            'anchor_mono': _anchor_mono_c,
+                            'anchor_candle': _candle_close_epoch(
+                                feeds[symbol].snapshot(
+                                    utc(), monotonic())),
+                            '_og': _og_c, '_decisao_ts': _anchor_utc_c}
+                        _staging_continuo.registrar(
+                            symbol, _candidato_c, _pk_c)
+                        log_cycle(
+                            symbol=symbol, direction=_dir_c,
+                            approved=False,
+                            gate_reason='analise_continua_stageado',
+                            confianca=_candidato_c['confianca'],
+                            payout=_ratio_c)
+                        # No vivo o dispatch e o da borda (staging
+                        # 3B): retornar None evita dispatch fora da
+                        # borda pelo tail amarrado a janela.
+                        return None
+
+                    def _gate_continuo():
+                        return _gate_3b_motivo(conn, risk, ref,
+                                               work_root)
+
+                    async def _aplicar_continuo(_reserva):
+                        # Nunca chamado no vivo (analisar retorna
+                        # None apos stagear); fail-closed se um dia
+                        # for chamado sem tail fora-da-borda provado.
+                        raise RuntimeError(
+                            'aplicador_continuo_vivo_nao_ligado')
+
+                    _task_continua = asyncio.ensure_future(
+                        _loop_continuo(
+                            _esc_cont, analisar=_analisar_continuo,
+                            gate=_gate_continuo,
+                            aplicar=_aplicar_continuo,
+                            parar=lambda: bool(stop_flag['stop']),
+                            agora=utc_borda, dormir=sleep,
+                            log=lambda **_kw: log_cycle(**_kw)))
+                    log_cycle(
+                        symbol=None, approved=False,
+                        gate_reason='analise_continua_ligada',
+                        pares=len(_esc_cont.simbolos))
+                except Exception as _exc_cont:
+                    # Fail-closed sem derrubar o runner: sem staging
+                    # continuo, a borda segue como antes.
+                    _staging_continuo = None
+                    _task_continua = None
+                    log_cycle(
+                        symbol=None, approved=False,
+                        gate_reason='analise_continua_nao_ligou',
+                        gate_erro=type(_exc_cont).__name__)
             while not stop_flag['stop'] and not _divergencia_reconnect:
                 _mono = monotonic()
                 if _mono >= deadline:
@@ -18707,6 +18948,28 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _despacho['pronto'] = False
                 if _vigia is not None:
                     _vigia.borda_resolvida()
+                if _staging_continuo is not None:
+                    # Frente 2: pacotes frescos stageados fora da
+                    # borda entram no staging 3B (par da borda vence;
+                    # expirado nunca entra). Dispatch/protecoes sao
+                    # os de sempre, logo abaixo.
+                    try:
+                        from engine.application.analise_continua_runner import (
+                            mesclar_staging_na_borda as _mesclar_cont)
+                        _mesclados_cont = _mesclar_cont(
+                            _staging_continuo, _aprovados_borda,
+                            _staged_3b)
+                        if _mesclados_cont:
+                            log_cycle(
+                                symbol=None, approved=False,
+                                gate_reason='analise_continua_mesclado',
+                                pares=list(_mesclados_cont),
+                                cycle_id='borda3b:%d' % entry_s)
+                    except Exception as _exc_merge_cont:
+                        log_cycle(
+                            symbol=None, approved=False,
+                            gate_reason='analise_continua_merge_erro',
+                            gate_erro=type(_exc_merge_cont).__name__)
                 if (_multi_par_ativo and _staged_3b and not traded
                     and not stop_flag['stop']
                     and _aplicador_3b.get('fn') is not None):
