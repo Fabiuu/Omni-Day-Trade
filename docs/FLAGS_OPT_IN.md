@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 149; no perfil: 41; com nota: 24.
+- flags lidas no codigo: 148; no perfil: 40; com nota: 23.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -53,7 +53,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_ESFORCO_AGENTE | - | scripts/aceite_1_live_demo.py | 3 | Esforco de raciocinio por agente (fora do perfil) | Remover a flag |
 | ODT_FALLBACK_ANTECIPADO_E20 | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | Issue #268 (decisao registrada 09/12): cancelamento antecipado E-20 da pipeline para a reserva do FALLBACK_FORCADO com candidato pronto (perfil DEMO com tolerancia; teto E-12/E-8 segue como rede; rotulo timer_e20 no log) | Remover a flag; o runner volta ao cancelamento legado (teto E-12/E-8), sem nada a desfazer |
 | ODT_FASES_LOG | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
-| ODT_FEED_WARMUP | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 4 | (sem nota) | (sem nota) |
+| ODT_FEED_WARMUP | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 5 | (sem nota) | (sem nota) |
 | ODT_FILA_BORDA_RESUMIDA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_FLAG | - | engine/storage/flags_episodio.py, engine/storage/migracoes.py | 1 | (sem nota) | (sem nota) |
 | ODT_FLAG_ | - | engine/storage/flags_episodio.py, engine/storage/streak_stake.py | 2 | (sem nota) | (sem nota) |
@@ -70,7 +70,6 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_FOREX_LIMITE_PERDA_SESSAO_USD | - | engine/risk/forex_stake_cfg.py, scripts/dry_3b.py | 6 | Limite manual de perda da sessao; vazio = "limite de perda: DESLIGADO"; menor que 1 entrada = aviso; invalido = recusa | Deixar vazio |
 | ODT_FOREX_NEWS_DB | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 15 | (sem nota) | (sem nota) |
 | ODT_FOREX_NEWS_STATUS | - | engine/application/omni_app_bootstrap.py, engine/ops/news_boot_diag.py +2 | 7 | (sem nota) | (sem nota) |
-| ODT_FOREX_SO_8_DIRECAO | `1` | engine/agents/directional_selection.py, scripts/launcher_demo_continuo.py | 1 | Seletor forex so com os 8 agentes de direcao (ligado no perfil) | Tirar do perfil |
 | ODT_FOREX_STAKE_USD | - | engine/risk/forex_stake_cfg.py | 14 | Valor por entrada no forex: decimal ate 2 casas, minimo da Deriv, sem teto, congelado na sessao; invalido = recusa da sessao | Tirar do ambiente (volta 1 USD) |
 | ODT_FXNEWSBIAS_ENABLED | - | engine/data/saude_fontes.py | 0 | (sem nota) | (sem nota) |
 | ODT_FXNEWSBIAS_FETCH | - | scripts/launcher_demo_continuo.py, scripts/news_runtime_service.py | 3 | (sem nota) | (sem nota) |
@@ -122,7 +121,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 7 | (sem nota) | (sem nota) |
 | ODT_RESERVA_FALLBACK_PCT | - | scripts/aceite_1_live_demo.py | 2 | Reserva de prazo para o fallback (Ultra no maximo pct% do restante, 10 a 90; Groq antes do Gemini sem ModelPolicy) | Remover a flag |
 | ODT_RESUMO_FINAL | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
-| ODT_RETENCAO_APAGA | - | scripts/run_backup_daily.py | 1 | (sem nota) | (sem nota) |
+| ODT_RETENCAO_APAGA | - | scripts/run_backup_daily.py | 2 | (sem nota) | (sem nota) |
 | ODT_ROTACAO_24H_7D | - | engine/ops/backup_rotacao_24h7d.py, scripts/run_backup_daily.py | 1 | (sem nota) | (sem nota) |
 | ODT_RUN_ID | - | scripts/aceite_1_live_demo.py, scripts/dry_3b.py +2 | 5 | (sem nota) | (sem nota) |
 | ODT_SALDO_JSON | `1` | engine/application/forex_demo_relay.py, engine/ops/saldo_json.py +2 | 3 | (sem nota) | (sem nota) |

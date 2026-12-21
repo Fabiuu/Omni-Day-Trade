@@ -4,6 +4,14 @@ Fonte: codigo do commit af949326, lido, NAO executado. Cada afirmacao traz
 arquivo:linha. "HIPOTESE" = nao provado no codigo lido. Numeros de linha
 sao do af949326; em outros commits podem mudar.
 
+> Frente 1 (11 agentes votando): news, volatilidade, contexto e
+> entry_timer votam CALL/PUT/ESPERAR como os demais; ESPERAR e voto
+> deliberado com dados e sem vantagem direcional (presenca no quorum,
+> nunca direcional) e abstencao so acontece sem dados, com motivo.
+> O quorum direcional conta os 11; a flag antiga de so-8-direcao saiu
+> do perfil do launcher e do seletor. As secoes abaixo descrevem o
+> desenho anterior (snapshot).
+
 ## 1. Quem existe e quem vota
 
 - Roster de 11 ids: favor, contra, analyst_technical, analyst_volatility,

@@ -36,8 +36,8 @@ def _wrap(name, fn, keys):
 def test_tecnico_empate_abstem():
     ag = _wrap('analyst_technical', forex_technical_vote, ('indicators',))
     rec = _run(ag.analyze_direction(_cand(), dict(indicators=INDIC_EMPATE)))
-    assert rec['status'] == 'unavailable' and rec['reason_code'] == 'abstain'
-    assert ag.last_diag['abstain'] is True
+    assert rec['status'] == 'unavailable' and rec['reason_code'] == 'esperar'
+    assert ag.last_diag['esperar'] is True
     assert ag.last_diag['reason_detail'] == 'tie_both_eligible'
 
 
@@ -45,7 +45,7 @@ def test_tecnico_sem_lado_abstem():
     indic = dict(INDIC_EMPATE, ema_20=541.0, macd_hist=-0.2, adx_14=10.0)
     ag = _wrap('analyst_technical', forex_technical_vote, ('indicators',))
     rec = _run(ag.analyze_direction(_cand(), dict(indicators=indic)))
-    assert rec['reason_code'] == 'abstain'
+    assert rec['reason_code'] == 'esperar'
     assert ag.last_diag['reason_detail'] == 'no_eligible_side'
 
 
@@ -54,7 +54,7 @@ def test_tecnico_input_ruim_segue_not_applicable():
     ag = _wrap('analyst_technical', forex_technical_vote, ('indicators',))
     rec = _run(ag.analyze_direction(_cand(), dict(indicators=indic)))
     assert rec['reason_code'] == 'not_applicable'
-    assert ag.last_diag.get('abstain') is not True
+    assert ag.last_diag.get('esperar') is not True
     assert ag.last_diag['reason_detail'] == 'indicators_invalid'
 
 
@@ -64,8 +64,8 @@ def test_tm_sem_lado_abstem():
                ('returns', 'duration_s', 'granularity_s', 'gross_payout'))
     rec = _run(ag.analyze_direction(_cand(), dict(
         returns=returns, duration_s=900, granularity_s=60, gross_payout=1.95)))
-    assert rec['reason_code'] == 'abstain'
-    assert ag.last_diag['abstain'] is True
+    assert rec['reason_code'] == 'esperar'
+    assert ag.last_diag['esperar'] is True
     assert ag.last_diag['reason_detail'] == 'mc_no_single_side'
 
 
@@ -76,7 +76,7 @@ def test_tm_input_ruim_segue_not_applicable():
         returns=[0.001] * 10, duration_s=900, granularity_s=60,
         gross_payout=1.95)))
     assert rec['reason_code'] == 'not_applicable'
-    assert ag.last_diag.get('abstain') is not True
+    assert ag.last_diag.get('esperar') is not True
     assert ag.last_diag['reason_detail'] == 'returns_short'
 
 
@@ -100,11 +100,11 @@ def test_duas_bordas_seguidas_sinal_depois_empate():
     b1 = _run(ag.analyze_direction(_cand(), dict(indicators=indic_sinal)))
     assert b1['status'] == 'available' and b1['direction'] == 'CALL'
     b2 = _run(ag.analyze_direction(_cand(), dict(indicators=INDIC_EMPATE)))
-    assert b2['status'] == 'unavailable' and b2['reason_code'] == 'abstain'
+    assert b2['status'] == 'unavailable' and b2['reason_code'] == 'esperar'
     assert b2['direction'] is None
     # e o contrario: empate depois sinal
     ag2 = _wrap('analyst_technical', forex_technical_vote, ('indicators',))
     c1 = _run(ag2.analyze_direction(_cand(), dict(indicators=INDIC_EMPATE)))
-    assert c1['reason_code'] == 'abstain'
+    assert c1['reason_code'] == 'esperar'
     c2 = _run(ag2.analyze_direction(_cand(), dict(indicators=indic_sinal)))
     assert c2['status'] == 'available' and c2['direction'] == 'CALL'

@@ -1,8 +1,6 @@
 """Mocks only: no broker credentials, orders, external socket or host process."""
 import asyncio
-from datetime import datetime, timezone
 import json
-import sqlite3
 from types import SimpleNamespace
 import pytest
 from engine.data.deriv_client import DerivClient, DerivError

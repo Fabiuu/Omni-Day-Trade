@@ -28,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from engine.agents.memory_replay import replay_cuts  # noqa: E402
 from engine.data.peso_scorecard import decisoes_scorecard  # noqa: E402
+from engine.ops.linkguard import is_link  # noqa: E402
 
 
 def main(argv=None) -> int:
@@ -42,7 +43,7 @@ def main(argv=None) -> int:
         print('erro: --passo-dias deve estar em 1..90', file=sys.stderr)
         return 2
     db = Path(a.db)
-    if db.is_symlink() or not db.is_file():
+    if is_link(db) or not db.is_file():
         print('erro: --db deve ser arquivo regular existente', file=sys.stderr)
         return 2
     work_root = Path(a.work_root)

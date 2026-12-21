@@ -1,10 +1,8 @@
 """Review regressions. All network/keys fake; no real provider calls."""
-import json, sqlite3, runpy
+import json, sqlite3
 import pytest
 from engine.ops.http_fetchers import CreditBudget, FetchError, make_fetcher
 from engine.jobs.paper_calibration_cycle import calibration_from_memory
-from engine.bridge.pc_cloud_bridge import BridgeReceiver, LocalQueue
-from engine.ops.coletor_fontes import collect
 
 
 def test_corrupt_negative_budget_must_not_grant_capacity(tmp_path):
