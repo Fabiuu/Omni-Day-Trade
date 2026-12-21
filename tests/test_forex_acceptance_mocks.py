@@ -7,37 +7,11 @@ from types import SimpleNamespace
 import pytest
 from engine.data.deriv_client import DerivClient, DerivError
 from engine.deriv import reconexao
-from engine.jobs.forex_context_demo import run_context_demo
 from engine.jobs.forex_demo_host import DisabledOrders
 from test_ff_calendar import runtime
 from test_forex_demo_host import fixture
 
 
-@pytest.mark.asyncio
-async def test_news_blocks_before_agents_and_orders(tmp_path, monkeypatch):
-    calendar, clock, http = runtime()
-    agents, client, original = fixture()
-    def packet(symbol):
-        value = original(symbol)
-        value['timing'] = dict(next_entry_ms=int(clock.utc*1000)+900000,
-                               candle_asof_ms=int(clock.utc*1000))
-        return value
-    async def forbidden(*args, **kwargs):
-        raise AssertionError('order path reached under news block')
-    monkeypatch.setattr(DisabledOrders, 'execute', forbidden)
-    result = await run_context_demo(tmp_path, agents=agents, packet_provider=packet,
-        roles_enabled=True, calendar_runtime=calendar, broker_status=lambda _: True,
-        usd_context_provider=lambda: None,
-        clock=lambda: datetime.fromtimestamp(clock.utc, timezone.utc),
-        monotonic=lambda:100., code_hash='d'*40, payout_total_config='1.75')
-    assert not result['execution_allowed'] and client.calls == [] and len(http.calls)==1
-    with sqlite3.connect(result['db_path']) as con:
-        readings = [json.loads(p) for p, in con.execute("SELECT payload FROM journal WHERE kind='forex_context_readings'")]
-        holds = [json.loads(p) for p, in con.execute("SELECT payload FROM journal WHERE kind='forex_directional_hold'")]
-    assert len(readings)==len(holds)==3
-    assert all(p['readings']['entry_timer']['reason_code']=='high_impact_news'
-               and p['readings']['entry_timer']['block_new_entries'] for p in readings)
-    assert all(p['reason']=='tokei_blocked' and not p['execution_allowed'] for p in holds)
 
 
 class FakeSocket:

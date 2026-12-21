@@ -83,3 +83,28 @@ def test_modulos_do_painel_e_backup_sao_alcancaveis():
                 'engine/storage/forex_demo_state.py'):
         assert rel in alc, rel
         assert rel not in cm.conhecidos(ROOT), rel
+
+
+def test_raizes_ferramenta_tem_entrada_propria_real():
+    # Frente 3 lote 2: ferramenta registrada exige arquivo com __main__
+    # proprio; sem isso seria import artificial disfarcado de entrada.
+    for raiz in cm.RAIZES_FERRAMENTA:
+        p = ROOT / raiz
+        assert p.is_file(), raiz
+        assert '__main__' in p.read_text(encoding='utf-8'), raiz
+        assert raiz not in cm.RAIZES, raiz
+
+
+def test_ferramenta_alcancavel_nao_e_vivo_nem_conhecido():
+    vivo = cm.alcancaveis(ROOT)
+    ferr = cm.alcancaveis_ferramenta(ROOT)
+    assert ferr and not (ferr & vivo)
+    assert not (ferr & cm.conhecidos(ROOT))
+    # dependencia de ferramenta que era "lixo candidato": fica, registrada
+    for rel in ('engine/data/fontes_trilhob.py',
+                'engine/data/extra_data_adapters.py',
+                'engine/data/forex_public_catalog_receipt.py',
+                'engine/data/forex_universe_contract.py',
+                'engine/ops/coletor_fontes.py',
+                'engine/launcher/controller.py'):
+        assert rel in ferr, rel

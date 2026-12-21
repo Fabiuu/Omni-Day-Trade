@@ -78,7 +78,6 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 
 - `engine/application/composer.py` [sem-import]: Partida do composer de producao em modo DEMO. SEM Deriv, SEM rede, SEM ordens. {bloco2 classe D, proposta 28/11: composer DEMO offline (lifecycle); falta fiacao ao runner antes de ativar [HIP]}
 - `engine/application/drive_oauth.py` [sem-import]: Autorizacao OAuth do Google Drive (backup criptografado). {classe A, reclassificado 28/11: alcancavel de scripts/run_backup_daily.py, scripts/run_backup.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
-- `engine/application/forex_collection_materializer.py` [sem-import]: Observed directional collection -> existing signal/decision/journal, NO_BUY. {bloco2 classe E, proposta 28/11: materializa coleta NO_BUY para ensaio; fora do runtime}
 - `engine/application/forex_cure_session.py`: Sessao isolada e limitada para consultas de cura Forex (DEMO, so leitura, conecta em fundo).
 - `engine/application/forex_decision_evidence.py`: Preparatory evidence binding only. No client, reservation or execution grant.
 - `engine/application/forex_decision_quote.py`: Inert first bridge cut: exact persisted decision -> read-only quote only.
@@ -97,7 +96,6 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/application/forex_demo_stop_server.py`: Dedicated DEMO stop server; OFF by default; loopback only; UI->owner authentication NOT solved (loopback only); never alters legacy routes; 
 - `engine/application/forex_demo_side_projection.py`: Captura recibos novos de Forex DEMO sob opt-in e projeta a prova do lado apos liquidacao POC verificada; nao altera compra nem liquidacao.
 - `engine/application/forex_demo_terminal.py`: Explicit atomic DEMO terminal application, no network or auto-retry.
-- `engine/application/forex_observed_cycle.py` [sem-import]: Persistent NO_BUY cycle observations. No host hook or execution eligibility. {bloco2 classe E, proposta 28/11: ciclo NO_BUY observado; ensaio}
 - `engine/application/forex_settle_trio.py`: Canonical settlement evidence shared by recovery paths.
 - `engine/application/forex_settlement_cure.py`: Consulta POC e cura sincronizada (run_cure, CureRunner); recebe a sessao da cura, nunca a de compra.
 - `engine/application/forex_settlement_heal.py`: Cura offline e injetavel de settlements incompletos; nunca acessa rede.
@@ -152,7 +150,6 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/bea_calendar.py`: Offline BEA Release Schedule parser.
 - `engine/data/candle_import.py` [sem-import]: Strict, read-only import of portable collector OHLC captures.
 - `engine/data/candle_ticks_sombra.py`: Candle de 1 min montado dos ticks em modo SOMBRA (ODT_CANDLE_TICKS): so grava local vs API, nunca decide (assistente 30/11).
-- `engine/data/cftc_legacy_transform.py` [sem-import]: CFTC Legacy Futures Only transformer — OFFLINE ONLY.
 - `engine/data/context_runtime.py`: Optional context collectors. No network unless sources are explicitly enabled.
 - `engine/data/coverage_catalog.py` [sem-import]: Catálogo de cobertura: snapshots as-of append-only (frente D, v3).
 - `engine/data/currency_strength.py`: Forca por moeda (v22x36f item 7, decisão registrada): Atlas deixa de ser so
@@ -166,7 +163,6 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/deriv_demo_reconciliation.py`: Strict parsers for host new-API response shapes. No transport or writes.
 - `engine/data/deriv_demo_write_boundary.py`: Version-bound STOP/write experiment. NOT wired to Session, host or buy.
 - `engine/data/deriv_janela_oferta.py`: Janela diaria de oferta Deriv (hotfix 5, Driver 16:31 provado): forex <5h bloqueado 21:00:00-23:59:59 UTC todo dia. Regra derivada deterministica, pura, sem IO; epoch invalido = ValueError (fail-closed).
-- `engine/data/dtrader_capture.py` [sem-import]: Date+Time OHLC capture audit. Never guess market, timezone or final candle.
 - `engine/data/economic_calendar.py`: Coletor interno do espelho semanal do calendário ForexFactory + parser ECB Statistical Calendar + parser FOMC Calendar.
 - `engine/data/evidence_contract.py`: Canonical local evidence gate. No fetch, provider execution or authority grants.
 - `engine/data/extra_data_adapters.py` [sem-import]: Bounded typed public-data adapters, disabled until host explicitly selects.
@@ -177,15 +173,8 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/fontes_trilhob.py` [sem-import]: Trilho B2: parser puro da fonte publica CBOE VIX. PREPARADO, NAO
 - `engine/data/forbidden_origin.py`: Origens CORTADAS do Omni Day Trade (decisão registrada).
 - `engine/data/forex_context_role_provider.py`: Provider explícito DEMO, sem scheduler: FF limita HTTP a uma tentativa/hora.
-- `engine/data/forex_news_capture_audit.py` [sem-import]: Recheck existing local news evidence for NO_BUY capture, never trading grants.
-- `engine/data/forex_observed_calendar.py` [sem-import]: Local calendar ingress receipt, NO_BUY. Uses FF runtime refresh/cache rules.
-- `engine/data/forex_observed_context.py` [sem-import]: Explicit NO_BUY packet source composition, no transport or source grant.
-- `engine/data/forex_observed_feed.py` [sem-import]: NO_BUY feed observer. Preserves ingress clocks, not broker authenticity.
-- `engine/data/forex_observed_usd.py` [sem-import]: Local five-pair USD PROXY input observer, NO_BUY and no network provider.
 - `engine/data/forex_pair_ranking.py`: v22x36f (item 6, aprovadregistro+ formula 12:40):
-- `engine/data/forex_prepared_context.py` [sem-import]: Host-injected source refresh. No new cache, scheduler, or order authority.
 - `engine/data/forex_proposal.py`: Forex proposal adapter for Deriv demo. Proposal-only, no buy, no auth secrets.
-- `engine/data/forex_proposal_transport.py` [sem-import]: Read-only demo proposal transport for Deriv forex.
 - `engine/data/forex_public_catalog_process.py` [sem-import]: One-shot catalog process owner. Offline tests only until separately released.
 - `engine/data/forex_public_catalog_receipt.py` [sem-import]: Pure OFFLINE_TEST_BYTES receipt. No transport, source freshness or account authority.
 - `engine/data/forex_public_feed.py`: Pure bounded forex feed. No transport, orders, scheduler, or auth.
@@ -201,7 +190,6 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/history_normalization.py` [sem-import]: Read-only CSV OHLC normalization. Schema is explicit, never guessed as DTrader.
 - `engine/data/history_repository.py`: Repositório histórico somente leitura (perfil contract120, desenho dev A).
 - `engine/data/local_source_context.py`: Read local collected news for existing agent context, never fetch a website.
-- `engine/data/macro_collector.py` [sem-import]: Coletores macro read-only: BCB SGS, IBGE SIDRA, BLS v1.
 - `engine/data/macro_oficial_fetch.py`: Coleta leve BLS + Eurostat 1x/dia, cache local, fail-closed, fora da decisao; atras de ODT_MACRO_OFICIAL_FETCH no servico de noticias (assistente 30/11 BRT).
 - `engine/data/market_domain.py`: Market domain enumeration (single value BINARY, Deriv).
 - `engine/data/myfxbook_sentiment.py`: Myfxbook Community Outlook adapter - OFFLINE ONLY, OFF by default.
@@ -217,7 +205,6 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/pair_memory.py`: Memoria compartilhada entre pares (v22s3).
 - `engine/data/payout_rodizio.py`: v22x37zz28: estado puro do rodizio de sonda de payout (sem rede).
 - `engine/data/provider_budget.py`: Durable offline attempt budget. No requests, reset, refund or pruning API.
-- `engine/data/public_research_contract.py` [sem-import]: Prepared larger public-history contract. Pure parsing, no activation. [Catalogo bloco 1 marca B sem "duplica X" (sem canonico nomeado): nao removo por regra. Consumidor: tests/test_140. Fica (reclassificado 28/11, regra decisão registrada).]
 - `engine/data/rate_calendars.py` [sem-import]: Official policy calendars, date-level research context, never precise blackout. [NAO e duplicata de economic_calendar: o Copom (BCB) so existe aqui e o canonico nao o cobre; consumidor: scripts/normalize_rate_calendar.py + tests/test_145. Fica (reclassificado 28/11, regra decisão registrada).]
 - `engine/data/rss_connector.py`: Parser RSS 2.0/RDF/Atom das fontes aprovadas gratuitas (sem chave), ligado como parser unico do NewsRuntime; poller proprio segue disponivel.
 - `engine/data/rss_fixtures.py` [sem-import]: Fixtures for RSS engine tests - NO REAL DATA, offline XML only. [Catalogo bloco 1 marca B sem canonico (so "mover para tests"); 3 testes antigos importam (test_w3_rss, test_w3_integration_collector e _portavel). Fica (reclassificado 28/11, regra decisão registrada).]
@@ -260,14 +247,11 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/jobs/demo_execution_harness.py`: Offline-only DEMO execution harness using injected fixture clients.
 - `engine/jobs/ecosystem_health.py` [sem-import]: Local evidence-only readiness. No source calls, model starts or orders.
 - `engine/jobs/fixture_execution_report.py` [sem-import]: Read-only reporting of T234 synthetic lifecycle evidence, never actual P&L.
-- `engine/jobs/forex_context_demo.py` [sem-import]: Explicit finite DEMO/NO_BUY composition. No clients, keys, scheduler or service.
 - `engine/jobs/forex_demo_host.py` [sem-import]: Finite isolated DEMO analysis host. No transport or order implementation. [NAO e duplicata removivel: importador de producao em engine/jobs/forex_public_smoke.py e forex_context_demo.py, sem substituto. Fica (reclassificado 28/11, regra decisão registrada).]
 - `engine/jobs/forex_public_smoke.py` [sem-import]: Bounded tokenless public smoke. Caller supplies transport. Never an order host.
 - `engine/jobs/forex_shadow_queue.py` [sem-import]: Durable SQLite queue for forex candle shadow settlements. No I/O, network, or orders.
 - `engine/jobs/hunter_shadow_rehearsal.py` [sem-import]: Ensaio finito offline do caçador em sombra (fase 0) — v2. [NAO e duplicata removivel: importador de producao em engine/ops/buy_sentinel.py, sem substituto. Fica (reclassificado 28/11, regra decisão registrada).]
-- `engine/jobs/local_ecosystem_cycle.py` [sem-import]: Finite local collector/queue/context composition. No built-in network or orders.
 - `engine/jobs/macro_runtime.py` [sem-import]: Bounded public BCB/Selic research collector. No signals, models or orders.
-- `engine/jobs/metric_context_cycle.py` [sem-import]: Ciclo de contexto de métricas (preparação da trilha paper/motor): drena a
 - `engine/jobs/news_runtime.py`: Independent, bounded RSS runtime. Approved sources only; no trades or models.
 - `engine/jobs/paper_calibration_cycle.py` [sem-import]: Ciclo de calibração paper: decisão -> resultado proxy -> calibração medida.
 - `engine/jobs/paper_cycle.py`: Ciclo paper por preço (tarefa 141): decisão simulada -> reconciliação -> memória/placar.
@@ -343,8 +327,8 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/relay/browser_fallback_guard.py` [sem-import]: Offline safety boundary for a future embedded browser. Not a browser driver. {bloco2 classe D, proposta 28/11: fronteira de seguranca para browser embutido futuro; sem browser, incompleto}
 - `engine/relay/guarded_runner.py` [sem-import]: Trabalho async com latch síncrono e cancelamento limitado; sem processos filhos. {classe A, reclassificado 28/11: alcancavel de portable/launcher.py, scripts/capture_deriv_public.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
 - `engine/relay/public_api_diagnostic.py`: One-shot current public endpoint diagnostic. Never invoked at import.
+- `engine/relay/resource_guard.py`: Autovigilância da ponte: amostrada, não é hard cap do sistema. {importado por engine/jobs/news_runtime.py (resource_compat); backend Windows proprio, shim de resource so no Linux}
 - `engine/relay/public_capture.py` [sem-import]: Coletor público somente-leitura de candles da Deriv (público, sem token). {classe A, reclassificado 28/11: alcancavel de portable/launcher.py, scripts/capture_deriv_public.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
-- `engine/relay/resource_guard.py`: Autovigilância da ponte: amostrada, não é hard cap do sistema. {classe A, reclassificado 28/11 (HIP confirmado por leitura): importado por engine/jobs/news_runtime.py (resource_compat) e engine/jobs/local_ecosystem_cycle.py; backend Windows proprio, shim de resource so no Linux; sem-import era import lazy}
 
 ## engine/risk
 
@@ -366,12 +350,9 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/signals/indicators.py`: Indicadores técnicos com pandas-ta. TAREFA 03 implementa.
 - `engine/signals/price_structure.py`: Estrutura de preço para opções binárias (Deriv) - código offline e testável.
 - `engine/signals/sweep_retest.py`: Bounded generic offline sweep/retest OBSERVATION detector (shadow only).
-- `engine/signals/volume_profile.py` [sem-import]: Perfil de volume OHLCV aproximado, somente sombra e sem ordens.
-- `engine/signals/vwap.py` [sem-import]: VWAP intradiário com bandas de desvio padrão ponderado por volume.
 
 ## engine/stats
 
-- `engine/stats/history.py` [sem-import]: Cálculo offline de estatísticas por regime e situações semelhantes.
 
 ## engine/storage
 

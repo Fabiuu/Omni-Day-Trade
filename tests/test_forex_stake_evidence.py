@@ -1,7 +1,6 @@
 from decimal import Decimal
 import sqlite3
 import pytest
-from engine.application.forex_collection_materializer import ObservedForexCapture
 from engine.application.forex_decision_quote import _decision, prepare_decision_quote, QuotePreparationError
 from test_forex_decision_quote import database
 from test_deriv_new_demo_readonly import Harness
@@ -16,44 +15,8 @@ from engine.risk.forex_streak import install_streak
 from test_deriv_new_demo_readonly import Harness
 
 
-@pytest.mark.parametrize('stake', [Decimal('0'), 2.35, '2.35', 1.0])
-def test_materializer_rejects_invalid_stake(stake):
-    with pytest.raises(ValueError, match='invalid_stake'):
-        ObservedForexCapture(sqlite3.connect(':memory:'), stake_usd=stake)
 
 
-def test_materializer_persists_explicit_stake_and_pins_live_ask(monkeypatch):
-    con = sqlite3.connect(':memory:')
-    con.executescript('''CREATE TABLE signals(id INTEGER PRIMARY KEY,symbol,epoch,regime,indicators);
-        CREATE TABLE decisions(id INTEGER PRIMARY KEY,signal_id,direction,payout,duration_s,approved,stake,reasons);
-        CREATE TABLE journal(ts,kind,payload);''')
-    from test_forex_demo_host import fixture, NOW
-    _, _, packet_for = fixture()
-    capture = ObservedForexCapture(con, stake_usd=Decimal('2.35'))
-    packet = packet_for('frxEURUSD')
-    scope = capture.begin(packet, now_ms=NOW*1000, now_mono=100)['trusted_scope']
-    assert con.execute('SELECT stake FROM decisions').fetchone() == (2.35,)
-    from types import SimpleNamespace
-    import engine.application.forex_collection_materializer as module
-    monkeypatch.setattr(module, 'build_directional_vote', lambda *a, **k: SimpleNamespace(agents=[]))
-    for name in ('audit_news_evidence','audit_observed_indicators','audit_observed_calendar','audit_observed_usd'):
-        monkeypatch.setattr(module, name, lambda *a, **k: {})
-    common = dict(scope=scope, collected={'records': {}, 'received_mono': {}},
-        selection_result='HOLD', reason='fixture', phase='final', observed_ms=NOW*1000,
-        now_mono=100, timing=packet['timing'], role_inputs={}, metrics={})
-    accepted = ObservedForexCapture(con, stake_usd=Decimal('2.35'))
-    scope2 = accepted.begin(packet, now_ms=NOW*1000, now_mono=100)['trusted_scope']
-    accepted(**dict(common, scope=scope2, payout={'payout_is_live': True, 'ask_price': 2.35, 'payout_total': '1.85'}))
-    assert con.execute('SELECT stake FROM decisions WHERE id=2').fetchone() == (2.35,)
-    rejected = ObservedForexCapture(con, stake_usd=Decimal('2.35'))
-    scope3 = rejected.begin(packet, now_ms=NOW*1000, now_mono=100)['trusted_scope']
-    with pytest.raises(ValueError, match='capture_live_quote_invalid'):
-        rejected(**dict(common, scope=scope3, payout={'payout_is_live': True, 'ask_price': 1, 'payout_total': '1.85'}))
-    defaulted = ObservedForexCapture(con)
-    scope4 = defaulted.begin(packet, now_ms=NOW*1000, now_mono=100)['trusted_scope']
-    with pytest.raises(ValueError, match='capture_live_quote_invalid'):
-        defaulted(**dict(common, scope=scope4, payout={'payout_is_live': True, 'ask_price': 2.35, 'payout_total': '1.85'}))
-    con.close()
 
 
 def test_quote_decision_stake_scope():
@@ -92,41 +55,6 @@ async def test_quote_proposal_stake_scope():
         await port.close(); con.close()
 
 
-def test_materializer_passa_stake_explicito_ao_envelope_em_begin_e_call(monkeypatch):
-    con = sqlite3.connect(':memory:')
-    con.executescript('''CREATE TABLE signals(id INTEGER PRIMARY KEY,symbol,epoch,regime,indicators);
-        CREATE TABLE decisions(id INTEGER PRIMARY KEY,signal_id,direction,payout,duration_s,approved,stake,reasons);
-        CREATE TABLE journal(ts,kind,payload);''')
-    from test_forex_demo_host import fixture, NOW
-    from types import SimpleNamespace
-    import engine.application.forex_collection_materializer as module
-    _, _, packet_for = fixture()
-    packet = packet_for('frxEURUSD')
-    original = module.build_directional_vote
-    seen = []
-
-    def recorder(*a, **k):
-        seen.append(k.get('trusted_stake'))
-        return original(*a, **k)
-
-    monkeypatch.setattr(module, 'build_directional_vote', recorder)
-    capture = ObservedForexCapture(con, stake_usd=Decimal('2.35'))
-    scope = capture.begin(packet, now_ms=NOW*1000, now_mono=100)['trusted_scope']
-    assert seen == [Decimal('2.35')]
-
-    def call_recorder(*a, **k):
-        seen.append(k.get('trusted_stake'))
-        return SimpleNamespace(agents=[])
-
-    monkeypatch.setattr(module, 'build_directional_vote', call_recorder)
-    for name in ('audit_news_evidence','audit_observed_indicators','audit_observed_calendar','audit_observed_usd'):
-        monkeypatch.setattr(module, name, lambda *a, **k: {})
-    common = dict(scope=scope, collected={'records': {}, 'received_mono': {}},
-        selection_result='HOLD', reason='fixture', phase='final', observed_ms=NOW*1000,
-        now_mono=100, timing=packet['timing'], role_inputs={}, metrics={})
-    capture(**dict(common, payout={'payout_is_live': True, 'ask_price': 2.35, 'payout_total': '1.85'}))
-    assert seen == [Decimal('2.35'), Decimal('2.35')]
-    con.close()
 
 
 def test_evidence_passa_stake_explicito_ao_select(monkeypatch):

@@ -1,28 +1,16 @@
-# Modulos LEGADO (parados). DONO: manter parados, sem apagar nem mover ate a versao final rodar.
-# Lido por scripts/inventario_modulos.py (classe 'legado (parado)'). Uma linha por modulo.
+# Modulos LEGADO (parados). Lido por scripts/inventario_modulos.py
+# (classe 'legado (parado)'). Uma linha por modulo.
 # forex_demo_state saiu: vivo via painel (api/main, forex_readonly, painel_estatico).
+# Frente 3 lote 2: 16 legados de cluster fechado removidos por ordem do
+# dono (lista final em docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md) e 4
+# sairam por serem dependencia de ferramenta com entrada propria
+# (fontes_trilhob/extra_data_adapters via run_coletor;
+# forex_public_catalog_receipt/forex_universe_contract via catalogo
+# manual). Restam os 5 do cluster do host DEMO legado, presos ao
+# forex_public_smoke (funcao real preparada): remover exige tratar o
+# smoke, nao e cluster fechado.
 engine/agents/forex_candle_shadow_settlement.py
 engine/agents/forex_shadow_baselines.py
-engine/application/forex_collection_materializer.py
-engine/application/forex_observed_cycle.py
-engine/data/dtrader_capture.py
-engine/data/extra_data_adapters.py
-engine/data/fontes_trilhob.py
-engine/data/forex_news_capture_audit.py
-engine/data/forex_observed_calendar.py
-engine/data/forex_observed_context.py
-engine/data/forex_observed_feed.py
-engine/data/forex_observed_usd.py
-engine/data/forex_prepared_context.py
-engine/data/forex_proposal_transport.py
-engine/data/forex_public_catalog_receipt.py
-engine/data/forex_universe_contract.py
-engine/data/public_research_contract.py
-engine/jobs/forex_context_demo.py
 engine/jobs/forex_demo_host.py
 engine/jobs/forex_shadow_queue.py
-engine/jobs/local_ecosystem_cycle.py
-engine/jobs/metric_context_cycle.py
-engine/signals/volume_profile.py
-engine/signals/vwap.py
 engine/storage/forex_shadow_json_export.py

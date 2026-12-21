@@ -7256,7 +7256,7 @@ def _feed_contexts(agents, feeds, *, h1_candles=None,
 # Injecao opt-in por env ODT_FOREX_NEWS_DB (default OFF = legado byte-
 # identico): le o SQLite do NewsRuntime SOMENTE LEITURA (LocalSourceContext
 # abre mode=ro) e injeta o MESMO pacote do app geral
-# (forex_prepared_context). DB ausente, simbolo nao-forex ou sem itens =
+# do contexto preparado. DB ausente, simbolo nao-forex ou sem itens =
 # sem injecao (fail-closed, Fumi segue 'unavailable' com o motivo exato).
 def _fontes_news_para_symbol(symbol):
     """v22w2: fontes de news relevantes para o par; () para simbolo fora

@@ -4,7 +4,6 @@ import pytest
 from engine.ops.http_fetchers import CreditBudget, FetchError, make_fetcher
 from engine.jobs.paper_calibration_cycle import calibration_from_memory
 from engine.bridge.pc_cloud_bridge import BridgeReceiver, LocalQueue
-from engine.jobs.metric_context_cycle import drain_metric_context
 from engine.ops.coletor_fontes import collect
 
 
@@ -48,12 +47,3 @@ def test_bad_confidence_dropped_instead_of_crashing():
     assert out['considered']==0 and out['dropped']==1
 
 
-def test_retry_after_write_failure_preserves_accepted_evidence(tmp_path):
-    seed=runpy.run_path('tests/test_metric_context_cycle.py');now=seed['NOW'];key=seed['KEY']
-    q=LocalQueue(tmp_path)
-    collect(seed['_fetchers'](),q,key,now=now)
-    rx=BridgeReceiver(key,tmp_path/'replay.db',now=lambda:now)
-    with pytest.raises(FileNotFoundError):
-        drain_metric_context(q,rx,symbol='VIX',asset_class='index',output=tmp_path/'missing'/'ctx.json',now=now)
-    out=drain_metric_context(q,rx,symbol='VIX',asset_class='index',output=tmp_path/'ctx.json',now=now)
-    assert out['evidence']['accepted']

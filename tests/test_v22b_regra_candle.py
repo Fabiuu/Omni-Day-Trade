@@ -290,14 +290,6 @@ def test_v22c_ast_todo_envelope_da_coleta_recebe_ancora():
     import engine.application.forex_decision_evidence as evid
     esrc = inspect.getsource(evid)
     assert 'cycle_anchor_mono=cycle_anchor_mono' in esrc  # binder (reserva/dispatch)
-    import engine.application.forex_collection_materializer as mat
-    msrc = inspect.getsource(mat)
-    mcalls = [n for n in ast.walk(ast.parse(msrc))
-              if isinstance(n, ast.Call)
-              and getattr(n.func, 'id', '') == 'build_directional_vote']
-    assert mcalls
-    for c in mcalls:
-        assert any(k.arg == 'cycle_anchor_mono' for k in c.keywords)
     assert 'cycle_anchor_mono=anchor_mono' in inspect.getsource(runner)
 
 
@@ -321,7 +313,6 @@ def test_v22c_lint_nenhum_ttl_30s_fora_da_funcao_central():
     import engine.agents.directional_contract as contract
     import engine.agents.directional_selection as selection
     import engine.application.forex_decision_evidence as evid
-    import engine.application.forex_collection_materializer as mat
     import inspect
 
     def compare_30(tree):
@@ -338,7 +329,7 @@ def test_v22c_lint_nenhum_ttl_30s_fora_da_funcao_central():
         if isinstance(node, ast.FunctionDef) and node.name != 'vote_is_fresh':
             assert compare_30(node) == [], node.name
     # demais pontos: nenhuma comparacao direta com o TTL
-    for mod in (orch_mod, selection, evid, mat):
+    for mod in (orch_mod, selection, evid):
         assert compare_30(ast.parse(inspect.getsource(mod))) == []
 
 

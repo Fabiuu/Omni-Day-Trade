@@ -146,7 +146,8 @@ def gera(root=RAIZ):
     root = Path(root)
     todos = cm.modulos(root)
     alc = cm.alcancaveis(root)
-    sem = sorted(set(todos) - alc)
+    ferr = cm.alcancaveis_ferramenta(root)
+    sem = sorted(set(todos) - alc - ferr)
     imp = importadores(root)
     ops = citacoes_ops(root)
     leg = _legado(root)
@@ -154,12 +155,16 @@ def gera(root=RAIZ):
         '# Inventario de modulos engine (gerado do codigo)', '',
         'Gerado por `python scripts/inventario_modulos.py --out '
         'docs/INVENTARIO_MODULOS.md`; reproduzivel, so leitura (AST). Raizes '
-        'de alcance: ' + ', '.join(cm.RAIZES) + '.', '',
+        'de alcance (runtime vivo): ' + ', '.join(cm.RAIZES) + '. '
+        'Ferramentas com entrada propria (fora do runtime, registradas em '
+        'RAIZES_FERRAMENTA de scripts/checa_modulos.py): '
+        + ', '.join(cm.RAIZES_FERRAMENTA) + '.', '',
         'Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do '
         'docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.',
         '',
-        '- modulos engine: %d; alcancaveis das raizes: %d; sem import '
-        'alcancavel: %d.' % (len(todos), len(alc), len(sem)), '']
+        '- modulos engine: %d; alcancaveis das raizes vivas: %d; '
+        'alcancaveis so por ferramenta: %d; sem import alcancavel: %d.'
+        % (len(todos), len(alc), len(ferr), len(sem)), '']
     cont = Counter()
     linhas += ['## Modulos sem import alcancavel', '',
                '| Modulo | Linhas | Classe mecanica | Evidencia | Importam (prod) '
@@ -194,8 +199,10 @@ def gera(root=RAIZ):
     linhas += ['', '## Contagem por classe mecanica', '']
     linhas += ['- %s: %d' % (c, n) for c, n in sorted(cont.items())]
     linhas += ['', '## Modulos alcancaveis (resumo)', '',
-               '%d modulos tem caminho de import a partir das raizes (lista '
-               'completa: `scripts/checa_modulos.py`).' % len(alc), '']
+               '%d modulos tem caminho de import a partir das raizes vivas '
+               'e %d so a partir de ferramenta com entrada propria (lista '
+               'completa: `scripts/checa_modulos.py`).'
+               % (len(alc), len(ferr)), '']
     return '\n'.join(linhas)
 
 

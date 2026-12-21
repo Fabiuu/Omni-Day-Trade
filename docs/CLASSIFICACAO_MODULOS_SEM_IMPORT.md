@@ -504,3 +504,81 @@ na auditoria: parte do lixo e dependencia de modulo real
 (fontes_trilhob via ops/coletor_fontes, forex_public_catalog_receipt/
 universe via data/forex_public_catalog_process, forex_demo_host via
 jobs/forex_public_smoke) e nao pode ser apagada sem tratar o consumidor.
+
+## Frente 3 lote 2: ferramenta registrada + lixo de cluster fechado removido
+
+Base: lote 1 (106 = 78 funcao real + 28 lixo candidato). Ordem do dono:
+remover o lixo com lista final documentada, registrar ferramenta com
+entrada propria, ligar funcao real onde ha consumidor real, sem import
+artificial. Resultado: **341 modulos engine = 254 alcancaveis das
+raizes vivas + 49 alcancaveis so por ferramenta + 38 sem import**
+(106 -> 38 na lista de conhecidos).
+
+### Ferramenta com entrada propria registrada (49, nao e vivo)
+
+`RAIZES_FERRAMENTA` em `scripts/checa_modulos.py`: 16 scripts
+operacionais/manuais com `__main__` e 14 modulos engine com `__main__`
+proprio (`python -m`); teste da trava exige arquivo existente com
+`__main__` em cada raiz. Alcancaveis so por elas: 49 modulos -- 45 dos
+78 de funcao real (o consumidor real deles e a ferramenta, nao o
+motor) e 4 que estavam como lixo candidato mas sao dependencia de
+ferramenta e FICAM, reclassificados: `engine/data/fontes_trilhob.py` e
+`engine/data/extra_data_adapters.py` (via `scripts/run_coletor.py` ->
+`engine/ops/coletor_fontes.py`), `engine/data/forex_public_catalog_receipt.py`
+e `engine/data/forex_universe_contract.py` (via
+`scripts/forex_public_catalog_once.py` ->
+`engine/data/forex_public_catalog_process.py`). Nenhum codigo de motor
+mudou; nenhum import novo foi criado.
+
+### Lixo de cluster fechado REMOVIDO (19, lista final)
+
+Provado por grafo de imports (AST, engine+scripts+tests+installer+
+analysis+evidence) e busca de referencia textual: cada um so era
+importado por outro lixo do cluster e/ou testes, sem consumidor vivo,
+de ferramenta ou de script. Removidos com os testes exclusivos:
+
+- `engine/application/forex_collection_materializer.py`
+- `engine/application/forex_observed_cycle.py`
+- `engine/data/cftc_legacy_transform.py` (coberto por cot_semanal)
+- `engine/data/dtrader_capture.py`
+- `engine/data/forex_news_capture_audit.py`
+- `engine/data/forex_observed_calendar.py`
+- `engine/data/forex_observed_context.py`
+- `engine/data/forex_observed_feed.py`
+- `engine/data/forex_observed_usd.py`
+- `engine/data/forex_prepared_context.py`
+- `engine/data/forex_proposal_transport.py`
+- `engine/data/macro_collector.py` (coberto; BCB/IBGE fora da decisao)
+- `engine/data/public_research_contract.py`
+- `engine/jobs/forex_context_demo.py`
+- `engine/jobs/local_ecosystem_cycle.py` (saiu tambem dos ENTRYPOINTS
+  do manifest portable, que era o unico consumidor estatico)
+- `engine/jobs/metric_context_cycle.py`
+- `engine/signals/volume_profile.py`
+- `engine/signals/vwap.py`
+- `engine/stats/history.py` (coberto pelo estudo de base dos agentes)
+
+Testes: 27 arquivos exclusivos do cluster apagados e funcoes
+dependentes removidas dos arquivos mistos (o resto de cada arquivo
+misto ficou, incl. lint AST do v22b adaptado sem o materializer).
+**465 nodeids removidos** (coleta antes/depois nos arquivos afetados:
+667 -> 202), todos retirados de `scripts/nodeids_baseline.lst` na
+mesma mudanca, nenhum skip entre eles; +2 testes novos na trava de
+ferramentas. Tabelas SQLite legadas (cftc_legacy, forex_news_capture,
+dtrader_captures) NAO foram tocadas: dado existente fica, so o modulo
+saiu. Docs historicos que citam os removidos ficam como registro.
+
+### Restante real (38 = 33 funcao real + 5 lixo preso), sem fingir
+
+- 33 de funcao real preparada sem consumidor seguro hoje (bridge 11,
+  execution 5, agents 3, application 4, backtest 2, data 2, jobs 2,
+  ops 2, relay 1, ui 1): ligar qualquer um exige desenhar o consumidor
+  (bridge/UI/compra/setup/memoria), nao import artificial. Nao foram
+  ligados neste lote.
+- 5 do cluster do host DEMO legado (`forex_demo_host`,
+  `forex_shadow_queue`, `forex_candle_shadow_settlement`,
+  `forex_shadow_baselines`, `forex_shadow_json_export`): NAO e cluster
+  fechado -- `forex_public_smoke` (funcao real preparada) importa o
+  host, e o exporter JSON e o callable que o host exige quando
+  `operation_json_enabled`. Remover exige decidir o destino do smoke;
+  ficam em `docs/MODULOS_LEGADO.txt` (25 -> 5).

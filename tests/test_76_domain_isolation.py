@@ -5,7 +5,6 @@
 """
 from engine.config import get_settings
 from engine.data.market_domain import MarketDomain, get_default_symbols, validate_symbol, filter_symbols
-from engine.signals.vwap import compute_vwap_intraday, CandleWithVolume
 
 
 class TestDomainDefaults:
@@ -33,27 +32,6 @@ class TestDomainDefaults:
 class TestBinaryNeverReceivesVolumeIndicators:
     """Modo BINARY nao processa indicadores com volume."""
 
-    def test_vwap_not_called_for_binary_symbols_in_orchestrator(self):
-        """
-        VWAP intradiário é usa volume.
-        Símbolos binários (R_*) não têm volume na Deriv.
-        Este teste garante que o VWAP retorna None para candles sem volume,
-        que é o caso dos símbolos binários.
-        """
-        # Simular candles binários (sem volume - volume=0 ou None)
-        candles = [
-            CandleWithVolume("R_100", 60, 1000, 100, 110, 90, 100, 0),
-            CandleWithVolume("R_100", 60, 1060, 100, 110, 90, 100, 0),
-        ]
-        
-        result = compute_vwap_intraday(candles, current_epoch=1200)
-        
-        # Sem volume válido => VWAP indisponível
-        assert result.vwap is None
-        assert result.upper_band is None
-        assert result.lower_band is None
-        assert result.std_dev is None
-        assert result.cumulative_volume == 0.0
 
     def test_foreign_symbols_not_in_binary_allowlist(self):
         """Simbolos fora da lista nao estao na allowlist binaria."""

@@ -1,7 +1,7 @@
 """Privacidade: loginid DEMO derivado em tempo de execucao (caminho B).
 
-Nenhum loginid DEMO real fixo no codigo: o adapter e o transport
-recebem o account_id injetado (obrigatorio, validado); o loginid real
+Nenhum loginid DEMO real fixo no codigo: o adapter recebe o
+account_id injetado (obrigatorio, validado); o loginid real
 vem da API Deriv via engine.api.config_local.derivar_loginid_demo
 (token -> exatamente uma conta demo/USD/active, fail-closed). O
 override opcional ODT_DEMO_ACCOUNT_ID (vazio por padrao) tem que
@@ -16,17 +16,9 @@ import pytest
 
 from engine.api import config_local
 from engine.application import omni_app_bootstrap
-from engine.data.forex_proposal import DerivForexProposal, ProposalError
-from engine.data.forex_proposal_transport import (
-    ReadOnlyDemoProposalTransport,
-    REQUIRED_ENDPOINT,
-)
-from test_forex_proposal import (
-    FAKE_ACCOUNT_ID,
-    FakeWS,
-    VALID_ACCOUNT,
-    make_proposal_response,
-)
+from engine.data.forex_proposal import (
+    REQUIRED_ENDPOINT, DerivForexProposal, ProposalError)
+from test_forex_proposal import FAKE_ACCOUNT_ID
 
 FAKE = FAKE_ACCOUNT_ID
 OUTRO_FAKE = "DOTFAKE02"
@@ -92,39 +84,12 @@ async def test_adapter_aceita_account_id_injetado_igual_a_sessao():
 
 # --- transport: expected_account_id obrigatorio e validado -----------------
 
-def test_transport_recusa_sem_expected_account_id():
-    with pytest.raises(TypeError, match="expected_account_id"):
-        ReadOnlyDemoProposalTransport(FakeWS(), VALID_ACCOUNT, ENDPOINT,
-                                      read_only="1")
 
 
-@pytest.mark.parametrize("bad", ["", " ", "DOT 1", "x" * 129])
-def test_transport_recusa_expected_account_id_invalido(bad):
-    with pytest.raises(ValueError, match="expected_account_id"):
-        ReadOnlyDemoProposalTransport(
-            FakeWS(), VALID_ACCOUNT, ENDPOINT, read_only="1",
-            expected_account_id=bad)
 
 
-def test_transport_recusa_conta_verificada_com_outro_account_id():
-    conta_outra = dict(VALID_ACCOUNT, account_id=OUTRO_FAKE)
-    with pytest.raises(ValueError, match="wrong_account"):
-        ReadOnlyDemoProposalTransport(
-            FakeWS(), conta_outra, ENDPOINT, read_only="1",
-            expected_account_id=FAKE)
 
 
-@pytest.mark.asyncio
-async def test_transport_aceita_account_id_injetado_igual_a_conta():
-    ws = FakeWS([make_proposal_response(1, "frxEURUSD", "CALL", "1.85")])
-    transport = ReadOnlyDemoProposalTransport(
-        ws, VALID_ACCOUNT, ENDPOINT, read_only="1",
-        expected_account_id=FAKE)
-    resp = await transport({"proposal": 1, "amount": 1, "basis": "stake",
-                            "contract_type": "CALL", "currency": "USD",
-                            "duration": 15, "duration_unit": "m",
-                            "underlying_symbol": "frxEURUSD", "req_id": 1})
-    assert resp["proposal"]["id"] == "pid-123"
 
 
 # --- derivar_loginid_demo: override opcional ------------------------------

@@ -17,109 +17,48 @@
 # forex_demo_state, que estava como lixo candidato mas e vivo via painel.
 # Restam 106: 78 funcao real + 28 lixo candidato (docs/CLASSIFICACAO_
 # MODULOS_SEM_IMPORT.md, secao Frente 3).
-engine/agents/directional_adapter.py
-engine/agents/directional_scoreboard.py
+# Frente 3 lote 2: 49 alcancaveis so por ferramenta com entrada propria
+# (RAIZES_FERRAMENTA em scripts/checa_modulos.py; 45 funcao real + 4 que
+# eram lixo candidato e sao dependencia de ferramenta) e 19 lixo de
+# cluster fechado removidos com os testes exclusivos. Restam 38:
+# 33 funcao real preparada sem consumidor seguro + 5 do cluster do host
+# DEMO legado preso ao smoke (docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md,
+# secao Frente 3 lote 2).
 engine/agents/evidence_context.py
-engine/agents/fixture_archive.py
 engine/agents/forex_candle_shadow_settlement.py
 engine/agents/forex_shadow_baselines.py
 engine/agents/memory_replay.py
-engine/agents/pipeline_trace.py
 engine/agents/research_budget.py
-engine/api/private_server.py
 engine/application/aplicador_contrato.py
 engine/application/composer.py
-engine/application/forex_collection_materializer.py
-engine/application/forex_dedicated_demo_session.py
-engine/application/forex_demo_buy_flag.py
-engine/application/forex_demo_monitor_collectors.py
-engine/application/forex_observed_cycle.py
 engine/application/session_binding.py
 engine/application/sources_runner.py
-engine/backtest/capture_confidence.py
 engine/backtest/collector_sqlite_harness.py
 engine/backtest/paper_rise_fall.py
-engine/backtest/runner.py
-engine/backtest/team_comparison.py
 engine/bridge/agent_view.py
 engine/bridge/authenticated_ingress.py
 engine/bridge/deadline_transport.py
 engine/bridge/https_transport.py
 engine/bridge/nonce_store.py
-engine/bridge/pairing.py
 engine/bridge/panel_display_age.py
 engine/bridge/panel_receiver_fixture.py
 engine/bridge/panel_snapshot.py
 engine/bridge/relay_ref.py
 engine/bridge/snapshot_producer.py
 engine/bridge/telemetry.py
-engine/coletor.py
-engine/collector_work.py
-engine/data/backfill.py
-engine/data/candle_import.py
-engine/data/cftc_legacy_transform.py
-engine/data/dtrader_capture.py
-engine/data/extra_data_adapters.py
-engine/data/fontes_trilhob.py
-engine/data/forex_news_capture_audit.py
-engine/data/forex_observed_calendar.py
-engine/data/forex_observed_context.py
-engine/data/forex_observed_feed.py
-engine/data/forex_observed_usd.py
-engine/data/forex_prepared_context.py
-engine/data/forex_proposal_transport.py
-engine/data/forex_public_catalog_process.py
-engine/data/forex_public_catalog_receipt.py
-engine/data/forex_universe_contract.py
-engine/data/history_normalization.py
-engine/data/macro_collector.py
-engine/data/public_research_contract.py
-engine/data/rate_calendars.py
 engine/data/rss_fixtures.py
-engine/data/tick_recorder.py
 engine/data/w3_selection_audit.py
 engine/execution/buy_port.py
 engine/execution/intent_guard.py
 engine/execution/open_prepare.py
 engine/execution/order_reconcile.py
 engine/execution/startup_read.py
-engine/jobs/backup.py
-engine/jobs/ecosystem_health.py
 engine/jobs/fixture_execution_report.py
-engine/jobs/forex_context_demo.py
 engine/jobs/forex_demo_host.py
 engine/jobs/forex_public_smoke.py
 engine/jobs/forex_shadow_queue.py
-engine/jobs/hunter_shadow_rehearsal.py
-engine/jobs/local_ecosystem_cycle.py
-engine/jobs/macro_runtime.py
-engine/jobs/metric_context_cycle.py
-engine/jobs/paper_calibration_cycle.py
-engine/jobs/retencao.py
-engine/jobs/rss_continuous.py
-engine/launcher/__main__.py
-engine/launcher/controller.py
-engine/launcher/win_api.py
-engine/launcher/win_tray.py
-engine/ops/backup_fontes.py
-engine/ops/buy_sentinel.py
-engine/ops/coleta_publica_deriv.py
-engine/ops/coleta_publica_escada.py
-engine/ops/coleta_universo.py
-engine/ops/coletor_fontes.py
-engine/ops/http_fetchers.py
-engine/ops/sql_allowlist.py
 engine/ops/supervisor.py
 engine/ops/verified_demo_readonly.py
 engine/relay/browser_fallback_guard.py
-engine/relay/guarded_runner.py
-engine/relay/public_capture.py
-engine/risk/forex_strict_database.py
-engine/signals/volume_profile.py
-engine/signals/vwap.py
-engine/stats/history.py
 engine/storage/forex_shadow_json_export.py
-engine/ui/homologacao.py
-engine/ui/protocol.py
 engine/ui/ws_adapter.py
-engine/ui/ws_server.py

@@ -22,6 +22,29 @@ RAIZES = ('scripts/aceite_1_live_demo.py', 'scripts/launcher_demo_continuo.py',
           'engine/api/painel_readonly_main.py',
           'engine/application/omni_app_bootstrap.py',
           'scripts/run_backup_daily.py')
+# Raizes de FERRAMENTA (frente 3, lote 2): entrada propria provada, mas
+# FORA do runtime vivo -- script operacional/manual com __main__ ou
+# modulo engine com __main__ proprio (python -m). Modulo alcancavel so
+# por aqui NAO e vivo nem sem-import: e ferramenta registrada, e sai da
+# lista de conhecidos sem fingir ligacao no motor. Entrada nova so com
+# __main__ real no arquivo (teste da trava confere).
+RAIZES_FERRAMENTA = (
+    'scripts/aceite_2_harness.py', 'scripts/aceite_3_harness.py',
+    'scripts/aceite_5_monitor.py', 'scripts/capture_deriv_public.py',
+    'scripts/coletor_launch.py', 'scripts/coletor_universo_launch.py',
+    'scripts/ecosystem_health.py', 'scripts/forex_offline_rehearsal.py',
+    'scripts/forex_public_catalog_once.py',
+    'scripts/normalize_history_csv.py',
+    'scripts/normalize_rate_calendar.py', 'scripts/run_backup.py',
+    'scripts/run_coletor.py', 'scripts/run_macro_runtime.py',
+    'scripts/run_paper_cycle.py', 'scripts/validate_capture.py',
+    'engine/api/private_server.py', 'engine/backtest/team_comparison.py',
+    'engine/bridge/pairing.py', 'engine/coletor.py',
+    'engine/data/backfill.py', 'engine/data/tick_recorder.py',
+    'engine/jobs/backup.py', 'engine/jobs/hunter_shadow_rehearsal.py',
+    'engine/jobs/retencao.py', 'engine/jobs/rss_continuous.py',
+    'engine/launcher/__main__.py', 'engine/ops/coleta_publica_deriv.py',
+    'engine/ops/coleta_universo.py', 'engine/ui/homologacao.py')
 MAPA = 'docs/MAPA_MODULOS.md'
 CONHECIDOS = 'docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt'
 _IGNORA_DUP = frozenset(('main', 'run', 'parse', 'validate', 'load', 'save'))
@@ -61,11 +84,11 @@ def _imports(path, pkg):
     return achados
 
 
-def alcancaveis(root):
+def alcancaveis(root, raizes=None):
     root = Path(root)
     mods = {_nome(r): r for r in modulos(root)}
     vistos, fila = set(), []
-    for r in RAIZES:
+    for r in (RAIZES if raizes is None else raizes):
         p = root / r
         if p.is_file():
             # raiz que e modulo engine conta como alcancavel ela mesma e
@@ -84,6 +107,11 @@ def alcancaveis(root):
                     vistos.add(cand)
                     fila.append((root / mods[cand], cand.rpartition('.')[0]))
     return {mods[n] for n in vistos}
+
+
+def alcancaveis_ferramenta(root):
+    """Alcancaveis so por ferramenta (entrada propria, fora do runtime)."""
+    return alcancaveis(root, RAIZES_FERRAMENTA) - alcancaveis(root)
 
 
 def mapa_modulos(root):
@@ -141,7 +169,7 @@ def checa(root='.'):
     erros = []
     erros += ['fora do mapa: ' + m for m in sorted(todos - mapa)]
     erros += ['mapa sem arquivo: ' + m for m in sorted(mapa - todos)]
-    novos = todos - alc - conhecidos(root)
+    novos = todos - alc - alcancaveis_ferramenta(root) - conhecidos(root)
     erros += ['sem import alcancavel e nao conhecido: ' + m for m in sorted(novos)]
     just = duplicatas_justificadas(root)
     avisos = ['funcao duplicada %s/%d em %s' % (k[0], k[1], ', '.join(v))
