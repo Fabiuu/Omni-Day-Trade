@@ -12803,7 +12803,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 'payout_comprado_divergente', 'item6_flag_invalida',
                 'item6_exigida_erro'):
             for _k6 in ('confianca_exigida', 'payout_cotado',
-                        'payout_comprado', 'divergente', 'contract_id', 'payout_aviso_id'):
+                        'payout_comprado', 'divergente', 'contract_id', 'payout_aviso_id',
+                        'sombra_vetaria'):
                 if _k6 in fields:
                     safe[_k6] = fields[_k6]
         if (os.environ.get('ODT_RESUMO_FINAL') == '1'
@@ -12834,6 +12835,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         # v22x36d (decisão registrada): epoch UTC do ciclo p/ o Diario ao vivo
         # do painel (hora real por decisao; o ts textual nao trafega).
         safe['ts_epoch'] = int(utc())
+        # issue 432: ordem monotonica das linhas (recibo/STOP/liquidacao).
+        safe['mono_ns'] = time.monotonic_ns()
         _marca_gate_sombra(safe)
         marca_top_n_sombra(safe, _rank_borda, os.environ)
         _anexar_llm_rotas(safe)
@@ -14324,14 +14327,24 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # gate (padrao raiden), mas NUNCA em silencio -
                         # evento payout_conf_ausente pra medir a cobertura
                         # da confianca 3B.
+                        _ratio372 = (None if ratio is None
+                                     or isinstance(ratio, bool)
+                                     or type(ratio) not in (int, float, Decimal)
+                                     else float(ratio))
+                        try:
+                            _exig372 = confianca_exigida(
+                                _ratio372, piso=float(MIN_PAYOUT_TOTAL))
+                        except Exception:
+                            _exig372 = None
+                        # issue 372: sombra da alternativa (vetar sem
+                        # confianca) so medida; comportamento nao muda.
                         log_cycle(symbol=symbol, direction=direction,
                                   **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
                                   approved=True,
                                   gate_reason='payout_conf_ausente',
-                                  payout=(None if ratio is None
-                                          or isinstance(ratio, bool)
-                                          or type(ratio) not in (int, float, Decimal)
-                                          else float(ratio)),
+                                  payout=_ratio372,
+                                  confianca_exigida=_exig372,
+                                  sombra_vetaria=True,
                                   **(_override_log or {}))
 
                     stake_decisao = risk.forex_cfg.stake_usd
