@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 342; alcancaveis das raizes vivas: 255; alcancaveis so por ferramenta: 48; sem import alcancavel: 39.
+- modulos engine: 343; alcancaveis das raizes vivas: 257; alcancaveis so por ferramenta: 48; sem import alcancavel: 38.
 
 ## Modulos sem import alcancavel
 
@@ -15,7 +15,6 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/forex_shadow_baselines.py | 112 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/agents/forex_candle_shadow_settlement.py, engine/jobs/forex_demo_host.py | 3 | 3 | 3 |
 | engine/agents/memory_replay.py | 68 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
-| engine/application/analise_continua.py | 224 | faltando ligacao | so testes importam | 0 | 1 | 0 |
 | engine/application/aplicador_contrato.py | 88 | faltando ligacao | so testes importam | 0 | 3 | 2 |
 | engine/application/composer.py | 175 | faltando ligacao | so testes importam | 0 | 7 | 4 |
 | engine/application/session_binding.py | 76 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 2 | 3 |
@@ -52,18 +51,18 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 38; o calculo acima achou 39.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 38; o calculo acima achou 38.
 - so na lista (hoje alcancaveis ou removidos): nenhum
-- so no calculo: engine/application/analise_continua.py
+- so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
 
 ## Contagem por classe mecanica
 
-- faltando ligacao: 28
+- faltando ligacao: 27
 - ferramenta: 7
 - incompleto: 4
 
 ## Modulos alcancaveis (resumo)
 
-255 modulos tem caminho de import a partir das raizes vivas e 48 so a partir de ferramenta com entrada propria (lista completa: `scripts/checa_modulos.py`).
+257 modulos tem caminho de import a partir das raizes vivas e 48 so a partir de ferramenta com entrada propria (lista completa: `scripts/checa_modulos.py`).
 

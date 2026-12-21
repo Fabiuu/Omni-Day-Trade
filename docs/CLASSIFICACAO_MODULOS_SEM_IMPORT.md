@@ -582,3 +582,10 @@ saiu. Docs historicos que citam os removidos ficam como registro.
   host, e o exporter JSON e o callable que o host exige quando
   `operation_json_enabled`. Remover exige decidir o destino do smoke;
   ficam em `docs/MODULOS_LEGADO.txt` (25 -> 5).
+
+Pos-merge da main (item 2): `analise_continua` e
+`analise_continua_runner` alcancaveis das raizes vivas; inventario
+regenerado: **343 modulos = 257 vivos + 48 so por ferramenta + 38 sem
+import** (27 faltando ligacao + 4 incompleto + 7 ferramenta mecanica);
+lista de conhecidos com 38, sem divergencia do calculo. O restante
+acima (38 = 33 + 5) nao mudou.
