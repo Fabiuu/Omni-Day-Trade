@@ -15,7 +15,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/evidence_context.py | 32 | faltando ligacao | so testes importam | 0 | 2 | 3 |
 | engine/agents/fixture_archive.py | 528 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 1 | 2 | 1 |
 | engine/agents/forex_candle_shadow_settlement.py | 112 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_demo_host.py, engine/jobs/forex_shadow_queue.py | 2 | 1 | 3 |
-| engine/agents/forex_shadow_baselines.py | 109 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/agents/forex_candle_shadow_settlement.py, engine/jobs/forex_demo_host.py | 3 | 2 | 3 |
+| engine/agents/forex_shadow_baselines.py | 112 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/agents/forex_candle_shadow_settlement.py, engine/jobs/forex_demo_host.py | 3 | 3 | 3 |
 | engine/agents/memory_replay.py | 68 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
 | engine/agents/pipeline_trace.py | 530 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 2 | 3 | 1 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
@@ -93,15 +93,15 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/jobs/ecosystem_health.py | 53 | ativo via script | importado por scripts/ecosystem_health.py | 1 | 1 | 3 |
 | engine/jobs/fixture_execution_report.py | 32 | ferramenta | citado em ops/doc | 0 | 1 | 1 |
 | engine/jobs/forex_context_demo.py | 49 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 11 | 3 |
-| engine/jobs/forex_demo_host.py | 660 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py, engine/jobs/forex_public_smoke.py | 2 | 12 | 5 |
+| engine/jobs/forex_demo_host.py | 663 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py, engine/jobs/forex_public_smoke.py | 2 | 13 | 5 |
 | engine/jobs/forex_public_smoke.py | 269 | ferramenta | citado em ops/doc | 0 | 1 | 1 |
-| engine/jobs/forex_shadow_queue.py | 589 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_demo_host.py, engine/storage/forex_shadow_json_export.py | 2 | 7 | 3 |
+| engine/jobs/forex_shadow_queue.py | 607 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_demo_host.py, engine/storage/forex_shadow_json_export.py | 2 | 8 | 3 |
 | engine/jobs/hunter_shadow_rehearsal.py | 1262 | ferramenta | entrada propria | 0 | 1 | 3 |
 | engine/jobs/local_ecosystem_cycle.py | 98 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so testes importam | 0 | 2 | 4 |
 | engine/jobs/macro_runtime.py | 47 | ativo via script | importado por scripts/run_macro_runtime.py | 1 | 2 | 1 |
 | engine/jobs/metric_context_cycle.py | 143 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/local_ecosystem_cycle.py | 1 | 5 | 3 |
 | engine/jobs/paper_calibration_cycle.py | 239 | ativo via script | importado por scripts/run_paper_cycle.py | 1 | 4 | 1 |
-| engine/jobs/retencao.py | 109 | ferramenta | entrada propria | 0 | 2 | 2 |
+| engine/jobs/retencao.py | 109 | ativo via script | importado por scripts/run_backup_daily.py | 1 | 2 | 2 |
 | engine/jobs/rss_continuous.py | 327 | ferramenta | entrada propria | 0 | 1 | 4 |
 | engine/launcher/__main__.py | 169 | incompleto | so outros sem-import importam: engine/coletor.py | 1 | 3 | 4 |
 | engine/launcher/controller.py | 317 | faltando ligacao | so outros sem-import importam: engine/launcher/__main__.py | 1 | 2 | 2 |
@@ -156,9 +156,9 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Contagem por classe mecanica
 
-- ativo via script: 33
+- ativo via script: 34
 - faltando ligacao: 71
-- ferramenta: 18
+- ferramenta: 17
 - incompleto: 14
 
 ## Modulos alcancaveis (resumo)
