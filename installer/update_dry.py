@@ -259,8 +259,9 @@ def semeia_dados_falsos(install_dir, schema_dir):
 
     # 5. Config salva (update por cima preserva o modo e os toggles).
     # real.json no formato de engine/ops/real_config._config_vazia: modo
-    # DEMO salvo (real_ativo False, fail-closed). config-local.json com os
-    # toggles do Ajustes ligados (config decidida em 08/12).
+    # DEMO salvo (real_ativo False, fail-closed). config-local.json no
+    # padrao de fabrica das frentes 5/6 (sem forcadas e Kelly
+    # desligados); vol extrema ligada so pra provar preservacao.
     cfg = work / 'config'
     cfg.mkdir(parents=True, exist_ok=True)
     (cfg / 'real.json').write_text(json.dumps(
@@ -270,8 +271,9 @@ def semeia_dados_falsos(install_dir, schema_dir):
         sort_keys=True), encoding='utf-8')
     tocados.append('work/config/real.json')
     (work / 'config-local.json').write_text(json.dumps(
-        {'demo96_sem_entradas_forcadas': True,
-         'demo96_vol_extrema_sombra': True}, sort_keys=True),
+        {'demo96_sem_entradas_forcadas': False,
+         'demo96_vol_extrema_sombra': True,
+         'kelly_gate_ativo': False}, sort_keys=True),
         encoding='utf-8')
     tocados.append('work/config-local.json')
     return tocados

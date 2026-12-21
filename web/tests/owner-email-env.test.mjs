@@ -215,7 +215,7 @@ test('confirm sem PANEL_OWNER_EMAIL responde 401 e não grava cookie', async () 
   assert.equal(res.cookies.jar.length, 0, `cookies inesperados: ${JSON.stringify(res.cookies.jar)}`);
 });
 
-test('middleware sem PANEL_OWNER_EMAIL limpa cookies em vez de renovar', async () => {
+test('middleware sem PANEL_OWNER_EMAIL não renova nem limpa cookies', async () => {
   configuraEnv();
   const { middleware } = carregaRotaFresca('/tmp/v22x36-auth-build/middleware.js', null, {
     refreshSession: async ({ refresh_token }) => {
@@ -232,9 +232,9 @@ test('middleware sem PANEL_OWNER_EMAIL limpa cookies em vez de renovar', async (
     odt_sb_access: jwtComExp(Math.floor(Date.now() / 1000) - 10), odt_sb_refresh: 'rt-velho',
   });
   const res = await middleware(req);
-  const jar = new Map(res.cookies.jar.map((j) => [j[0], j]));
-  assert.equal(jar.get('odt_sb_access')?.[2]?.maxAge, 0,
-    `cookie access não foi limpo: ${JSON.stringify(res.cookies.jar)}`);
-  assert.equal(jar.get('odt_sb_refresh')?.[2]?.maxAge, 0,
-    `cookie refresh não foi limpo: ${JSON.stringify(res.cookies.jar)}`);
+  // Só invalid_grant limpa: sem dono configurado não propaga sessão
+  // nova (guard nega) e os cookies ficam para a próxima tentativa.
+  assert.equal(res.cookies.jar.length, 0,
+    `cookies inesperados: ${JSON.stringify(res.cookies.jar)}`);
+  assert.notEqual(req.cookies.get('odt_sb_refresh').value, 'rt-novo');
 });
