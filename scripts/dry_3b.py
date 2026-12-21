@@ -44,7 +44,6 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import scripts.aceite_1_live_demo as runner  # noqa: E402
-import scripts.acerto_direcional as ad  # noqa: E402
 from engine.application.candidatos_borda import montar_candidatos  # noqa: E402
 from engine.application.dispatch_multi_ciclo import executar_borda_async  # noqa: E402
 from engine.risk.manager import RiskLimits, RiskManager  # noqa: E402
