@@ -85,7 +85,15 @@ def test_payload_sem_votos_ausencia_explicita_e_margem_recalculada():
     assert payload['direcao_votos'] == {
         'n_call': None, 'n_put': None, 'soma_confianca_call': None,
         'soma_confianca_put': None, 'margem_votos': None,
-        'por_papel': {}, 'tecnico': None}
+        'por_papel': {}, 'tecnico': None,
+        'sombra_tecnico': {
+            'cap_confianca_tecnico': 0.55,
+            'confianca_tecnico_capada': None,
+            'tecnico_conf_alta': None, 'n_alinhados': 0,
+            'confianca_decisao': None,
+            'confianca_decisao_cap_tecnico': None,
+            'maioria_sem_tecnico': None,
+            'diverge_sem_tecnico': None}}
     # margem adulterada no resumo nao grava: recalcula das contagens
     adulterado = dict(resumo_votos_direcao(_records(), 'PUT'),
                       margem_votos=99)
