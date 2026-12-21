@@ -48,6 +48,40 @@ def _rotacao_24h7d(pasta, now):
               f"removido(s) de {pasta}")
     return res
 
+
+def retencao_ticks(work_dbs, env=None):
+    """issue 35: liga cleanup_ticks (existia sem chamador) ao job diario.
+    RELATORIO por padrao (dry_run); apaga so com ODT_RETENCAO_APAGA=1,
+    mesma trava da retencao de backup. Banco sem tabela ticks = ignora.
+    Falha num banco nao derruba o backup nem os demais."""
+    import sqlite3
+    from engine.jobs.retencao import cleanup_ticks
+    e = os.environ if env is None else env
+    try:
+        dias = int(e.get('RETENCAO_DIAS', '14'))
+    except (TypeError, ValueError):
+        dias = 14
+    seco = retencao_so_relatorio(e)
+    out = []
+    for db in work_dbs or []:
+        try:
+            conn = sqlite3.connect(str(db))
+            try:
+                if not conn.execute(
+                        "SELECT 1 FROM sqlite_master WHERE type='table' "
+                        "AND name='ticks'").fetchone():
+                    continue
+                r = cleanup_ticks(conn, days_to_keep=dias, dry_run=seco)
+            finally:
+                conn.close()
+            out.append({'db': str(db), 'ticks': r.deleted_ticks,
+                        'dry_run': seco})
+            print(f"retencao ticks {'RELATORIO apagaria' if seco else 'apagou'} "
+                  f"{r.deleted_ticks} tick(s) de {db} (>{dias}d)")
+        except Exception as exc:  # adia, nao quebra (padrao da poda)
+            print(f"retencao ticks adiada em {db}: {type(exc).__name__}")
+    return out
+
 MAX_RUNTIME_S = 26 * 3600
 CHECK_S = 3600
 
@@ -198,6 +232,7 @@ def main(root, drive_dir, sources, *, once=False, work_root=None,
                     # upload ao Drive que falhou: ATENCAO + fallback (depois do OK, para
                     # o erro ficar mais novo que o ultimo OK); local-only/sent: nada
                     registra_envio_drive(work_root, _res, now)
+                retencao_ticks(work_dbs)
                 slot.done()
                 if drop_attempt(marker) != "cleared":
                     print("aviso: intencao do backup nao removida de forma "
