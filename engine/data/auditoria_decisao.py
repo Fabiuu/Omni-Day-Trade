@@ -26,6 +26,14 @@ reconstruir estado:
   escolhida, voto por papel e o voto do papel tecnico), para o
   replay de vies de direcao nao depender de ligar arquivo de votos
   por horario. So registro: nao barra nem rebaixa direcao nenhuma.
+- sombra_tecnico (dentro de direcao_votos): contrafactual do item 12
+  para o papel tecnico, cuja confianca de campo se mostrou muito
+  acima do acerto medido sem que cap, exclusao da maioria ou corte
+  por confianca alta provassem melhora no replay. Registra a
+  confianca da decisao recalculada com o tecnico capado no limiar
+  metade do item 12, a maioria sem o tecnico e se ela diverge da
+  direcao, e o sinal de confianca tecnica alta. So sombra medida:
+  nao altera voto, peso, confianca aplicada, tier nem stake.
 
 Somente observabilidade: nada aqui decide, filtra ou altera stake,
 peso ou confianca. Fail-closed de leitura: valor invalido vira None
@@ -168,6 +176,77 @@ def _papeis(pesos_finais, pesos_pre_regime, amostras,
     return linhas
 
 
+# Item 12: teto sombra da confianca tecnica = limiar metade vigente
+# (TIERS[1][0]); confianca tecnica alta = teto da formula do papel.
+_CAP_SOMBRA_TECNICO = TIERS[1][0]
+_CONF_ALTA_TECNICO = 0.9
+
+
+def _sombra_tecnico(por_papel, direction):
+    """Contrafactual sombra do papel tecnico (item 12), derivado so
+    do placar por papel ja sanitizado: confianca da decisao (media
+    dos alinhados, mesma composicao da selecao) com o tecnico
+    capado, maioria recalculada sem o tecnico e divergencia dela
+    para a direcao escolhida. Sem voto alinhado com confianca ou
+    sem tecnico, o campo sai None explicito (nunca inventa numero).
+    Funcao pura, nunca levanta, nao decide nada."""
+    tecnico = por_papel.get('analyst_technical') \
+        if type(por_papel) is dict else None
+    conf_tecnico = tecnico.get('confianca') \
+        if type(tecnico) is dict else None
+    alinhados = []
+    alinhados_cap = []
+    n_call_sem = n_put_sem = 0
+    if type(por_papel) is dict:
+        for papel, voto in por_papel.items():
+            if type(voto) is not dict:
+                continue
+            if papel != 'analyst_technical':
+                if voto.get('direcao') == 'CALL':
+                    n_call_sem += 1
+                elif voto.get('direcao') == 'PUT':
+                    n_put_sem += 1
+            if voto.get('direcao') != direction:
+                continue
+            confianca = _num(voto.get('confianca'),
+                             minimo=0.0, maximo=1.0)
+            if confianca is None:
+                continue
+            alinhados.append(confianca)
+            alinhados_cap.append(
+                min(confianca, _CAP_SOMBRA_TECNICO)
+                if papel == 'analyst_technical' else confianca)
+    if n_call_sem > n_put_sem:
+        maioria_sem = 'CALL'
+    elif n_put_sem > n_call_sem:
+        maioria_sem = 'PUT'
+    elif n_call_sem:
+        maioria_sem = 'empate'
+    else:
+        maioria_sem = None
+    return {
+        'cap_confianca_tecnico': _CAP_SOMBRA_TECNICO,
+        'confianca_tecnico_capada': (
+            min(conf_tecnico, _CAP_SOMBRA_TECNICO)
+            if conf_tecnico is not None else None),
+        'tecnico_conf_alta': (
+            conf_tecnico >= _CONF_ALTA_TECNICO
+            if conf_tecnico is not None else None),
+        'n_alinhados': len(alinhados),
+        'confianca_decisao': (
+            round(sum(alinhados) / len(alinhados), 6)
+            if alinhados else None),
+        'confianca_decisao_cap_tecnico': (
+            round(sum(alinhados_cap) / len(alinhados_cap), 6)
+            if alinhados_cap else None),
+        'maioria_sem_tecnico': maioria_sem,
+        'diverge_sem_tecnico': (
+            maioria_sem != direction
+            if maioria_sem is not None
+            and direction in _DIRECOES else None),
+    }
+
+
 def resumo_votos_direcao(records, direction):
     """Placar dos votos direcionais disponiveis de uma decisao.
 
@@ -217,6 +296,7 @@ def resumo_votos_direcao(records, direction):
         'margem_votos': margem,
         'por_papel': por_papel,
         'tecnico': dict(tecnico) if tecnico else None,
+        'sombra_tecnico': _sombra_tecnico(por_papel, direction),
     }
 
 
@@ -226,7 +306,8 @@ def _bloco_votos(votos, direction):
     (resumo adulterado nao grava margem incoerente)."""
     vazio = {'n_call': None, 'n_put': None,
              'soma_confianca_call': None, 'soma_confianca_put': None,
-             'margem_votos': None, 'por_papel': {}, 'tecnico': None}
+             'margem_votos': None, 'por_papel': {}, 'tecnico': None,
+             'sombra_tecnico': _sombra_tecnico({}, direction)}
     if type(votos) is not dict:
         return vazio
     n_call = _contagem(votos.get('n_call'))
@@ -262,6 +343,9 @@ def _bloco_votos(votos, direction):
         'margem_votos': margem,
         'por_papel': por_papel,
         'tecnico': dict(tecnico) if tecnico else None,
+        # Recalculado do placar sanitizado: sombra adulterada no
+        # resumo nao grava contrafactual incoerente (item 12).
+        'sombra_tecnico': _sombra_tecnico(por_papel, direction),
     }
 
 
