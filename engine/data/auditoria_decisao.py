@@ -108,13 +108,27 @@ def tier_confianca(confianca):
             'limiares': limiares}
 
 
-def _papeis(pesos_finais, pesos_pre_regime, amostras):
-    """Itens 6 e 17: uma linha por papel, na ordem recebida."""
-    pre = {}
-    if type(pesos_pre_regime) in (tuple, list):
-        for par in pesos_pre_regime:
+def _mapa_pesos(pesos):
+    mapa = {}
+    if type(pesos) in (tuple, list):
+        for par in pesos:
             if type(par) in (tuple, list) and len(par) == 2:
-                pre[str(par[0])] = _peso(par[1])
+                mapa[str(par[0])] = _peso(par[1])
+    return mapa
+
+
+def _papeis(pesos_finais, pesos_pre_regime, amostras,
+            pesos_pos_regime=()):
+    """Itens 6 e 17: uma linha por papel, na ordem recebida.
+
+    delta_regime = peso_pos_regime - peso_pre_regime, medido ANTES do
+    piso final de peso (item 17): com pre e pos abaixo do piso, o peso
+    final sai no piso nos dois lados e o delta final-final seria 0,
+    apagando a evidencia de que o fator de regime aplicou. O peso
+    final registrado segue sendo o que entra no select (com piso).
+    Sem pesos_pos_regime (legado), delta = peso final - pre."""
+    pre = _mapa_pesos(pesos_pre_regime)
+    pos = _mapa_pesos(pesos_pos_regime)
     amostras = amostras if type(amostras) is dict else {}
     linhas = []
     if type(pesos_finais) not in (tuple, list):
@@ -127,8 +141,11 @@ def _papeis(pesos_finais, pesos_pre_regime, amostras):
             continue
         peso = _peso(par[1])
         antes = pre.get(papel)
+        depois = pos.get(papel)
         delta = None
-        if peso is not None and antes is not None:
+        if depois is not None and antes is not None:
+            delta = round(depois - antes, 6)
+        elif peso is not None and antes is not None:
             delta = round(peso - antes, 6)
         amostra = amostras.get(papel)
         amostra = amostra if type(amostra) is dict else {}
@@ -136,6 +153,7 @@ def _papeis(pesos_finais, pesos_pre_regime, amostras):
             'papel': papel,
             'peso': peso,
             'peso_pre_regime': antes,
+            'peso_pos_regime': depois,
             'delta_regime': delta,
             'no_teto': peso is not None and peso >= TETO_WEIGHT,
             'no_piso': peso is not None and peso <= PISO_WEIGHT,
@@ -147,6 +165,7 @@ def _papeis(pesos_finais, pesos_pre_regime, amostras):
 
 def monta_auditoria_decisao(*, symbol, direction, regime=None,
                             pesos_finais=(), pesos_pre_regime=(),
+                            pesos_pos_regime=(),
                             amostras=None, versao_pesos=None,
                             stake_configurado_usd=None,
                             limite_perda_sessao_usd=None,
@@ -179,7 +198,8 @@ def monta_auditoria_decisao(*, symbol, direction, regime=None,
             rotulo = 'calibrada'
         elif calibrada is False:
             rotulo = 'bruta_nao_calibrada'
-    papeis = _papeis(pesos_finais, pesos_pre_regime, amostras)
+    papeis = _papeis(pesos_finais, pesos_pre_regime, amostras,
+                     pesos_pos_regime)
     ativos_lista = [
         {'symbol': a['symbol'], 'direction': a['direction']}
         for a in (ativos or ())[:32]

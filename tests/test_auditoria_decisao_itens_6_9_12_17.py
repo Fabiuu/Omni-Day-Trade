@@ -70,6 +70,25 @@ def test_item17_delta_prova_mudanca_de_peso_por_regime():
         'papeis_que_mudaram': ['favor', 'analyst']}
 
 
+def test_item17_delta_pre_piso_nao_some_com_peso_final_no_piso():
+    # Item 17: pre e pos-regime abaixo do piso final 0,90 saem com
+    # peso final 0,90 nos dois lados; o delta tem de medir o fator
+    # de regime (pos - pre), nao o final-final zerado pelo piso.
+    payload = _payload(
+        regime='sideways',
+        pesos_finais=(('analyst_technical', '0.9'),),
+        pesos_pre_regime=(('analyst_technical', '0.85'),),
+        pesos_pos_regime=(('analyst_technical', '0.601'),))
+    papel = payload['item6_pesos']['papeis'][0]
+    assert papel['peso'] == 0.9
+    assert papel['peso_pre_regime'] == 0.85
+    assert papel['peso_pos_regime'] == 0.601
+    assert papel['delta_regime'] == -0.249
+    assert payload['item17_regime']['pesos_mudaram'] is True
+    assert payload['item17_regime']['papeis_que_mudaram'] == [
+        'analyst_technical']
+
+
 def test_item17_sem_regime_ou_sem_delta_nao_inventa_mudanca():
     payload = _payload(regime=None,
                        pesos_pre_regime=(('favor', '1.25'),
