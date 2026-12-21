@@ -21,6 +21,11 @@ reconstruir estado:
   contrato de 15min e o motivo da recusa quando o candidato nao
   virou plano (inclusive recusa EV); ausencia sai como None
   explicito, nunca numero inventado.
+- direcao_votos: placar CALL/PUT dos votos disponiveis da decisao
+  (contagem e soma de confianca por lado, margem a favor da direcao
+  escolhida, voto por papel e o voto do papel tecnico), para o
+  replay de vies de direcao nao depender de ligar arquivo de votos
+  por horario. So registro: nao barra nem rebaixa direcao nenhuma.
 
 Somente observabilidade: nada aqui decide, filtra ou altera stake,
 peso ou confianca. Fail-closed de leitura: valor invalido vira None
@@ -163,6 +168,103 @@ def _papeis(pesos_finais, pesos_pre_regime, amostras,
     return linhas
 
 
+def resumo_votos_direcao(records, direction):
+    """Placar dos votos direcionais disponiveis de uma decisao.
+
+    records: mapa papel -> registro da coleta ({'status','action',
+    'confidence'}), o mesmo formato do desempate. So voto
+    status='available' com action CALL/PUT conta; abstencao e
+    registro invalido ficam fora da contagem (nunca inventa voto).
+    margem_votos e a favor da direcao escolhida (votos nela menos
+    votos no lado oposto; negativo = decisao contra a maioria).
+    Funcao pura, nunca levanta."""
+    por_papel = {}
+    n_call = n_put = 0
+    soma_call = soma_put = 0.0
+    if type(records) is dict:
+        for papel in sorted(records)[:_MAX_PAPEIS]:
+            registro = records.get(papel)
+            if type(papel) is not str or not _PAPEL_RE.fullmatch(papel):
+                continue
+            if type(registro) is not dict:
+                continue
+            if registro.get('status') != 'available':
+                continue
+            acao = registro.get('action')
+            if acao not in _DIRECOES:
+                continue
+            confianca = _num(registro.get('confidence'),
+                             minimo=0.0, maximo=1.0)
+            por_papel[papel] = {'direcao': acao,
+                                'confianca': confianca}
+            if acao == 'CALL':
+                n_call += 1
+                soma_call += confianca or 0.0
+            else:
+                n_put += 1
+                soma_put += confianca or 0.0
+    margem = None
+    if direction == 'CALL':
+        margem = n_call - n_put
+    elif direction == 'PUT':
+        margem = n_put - n_call
+    tecnico = por_papel.get('analyst_technical')
+    return {
+        'n_call': n_call,
+        'n_put': n_put,
+        'soma_confianca_call': round(soma_call, 6),
+        'soma_confianca_put': round(soma_put, 6),
+        'margem_votos': margem,
+        'por_papel': por_papel,
+        'tecnico': dict(tecnico) if tecnico else None,
+    }
+
+
+def _bloco_votos(votos, direction):
+    """Sanitiza o resumo de votos para o payload: contagem invalida
+    vira None explicito e a margem e recalculada das contagens
+    (resumo adulterado nao grava margem incoerente)."""
+    vazio = {'n_call': None, 'n_put': None,
+             'soma_confianca_call': None, 'soma_confianca_put': None,
+             'margem_votos': None, 'por_papel': {}, 'tecnico': None}
+    if type(votos) is not dict:
+        return vazio
+    n_call = _contagem(votos.get('n_call'))
+    n_put = _contagem(votos.get('n_put'))
+    if n_call is None or n_put is None:
+        return vazio
+    por_papel = {}
+    bruto = votos.get('por_papel')
+    if type(bruto) is dict:
+        for papel in sorted(bruto)[:_MAX_PAPEIS]:
+            voto = bruto.get(papel)
+            if type(papel) is not str or not _PAPEL_RE.fullmatch(papel):
+                continue
+            if type(voto) is not dict or voto.get('direcao') not in _DIRECOES:
+                continue
+            por_papel[papel] = {
+                'direcao': voto['direcao'],
+                'confianca': _num(voto.get('confianca'),
+                                  minimo=0.0, maximo=1.0)}
+    margem = None
+    if direction == 'CALL':
+        margem = n_call - n_put
+    elif direction == 'PUT':
+        margem = n_put - n_call
+    tecnico = por_papel.get('analyst_technical')
+    return {
+        'n_call': n_call,
+        'n_put': n_put,
+        'soma_confianca_call': _num(votos.get('soma_confianca_call'),
+                                    minimo=0.0, maximo=16.0),
+        'soma_confianca_put': _num(votos.get('soma_confianca_put'),
+                                   minimo=0.0, maximo=16.0),
+        'margem_votos': margem,
+        'por_papel': por_papel,
+        'tecnico': dict(tecnico) if tecnico else None,
+    }
+
+
 def monta_auditoria_decisao(*, symbol, direction, regime=None,
                             pesos_finais=(), pesos_pre_regime=(),
                             pesos_pos_regime=(),
@@ -175,7 +277,8 @@ def monta_auditoria_decisao(*, symbol, direction, regime=None,
                             calibracao_amostra=None,
                             plano=None, regra20_ativa=None,
                             kelly_apto=None, ev=None, payout=None,
-                            duration_s=None, motivo_recusa=None, ativos=None):
+                            duration_s=None, motivo_recusa=None, ativos=None,
+                            votos=None):
     """Payload auditavel de uma decisao da borda (itens 6, 9, 11, 12, 17).
 
     plano: o dict do plano da borda ({'stake','sombra','motivos',
@@ -251,6 +354,7 @@ def monta_auditoria_decisao(*, symbol, direction, regime=None,
             'calibracao_min_ops': CALIBRACAO_MIN_OPS,
             **tier_confianca(confianca_aplicada),
         },
+        'direcao_votos': _bloco_votos(votos, direction),
         'ativos_abertos': ativos_lista,
         'empilhou_mesma_direcao': any(
             a['symbol'] == symbol and a['direction'] == direction

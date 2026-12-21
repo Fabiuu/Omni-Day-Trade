@@ -77,7 +77,8 @@ from engine.application.votacao_paralela_borda import votar_top_n
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.multi_par_politica import MAX_PARES_BORDA
 from engine.data.confidence_calibration import mapa_isotonic
-from engine.data.auditoria_decisao import monta_auditoria_decisao
+from engine.data.auditoria_decisao import (monta_auditoria_decisao,
+                                          resumo_votos_direcao)
 from engine.config import Settings
 from engine.data.payout_peso import confianca_exigida, le_flag_item6
 from engine.storage.payout_sinal_medicao import mede_payout_comprado
@@ -3042,7 +3043,7 @@ def _emite_auditoria_decisoes_3b(log_cycle, *, selecoes, candidatos,
                 ev=_coleta('ev'), payout=_coleta('payout'),
                 duration_s=_coleta('duration_s'),
                 motivo_recusa=(recusado or {}).get('motivo'),
-                ativos=ativos)
+                ativos=ativos, votos=sel.get('votos'))
             log_cycle(symbol=simbolo, direction=sel.get('direction'),
                       gate_reason='auditoria_decisao', cycle_id=cycle_id,
                       auditoria=payload)
@@ -18775,7 +18776,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                  'confianca': (sum(_cfs3) / len(_cfs3)
                                                if _cfs3 else 0.5),
                                  'payout': _payout3,
-                                 'duration_s': DURATION_S}
+                                 'duration_s': DURATION_S,
+                                 # Placar CALL/PUT da coleta para a
+                                 # auditoria (vies de direcao): so
+                                 # registro, nao decide nem barra.
+                                 'votos': resumo_votos_direcao(
+                                     _col3, _dir3)}
                         # item 14: regime do par vai para a selecao 3B.
                         _reg3 = _regime_para_selecao_3b(_pk3, _s3)
                         if _reg3 is not None:
