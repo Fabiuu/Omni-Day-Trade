@@ -102,7 +102,9 @@ def _sem_compra(tmp_path, code, buy_at, out, motivo_final):
         i[0] for i in intents]
     assert all(i[2] is None for i in intents)
     recusas = _recusas(tmp_path)
-    assert len(recusas) == 2
+    # sem trava de perna/teto, os 3 candidatos chegam ao gate e o
+    # limite diario recusa os 3 (zero compra segue provado acima)
+    assert len(recusas) == 3
     for r in recusas:
         assert r['gate_erro'] == 'ValueError'
         assert 'manager.py' in r['gate_erro_tb']

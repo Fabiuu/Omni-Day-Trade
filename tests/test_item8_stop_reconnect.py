@@ -3,8 +3,8 @@
 Issue 432: o replay historico nao registra a ordem de recibo, STOP,
 reconexao e liquidacao, entao estes cenarios sao sinteticos e nao
 substituem prova de campo. A variante mesma-borda reapresenta no boot
-seguinte os tempos REAIS de compra de cada contrato (dois na primeira
-borda, dois na segunda); a variante horario-divergente mantem, em caso
+seguinte os tempos REAIS de compra de cada contrato (os dois na
+primeira borda); a variante horario-divergente mantem, em caso
 separado, a reapresentacao divergente e prova que a validacao de timing
 continua fail-closed.
 """
@@ -92,31 +92,33 @@ async def test_stop_com_reconexao_e_liquidacao_pendente(
         poc_overrides={804: {'sell_time': segunda + 45}, 805: {'sell_time': segunda + 900}},
         extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
     assert eventos == ['queda', 'reconexao', 'stop']
-    # sem teto global: com 2 abertos a borda seguinte compra o 3o par
-    esperado = 4 if mesma_borda else 2
-    assert len(compras) == esperado and resumo['orders_sent'] == esperado
+    # Sem trava de perna, o 3o candidato da mesma borda chega ao
+    # dispatch DURANTE a reconexao: o guard de sessao verificada
+    # recusa pre-envio (dispatch_verified_session_changed, nada
+    # saiu) e o run para fail-closed (manual_review) sem comprar na
+    # borda seguinte. So 804/805 compram (mesma-borda: os dois na
+    # primeira; bordas-distintas: um por borda, via ranking).
+    assert len(compras) == 2 and resumo['orders_sent'] == 2
     assert e <= compras[0] <= e + 5
     if mesma_borda:
         assert e <= compras[1] <= e + 5
-        assert segunda <= compras[2] <= segunda + 5
-        assert segunda <= compras[3] <= segunda + 5
     else:
         assert segunda <= compras[1] <= segunda + 5
     estados = base._intents(tmp_path / 'a.sqlite')
-    assert set(estados) == ({804, 805, 806, 807} if mesma_borda else {804, 805})
+    assert set(estados) == {804, 805}
     assert estados[805] == 'bought_unrecorded'
 
     # A evidencia sintetica de B fica disponivel apenas no boot posterior.
     etapa = 'reconciliacao'
     (tmp_path / 'work' / 'STOP').unlink()
     # Tempos reais de compra por cenario: na mesma-borda, 804/805
-    # compraram na primeira borda e 806/807 na segunda. Semear 805 na
+    # compraram os dois na primeira borda. Semear 805 na
     # segunda borda (cenario divergente) contradiz o recibo persistido
     # e tem de seguir reprovando em profit_timing, sem afrouxar a
     # validacao nem aumentar timeout/TTL.
     seed_buys = {
         'bordas_distintas': {804: e, 805: segunda},
-        'mesma_borda': {804: e, 805: e, 806: segunda, 807: segunda},
+        'mesma_borda': {804: e, 805: e},
         'horario_divergente': {804: e, 805: segunda},
     }[cenario]
     codigo_replay, compras_replay, _ = await base.fx._run_opcao_b(
@@ -130,9 +132,13 @@ async def test_stop_com_reconexao_e_liquidacao_pendente(
         assert ('reconciliacao', 'parse', 'profit_timing') in falhas
         assert codigo_replay != 0 and estados_replay[805] == 'bought_unrecorded'
     elif cenario == 'mesma_borda':
-        assert codigo_replay == 0, falhas
-        assert estados_replay == {804: 'settled', 805: 'settled',
-                                  806: 'settled', 807: 'settled'}, falhas
+        # Timing coerente: 804/805 liquidam sem falha de parse/apply.
+        # O rc segue 3 (manual_review) pela intent ambigua do 3o
+        # candidato recusado pre-envio na reconexao, que so o dono
+        # resolve -- fail-closed, nao afrouxar aqui.
+        assert falhas == []
+        assert codigo_replay == 3
+        assert estados_replay == {804: 'settled', 805: 'settled'}
     else:
         assert codigo_replay == 0, falhas
         assert estados_replay == {804: 'settled', 805: 'settled'}, falhas

@@ -78,8 +78,8 @@ async def test_votacao_paralela_dez_pares_mesma_onda():
 @pytest.mark.asyncio
 async def test_multiplos_pares_compram_mesma_borda_sem_afrouxar():
     # Candidatos ja votados/aprovados (quorum/confianca a montante
-    # intactos): 6 pares compram na mesma borda; direcao oposta no
-    # mesmo par segue bloqueada e perna repetida segue recusada.
+    # intactos): sem limite de entradas, os 7 compram na mesma borda,
+    # inclusive direcao oposta no mesmo par e perna repetida.
     cands = [
         {'symbol': 'frxEURUSD', 'direction': 'CALL', 'confianca': 0.80},
         {'symbol': 'frxUSDJPY', 'direction': 'CALL', 'confianca': 0.79},
@@ -97,10 +97,10 @@ async def test_multiplos_pares_compram_mesma_borda_sem_afrouxar():
     out = await executar_borda_async(
         cands, [], cycle_id='borda3b:1', calibrada=True,
         gate=lambda: None, aplicar=aplicar)
-    assert len(aplicadas) >= 4
+    assert len(aplicadas) == 7
     assert len(out['execucao']['executadas']) == len(aplicadas)
     assert 'frxEURUSD' in aplicadas
-    assert aplicadas.count('frxEURUSD') == 1
+    assert aplicadas.count('frxEURUSD') == 2
 
 
 def test_runner_sem_teto_de_tres_na_pre_coleta_multi():

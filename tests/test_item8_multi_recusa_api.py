@@ -1,5 +1,5 @@
 """Item 8 (multi): recusa de API no buy aborta o resto da borda. Reusa o
-harness do hotfix5 (FakeLlm aprova 2 pares => borda N=2, caminho multi) SEM
+harness do hotfix5 (FakeLlm aprova 3 pares => borda N=3, caminho multi) SEM
 editar o teste antigo. 1o buy recusado -> 2o nao compra, tudo
 resolved_no_buy, zero intent aberta, sem HALT."""
 import json
@@ -58,7 +58,7 @@ async def test_dispatch_timing_registra_motivo_e_ordem(
     linhas = [l for l in _gate_reasons(tmp_path)
               if l.get('gate_reason') == 'dispatch_timing']
     assert [l['ordem_borda'] for l in linhas] == [0, 1]
-    assert all(l['n_borda'] == 2 for l in linhas)
+    assert all(l['n_borda'] == 3 for l in linhas)
     assert linhas[0]['motivo_guarda'] == 'ok'
     assert linhas[1]['motivo_guarda'] == 'abortado_por_recusa_api'
     assert all(type(l['idade_proposal_s']) in (int, float) for l in linhas)

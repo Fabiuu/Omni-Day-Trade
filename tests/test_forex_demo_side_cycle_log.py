@@ -96,13 +96,17 @@ async def test_parallel_runner_correlates_exact_receipt_per_contract(tmp_path, m
             805: dict(contract_type='CALL', transaction_ids=dict(buy=903, sell=904)),
             806: dict(contract_type='PUT', transaction_ids=dict(buy=905, sell=906)),
             807: dict(contract_type='CALL', transaction_ids=dict(buy=907, sell=908)),
+            808: dict(contract_type='PUT', transaction_ids=dict(buy=909, sell=910)),
+            809: dict(contract_type='CALL', transaction_ids=dict(buy=911, sell=912)),
         },
-        buy_transaction_ids={804: 901, 805: 903, 806: 905, 807: 907},
+        buy_transaction_ids={804: 901, 805: 903, 806: 905, 807: 907,
+                             808: 909, 809: 911},
         extra_argv=('--perfil-demo-96', '--max-minutes', '25'))
-    assert code == 0 and len(buys) == 4 and out['status'] == 'settled', out
+    # sem trava de perna: 3 pares x 2 bordas = 6 contratos
+    assert code == 0 and len(buys) == 6 and out['status'] == 'settled', out
     with sqlite3.connect(tmp_path / 'a.sqlite') as conn:
         assert conn.execute('SELECT contract_id,buy_transaction_id,purchased_direction '
             'FROM demo_purchased_side_proof ORDER BY contract_id').fetchall() == [
                 (804, 901, 'PUT'), (805, 903, 'CALL'), (806, 905, 'PUT'),
-                (807, 907, 'CALL')]
-        assert conn.execute("SELECT COUNT(*) FROM order_intents WHERE state='settled'").fetchone() == (4,)
+                (807, 907, 'CALL'), (808, 909, 'PUT'), (809, 911, 'CALL')]
+        assert conn.execute("SELECT COUNT(*) FROM order_intents WHERE state='settled'").fetchone() == (6,)
