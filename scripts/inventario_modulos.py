@@ -184,11 +184,15 @@ def gera(root=RAIZ):
             rel, t.count('\n') + 1, classe, ev, len(imp[rel]['prod']),
             len(imp[rel]['test']), len(ops[rel])))
     conh = cm.conhecidos(root)
+    prep, _erros_prep = cm.preparados(root)
     so_lista = sorted(conh - set(sem))
     so_calc = sorted(set(sem) - conh)
     linhas += ['', '## Observacao: contra a lista conhecida', '',
                '- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista %d; o calculo '
                'acima achou %d.' % (len(conh), len(sem)),
+               '- docs/MODULOS_PREPARADOS.txt registra decisao (cluster + '
+               'gatilho) para %d dos sem import; preparado nao e vivo nem '
+               'ferramenta.' % len(prep),
                '- so na lista (hoje alcancaveis ou removidos): %s' % (
                    ', '.join(so_lista) or 'nenhum'),
                '- so no calculo: %s' % (', '.join(so_calc) or 'nenhum'),

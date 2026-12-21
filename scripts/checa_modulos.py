@@ -35,7 +35,8 @@ RAIZES_FERRAMENTA = (
     'scripts/ecosystem_health.py', 'scripts/forex_offline_rehearsal.py',
     'scripts/forex_public_catalog_once.py',
     'scripts/normalize_history_csv.py',
-    'scripts/normalize_rate_calendar.py', 'scripts/run_backup.py',
+    'scripts/normalize_rate_calendar.py', 'scripts/replay_scorecard.py',
+    'scripts/run_backup.py',
     'scripts/run_coletor.py', 'scripts/run_macro_runtime.py',
     'scripts/run_paper_cycle.py', 'scripts/validate_capture.py',
     'engine/api/private_server.py', 'engine/backtest/team_comparison.py',
@@ -47,6 +48,13 @@ RAIZES_FERRAMENTA = (
     'engine/ops/coleta_universo.py', 'engine/ui/homologacao.py')
 MAPA = 'docs/MAPA_MODULOS.md'
 CONHECIDOS = 'docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt'
+# Registro de PREPARADOS (frente 3, lote 3): modulo sem import so fica
+# com decisao documentada -- cluster + gatilho concreto que destrava o
+# consumidor real. Sem entrada aqui, conhecido nao passa; entrada de
+# modulo ja alcancavel (vivo/ferramenta) ou fora da lista e velha e
+# falha. Preparado NAO e vivo nem ferramenta: e sem-import assumido,
+# sem import artificial para fingir ligacao.
+PREPARADOS = 'docs/MODULOS_PREPARADOS.txt'
 _IGNORA_DUP = frozenset(('main', 'run', 'parse', 'validate', 'load', 'save'))
 
 
@@ -130,6 +138,31 @@ def conhecidos(root):
             if l.strip() and not l.startswith('#')}
 
 
+def preparados(root):
+    """docs/MODULOS_PREPARADOS.txt: 'modulo | cluster | gatilho' por linha.
+
+    Devolve ({modulo: (cluster, gatilho)}, [erros de formato])."""
+    out, erros = {}, []
+    arq = Path(root) / PREPARADOS
+    if not arq.is_file():
+        return out, erros
+    for ln in arq.read_text(encoding='utf-8').splitlines():
+        ln = ln.strip()
+        if not ln or ln.startswith('#'):
+            continue
+        partes = [x.strip() for x in ln.split('|')]
+        if len(partes) != 3 or not all(partes) \
+                or not partes[0].startswith('engine/') \
+                or not partes[0].endswith('.py'):
+            erros.append('preparado malformado: ' + ln)
+            continue
+        if partes[0] in out:
+            erros.append('preparado duplicado: ' + partes[0])
+            continue
+        out[partes[0]] = (partes[1], partes[2])
+    return out, erros
+
+
 def duplicatas_justificadas(root):
     """docs/DUPLICATAS_JUSTIFICADAS.txt: 'nome/aridade | motivo' por linha
     (motivo obrigatorio). Duplicata listada aqui nao gera aviso."""
@@ -169,8 +202,18 @@ def checa(root='.'):
     erros = []
     erros += ['fora do mapa: ' + m for m in sorted(todos - mapa)]
     erros += ['mapa sem arquivo: ' + m for m in sorted(mapa - todos)]
-    novos = todos - alc - alcancaveis_ferramenta(root) - conhecidos(root)
+    ferr = alcancaveis_ferramenta(root)
+    conc = conhecidos(root)
+    novos = todos - alc - ferr - conc
     erros += ['sem import alcancavel e nao conhecido: ' + m for m in sorted(novos)]
+    prep, erros_prep = preparados(root)
+    erros += erros_prep
+    erros += ['conhecido sem decisao de preparado: ' + m
+              for m in sorted(conc - set(prep))]
+    erros += ['preparado fora da lista de conhecidos: ' + m
+              for m in sorted(set(prep) - conc)]
+    erros += ['preparado ja alcancavel (remover do registro): ' + m
+              for m in sorted(set(prep) & (alc | ferr))]
     just = duplicatas_justificadas(root)
     avisos = ['funcao duplicada %s/%d em %s' % (k[0], k[1], ', '.join(v))
               for k, v in sorted(duplicadas(root).items())

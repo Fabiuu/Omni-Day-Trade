@@ -67,9 +67,7 @@ NAO e unanimidade. E maioria ponderada com margem
 
 Do seletor: NO_TRADE_QUORUM, NO_TRADE_TIE, NO_TRADE_MARGIN
 (directional_selection.py:141-144); CONSENSUS_WAIT no caminho nao-forex
-(linha 145). O host reconhece os tres NO_TRADE_* (engine/jobs/
-forex_demo_host.py:556).
-Por agente ausente: ABSENCE = missing, timeout, quota_exceeded,
+(linha 145). Por agente ausente: ABSENCE = missing, timeout, quota_exceeded,
 model_unavailable, invalid_response, not_applicable, analyzing,
 no_news_for_synthetic, mais ABSTAIN_CODES e news_stale
 (directional_contract.py:12,19-24). news_stale = falha real de coleta de

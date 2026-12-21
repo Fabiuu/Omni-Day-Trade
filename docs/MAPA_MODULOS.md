@@ -31,10 +31,8 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/agents/evidence_context.py` [sem-import]: Explicit local research context. Fixed reference allowlist; no provider calls.
 - `engine/agents/evidence_scorecard.py`: Scorecard de evidência por agente: estatística determinística, sem IA.
 - `engine/agents/fixture_archive.py` [sem-import]: Independent fixture archives only. No sender/outbox, live state or permission.
-- `engine/agents/forex_candle_shadow_settlement.py` [sem-import]: Pure candle shadow settlement for forex. No I/O, DB, scheduler, transport, or entry policy.
 - `engine/agents/forex_context_roles.py`: Pure optional diagnostic roles: Tokei/Atlas — NEVER call/put. Default production untouched, no I/O.
 - `engine/agents/forex_role_pipeline.py`: Adaptador puro opt-in DEMO. Nove votos iguais, sem I/O ou ordens.
-- `engine/agents/forex_shadow_baselines.py` [sem-import]: Pure baseline planners for forex shadow mode. No I/O, DB, scheduler, transport, or entry policy.
 - `engine/agents/knowledge.py`: Trading-method adaptations, not trained weights.
 - `engine/agents/medidor_cota.py`: Medidor local de cota por modelo (so o que este processo enviou; limites diarios informados pelo DONO). {pacote 5, usado por scripts/aceite_1_live_demo.py _FailoverLlmClient}
 - `engine/agents/llm.py`: Cliente único para provedores de chat compatíveis com OpenAI.
@@ -44,7 +42,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/agents/memory_consolidation.py`: P3: consolidação diária versionada e point-in-time, SEM LLM; ligada de fábrica no ciclo noturno (issue 342), que consolida o dia UTC anterior de todos os escopos do ledger; leitura pelo pacote de contexto; descritiva, nunca gate por taxa de acerto nem entrada de peso.
 - `engine/agents/memory_context.py`: P2: MemoryContextBuilder determinístico — pacote de memória por papel.
 - `engine/agents/memory_ledger.py`: P1: ledger de memória cumulativa append-only, com lições DEMO por chave determinística.
-- `engine/agents/memory_replay.py` [sem-import]: Replay temporal do scorecard sobre a memória (tarefa 139).
+- `engine/agents/memory_replay.py`: Replay temporal do scorecard sobre a memória (tarefa 139). {frente 3 lote 3: consumidor real em scripts/replay_scorecard.py (ferramenta diagnostica DEMO somente-leitura)}
 - `engine/agents/memory_runtime.py`: Ponte da liquidação DEMO verificada para o ledger; reflexão noturna dos 11 papéis e ciclo noturno completo (issue 342): agenda local entre episódios via launcher, treino do candidato, prova walk-forward contra a versão ativa, troca automática só se melhor pelo critério explícito, pesos do cérebro com piso 0,90, consolidação diária da memória (memory_consolidation) e auditoria append-only no work_root.
 - `engine/agents/model_adapter.py`: Adaptador único de modelos reais para os agentes (frente D).
 - `engine/agents/model_policy.py`: Política de modelo por papel, com provedor trocável (frente D).
@@ -207,7 +205,6 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/data/provider_budget.py`: Durable offline attempt budget. No requests, reset, refund or pruning API.
 - `engine/data/rate_calendars.py` [sem-import]: Official policy calendars, date-level research context, never precise blackout. [NAO e duplicata de economic_calendar: o Copom (BCB) so existe aqui e o canonico nao o cobre; consumidor: scripts/normalize_rate_calendar.py + tests/test_145. Fica (reclassificado 28/11, regra decisão registrada).]
 - `engine/data/rss_connector.py`: Parser RSS 2.0/RDF/Atom das fontes aprovadas gratuitas (sem chave), ligado como parser unico do NewsRuntime; poller proprio segue disponivel.
-- `engine/data/rss_fixtures.py` [sem-import]: Fixtures for RSS engine tests - NO REAL DATA, offline XML only. [Catalogo bloco 1 marca B sem canonico (so "mover para tests"); 3 testes antigos importam (test_w3_rss, test_w3_integration_collector e _portavel). Fica (reclassificado 28/11, regra decisão registrada).]
 - `engine/data/saude_fontes.py`: Painel de saude das fontes de dados (decisão registrada).
 - `engine/data/saude_linhas_fontes.py`: Linhas de saude proprias por fonte (BLS, Eurostat, FRED reserva, Myfxbook contexto, Nasdaq, DAX, BOC, SNB, BOJ, RBA, RBNZ); so leitura, fail-closed, atras de ODT_SAUDE_LINHAS (OFF por padrao; assistente 30/11 BRT).
 - `engine/data/selection_decision_artifact.py` [sem-import]: Artefato de decisão/comparação entre seleções (frente D, v4).
@@ -246,10 +243,6 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/jobs/backup.py` [sem-import]: Job de backup/exportação do banco SQLite. Completo: função pura + CLI.
 - `engine/jobs/demo_execution_harness.py`: Offline-only DEMO execution harness using injected fixture clients.
 - `engine/jobs/ecosystem_health.py` [sem-import]: Local evidence-only readiness. No source calls, model starts or orders.
-- `engine/jobs/fixture_execution_report.py` [sem-import]: Read-only reporting of T234 synthetic lifecycle evidence, never actual P&L.
-- `engine/jobs/forex_demo_host.py` [sem-import]: Finite isolated DEMO analysis host. No transport or order implementation. [NAO e duplicata removivel: importador de producao em engine/jobs/forex_public_smoke.py e forex_context_demo.py, sem substituto. Fica (reclassificado 28/11, regra decisão registrada).]
-- `engine/jobs/forex_public_smoke.py` [sem-import]: Bounded tokenless public smoke. Caller supplies transport. Never an order host.
-- `engine/jobs/forex_shadow_queue.py` [sem-import]: Durable SQLite queue for forex candle shadow settlements. No I/O, network, or orders.
 - `engine/jobs/hunter_shadow_rehearsal.py` [sem-import]: Ensaio finito offline do caçador em sombra (fase 0) — v2. [NAO e duplicata removivel: importador de producao em engine/ops/buy_sentinel.py, sem substituto. Fica (reclassificado 28/11, regra decisão registrada).]
 - `engine/jobs/macro_runtime.py` [sem-import]: Bounded public BCB/Selic research collector. No signals, models or orders.
 - `engine/jobs/news_runtime.py`: Independent, bounded RSS runtime. Approved sources only; no trades or models.
@@ -374,7 +367,6 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 - `engine/storage/forex_demo_state.py` [sem-import]: Read-only restored DEMO host history, not live broker state or prompt memory. {bloco2 classe E, proposta 28/11: historico DEMO restaurado, readonly; ferramenta}
 - `engine/storage/forex_operation_json.py`: Espelho JSON local por operação; não substitui ledger nem autoriza ordens.
 - `engine/storage/forex_operation_store.py`: Armazenamento de operacoes JSON com particao diaria (rascunho f, NAO ligado ao runner).
-- `engine/storage/forex_shadow_json_export.py` [sem-import]: Exportação explícita do outbox DEMO para espelho JSON, sem ack nem ordens. {bloco2 classe E, proposta 28/11: exportacao explicita do outbox DEMO; ferramenta}
 - `engine/storage/forex_status.py` [sem-import]: Bounded read-only journal projection for eleven Forex roles. No execution. {classe A, reclassificado 28/11: alcancavel de engine/api/painel_readonly.py (grafo de imports ast, inclui import lazy); ativacao = ligar a entrada, sem mudar codigo}
 - `engine/storage/panel_json.py`: Persistencia JSON dos ciclos do painel (dono, item b:
 
@@ -382,7 +374,7 @@ Marca `[sem-import]` = sem import alcancavel a partir de aceite_1_live_demo/laun
 
 - `engine/ui/homologacao.py` [sem-import]: Homologacao OFFLINE do servidor WS da UI. Loopback 127.0.0.1, DB descartavel, {bloco2 classe E, proposta 28/11: homologacao offline do WS; ferramenta}
 - `engine/ui/protocol.py` [sem-import]: Protocolo UI<->motor (baseado na proposta CONTRATO-DADOS.md v1 da Frente G; campos ainda a confirmar com a G). {bloco2 classe D, proposta 28/11: protocolo UI<->motor v1; falta UI conectada}
-- `engine/ui/ws_adapter.py` [sem-import]: Adapter do servidor WS para o Lifecycle (somente 127.0.0.1, read-only de estado). Expoe start/stop/stopped. {bloco2 classe D, proposta 28/11: adapter WS do Lifecycle; falta UI conectada}
+- `engine/ui/ws_adapter.py`: Adapter do servidor WS para o Lifecycle (somente 127.0.0.1, read-only de estado). Expoe start/stop/stopped. {frente 3 lote 3: consumidor real na homologacao offline (ferramenta), que sobe/para o servidor por ele}
 - `engine/ui/ws_server.py` [sem-import]: Servidor WebSocket local (somente 127.0.0.1). Sem Deriv, sem rede externa. {bloco2 classe D, proposta 28/11: servidor WS local 127.0.0.1; falta UI conectada}
 - `engine/ops/backup_rotacao_24h7d.py`: rotacao 24 horarias + 7 diarias (30/11, ordem do usuario): mantem os 24 backups mais novos e o ultimo de cada um dos 7 dias UTC; apaga o resto so na pasta de backup do proprio Omni, reaproveitando as travas de rotaciona_backups (par verificado, nunca o mais recente, sem symlink, file lock). Roda tambem com o teto cheio. Opt-in ODT_ROTACAO_24H_7D=1 (OFF = rotacao legada).
 

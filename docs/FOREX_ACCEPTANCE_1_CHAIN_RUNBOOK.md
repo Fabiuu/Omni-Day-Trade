@@ -46,7 +46,7 @@ São nove direcionais + Tokei/Atlas, não onze votos. Ausência de uma fonte/pap
 Na raiz do checkout, com ambiente de desenvolvimento instalado e `ODT_HOME` temporário isolado:
 
 ```
-python -m pytest -q tests/test_forex_context_role_runner.py tests/test_forex_numeric_collection.py tests/test_forex_synthesis_packet.py tests/test_forex_15plus15_acceptance.py tests/test_forex_role_pipeline.py tests/test_forex_run_cycle_gate.py tests/test_forex_executor_scope.py tests/test_forex_settlement.py tests/test_forex_shadow_json_export.py tests/test_verified_demo_readonly.py tests/test_verified_demo_reconnect.py
+python -m pytest -q tests/test_forex_context_role_runner.py tests/test_forex_numeric_collection.py tests/test_forex_synthesis_packet.py tests/test_forex_15plus15_acceptance.py tests/test_forex_role_pipeline.py tests/test_forex_run_cycle_gate.py tests/test_forex_executor_scope.py tests/test_forex_settlement.py tests/test_verified_demo_readonly.py tests/test_verified_demo_reconnect.py
 ```
 
 Interpretar o resultado por fronteira: coleta/contexto/seleção sem ordens; executor/settlement em cliente fake; memória/JSON de fixture ou hypothetical. Mesmo que todos passem, a cadeia operacional entre esses blocos continua não demonstrada. Não somar número de testes a execuções reais nem rotular esse comando como aceite 1 aprovado. Não usar o smoke para reaproveitar uma proposta antiga no ensaio futuro.

@@ -18,13 +18,13 @@ Nao arquivei nem apaguei nada. "LEGADO (proposta)" = candidato a arquivar se o d
 
 Saida da lista (frente 3, entrypoints vivos): as raizes da trava ganharam engine/api/painel_readonly_main.py, engine/application/omni_app_bootstrap.py e scripts/run_backup_daily.py (lancados por ops/painel/*.ps1 e pelo instalador); 17 linhas desta revisao sairam porque os modulos ja eram alcancaveis por esses entrypoints, incl. engine/storage/forex_demo_state.py (era LEGADO, e vivo via painel).
 
-Saida da lista (frente 3 lote 2): 37 linhas sairam -- 19 modulos de lixo de cluster fechado removidos por ordem do dono e 18 alcancaveis so por ferramenta com entrada propria registrada (RAIZES_FERRAMENTA). Restam 31 linhas, batendo com faltando-ligacao/incompleto do inventario (38 sem import: 31 aqui + 7 ferramenta mecanica).
+Saida da lista (frente 3 lote 2): 37 linhas sairam -- 19 modulos de lixo de cluster fechado removidos por ordem do dono e 18 alcancaveis so por ferramenta com entrada propria registrada (RAIZES_FERRAMENTA). Restaram 31 linhas (38 sem import: 31 aqui + 7 ferramenta mecanica).
+
+Saida da lista (frente 3 lote 3): 6 linhas sairam -- os 5 LEGADO do cluster do host DEMO removidos com o smoke decidido e engine/ui/ws_adapter.py ligado na homologacao (ferramenta). Restam 25 linhas, batendo com faltando-ligacao/incompleto do inventario (28 sem import preparados: 25 aqui + 3 ferramenta mecanica; cluster + gatilho de cada um em docs/MODULOS_PREPARADOS.txt).
 
 | Modulo | Classe mecanica | Evidencia | Decisao proposta | Porque |
 |---|---|---|---|---|
 | engine/agents/evidence_context.py | faltando ligacao | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
-| engine/agents/forex_candle_shadow_settlement.py | faltando ligacao | so outros sem-import importam: engine/jobs/forex_demo_host.p | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
-| engine/agents/forex_shadow_baselines.py | faltando ligacao | so outros sem-import importam: engine/agents/forex_candle_sh | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
 | engine/agents/research_budget.py | faltando ligacao | so testes importam | MANTER PREPARADO | frente D (selecao de analise/memoria); sem consumidor; so liga com decisao do dono |
 | engine/application/composer.py | faltando ligacao | so testes importam | MANTER PREPARADO | preparatorio de relay/composer; sem consumidor no runner atual |
 | engine/application/session_binding.py | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | MANTER PREPARADO | preparatorio de relay/composer; sem consumidor no runner atual |
@@ -46,13 +46,9 @@ Saida da lista (frente 3 lote 2): 37 linhas sairam -- 19 modulos de lixo de clus
 | engine/execution/open_prepare.py | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | MANTER PREPARADO | caminho de compra: so por decisao do dono, nunca ligo |
 | engine/execution/order_reconcile.py | incompleto | so testes importam | MANTER PREPARADO | caminho de compra: so por decisao do dono, nunca ligo |
 | engine/execution/startup_read.py | faltando ligacao | so testes importam | MANTER PREPARADO | caminho de compra: so por decisao do dono, nunca ligo |
-| engine/jobs/forex_demo_host.py | faltando ligacao | so outros sem-import importam: engine/jobs/forex_context_dem | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
-| engine/jobs/forex_shadow_queue.py | faltando ligacao | so outros sem-import importam: engine/jobs/forex_demo_host.p | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
 | engine/ops/supervisor.py | faltando ligacao | so outros sem-import importam: engine/jobs/local_ecosystem_c | MANTER PREPARADO | ops de primeiro uso/supervisao/coletor; dono/Driver decide |
 | engine/ops/verified_demo_readonly.py | faltando ligacao | so testes importam | FERRAMENTA de teste | ensaio cacador / verificacao DEMO read-only |
 | engine/relay/browser_fallback_guard.py | faltando ligacao | so testes importam | MANTER PREPARADO | preparatorio de relay/composer; sem consumidor no runner atual |
-| engine/storage/forex_shadow_json_export.py | faltando ligacao | so outros sem-import importam: engine/jobs/forex_context_dem | LEGADO (marcado parado) | pipeline forex NO_BUY observado; mesma responsabilidade que o runner continuo (coleta e voto); parado em docs/MODULOS_LEGADO.txt, sem apagar nem mover (decisão registrada) |
-| engine/ui/ws_adapter.py | faltando ligacao | so testes importam | MANTER PREPARADO | frente nuvem/UI/Windows; ligar e decisao do dono e teste so no Windows pelo Driver |
 
 Ligacao feita (sai da lista): engine/ops/flags_update1.py - LIGADO na etapa 1 da cirurgia 3B (30/11): o runner (scripts/aceite_1_live_demo.py) le ODT_MULTI_PAR via ligada(); default do build ON, '0' = rollback serial.
 Ligacao feita (saem da lista): engine/application/dispatch_multi_ciclo.py + engine/application/candidatos_borda.py - LIGADOS na etapa 3b-runner da cirurgia 3B (30/11): o runner orquestra a borda multi via executar_borda_async (gate PAUSAR+limite diario re-lido por contrato) e monta candidatos com montar_candidatos.

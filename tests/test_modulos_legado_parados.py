@@ -3,8 +3,8 @@ inventario precisam concordar.
 
 Frente 3: forex_demo_state saiu (vivo via painel). Lote 2: 16 legados
 de cluster fechado removidos por ordem do dono e 4 viraram dependencia
-de ferramenta registrada; restam 5 do cluster do host DEMO legado,
-presos ao smoke."""
+de ferramenta registrada. Lote 3: o smoke foi decidido e removido com
+os ultimos 5 do cluster do host DEMO legado; a lista esta zerada."""
 import pathlib
 
 RAIZ = pathlib.Path(__file__).resolve().parents[1]
@@ -18,7 +18,7 @@ def _lista():
 
 def test_legados_existem_e_estao_marcados_no_inventario():
     lista = _lista()
-    assert len(lista) == 5 and len(set(lista)) == 5
+    assert lista == []
     inv = (RAIZ / 'docs' / 'INVENTARIO_MODULOS.md').read_text(
         encoding='utf-8')
     for rel in lista:

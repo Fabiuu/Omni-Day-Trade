@@ -7,9 +7,6 @@ from types import SimpleNamespace
 import pytest
 from engine.data.deriv_client import DerivClient, DerivError
 from engine.deriv import reconexao
-from engine.jobs.forex_demo_host import DisabledOrders
-from test_ff_calendar import runtime
-from test_forex_demo_host import fixture
 
 
 

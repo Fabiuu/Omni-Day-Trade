@@ -582,3 +582,92 @@ saiu. Docs historicos que citam os removidos ficam como registro.
   host, e o exporter JSON e o callable que o host exige quando
   `operation_json_enabled`. Remover exige decidir o destino do smoke;
   ficam em `docs/MODULOS_LEGADO.txt` (25 -> 5).
+
+## Frente 3 lote 3: consumidor real minimo, preparado registrado, smoke decidido
+
+Base: lote 2 (38 = 33 funcao real preparada + 5 lixo preso ao smoke).
+Ordem do dono: desenhar consumidor real minimo seguro para os 33 ou
+reclassificar ferramenta/preparado com decisao documentada, sem import
+artificial; decidir o smoke e remover/manter os 5 legado com lista
+final. Resultado honesto: **333 modulos engine = 254 alcancaveis das
+raizes vivas + 51 alcancaveis so por ferramenta + 28 sem import
+preparados registrados** (38 -> 28 na lista de conhecidos; nenhum
+preparado e contado como vivo ou ferramenta).
+
+### Consumidor real minimo ligado (2 dos 33, via ferramenta)
+
+- `engine/ui/ws_adapter.py`: a homologacao offline
+  (`engine/ui/homologacao.py`, ferramenta com entrada propria) sobe e
+  para o servidor WS pelo `WsServerAdapter` do Lifecycle, em vez de
+  `serve()`/`close()` soltos; o checklist ganhou o item de parada
+  confirmada (`stopped()`). Sem rede externa, loopback, DB descartavel.
+- `engine/agents/memory_replay.py`: `scripts/replay_scorecard.py`
+  (ferramenta manual registrada em RAIZES_FERRAMENTA) le decisoes
+  liquidadas DEMO pelo mesmo carregador somente-leitura do runner
+  (`decisoes_scorecard`) e recalcula o scorecard em cortes temporais
+  sem lookahead, JSON agregado em stdout, sem contract_id, sem
+  escrita, sem rede, conta fixa DEMO.
+
+### Ferramenta de teste movida para tests/ (2 dos 33)
+
+- `engine/data/rss_fixtures.py` -> `tests/rss_fixtures.py` e
+  `engine/jobs/fixture_execution_report.py` ->
+  `tests/fixture_execution_report.py`: os unicos consumidores eram
+  testes; fixture nao e modulo do motor. Importadores atualizados,
+  nenhum nodeid mudou por isso.
+
+### Smoke decidido: REMOVIDO com os 5 legado (lista final, 6)
+
+`engine/jobs/forex_public_smoke.py` nao tinha entrypoint, script nem
+chamador de producao (so testes): o chamador teria de injetar o
+transporte, o modelo era fake, os pares eram os 3 fixos da estreia e
+a janela era um ensaio manual de 20-35 min. O caminho atual cobre a
+funcao: runner continuo de 25 pares (vivo) e coleta publica registrada
+como ferramenta. Sem consumidor real para desenhar sem fingir, o smoke
+sai e destrava o cluster do host DEMO legado, removido junto:
+
+- `engine/jobs/forex_public_smoke.py` (decisao deste lote)
+- `engine/jobs/forex_demo_host.py`
+- `engine/jobs/forex_shadow_queue.py`
+- `engine/agents/forex_candle_shadow_settlement.py`
+- `engine/agents/forex_shadow_baselines.py`
+- `engine/storage/forex_shadow_json_export.py`
+
+`docs/MODULOS_LEGADO.txt` zerou (5 -> 0). Tabelas SQLite legadas
+(`forex_shadow_pending`/`forex_shadow_outbox`) NAO foram tocadas:
+historico ja gravado continua legivel pelo painel via
+`engine/storage/forex_demo_state.py` (vivo), cujo teste passou a
+semear as tabelas direto, sem host/fila. Testes mistos perderam so a
+parte do cluster (stake injecao/propagacao, aceite 4, feed 25 pares,
+acceptance mocks, resource compat); o resto ficou.
+
+### Preparado registrado com gatilho (28 restantes, sem fingir)
+
+Os 28 que sobraram nao tem consumidor seguro hoje e ligar qualquer um
+exige a frente dona do gatilho, nao import artificial. Cada um tem
+cluster + gatilho concreto em `docs/MODULOS_PREPARADOS.txt`, validado
+pela trava (`scripts/checa_modulos.py`): conhecido sem decisao falha;
+registro velho (modulo ja vivo/ferramenta ou fora da lista) falha.
+Clusters: bridge-nuvem 11, execution-compra 6 (incl. session_binding),
+application-composicao 3, agents-pesquisa 2, backtest-offline 2,
+ops-supervisao 2, data-selecao 1, relay-browser 1. Exemplos de
+gatilho: bridge so com relay hospedado + painel nuvem decididos;
+execution so com redesenho do caminho de compra aprovado e provado em
+replay/DEMO; order_reconcile so com produtor real de portfolio do
+broker (formato hoje hipotese). Preparado continua sem import: a
+contagem nao esconde isso.
+
+### Testes / JUnit
+
+- 8 arquivos de teste exclusivos do cluster removidos e funcoes do
+  cluster removidas dos mistos: **289 nodeids removidos**, todos
+  retirados de `scripts/nodeids_baseline.lst` na mesma mudanca;
+  **4 nodeids novos** (2 da trava de preparados, 2 da ferramenta de
+  replay). Coleta nos arquivos afetados: 429 -> 144. Delta JUnit
+  esperado: **-285 casos, B=0, skips -1** (o teste pulado do PAIRS do
+  host em test_248_feed_25_pares saiu com o host) -- conferir no CI
+  oficial antes do squash (rito: uma CI por vez, na ordem; esta PR so
+  entra apos a do lote 2).
+- Nenhum codigo do caminho vivo de compra/painel mudou: homologacao
+  (ferramenta offline), script diagnostico novo, trava/inventario e
+  docs/listas.
