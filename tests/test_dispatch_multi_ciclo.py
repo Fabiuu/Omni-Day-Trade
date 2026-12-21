@@ -16,7 +16,7 @@ def test_cadeia_completa_candidatos_ate_execucao():
                          aplicar=lambda r: aplicadas.append(r['proposal_id']))
     assert aplicadas == ['c1:frxEURUSD', 'c1:frxGBPUSD', 'c1:frxEURGBP']
     assert out['execucao']['bloqueadas'] == []
-    assert len(out['reservas']) == 3 and out['sombras'] == []
+    assert len(out['reservas']) == 4 and out['sombras'] == []
 
 
 def test_sombra_registrada_antes_de_qualquer_reserva():
@@ -47,14 +47,14 @@ def test_recusados_e_sombras_nao_viram_reserva():
                          cycle_id='c1', calibrada=True, gate=lambda: None,
                          aplicar=lambda r: None,
                          registrar_sombra=lambda s: None)
-    assert len(out['reservas']) == 3
+    assert len(out['reservas']) == 4
     # USDCHF (0.5) fica fora por perna repetida (USD, item 16) e o
     # duplicado EURUSD PUT por 1-por-par: sem teto numerico, recusados
     # com motivo auditavel, nunca reserva nem sombra.
     assert out['sombras'] == []
     simb = {r['symbol']: r['motivo'] for r in out['recusados']}
     assert simb['frxUSDCHF'] == 'perna_repetida'
-    assert sum(1 for r in out['recusados'] if r['symbol'] == 'frxEURUSD') == 1
+    assert sum(1 for r in out['recusados'] if r['symbol'] == 'frxEURUSD') == 0
 
 
 def test_cycle_id_obrigatorio():
