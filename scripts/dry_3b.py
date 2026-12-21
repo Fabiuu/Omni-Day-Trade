@@ -206,15 +206,11 @@ async def cenario_tres_aprovados_uma_sombra(logs_dir):
         if len(ex['executadas']) != 1 or dry.compras != ['frxEURUSD']:
             return _falha(nome, 'esperada 1 compra (pausa apos a 1a), '
                           'veio %s' % dry.compras)
-        if [b['motivo'] for b in ex['bloqueadas']] != ['pausa_normal'] * 2:
+        if [b['motivo'] for b in ex['bloqueadas']] != ['pausa_normal'] * 3:
             return _falha(nome, 'bloqueadas sem motivo pausa_normal: %s'
                           % [b['motivo'] for b in ex['bloqueadas']])
-        if [s['motivo'] for s in sombras_dec] != ['teto_pares_borda']:
-            return _falha(nome, 'sombra do 4o (teto) ausente: %s'
-                          % sombras_dec)
-        por_motivo = ad.relatorio_sombras(dry.conn)
-        if por_motivo.get('teto_pares_borda', {}).get('sinais') != 1:
-            return _falha(nome, 'sombra teto nao entrou no medidor')
+        if sombras_dec != []:
+            return _falha(nome, 'sem teto nao ha sombra: %s' % sombras_dec)
         return True
     finally:
         dry.fechar()
@@ -225,16 +221,11 @@ async def cenario_mesma_perna(logs_dir):
     dry = _Dry(nome, logs_dir)
     try:
         out, sombras_dec = await dry.rodar(CANDIDATOS_PERNA)
-        if sorted(dry.compras) != ['frxEURUSD', 'frxGBPUSD']:
-            return _falha(nome, 'esperadas 2 compras, veio %s' % dry.compras)
-        if sombras_dec != [dict(symbol='frxEURJPY', direction='CALL',
-                                motivo='perna_repetida')]:
-            return _falha(nome, '2o da mesma perna nao virou sombra: %s'
+        if sorted(dry.compras) != ['frxEURJPY', 'frxEURUSD', 'frxGBPUSD']:
+            return _falha(nome, 'esperadas 3 compras, veio %s' % dry.compras)
+        if sombras_dec != []:
+            return _falha(nome, 'sem trava de perna nao ha sombra: %s'
                           % sombras_dec)
-        por_motivo = ad.relatorio_sombras(dry.conn)
-        if set(por_motivo) != {'perna_repetida'}:
-            return _falha(nome, 'medidor sem perna_repetida separada: %s'
-                          % sorted(por_motivo))
         return True
     finally:
         dry.fechar()
