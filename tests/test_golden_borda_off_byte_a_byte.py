@@ -124,8 +124,12 @@ T0 = float(BORDA - 960)
 # Re-pin sem limite de entradas (ordem expressa): chave idempotente
 # passa de ':slot:<epoch>' para ':slot:<epoch>:dec:<decision_id>'
 # (sem cadencia 1/par/slot). Digest 6e1b9d4a... -> a0b38d5d....
-DIGEST_ESPERADO = ('a0b38d5d236dc8c0b58e27a5a05ae1f8872eb233b59233353bb1'
-                   'a017a69f57a8')
+# Re-pin frente 1 (11 agentes votando): volatilidade, entry_timer e
+# contexto passam a votar CALL/PUT/ESPERAR e o placar ganha n_esperar;
+# a fixture segue deterministica (digest_a == digest_b), settled com
+# 1 ordem. Digest a0b38d5d... -> 185afabe....
+DIGEST_ESPERADO = ('185afabed63983804ddbcca18c359e8a9ef43cd430623bd14816c'
+                   '981d15ce65b')
 
 
 class FeedFixture:
