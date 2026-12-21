@@ -12836,7 +12836,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         # do painel (hora real por decisao; o ts textual nao trafega).
         safe['ts_epoch'] = int(utc())
         # issue 432: ordem monotonica das linhas (recibo/STOP/liquidacao).
-        safe['mono_ns'] = time.monotonic_ns()
+        try:
+            safe['mono_ns'] = int(monotonic() * 1_000_000_000)
+        except NameError:
+            pass
         _marca_gate_sombra(safe)
         marca_top_n_sombra(safe, _rank_borda, os.environ)
         _anexar_llm_rotas(safe)

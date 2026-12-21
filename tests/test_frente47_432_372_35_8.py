@@ -91,4 +91,4 @@ def test_issue372_evento_grava_sombra_e_exigida():
     assert 'confianca_exigida=_exig372' in trecho
     assert 'approved=True' in trecho  # segue sem vetar
     assert "'sombra_vetaria'" in src  # allowlist do cycle-log
-    assert "safe['mono_ns'] = time.monotonic_ns()" in src  # issue 432
+    assert "safe['mono_ns'] = int(monotonic()" in src  # issue 432
