@@ -69,3 +69,19 @@ o item conta como reconciliado, nao como pendente.
   ligada (mono_ns em toda linha do cycle-log e _mono_ns no journal)
   para ordenar recibo/STOP/liquidacao na proxima longa DEMO.
   Fechamento segue dependendo dessa prova de campo.
+
+## Issues restantes (preparacao de medicao, sem fechamento)
+- 59: itens 12/13 codigo+teste em main; item 19 provado com
+  relogio simulado + execucao manual. Falta a confirmacao viva
+  pos-instalacao (primeiro domingo); nao fechar antes dela.
+- 63: itens 8/7/18 codigo+teste em main; item 5 parcial, fecha
+  pos-instalacao (24h do primeiro dia util completo, so noticia
+  forte bloqueando). Nao fechar antes dessa prova.
+- 8: falta a frente propria do host finito (3 -> 25, alinhando
+  orchestrator/risk/proposal) e, para ativo novo como ouro, recibo
+  publico do ativo + prova DEMO. Nenhum simbolo inventado.
+- 372/432: scripts/medicao_issues_372_432.py le cycle-log e journal
+  (somente leitura) e resume afetados/breakeven da issue 372 e a
+  ordem monotonica recibo/STOP/liquidacao da issue 432. E
+  preparacao de medicao: nao adota criterio, nao muda gate e nao
+  substitui a amostra DEMO nem a decisao do dono.
