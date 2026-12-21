@@ -31,9 +31,6 @@ engine/data/forex_public_feed.py:_diag_revisao:1 | legado best-effort sem queda 
 engine/data/forex_public_feed.py:_forma_candles:1 | legado best-effort sem queda para outro caminho
 engine/data/fxnewsbias_fetch.py:_grava_estado:1 | legado best-effort sem queda para outro caminho
 engine/data/fxnewsbias_fetch.py:ciclo:1 | legado best-effort sem queda para outro caminho
-engine/data/macro_collector.py:run_bcb_macro_loop:1 | legado best-effort sem queda para outro caminho
-engine/data/macro_collector.py:run_bls_macro_loop:1 | legado best-effort sem queda para outro caminho
-engine/data/macro_collector.py:run_ibge_macro_loop:1 | legado best-effort sem queda para outro caminho
 engine/data/news_sentiment.py:run_news_sentiment_loop:1 | legado best-effort sem queda para outro caminho
 engine/data/saude_fontes.py:__exit__:1 | legado best-effort sem queda para outro caminho
 engine/data/saude_fontes.py:descarrega:1 | legado best-effort sem queda para outro caminho

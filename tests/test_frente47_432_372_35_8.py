@@ -7,41 +7,12 @@ from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
 
 def test_issue8_sombra_alinhada_25():
-    from engine.agents.forex_shadow_baselines import VALID_PAIRS
-    from engine.jobs.forex_demo_host import PAIRS
+    # Item 3: sombra/host DEMO legado removidos; o alinhamento de 25
+    # pares que resta vivo e o feed publico contra o universo.
     from engine.data.forex_public_feed import PAIRS as FEED_PAIRS
-    assert set(VALID_PAIRS) == set(FOREX_UNIVERSE_20261112) and len(VALID_PAIRS) == 25
-    assert set(PAIRS) <= set(FOREX_UNIVERSE_20261112)  # host finito: subconjunto
     assert set(FEED_PAIRS) == set(FOREX_UNIVERSE_20261112)
+    assert len(FEED_PAIRS) == 25
 
-
-def test_issue8_fila_aceita_par_novo_e_migra_legado(tmp_path):
-    from engine.jobs.forex_shadow_queue import ForexShadowQueue
-    db = tmp_path / 'q.db'
-    conn = sqlite3.connect(db)
-    conn.executescript("""
-        CREATE TABLE forex_shadow_pending (
-            pair TEXT NOT NULL PRIMARY KEY, signal_id TEXT NOT NULL,
-            entry_ms INTEGER NOT NULL, expiry_ms INTEGER NOT NULL,
-            team_side TEXT, team_reason TEXT,
-            payout_total_config TEXT NOT NULL, tie_policy TEXT NOT NULL,
-            code_hash TEXT, open_asof_ms INTEGER NOT NULL,
-            last_asof_ms INTEGER NOT NULL, entry_price_str TEXT,
-            status TEXT NOT NULL DEFAULT 'pending',
-            created_ts INTEGER NOT NULL,
-            CHECK (pair IN ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY')));
-        INSERT INTO forex_shadow_pending VALUES
-            ('frxEURUSD','sig1',1000,901000,'CALL',NULL,'1.9','loss',
-             NULL,1000,1000,NULL,'pending',1000);
-    """)
-    conn.commit()
-    ForexShadowQueue(conn)  # migra CHECK 3 -> 25 preservando a linha
-    assert conn.execute(
-        "SELECT pair FROM forex_shadow_pending").fetchall() == [('frxEURUSD',)]
-    conn.execute(
-        "INSERT INTO forex_shadow_watermark VALUES ('frxAUDCAD', 5, 5)")
-    conn.commit()
-    conn.close()
 
 
 def test_issue432_journal_mono_crescente(tmp_path):

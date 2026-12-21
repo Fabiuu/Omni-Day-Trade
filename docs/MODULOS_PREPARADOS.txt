@@ -1,0 +1,38 @@
+# Modulos PREPARADOS (frente 3, lote 3): sem import alcancavel ASSUMIDO,
+# com decisao documentada por modulo -- cluster + gatilho concreto que
+# destrava o consumidor real. Lido e validado por
+# scripts/checa_modulos.py: conhecido sem entrada aqui falha; entrada
+# de modulo ja vivo/ferramenta (ou fora da lista de conhecidos) falha
+# como registro velho. Preparado NAO e vivo nem ferramenta e nao ganha
+# import artificial: so sai daqui ligando no consumidor do gatilho,
+# virando ferramenta com entrada propria, ou removido por decisao do
+# dono com lista final. Contagem honesta em
+# docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md (secao Frente 3 lote 3).
+engine/agents/evidence_context.py | agents-pesquisa | consumidor explicito de contexto de pesquisa no time (hoje knowledge entra direto no prompt); ligar com prova de que referencia nao vira ordem
+engine/agents/research_budget.py | agents-pesquisa | roteamento LLM adotar este ledger de cota (hoje medidor_cota + failover no runner); ligar sem mudar teto nem provedor as cegas
+engine/application/aplicador_contrato.py | application-composicao | refatorar execucao_plano para usar o aplicador por contrato, com replay e prova DEMO do mesmo caminho atomico
+engine/application/composer.py | application-composicao | composicao de partida unificada (Lifecycle/bootstrap) adotar prepare_database/purchase_gate; hoje bootstrap e launcher tem caminho proprio
+engine/application/session_binding.py | execution-compra | redesenho do caminho de compra (buy_port) aprovado; validacao de binding entra junto, nunca sozinha no caminho vivo
+engine/application/sources_runner.py | application-composicao | stack de fontes pos-corte injetada e aprovada no Lifecycle; hoje coletor continuo cobre ticks/velas
+engine/backtest/collector_sqlite_harness.py | backtest-offline | ferramenta de backtest com estrategia real forex; como esta fixa simbolo sintetico, nao ligar sem trocar universo e rotulos
+engine/backtest/paper_rise_fall.py | backtest-offline | ledger paper adotado pelo ciclo de calibracao/backtest; hoje calibracao usa outro caminho
+engine/bridge/agent_view.py | bridge-nuvem | relay hospedado + painel nuvem decididos; ligar a projecao de agentes ponta a ponta com auth e replay provados
+engine/bridge/authenticated_ingress.py | bridge-nuvem | relay hospedado + painel nuvem decididos; ingress autenticado so entra com nonce/assinatura provados em ensaio
+engine/bridge/deadline_transport.py | bridge-nuvem | relay hospedado + painel nuvem decididos; transporte com deadline so entra medido contra o relay real
+engine/bridge/https_transport.py | bridge-nuvem | relay hospedado + painel nuvem decididos; transporte HTTPS so entra com dominio/credencial do relay definidos
+engine/bridge/nonce_store.py | bridge-nuvem | relay hospedado + painel nuvem decididos; ledger anti-replay entra junto do ingress autenticado
+engine/bridge/panel_display_age.py | bridge-nuvem | relay hospedado + painel nuvem decididos; projecao de idade de exibicao entra com o receiver real
+engine/bridge/panel_receiver_fixture.py | bridge-nuvem | relay hospedado + painel nuvem decididos; harness de recepcao vira ensaio do receiver real, nao runtime
+engine/bridge/panel_snapshot.py | bridge-nuvem | relay hospedado + painel nuvem decididos; snapshot versionado entra com produtor e receiver reais
+engine/bridge/relay_ref.py | bridge-nuvem | relay hospedado + painel nuvem decididos; referencia em memoria serve de contrato do relay real em ensaio
+engine/bridge/snapshot_producer.py | bridge-nuvem | relay hospedado + painel nuvem decididos; produtor de snapshot entra ligado ao estado real do motor
+engine/bridge/telemetry.py | bridge-nuvem | relay hospedado + painel nuvem decididos; contrato de telemetria entra com produtor e painel reais
+engine/data/w3_selection_audit.py | data-selecao | seletor wave3 voltar ao caminho vivo (hoje selecao multi-par); auditoria entra junto do seletor, nao sozinha
+engine/execution/buy_port.py | execution-compra | redesenho do caminho de compra aprovado com replay e prova DEMO; prototipo offline nao entra no Executor as cegas
+engine/execution/intent_guard.py | execution-compra | redesenho do caminho de compra aprovado; guard de intent entra junto da BuyPort provada
+engine/execution/open_prepare.py | execution-compra | redesenho do caminho de compra aprovado; preparador fora do owner entra junto da BuyPort provada
+engine/execution/order_reconcile.py | execution-compra | produtor real de portfolio do broker (formato hoje hipotese) + decisao de uso pos-crash; diagnostico nao vira gate sem revisao
+engine/execution/startup_read.py | execution-compra | redesenho do caminho de compra aprovado; leitura de partida isolada entra junto da BuyPort provada
+engine/ops/supervisor.py | ops-supervisao | supervisao unificada no Lifecycle substituir o supervisor inline do runner, com prova de restart e parada
+engine/ops/verified_demo_readonly.py | ops-supervisao | verificacao DEMO legada VRTC voltar a ser necessaria; hoje DEMO se prova por tipo de conta na API nova, sem prefixo
+engine/relay/browser_fallback_guard.py | relay-browser | browser embutido aprovado como fallback; guarda entra junto do driver real, nunca sozinha

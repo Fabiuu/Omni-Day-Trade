@@ -1,5 +1,8 @@
 """Fixtures for RSS engine tests - NO REAL DATA, offline XML only.
 
+Ferramenta de teste (frente 3 lote 3): movido de engine/data/ para
+tests/, onde ficam os unicos consumidores; nao e modulo do motor.
+
 Contains synthetic RSS/Atom feeds for testing:
 - RSS 2.0 format
 - Atom 1.0 format

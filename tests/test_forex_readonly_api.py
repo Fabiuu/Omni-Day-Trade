@@ -1,7 +1,6 @@
 from fastapi.testclient import TestClient
-import pytest
 from engine.api.forex_readonly import create_app
-from test_forex_host_operation_json import seed,host
+from test_forex_demo_state import seed
 
 
 def test_display_api_has_no_control_or_order_routes(tmp_path,monkeypatch):
@@ -15,9 +14,8 @@ def test_display_api_has_no_control_or_order_routes(tmp_path,monkeypatch):
     assert list(tmp_path.iterdir())==[]
 
 
-@pytest.mark.asyncio
-async def test_display_only_reads_explicit_host(tmp_path):
-    seed(tmp_path,settled=True);await host(tmp_path,operation_json_enabled=True)
+def test_display_only_reads_explicit_host(tmp_path):
+    seed(tmp_path,settled=True)
     client=TestClient(create_app(database_path=tmp_path/'forex_demo.sqlite',host_root=tmp_path))
     response=client.get('/forex/history');assert response.status_code==200
     assert response.json()['restored'] and response.json()['conta']=='DEMO'

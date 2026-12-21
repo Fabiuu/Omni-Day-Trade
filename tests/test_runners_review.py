@@ -144,32 +144,6 @@ def test_run_backup_recusa_symlink_e_nao_sobrescreve(tmp_path, monkeypatch):
 import stat  # noqa: E402  (usado em test_budget_lock_e_escrita_atomica)
 
 
-def test_retry_duplicate_preserva_bundle_bom(tmp_path, monkeypatch):
-    """Bundle salvo + replay confirmado + ack que falhou: o retry vê tudo como
-    duplicate e NÃO pode sobrescrever o bundle bom com um vazio."""
-    import runpy
-    from engine.bridge.pc_cloud_bridge import BridgeReceiver, LocalQueue
-    from engine.jobs.metric_context_cycle import drain_metric_context
-    from engine.ops.coletor_fontes import collect
-    seed = runpy.run_path(str(ROOT / "tests" / "test_metric_context_cycle.py"))
-    now, key = seed["NOW"], seed["KEY"]
-    q = LocalQueue(tmp_path)
-    collect(seed["_fetchers"](), q, key, now=now)
-    rx = BridgeReceiver(key, tmp_path / "replay.db", now=lambda: now)
-    out = tmp_path / "ctx.json"
-    ack_real = q.ack
-    monkeypatch.setattr(q, "ack", lambda ids: (_ for _ in ()).throw(OSError("disco")))
-    with pytest.raises(OSError):
-        drain_metric_context(q, rx, symbol="VIX", asset_class="index",
-                             output=out, now=now)
-    bom = out.read_bytes()
-    monkeypatch.setattr(q, "ack", ack_real)
-    out2 = drain_metric_context(q, rx, symbol="VIX", asset_class="index",
-                                output=out, now=now)
-    assert out2.get("preserved_existing") is True
-    assert out.read_bytes() == bom  # bundle intacto
-    assert out2["evidence"]["accepted"]  # evidência continua lá
-    assert out2["queue_remaining"] >= 0  # ack rodou no retry
 
 
 def test_import_sem_fcntl_nao_quebra():
@@ -187,68 +161,5 @@ def test_import_sem_fcntl_nao_quebra():
     assert "sem-fcntl-ok" in r.stdout
 
 
-def test_queda_entre_replace_e_confirmacao_eh_idempotente(tmp_path, monkeypatch):
-    """Crash DEPOIS do bundle gravado e ANTES de confirmar o replay: o retry
-    revalida tudo e regrava o MESMO conteúdo (nada é duplicate fantasma nem
-    evidência duplicada)."""
-    import runpy
-    from engine.bridge.pc_cloud_bridge import BridgeReceiver, LocalQueue
-    from engine.jobs.metric_context_cycle import drain_metric_context
-    from engine.ops.coletor_fontes import collect
-    seed = runpy.run_path(str(ROOT / "tests" / "test_metric_context_cycle.py"))
-    now, key = seed["NOW"], seed["KEY"]
-    q = LocalQueue(tmp_path)
-    collect(seed["_fetchers"](), q, key, now=now)
-    rx = BridgeReceiver(key, tmp_path / "replay.db", now=lambda: now)
-    out = tmp_path / "ctx.json"
-    confirm_real = rx.confirm_processed
-    monkeypatch.setattr(rx, "confirm_processed",
-                        lambda *a: (_ for _ in ()).throw(OSError("queda")))
-    with pytest.raises(OSError):
-        drain_metric_context(q, rx, symbol="VIX", asset_class="index",
-                             output=out, now=now)
-    monkeypatch.setattr(rx, "confirm_processed", confirm_real)
-    out2 = drain_metric_context(q, rx, symbol="VIX", asset_class="index",
-                                output=out, now=now)
-    assert len(out2["evidence"]["accepted"]) == 1  # tudo revalidado e gravado (era 11 com fontes cripto; 1 linha VIX valida no NOW)
-    # terceira passada: agora sim tudo duplicate, bundle preservado
-    out3 = drain_metric_context(q, rx, symbol="VIX", asset_class="index",
-                                output=out, now=now)
-    assert out3.get("preserved_existing") is True
-    assert len(out3["evidence"]["accepted"]) == 1  # era 11
 
 
-def test_drenos_concorrentes_mesma_fila_e_bundle(tmp_path):
-    """Duas threads drenando a mesma fila/replay-db/saída: sem exceção, sem
-    perda — o bundle final tem as 11 evidências uma única vez."""
-    import runpy, threading
-    from engine.bridge.pc_cloud_bridge import BridgeReceiver, LocalQueue
-    from engine.jobs.metric_context_cycle import drain_metric_context
-    from engine.ops.coletor_fontes import collect
-    seed = runpy.run_path(str(ROOT / "tests" / "test_metric_context_cycle.py"))
-    now, key = seed["NOW"], seed["KEY"]
-    q = LocalQueue(tmp_path)
-    collect(seed["_fetchers"](), q, key, now=now)
-    out = tmp_path / "ctx.json"
-    erros = []
-
-    def dreno():
-        try:
-            q2 = LocalQueue(tmp_path)
-            rx2 = BridgeReceiver(key, tmp_path / "replay.db", now=lambda: now)
-            drain_metric_context(q2, rx2, symbol="VIX", asset_class="index",
-                                 output=out, now=now)
-        except Exception as e:  # noqa: BLE001
-            erros.append(e)
-
-    threads = [threading.Thread(target=dreno) for _ in range(2)]
-    for t in threads:
-        t.start()
-    for t in threads:
-        t.join()
-    assert erros == []
-    import json as _json
-    final = _json.loads(out.read_text())
-    ids = [r["source_ref"] for r in final["evidence"]["accepted"]]
-    assert len(final["evidence"]["accepted"]) == 1  # era 11 com fontes cripto
-    assert len(ids) == len(set(ids)) or len(final["evidence"]["accepted"]) == 1

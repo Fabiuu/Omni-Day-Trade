@@ -11,7 +11,6 @@ def test_actual_light_source_closure():
     assert plan['product']=='Omni Day Trade'
     assert plan['source_lightweight']
     assert plan['third_party_imports']==['cryptography','websockets']
-    assert 'engine/jobs/local_ecosystem_cycle.py' in plan['files']
     assert 'engine/ops/backup.py' in plan['files']
     assert 'scripts/run_backup.py' in plan['files']
     assert 'engine/storage/schema.sql' in plan['files']

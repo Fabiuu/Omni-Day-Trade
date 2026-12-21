@@ -24,6 +24,9 @@ def _arvore(tmp, extra_mapa='', conhecidos=''):
     (tmp / 'docs' / 'MAPA_MODULOS.md').write_text(
         '- `engine/a.py`: A\n- `engine/b.py`: B\n' + extra_mapa)
     (tmp / 'docs' / 'MODULOS_SEM_IMPORT_CONHECIDOS.txt').write_text(conhecidos)
+    (tmp / 'docs' / 'MODULOS_PREPARADOS.txt').write_text(
+        ''.join('%s | cluster-teste | gatilho de teste\n' % ln.strip()
+                for ln in conhecidos.splitlines() if ln.strip()))
 
 
 def test_arvore_ok(tmp_path):
@@ -45,6 +48,11 @@ def test_modulo_novo_sem_import_falha_e_conhecido_passa(tmp_path):
     assert any('sem import alcancavel' in e for e in cm.checa(tmp_path)[0])
     (tmp_path / 'docs' / 'MODULOS_SEM_IMPORT_CONHECIDOS.txt').write_text(
         'engine/d.py\n')
+    # conhecido sem decisao de preparado nao passa (lote 3)
+    assert any('sem decisao de preparado' in e
+               for e in cm.checa(tmp_path)[0])
+    (tmp_path / 'docs' / 'MODULOS_PREPARADOS.txt').write_text(
+        'engine/d.py | cluster-teste | gatilho de teste\n')
     assert cm.checa(tmp_path)[0] == []
 
 
@@ -83,3 +91,54 @@ def test_modulos_do_painel_e_backup_sao_alcancaveis():
                 'engine/storage/forex_demo_state.py'):
         assert rel in alc, rel
         assert rel not in cm.conhecidos(ROOT), rel
+
+
+def test_raizes_ferramenta_tem_entrada_propria_real():
+    # Frente 3 lote 2: ferramenta registrada exige arquivo com __main__
+    # proprio; sem isso seria import artificial disfarcado de entrada.
+    for raiz in cm.RAIZES_FERRAMENTA:
+        p = ROOT / raiz
+        assert p.is_file(), raiz
+        assert '__main__' in p.read_text(encoding='utf-8'), raiz
+        assert raiz not in cm.RAIZES, raiz
+
+
+def test_ferramenta_alcancavel_nao_e_vivo_nem_conhecido():
+    vivo = cm.alcancaveis(ROOT)
+    ferr = cm.alcancaveis_ferramenta(ROOT)
+    assert ferr and not (ferr & vivo)
+    assert not (ferr & cm.conhecidos(ROOT))
+    # dependencia de ferramenta que era "lixo candidato": fica, registrada
+    for rel in ('engine/data/fontes_trilhob.py',
+                'engine/data/extra_data_adapters.py',
+                'engine/data/forex_public_catalog_receipt.py',
+                'engine/data/forex_universe_contract.py',
+                'engine/ops/coletor_fontes.py',
+                'engine/launcher/controller.py'):
+        assert rel in ferr, rel
+
+
+def test_preparado_velho_ou_malformado_falha(tmp_path):
+    _arvore(tmp_path)
+    (tmp_path / 'docs' / 'MODULOS_PREPARADOS.txt').write_text(
+        'engine/b.py | cluster | gatilho\n'
+        'linha sem formato\n')
+    erros = cm.checa(tmp_path)[0]
+    assert any('preparado ja alcancavel' in e for e in erros), erros
+    assert any('preparado malformado' in e for e in erros), erros
+
+
+def test_preparados_do_repo_batem_com_sem_import():
+    # Frente 3 lote 3: todo sem-import tem cluster + gatilho registrados
+    # e nenhum preparado e vivo/ferramenta disfarcado.
+    vivo = cm.alcancaveis(ROOT)
+    ferr = cm.alcancaveis_ferramenta(ROOT)
+    sem = set(cm.modulos(ROOT)) - vivo - ferr
+    prep, erros = cm.preparados(ROOT)
+    assert erros == []
+    assert set(prep) == sem == cm.conhecidos(ROOT)
+    assert all(cluster and gatilho for cluster, gatilho in prep.values())
+    # consumidores reais do lote 3: ferramenta, nao preparado
+    for rel in ('engine/ui/ws_adapter.py',
+                'engine/agents/memory_replay.py'):
+        assert rel in ferr, rel

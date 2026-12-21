@@ -5,7 +5,6 @@
 # Prova em Linux: passa no gate Linux. Cobertura Windows dessa semantica: nenhuma (aceito).
 tests/test_hunter_shadow_rehearsal.py::test_sinal_real_sigterm_stop_e_sem_off
 # permissoes 0o600 nao existem no Windows (S_IMODE 0o666); mesma classe dos known permissoes_privadas.
-tests/test_forex_public_smoke.py::test_refresh_received_utc_and_timeline_consistency
 # O reader do TESTE antigo (tests/test_news_status_owner.py:149) le status.json sem retry e morre no 1o
 # PermissionError (troca atomica no Windows): cobertura concorrente perdida. Coberto no Windows por
 # tests/test_news_status_concorrente_leitor_retry.py (leitor com retry, exige leitor vivo, 20x). Linux roda o antigo normal.

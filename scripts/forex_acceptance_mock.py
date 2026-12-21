@@ -10,13 +10,11 @@ import time
 import xml.etree.ElementTree as ET
 
 CASES = {
-    '2': ('tests/test_forex_acceptance_mocks.py::test_news_blocks_before_agents_and_orders',
-          'tests/test_forex_calendar_host_failure.py'),
+    '2': ('tests/test_forex_aceite2_tokei_block_painel_atual.py',),
     '3': ('tests/test_forex_acceptance_mocks.py::test_reconnect_automatic_reauth_boundary',
           'tests/test_forex_acceptance_mocks.py::test_reconnect_terminal_and_stop',
           'tests/test_forex_acceptance_eof.py'),
-    '4': ('tests/test_forex_memory_process_restart.py', 'tests/test_forex_host_memory_partition.py',
-          'tests/test_forex_context_demo_composition.py::test_composition_explicit_exporter_runs_before_ack_and_reopens'),
+    '4': ('tests/test_forex_memory_process_restart.py',),
 }
 
 

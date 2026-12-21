@@ -131,7 +131,7 @@ async def test_collector_work_um_ciclo_portavel(monkeypatch):
             await gdelt.close()
 
         from engine.data.rss_connector import RssPoller, FeedConfig, FeedRisk, upsert_feed_config
-        from engine.data.rss_fixtures import build_rss20_client
+        from rss_fixtures import build_rss20_client
         rss_conn = sqlite3.connect(db_path)
         rss_conn.row_factory = sqlite3.Row
         poller = RssPoller(rss_conn, http_client=build_rss20_client())

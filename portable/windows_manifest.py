@@ -12,7 +12,7 @@ from pathlib import Path
 import sys
 
 ENTRYPOINTS = (
-    'engine/jobs/local_ecosystem_cycle.py', 'engine/ops/demo_guard.py',
+    'engine/ops/demo_guard.py',
     'engine/ops/secret_store.py', 'engine/ops/setup_checks.py',
     'scripts/run_coletor.py', 'scripts/run_backup_daily.py',
     'portable/launcher.py', 'portable/offline_check.py',

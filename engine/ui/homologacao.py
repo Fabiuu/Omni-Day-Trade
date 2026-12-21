@@ -23,6 +23,7 @@ import sys
 import tempfile
 from engine.storage.db import connect
 from engine.ui import ws_server as w
+from engine.ui.ws_adapter import WsServerAdapter
 
 ORIGIN_DEFAULT = "http://127.0.0.1:8788"
 _SECRET_RE = re.compile(r"(token|secret|senha|password|api[_-]?key)", re.I)
@@ -62,7 +63,13 @@ async def _checklist(origin: str):
         connect(path).close()
         _seed_history(path)
         caps = w.Capabilities()
-        srv = await w.serve(path, caps, origins=[origin], port=0, push_interval_s=0.1)
+        # Consumidor real do WsServerAdapter (frente 3 lote 3): a
+        # homologacao sobe/para o servidor pelo adapter do Lifecycle,
+        # nao por serve()/close() soltos.
+        adapter = WsServerAdapter(path, caps, origins=[origin], port=0,
+                                  push_interval_s=0.1)
+        await adapter.start()
+        srv = adapter.server
         try:
             host, port = srv.sockets[0].getsockname()[:2]
             url = f"ws://127.0.0.1:{port}/omni"
@@ -166,8 +173,8 @@ async def _checklist(origin: str):
             finally:
                 w._snapshot_sync = orig
         finally:
-            srv.close()
-            await srv.wait_closed()
+            await adapter.stop()
+            chk("adapter confirma parada (stopped)", adapter.stopped())
     return results
 
 
@@ -198,9 +205,11 @@ def main(argv=None) -> int:
                 path = os.path.join(d, "h.sqlite")
                 connect(path).close()
                 caps = w.Capabilities()
-                srv = await w.serve(path, caps, origins=[a.origin], port=a.port, push_interval_s=1.0)
+                adapter = WsServerAdapter(path, caps, origins=[a.origin],
+                                          port=a.port, push_interval_s=1.0)
+                await adapter.start()
                 try:
-                    port = srv.sockets[0].getsockname()[1]
+                    port = adapter.port
                     prov = os.path.join(d, "provisao.json")
                     body = {"url": f"ws://127.0.0.1:{port}/omni", "origin": a.origin, "token_leitura": caps.read}
                     if a.allow_write:
@@ -225,8 +234,7 @@ def main(argv=None) -> int:
                     print(f"arquivo de provisao (0600, apagado ao encerrar): {prov}", flush=True)
                     await stop.wait()
                 finally:
-                    srv.close()
-                    await srv.wait_closed()
+                    await adapter.stop()
         try:
             asyncio.run(run())
         except KeyboardInterrupt:

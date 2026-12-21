@@ -17,7 +17,7 @@ O script cria uma pasta temporária exclusiva, com `report.json`, um log e JUnit
 
 ## 2. Tokei bloqueia entrada por notícia
 
-Fixture HTTP FF High USD no instante da decisão, provider FF real e host de observação reais; relógio fixo. Os três pares USD devem gerar `high_impact_news`, HOLD `tokei_blocked`, zero chamadas IA e nenhuma passagem pelo executor desabilitado. Repetir queda de feed com cache frio e cache quente: `calendar_unknown`, log sem detalhe privado e sem ordens. Esse mock não prova horário real de notícia ou mercado real.
+Mock atual: `tests/test_forex_aceite2_tokei_block_painel_atual.py` (painel vivo). O host de observação legado que provava este caso saiu na frente 3 lote 2; a prova de queda de feed com cache frio/quente dele nao foi recriada aqui. Esse mock não prova horário real de notícia ou mercado real.
 
 Prova futura na host: fonte e timestamp correntes, notícia High do par com janela -15/+30 minutos, leitura Tokei visível, log e saldo/ordens sem entrada nova. Não forçar operação para demonstrar bloqueio. Registrar versão, par, instante UTC/BRT e IDs de log sem conta/token bruto.
 
@@ -29,7 +29,7 @@ A composição ocorre somente no teste, não conecta esse supervisor ao host ope
 
 ## 4. Fechar/reabrir com memória salva
 
-Reusar prova de memória em dois interpretadores independentes: primeiro grava e fecha; segundo abre SQLite, obtém pacote/context_hash idênticos e integrity ok. Outra conta/escopo não recebe memória. Complementar com dois reopens do host e JSON exportado idempotente. Fixtures de decisões e resultados hipotéticos permanecem rotuladas, nunca saldo ou settlement de broker.
+Reusar prova de memória em dois interpretadores independentes: primeiro grava e fecha; segundo abre SQLite, obtém pacote/context_hash idênticos e integrity ok. Outra conta/escopo não recebe memória. Fixtures de decisões e resultados hipotéticos permanecem rotuladas, nunca saldo ou settlement de broker.
 
 Prova futura na host: registrar ID/contagem/hash antes de fechar pelo próprio app, confirmar fim de seus processos, reabrir versão idêntica e raiz isolada, validar histórico/memória/pendências sem duplicação e sem iniciar entrada automaticamente. Não abrir nem modificar DB do executor existente.
 
