@@ -10,7 +10,19 @@ from tests import test_v22x36zj_cadencia_paralela as base
 
 
 @pytest.mark.asyncio
+
+def _opt_out_forcadas(tmp_path):
+    """Opt-out explicito da engrenagem: este teste prova a mecanica
+    da entrada forcada; o padrao de fabrica e sem quorum nao opera
+    (sombra), provado em tests/test_sem_quorum_sombra.py."""
+    work = tmp_path / 'work'
+    work.mkdir(parents=True, exist_ok=True)
+    (work / 'config-local.json').write_text(json.dumps(
+        {'demo96_sem_entradas_forcadas': False}), encoding='utf-8')
+
+
 async def test_cadencia_demo_quatro_bordas_sem_teto_global(tmp_path, monkeypatch, capsys):
+    _opt_out_forcadas(tmp_path)
     e = base.E
     bordas = tuple(e + i * 900 for i in range(4))
     ordem = ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY')
@@ -66,6 +78,7 @@ async def test_cadencia_demo_quatro_bordas_sem_teto_global(tmp_path, monkeypatch
 @pytest.mark.asyncio
 async def test_cadencia_demo_todos_ocupados_empilha_e_segue(
         tmp_path, monkeypatch, capsys):
+    _opt_out_forcadas(tmp_path)
     e = base.E
     bordas = (e, e + 900, e + 1800)
     symbol = 'frxEURUSD'

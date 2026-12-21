@@ -141,6 +141,17 @@ async def _roda2(tmp_path, monkeypatch, capsys, *, payout_map=None,
 
 
 @pytest.mark.asyncio
+
+def _opt_out_forcadas(tmp_path):
+    """Opt-out explicito da engrenagem: este teste prova a mecanica
+    da entrada forcada; o padrao de fabrica e sem quorum nao opera
+    (sombra), provado em tests/test_sem_quorum_sombra.py."""
+    work = tmp_path / 'work'
+    work.mkdir(parents=True, exist_ok=True)
+    (work / 'config-local.json').write_text(json.dumps(
+        {'demo96_sem_entradas_forcadas': False}), encoding='utf-8')
+
+
 async def test_entrada_forcada_atravessa_binder_ate_reserva(
         tmp_path, monkeypatch, capsys):
     """Driver 03:18 + decisão registrada: no_quorum (4 votos CALL) no
@@ -149,6 +160,7 @@ async def test_entrada_forcada_atravessa_binder_ate_reserva(
     SEM refazer a selecao, e a reserva acontece (order_intents).
     Dry-dispatch: o caminho REAL roda ate o dispatch_validated e sai
     na 1a borda (sem espera de settlement)."""
+    _opt_out_forcadas(tmp_path)
     shared = {'n': 0, 'ok': 4}
     code, linhas, work, db = await _roda2(
         tmp_path, monkeypatch, capsys,
@@ -183,6 +195,7 @@ async def test_troca_par_quando_outro_bate_o_piso(
     """decisão registrada: par operado com payout 1.69 e outro par do
     ranking com 1.80 => TROCA de par e entra nele (re-quotado), sem
     veto payout_below_min. Dry: sem BUY, decisao no par novo."""
+    _opt_out_forcadas(tmp_path)
     par_op, par_novo = sorted(runner.PAIRS)[0], sorted(runner.PAIRS)[1]
     code, linhas, work, db = await _roda2(
         tmp_path, monkeypatch, capsys,
@@ -222,6 +235,7 @@ async def test_troca_par_quote_novo_abaixo_entra_marcado(
     """decisão registrada: o par trocado tinha payout de feed >= piso mas
     o QUOTE novo veio abaixo => entra MESMO ASSIM, marcado
     payout_abaixo_piso=sim (motivo par_trocado_abaixo_piso)."""
+    _opt_out_forcadas(tmp_path)
     par_op, par_novo = sorted(runner.PAIRS)[0], sorted(runner.PAIRS)[1]
     code, linhas, work, db = await _roda2(
         tmp_path, monkeypatch, capsys,
