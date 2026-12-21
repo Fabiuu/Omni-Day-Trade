@@ -12,8 +12,16 @@ import re
 import sys
 from pathlib import Path
 
+# Raizes = entrypoints VIVOS provados, nao so o motor: painel e bootstrap
+# sao lancados pela bandeja/instalador (ops/painel/omni-tray.ps1,
+# ops/painel/iniciar-painel.ps1, installer/build_payload.ps1) e o backup
+# diario pela tarefa agendada (ops/painel/omni-backup-task.ps1). Sem eles
+# a trava marcava modulo vivo do painel/backup como "sem import".
 RAIZES = ('scripts/aceite_1_live_demo.py', 'scripts/launcher_demo_continuo.py',
-          'scripts/news_runtime_service.py')
+          'scripts/news_runtime_service.py',
+          'engine/api/painel_readonly_main.py',
+          'engine/application/omni_app_bootstrap.py',
+          'scripts/run_backup_daily.py')
 MAPA = 'docs/MAPA_MODULOS.md'
 CONHECIDOS = 'docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt'
 _IGNORA_DUP = frozenset(('main', 'run', 'parse', 'validate', 'load', 'save'))
@@ -60,7 +68,12 @@ def alcancaveis(root):
     for r in RAIZES:
         p = root / r
         if p.is_file():
-            fila.append((p, 'scripts'))
+            # raiz que e modulo engine conta como alcancavel ela mesma e
+            # resolve import relativo pelo pacote dela, nao por 'scripts'.
+            if r in mods.values():
+                vistos.add(_nome(r))
+            fila.append((p, Path(r).with_suffix('').as_posix()
+                         .replace('/', '.').rpartition('.')[0]))
     while fila:
         p, pkg = fila.pop()
         for nome in _imports(p, pkg):

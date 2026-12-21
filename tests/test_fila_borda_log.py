@@ -35,7 +35,7 @@ def test_4225_linhas_em_13_min_viram_poucas():
 
 def test_ligacoes_sob_flag_e_perfil():
     assert "ODT_FILA_BORDA_RESUMIDA') == '1'" in SRC
-    assert "'fila_suprimidas')}" in SRC
+    assert "'fila_suprimidas', 'sombra_vetaria')}" in SRC
     L = (Path(__file__).resolve().parents[1] / 'scripts'
          / 'launcher_demo_continuo.py').read_text()
     assert "'ODT_FILA_BORDA_RESUMIDA': '1'" in L

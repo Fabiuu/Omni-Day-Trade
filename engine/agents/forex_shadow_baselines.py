@@ -2,7 +2,10 @@
 from decimal import Decimal
 import hashlib, re
 
-VALID_PAIRS = ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY')
+# issue 8: sombra alinhada ao universo do motor (25 pares forex reais).
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112 as _UNI
+VALID_PAIRS = (('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY')
+               + tuple(sorted(_UNI - {'frxEURUSD', 'frxGBPUSD', 'frxUSDJPY'})))
 SCOPE_DURATION = 900
 DEFAULT_SEED = 19
 STAKE = Decimal('1')

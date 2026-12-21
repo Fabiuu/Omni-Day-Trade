@@ -1,5 +1,6 @@
 # Modulos LEGADO (parados). DONO: manter parados, sem apagar nem mover ate a versao final rodar.
 # Lido por scripts/inventario_modulos.py (classe 'legado (parado)'). Uma linha por modulo.
+# forex_demo_state saiu: vivo via painel (api/main, forex_readonly, painel_estatico).
 engine/agents/forex_candle_shadow_settlement.py
 engine/agents/forex_shadow_baselines.py
 engine/application/forex_collection_materializer.py
@@ -24,5 +25,4 @@ engine/jobs/local_ecosystem_cycle.py
 engine/jobs/metric_context_cycle.py
 engine/signals/volume_profile.py
 engine/signals/vwap.py
-engine/storage/forex_demo_state.py
 engine/storage/forex_shadow_json_export.py
