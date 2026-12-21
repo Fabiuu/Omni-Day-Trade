@@ -17,8 +17,11 @@ ABSENCE=frozenset(('missing','timeout','quota_exceeded','model_unavailable','inv
 # (Fumi); 'collect_timeout' = agente nao respondeu no prazo da coleta.
 # v22x36zi (decisão registrada): 'agent_error' = excecao inesperada do
 # agente - abstencao registrada, NUNCA derruba o ciclo.
+# 'esperar' (frente 1): voto ESPERAR deliberado com dados presentes
+# e sem vantagem direcional - presenca no quorum, nunca direcional.
+# Abstencao de verdade (sem dados) segue nos codigos de ausencia.
 ABSTAIN_CODES=frozenset(('abstain','no_fresh_news','collect_timeout',
-                         'agent_error'))
+                         'agent_error','esperar'))
 # 'news_stale' = falha REAL de coleta do Fumi (nao conta no quorum);
 # sem ele aqui o envelope inteiro era rejeitado (invalid_absence) e o
 # runner recoletava a mesma borda em loop (DRY 2adaa1e 23:00).

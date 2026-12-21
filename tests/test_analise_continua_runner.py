@@ -190,6 +190,10 @@ def test_wiring_no_runner_flag_gated():
     assert 'aplicar_continuo_vivo' in fonte
     assert 'continuo=continuo' in fonte
     assert 'plano_provider=_plano_continuo' in fonte
+    # Kelly opt-in (frente 6) vale tambem fora da borda: o plano
+    # continuo passa a chave da engrenagem ao _kelly_runner, igual
+    # a borda (padrao desligado = base fixa nos dois caminhos).
+    assert fonte.count("'kelly_gate_ativo') is True") >= 2
 
 
 # ---- compra fora da borda (tail desamarrado) ----

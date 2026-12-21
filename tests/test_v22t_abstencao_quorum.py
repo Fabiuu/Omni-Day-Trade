@@ -60,14 +60,15 @@ def test_abstencao_conta_presenca_sem_voto():
 
 def test_news_stale_fora_do_quorum():
     # falha REAL de coleta: NAO conta presenca (igual timeout).
-    # v22x36f: A=6 (7 disponiveis menos o Raiden) mas B=0 -> reprova.
+    # frente 1: A=6 direcionais (os 11 contam) e B=0 -> reprova;
+    # news_stale nao completa presenca.
     direcionais = [a for a in AGENT_IDS
                    if a not in ('analyst_news',
-                                'entry_timer', 'analyst_context_score')][:7]
+                                'entry_timer', 'analyst_context_score')][:6]
     entries = {a: record('CALL') for a in direcionais}
     entries['analyst_news'] = _unav('news_stale')
     view = _forex(entries)
-    assert view.quorum_count == 7 and view.result == 'NO_TRADE_QUORUM'
+    assert view.quorum_count == 6 and view.result == 'NO_TRADE_QUORUM'
 
 
 def test_volatilidade_abstain_conta_presenca():
@@ -166,7 +167,8 @@ def test_volatilidade_abstem_com_inputs_validos():
     out = forex_volatility_vote(None, {'indicators': {'atr_14': 0.001},
                                        'close': 1.1, 'regime': 'normal'},
                                 diag=diag)
-    assert out is None and diag['abstain'] is True
+    # frente 1: dados validos com vol extrema = ESPERAR registrado
+    assert out['direction'] == 'ESPERAR' and diag['esperar'] is True
 
 
 def test_volatilidade_inputs_invalidos_nao_abstem():
@@ -175,6 +177,9 @@ def test_volatilidade_inputs_invalidos_nao_abstem():
     out = forex_volatility_vote(None, {'indicators': {'atr_14': -1},
                                        'close': 1.1, 'regime': 'normal'},
                                 diag=diag)
-    assert out is None and diag == {}
-    out2 = forex_volatility_vote(None, {'indicators': {}}, diag=diag)
-    assert out2 is None and diag == {}
+    # sem dados validos: abstencao com motivo, sem ESPERAR
+    assert out is None and 'esperar' not in diag
+    assert diag['reason_detail'] == 'volatility_inputs_invalid'
+    diag2 = {}
+    out2 = forex_volatility_vote(None, {'indicators': {}}, diag=diag2)
+    assert out2 is None and 'esperar' not in diag2

@@ -95,8 +95,9 @@ def _kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=None,
             travar=True, forcar_entradas=True, **extra):
     # Este harness prova a MECANICA do fallback forcado: semeia o
     # opt-out explicito da engrenagem (demo96_sem_entradas_forcadas
-    # False), porque o padrao de fabrica e sem quorum nao opera
-    # (sombra). forcar_entradas=False roda no padrao de fabrica.
+    # False), mecanica legada da entrada forcada (padrao de
+    # fabrica desligado, frente 5). forcar_entradas=False nao semeia:
+    # quem quer a chave ligada semeia True antes (test_sem_quorum).
     if forcar_entradas:
         _work = tmp_path / 'work'
         _work.mkdir(parents=True, exist_ok=True)

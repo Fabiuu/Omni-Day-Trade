@@ -39,6 +39,7 @@ import math
 import time
 
 from engine.application.analise_continua import rodada_continua
+from engine.data import saude_fontes
 from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 
 # Pacote staged vale ate a proxima borda com folga: TTL default menor
@@ -280,8 +281,9 @@ async def loop_continuo(escalonador, *, analisar, gate, aplicar,
         if log is not None:
             try:
                 log(**kw)
-            except Exception:
-                pass
+            except Exception as exc:
+                # Log quebrado nunca derruba o loop; conta o fallback.
+                saude_fontes.fallback('analise_continua_runner_log', exc)
 
     while not parar():
         if max_rodadas is not None \

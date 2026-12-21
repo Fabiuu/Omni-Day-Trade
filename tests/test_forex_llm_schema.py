@@ -41,22 +41,22 @@ class TestParseDirectionalJson:
 
     def test_reject_direction_wait(self):
         response = '{"direction": "WAIT", "confidence": 0.5, "rationale": "wait"}'
-        with pytest.raises(ValueError, match="direction deve ser CALL ou PUT"):
+        with pytest.raises(ValueError, match="direction deve ser CALL, PUT ou ESPERAR"):
             parse_directional_json(response)
 
     def test_reject_direction_buy(self):
         response = '{"direction": "BUY", "confidence": 0.5, "rationale": "buy"}'
-        with pytest.raises(ValueError, match="direction deve ser CALL ou PUT"):
+        with pytest.raises(ValueError, match="direction deve ser CALL, PUT ou ESPERAR"):
             parse_directional_json(response)
 
     def test_reject_direction_sell(self):
         response = '{"direction": "SELL", "confidence": 0.5, "rationale": "sell"}'
-        with pytest.raises(ValueError, match="direction deve ser CALL ou PUT"):
+        with pytest.raises(ValueError, match="direction deve ser CALL, PUT ou ESPERAR"):
             parse_directional_json(response)
 
     def test_reject_direction_lowercase(self):
         response = '{"direction": "call", "confidence": 0.5, "rationale": "lower"}'
-        with pytest.raises(ValueError, match="direction deve ser CALL ou PUT"):
+        with pytest.raises(ValueError, match="direction deve ser CALL, PUT ou ESPERAR"):
             parse_directional_json(response)
 
     def test_reject_confidence_bool_true(self):

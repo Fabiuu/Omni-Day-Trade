@@ -90,3 +90,28 @@ export function corpoRegra20Sombra(valor: boolean): {
 } {
   return { [CHAVE_REGRA20_SOMBRA]: valor };
 }
+
+// Frente 6: toggle 'Gate Kelly' (kelly_gate_ativo). Mesmo canal
+// POST /config/preferencias; o runner le a cada borda. DESLIGADO por
+// padrao (fabrica/instalador/DEMO): stake base fixa; ligado: o gate
+// Kelly do runner pode liberar a base por saldo, ainda exigindo o
+// historico minimo de operacoes liquidadas (fail-closed no motor).
+// Fail-closed: ausente/nao-booleano = OFF.
+export const CHAVE_KELLY_GATE = 'kelly_gate_ativo';
+
+export function lerKellyGate(prefs: unknown): boolean {
+  if (!prefs || typeof prefs !== 'object') return false;
+  const v = (prefs as Record<string, unknown>)[CHAVE_KELLY_GATE];
+  return v === true;
+}
+
+export function temKellyGate(prefs: unknown): boolean {
+  if (!prefs || typeof prefs !== 'object') return false;
+  return Object.prototype.hasOwnProperty.call(prefs, CHAVE_KELLY_GATE);
+}
+
+export function corpoKellyGate(valor: boolean): {
+  kelly_gate_ativo: boolean;
+} {
+  return { [CHAVE_KELLY_GATE]: valor };
+}

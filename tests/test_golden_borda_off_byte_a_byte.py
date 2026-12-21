@@ -124,8 +124,17 @@ T0 = float(BORDA - 960)
 # Re-pin sem limite de entradas (ordem expressa): chave idempotente
 # passa de ':slot:<epoch>' para ':slot:<epoch>:dec:<decision_id>'
 # (sem cadencia 1/par/slot). Digest 6e1b9d4a... -> a0b38d5d....
-DIGEST_ESPERADO = ('a0b38d5d236dc8c0b58e27a5a05ae1f8872eb233b59233353bb1'
-                   'a017a69f57a8')
+# Re-pin frente 1 (11 agentes votando): volatilidade, entry_timer e
+# contexto passam a votar CALL/PUT/ESPERAR e o placar ganha n_esperar;
+# a fixture segue deterministica (digest_a == digest_b), settled com
+# 1 ordem. Digest a0b38d5d... -> 185afabe....
+# Re-pin issue 432: mono_ns/_mono_ns aditivos (valor normalizado).
+# Digest a0b38d5d... -> ae48a85e....
+# Merge frente 1 + issue 432: os dois re-pins somados geram digest
+# proprio, recalculado na arvore mesclada (deterministico, settled
+# com 1 ordem). Digest combinado 52bd486e....
+DIGEST_ESPERADO = ('52bd486e484c79730ba1cd11adc44d9c5ea951c437169face3333'
+                   '41ab8f293dc')
 
 
 class FeedFixture:
@@ -266,6 +275,9 @@ def _normaliza(obj, tmp_path):
         # pid do processo (cycle-log, logs) e req_id aleatorio do
         # protocolo WS NUNCA sao parte da decisao: fora do digest.
         s = _re.sub(r'"pid":\s*\d+', '"pid":<PID>', s)
+        # issue 432: mono_ns e monotonico por desenho, nao deterministico
+        s = _re.sub(r'"mono_ns":\s*\d+', '"mono_ns":<MONO>', s)
+        s = _re.sub(r'"_mono_ns":\s*\d+', '"_mono_ns":<MONO>', s)
         s = _re.sub(r'\bpid \d+', 'pid <PID>', s)
         s = _re.sub(r'"req_id":\s*\d+', '"req_id":<REQ>', s)
         return s

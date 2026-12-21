@@ -421,7 +421,7 @@ def test_quorum_r100_exato_7_e_forex_8_limiar_intocado():
     # quorum — 8 available + 1 abstain = 9. Limiar INTOCAVEL: o
     # threshold e calculado so sobre os 8 scores (abstento fora do
     # denominador).
-    assert sel.quorum_count == 9
+    assert sel.quorum_count == 11  # frente 1: 8 available + 3 ESPERAR
     assert sel.result in ('CALL', 'PUT')
     # Limiar REAL: com 6 available (news + timemachine fora por
     # MISSING = ausencia cheia, NAO conta presenca) + Volatilidade
@@ -430,7 +430,8 @@ def test_quorum_r100_exato_7_e_forex_8_limiar_intocado():
     # abstencao nao e voto direcional nem entra no threshold; limiar
     # sobre os 6 scores INTOCAVEL). Pre-aprovaddecisão registrada.
     rec6 = {k: v for k, v in col['records'].items()}
-    for aid in ('analyst_news', 'timemachine'):
+    for aid in ('analyst_news', 'timemachine', 'entry_timer',
+                'analyst_context_score'):  # frente 1: sobra 1 ESPERAR (vol)
         rec6[aid] = dict(rec6[aid], status='unavailable', action=None,
                          confidence=None, reason_code='missing')
     col6 = dict(col, records=rec6)
@@ -457,7 +458,7 @@ def test_quorum_r100_exato_7_e_forex_8_limiar_intocado():
     # v22t: 7 available + Volatilidade abstendo (presenca) = quorum 8;
     # news em R_100 segue ausencia cheia ('no_news_for_synthetic' nao e
     # abstencao registrada) e NAO conta. Limiar sobre os 7 INTOCAVEL.
-    assert sel2.quorum_count == 8
+    assert sel2.quorum_count == 10  # frente 1: 7 available + 3 ESPERAR
     assert sel2.result in ('CALL', 'PUT')
     n2 = [e for e in col2['envelope'].agents if e.id == 'analyst_news'][0]
     assert n2.status == 'unavailable'

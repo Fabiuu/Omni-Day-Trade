@@ -8,7 +8,7 @@
 // Fail-closed: qualquer falha = volta ao login sem cookie.
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { ACCESS_COOKIE, ownerEmail, REFRESH_COOKIE, VERIFIER_COOKIE } from '../../../../lib/panel-auth';
+import { ACCESS_COOKIE, accessMaxAgeSegundos, ownerEmail, REFRESH_COOKIE, VERIFIER_COOKIE } from '../../../../lib/panel-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +17,13 @@ export async function GET(request: NextRequest) {
   const anon = process.env.SUPABASE_ANON_KEY || '';
   const loginUrl = new URL('/login', request.url);
   if (!url || !anon) return NextResponse.redirect(loginUrl);
+  // Erro do provedor (error/error_description na query, ex.: link
+  // expirado ou consentimento negado): volta ao login sem cookie e
+  // sem ecoar a descricao.
+  if (request.nextUrl.searchParams.get('error')
+      || request.nextUrl.searchParams.get('error_description')) {
+    return NextResponse.redirect(loginUrl);
+  }
   const code = request.nextUrl.searchParams.get('code') || '';
   if (code) {
     // Fluxo Google (v22x31). O verifier nunca sai do nosso domínio.
@@ -51,7 +58,7 @@ export async function GET(request: NextRequest) {
       }
       const res = NextResponse.redirect(new URL('/', request.url));
       const opts = { httpOnly: true, secure: true, sameSite: 'lax' as const, path: '/' };
-      res.cookies.set(ACCESS_COOKIE, data.session.access_token, { ...opts, maxAge: 60 * 60 });
+      res.cookies.set(ACCESS_COOKIE, data.session.access_token, { ...opts, maxAge: accessMaxAgeSegundos(data.session) });
       if (data.session.refresh_token) {
         res.cookies.set(REFRESH_COOKIE, data.session.refresh_token, { ...opts, maxAge: 60 * 60 * 24 * 30 });
       }
@@ -77,7 +84,7 @@ export async function GET(request: NextRequest) {
     }
     const res = NextResponse.redirect(new URL('/', request.url));
     const opts = { httpOnly: true, secure: true, sameSite: 'lax' as const, path: '/' };
-    res.cookies.set(ACCESS_COOKIE, data.session.access_token, { ...opts, maxAge: 60 * 60 });
+    res.cookies.set(ACCESS_COOKIE, data.session.access_token, { ...opts, maxAge: accessMaxAgeSegundos(data.session) });
     if (data.session.refresh_token) {
       res.cookies.set(REFRESH_COOKIE, data.session.refresh_token, { ...opts, maxAge: 60 * 60 * 24 * 30 });
     }

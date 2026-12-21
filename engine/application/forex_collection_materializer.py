@@ -117,7 +117,7 @@ class ObservedForexCapture:
             checked_mono=now_mono,observed_ms=observed_ms,timing=timing,input_digests=metadata['input_digests'],
             role_readings=collected.get('role_readings'),current_role_inputs_digest=hashlib.sha256(_json(role_inputs).encode()).hexdigest(),
             metrics=metrics,payout=payout,available_roles=[a.id for a in env.agents if a.status=='available'],
-            missing_directional_roles=[a.id for a in env.agents if a.status!='available' and a.id not in ('entry_timer','analyst_context_score')],
+            missing_directional_roles=[a.id for a in env.agents if a.status!='available'],
             context_readings_status='observed' if collected.get('role_readings') is not None else 'unavailable',
             environment='demo',source_eligibility='unverified',source_ttl_verified=False,
             account_identity_verified=False,execution_allowed=False,purchase_allowed=False,orders_sent=0)

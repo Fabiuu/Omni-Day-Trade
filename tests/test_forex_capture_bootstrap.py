@@ -36,7 +36,7 @@ async def test_bootstrap_explicit_capture_di_real_ff_runtime_and_missing_roles(t
     if mode=='clear':
         assert len(client.calls)==18 and len(captures)==3
         for item in captures:
-            assert set(item['missing_directional_roles'])=={'analyst_technical','analyst_volatility','timemachine'}
+            assert set(item['missing_directional_roles'])=={'analyst_technical','analyst_volatility','timemachine','entry_timer','analyst_context_score'}  # frente 1
             assert item['context_readings_status']=='observed'
             assert set(item['role_readings'])=={'entry_timer','analyst_context_score'}
             assert all(value['direction'] is None for value in item['role_readings'].values())
