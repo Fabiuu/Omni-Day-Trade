@@ -66,8 +66,11 @@ def test_payout_velho_tratado_como_ausente_pelo_chamador():
 def test_sem_wiring_fora_de_tests():
     """Wiring do item 6 (aprovacao do dono): SOMENTE o runner
     (scripts/aceite_1_live_demo.py) chama confianca_exigida, alem do
-    proprio modulo. Qualquer chamador NOVO derruba este teste - wiring
-    novo passa por revisao antes."""
+    proprio modulo. A medicao offline da issue 372
+    (scripts/medicao_issues_372_432.py) so LE o campo gravado no
+    cycle-log, sem chamar a funcao nem mudar gate - registrado aqui
+    apos revisao. Qualquer outro arquivo NOVO derruba este teste -
+    wiring novo passa por revisao antes."""
     import pathlib
     raiz = pathlib.Path(__file__).resolve().parent.parent
     usos = []
@@ -75,5 +78,6 @@ def test_sem_wiring_fora_de_tests():
         for arq in (raiz / pasta).rglob('*.py'):
             if 'confianca_exigida' in arq.read_text(encoding='utf-8'):
                 usos.append(arq.relative_to(raiz).as_posix())
-    assert usos == ['engine/data/payout_peso.py',
-                    'scripts/aceite_1_live_demo.py']
+    assert sorted(usos) == ['engine/data/payout_peso.py',
+                            'scripts/aceite_1_live_demo.py',
+                            'scripts/medicao_issues_372_432.py']

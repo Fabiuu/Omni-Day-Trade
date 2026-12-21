@@ -14,6 +14,7 @@ from engine.agents.decision_logger import DecisionLogger
 from engine.agents.confidence import compute_confidence, log_confidence
 from engine.agents.scoreboard import Scoreboard, EvaluationScope
 from engine.data.market_domain import MarketDomain, get_default_symbols, validate_symbol
+from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
 from engine.data.news import EconomicCalendar
 from engine.models import Candidate, Decision, Direction, Mode, Regime, SignalSet
 from engine.risk.manager import DayState
@@ -177,7 +178,9 @@ class Orchestrator:
         self.market_domain = MarketDomain(market_domain)
         # Default allowed symbols per domain; user can restrict known symbols
         if forex_directional_enabled:
-            forex_pairs=frozenset(('frxEURUSD','frxGBPUSD','frxUSDJPY'))
+            # issue 8: universo forex real de 25 (recibo publico);
+            # fora dele (sintetico/ouro) segue recusado fail-closed.
+            forex_pairs=FOREX_UNIVERSE_20261112
             self.allowed_symbols=forex_pairs if allowed_symbols is None else frozenset(allowed_symbols)
             if not self.allowed_symbols<=forex_pairs:raise ValueError('invalid_forex_symbols')
         elif allowed_symbols is not None:
@@ -819,7 +822,7 @@ class Orchestrator:
             raise ValueError('invalid_forex_cycle_packet')
         candidate=packet['candidate'];scope=packet['trusted_scope'];eligible=packet['eligible_symbols']
         symbol=getattr(getattr(candidate,'signal',None),'symbol',None)
-        pairs=frozenset(('frxEURUSD','frxGBPUSD','frxUSDJPY'))
+        pairs=FOREX_UNIVERSE_20261112  # issue 8: 25 pares
         if (symbol not in pairs or symbol not in self.symbols or type(scope) is not dict
                 or scope.get('symbol')!=symbol or getattr(candidate,'duration_s',None)!=900
                 or self.duration_s!=900 or type(eligible) is not frozenset

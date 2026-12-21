@@ -107,13 +107,13 @@ class TestValidQuotes:
     @pytest.mark.parametrize("symbol", sorted(ALLOWED_PAIRS))
     @pytest.mark.parametrize("side", sorted(ALLOWED_SIDES))
     async def test_valid_quote_all_pairs_sides(self, symbol, side):
-        """All 3 pairs x 2 sides produce valid quotes with live probe payouts."""
+        """All 25 pairs x 2 sides produce valid quotes (probe payouts nos majors)."""
         session = MutableSession(VALID_SNAPSHOT.copy())
         captured_req = {}
 
         async def handler(request):
             captured_req.update(request)
-            payout = str(LIVE_PROBE[(symbol, side)])
+            payout = str(LIVE_PROBE.get((symbol, side), Decimal("1.75")))
             return make_proposal_response(request["req_id"], symbol, side, payout, include_echo=True)
 
         adapter = make_adapter(handler, session)
@@ -128,8 +128,8 @@ class TestValidQuotes:
         assert quote.duration_s == DURATION_S
         assert quote.proposal_id == "pid-123"
         assert quote.ask_price == Decimal("1")
-        assert quote.payout == LIVE_PROBE[(symbol, side)]
-        assert quote.payout_total == LIVE_PROBE[(symbol, side)]
+        assert quote.payout == LIVE_PROBE.get((symbol, side), Decimal("1.75"))
+        assert quote.payout_total == LIVE_PROBE.get((symbol, side), Decimal("1.75"))
         assert quote.generation == 1
         assert quote.source == "deriv_proposal"
         assert quote.payout_is_live is True

@@ -78,5 +78,6 @@ async def test_invalid_packet_before_llm(bad):
 def test_on_constructor_forex_allowlist():
     orch=Orchestrator(forex_directional_enabled=True,symbols=['frxEURUSD'],duration_s=900)
     assert orch.symbols==['frxEURUSD']
-    assert orch.allowed_symbols==frozenset(('frxEURUSD','frxGBPUSD','frxUSDJPY'))
+    from engine.data.forex_universe_20261112 import FOREX_UNIVERSE_20261112
+    assert orch.allowed_symbols==FOREX_UNIVERSE_20261112  # 25 (issue 8)
     with pytest.raises(ValueError):Orchestrator(forex_directional_enabled=True,allowed_symbols=['R_100'])

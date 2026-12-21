@@ -69,3 +69,31 @@ o item conta como reconciliado, nao como pendente.
   ligada (mono_ns em toda linha do cycle-log e _mono_ns no journal)
   para ordenar recibo/STOP/liquidacao na proxima longa DEMO.
   Fechamento segue dependendo dessa prova de campo.
+
+## Issues restantes (preparacao de medicao, sem fechamento)
+- 59: itens 12/13 codigo+teste em main; item 19 provado com
+  relogio simulado + execucao manual. Falta a confirmacao viva
+  pos-instalacao (primeiro domingo); nao fechar antes dela.
+- 63: itens 8/7/18 codigo+teste em main; item 5 parcial, fecha
+  pos-instalacao (24h do primeiro dia util completo, so noticia
+  forte bloqueando). Nao fechar antes dessa prova.
+- 8: superficies vivas alinhadas aos 25
+  (tests/test_issue8_universo_25.py): orchestrator e proposal
+  validam o universo do recibo publico (registry 50 = 25x2);
+  risco aditivo via forex_symbols (wrapper do streak repassa,
+  sem opt-in segue fail-closed nos majors). O host DEMO legado,
+  o smoke e o transport que tambem pinavam 3 pares sairam na
+  frente 3 (item 3, #581): alinhar modulo removido nao conta, e
+  nada foi ressuscitado. Resta, para ativo novo como ouro, recibo
+  publico do ativo + prova DEMO. Nenhum simbolo inventado.
+- 372/432: scripts/medicao_issues_372_432.py le cycle-log e journal
+  (somente leitura) e resume afetados/breakeven da issue 372 e a
+  ordem monotonica recibo/STOP/liquidacao da issue 432, com
+  checklist do criterio: 372 amostra/breakeven medidos e desfecho
+  dos que seriam vetados = None (evento sem chave de ligacao com
+  a liquidacao; nao juntar por simbolo/hora); 432 prova_campo
+  completa so com recibo+STOP+liquidacao, mono e zero inversao.
+  E preparacao de medicao: nao adota criterio, nao muda gate e nao
+  substitui a amostra DEMO (372) nem a longa DEMO (432) nem a
+  decisao do dono. Nenhuma das cinco fecha sem a prova de campo/
+  pos-instalacao descrita acima.
