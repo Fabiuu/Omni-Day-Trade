@@ -14,8 +14,9 @@ import pytest
 from engine.agents.medidor_cota import MedidorCota, limites_cadeia
 from engine.application.analise_continua import EscalonadorContinuo
 from engine.application.analise_continua_runner import (
-    StagingContinuo, StagingExpirado, aplicar_do_staging,
-    dentro_da_guarda_borda, loop_continuo,
+    GuardaBordaContinua, StagingContinuo, StagingExpirado,
+    aplicar_continuo_vivo, aplicar_do_staging,
+    dentro_da_guarda_borda, entry_continuo_s, loop_continuo,
     mesclar_staging_na_borda)
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -181,4 +182,116 @@ def test_wiring_no_runner_flag_gated():
     assert 'analise_continua_stageado' in fonte
     # Sem quorum nao stageia; aplicador vivo fail-closed.
     assert 'analise_continua_sem_quorum' in fonte
-    assert 'aplicador_continuo_vivo_nao_ligado' in fonte
+    # Compra fora da borda LIGADA: candidato devolvido despacha na
+    # hora pelo aplicador vivo + tail continuo; nada de fail-closed
+    # permanente do aplicador.
+    assert 'aplicador_continuo_vivo_nao_ligado' not in fonte
+    assert 'return _candidato_c' in fonte
+    assert 'aplicar_continuo_vivo' in fonte
+    assert 'continuo=continuo' in fonte
+    assert 'plano_provider=_plano_continuo' in fonte
+
+
+# ---- compra fora da borda (tail desamarrado) ----
+
+def test_entry_continuo_fora_da_grade_e_janelas_do_binder():
+    # Meio da grade M15: entry inteiro, futuro curto, nunca multiplo
+    # de 900 por construcao do instante (decisao a qualquer momento).
+    entry = entry_continuo_s(EPOCH + 0.7)
+    assert entry == int(EPOCH) + 3
+    assert entry % 900 != 0
+    # Reserva (evidence): 0 < entry-now <= 60s no despertar do tail
+    # (entry-1,5s); dispatch: entry <= now <= entry+5s; janela da
+    # decisao +-5s em volta do entry.
+    assert 0 < (entry - (entry - 1.5)) * 1000 <= 60_000
+    assert abs((entry - 1.5) - entry) <= 5
+    with pytest.raises(ValueError):
+        entry_continuo_s(float('nan'))
+    with pytest.raises(ValueError):
+        entry_continuo_s(EPOCH, lead_s=1)
+
+
+async def test_aplicar_continuo_vivo_despacha_fora_da_borda():
+    rel = Relogio()  # meio da grade, fora da guarda
+    st = StagingContinuo(clock=rel)
+    st.registrar('frxEURUSD', _candidato(),
+                 dict(_pk(), confianca_bruta=0.8,
+                      cycle_id='cont:1:frxEURUSD'))
+    chamadas = []
+
+    async def tail(pk, *, conf_3b=None, continuo=False):
+        chamadas.append((pk, conf_3b, continuo))
+        return 'stop_borda'  # settle paralelo: tail retorna pos-buy
+
+    aplicar = aplicar_continuo_vivo(st, tail, agora=rel)
+    reserva = {'symbol': 'frxEURUSD', 'direction': 'CALL',
+               'stake': 1.0, 'proposal_id': 'cont-1:frxEURUSD'}
+    assert await aplicar(reserva) == 'stop_borda'
+    pk, conf, continuo = chamadas[0]
+    assert continuo is True
+    assert pk['multi_3b'] is True and pk['continuo'] is True
+    assert conf['confianca_bruta'] == 0.8
+    assert conf['proposal_id'] == 'cont-1:frxEURUSD'
+    assert len(st) == 0  # consumido uma vez
+    with pytest.raises(StagingExpirado):
+        await aplicar(reserva)
+
+
+async def test_aplicar_continuo_vivo_guarda_preserva_pacote():
+    # Analise terminou dentro da guarda da borda: nao compra fora
+    # dela e o pacote fica para o merge 3B (protecoes re-lidas).
+    rel = Relogio(1_800_000_900.0 - 50.0)
+    st = StagingContinuo(clock=rel)
+    st.registrar('frxEURUSD', _candidato(), _pk())
+    chamadas = []
+
+    async def tail(pk, *, conf_3b=None, continuo=False):
+        chamadas.append(pk)
+
+    aplicar = aplicar_continuo_vivo(st, tail, agora=rel)
+    with pytest.raises(GuardaBordaContinua):
+        await aplicar({'symbol': 'frxEURUSD', 'direction': 'CALL',
+                       'stake': 1.0,
+                       'proposal_id': 'cont-1:frxEURUSD'})
+    assert chamadas == []
+    assert len(st) == 1
+
+
+async def test_loop_plano_provider_relido_por_rodada():
+    rel = Relogio()
+    esc = _escalonador(rel)
+    leituras = []
+
+    def plano_provider():
+        leituras.append(len(leituras))
+        return {'ativos': [], 'calibrada': False,
+                'regra20_ativa': True}
+
+    async def analisar(symbol):
+        return None
+
+    async def dormir(s):
+        rel.t += max(s, 1.0)
+
+    cont = await loop_continuo(
+        esc, analisar=analisar, gate=lambda: None,
+        aplicar=lambda r: None, parar=lambda: False,
+        agora=rel, dormir=dormir, guard_borda_s=0.0,
+        max_rodadas=2, plano_provider=plano_provider)
+    assert cont['rodadas'] == 2
+    assert len(leituras) == 2
+
+
+def test_tail_desamarrado_da_borda_na_fonte():
+    fonte = (ROOT / 'scripts' / 'aceite_1_live_demo.py').read_text(
+        encoding='utf-8')
+    # Entry continuo local + isolamento do estado da borda; entry da
+    # borda explicito nos dois chamadores (sem leitura da closure).
+    assert 'entry_s = _entry_continuo_s(utc_borda())' in fonte
+    assert "_puladas = set() if continuo else _entries_puladas" in fonte
+    assert 'entry_borda_s=entry_s' in fonte
+    assert "raise ValueError('entry_borda_obrigatorio')" in fonte
+    # Dentro do tail nao resta add direto no set da borda.
+    inicio = fonte.index('async def _tail_compra_borda')
+    fim = fonte.index("_aplicador_3b['fn'] = _tail_compra_borda")
+    assert '_entries_puladas.add' not in fonte[inicio:fim]

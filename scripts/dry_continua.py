@@ -16,7 +16,8 @@ de cenario - nenhum numero daqui vale como desempenho.
 
 Cenarios: fora_borda_despacha, halt_barra_sem_analisar,
 limite_diario_barra, staging_expirado_recusa, soak_25_escalonado,
-todos. Saida: 0 ok; 3 cenario nao materializou; 2 uso invalido.
+compra_fora_borda_entry_continuo, guarda_borda_recusa, todos.
+Saida: 0 ok; 3 cenario nao materializou; 2 uso invalido.
 """
 import argparse
 import asyncio
@@ -31,7 +32,8 @@ from engine.agents.medidor_cota import MedidorCota, limites_cadeia  # noqa: E402
 from engine.application.analise_continua import (  # noqa: E402
     EscalonadorContinuo, rodada_continua)
 from engine.application.analise_continua_runner import (  # noqa: E402
-    StagingContinuo, aplicar_do_staging, loop_continuo)
+    GuardaBordaContinua, StagingContinuo, aplicar_continuo_vivo,
+    aplicar_do_staging, entry_continuo_s, loop_continuo)
 from scripts.dry_3b import _Dry  # noqa: E402
 
 # Epoch fora da guarda da borda (meio da grade M15).
@@ -65,6 +67,7 @@ def _analisar_stageando(staging, rel, *, direcao='CALL',
                      'duration_s': 900}
         pk = {'symbol': symbol, 'direction': direcao,
               'collected': {'records': {}}, 'ratio': 1.9,
+              'confianca_bruta': confianca,
               'cycle_id': 'cont-dry:%s' % symbol}
         staging.registrar(symbol, candidato, pk,
                           agora=rel() - idade_s)
@@ -235,12 +238,92 @@ async def cenario_soak(logs_dir):
         dry.fechar()
 
 
+async def cenario_compra_fora_borda(logs_dir):
+    # Aplicador VIVO (mesmo do runner) com tail dry: entry continuo
+    # fora da grade M15, dispatch pelo plano/gate de sempre, intent
+    # dry sem BUY. Prova fiacao da compra fora da borda, sem edge.
+    nome = 'compra_fora_borda_entry_continuo'
+    dry = _Dry(nome, logs_dir)
+    rel = _Relogio()
+    staging = StagingContinuo(clock=rel)
+    esc = _escalonador(rel, simbolos=['frxEURUSD'])
+    vistos = []
+
+    async def tail_dry(pk, *, conf_3b=None, continuo=False):
+        entry = entry_continuo_s(rel())
+        vistos.append((entry, continuo, pk.get('multi_3b'),
+                       conf_3b['confianca_bruta']))
+        # Janelas do tail/binder com o entry continuo.
+        assert entry % 900 != 0
+        assert 0 < entry - (entry - 1.5) <= 60
+        assert abs((entry - 1.5) - entry) <= 5
+        await dry.aplicar({'symbol': pk['symbol'],
+                           'direction': pk['direction'],
+                           'stake': 1.0,
+                           'proposal_id': conf_3b['proposal_id']})
+        return 'stop_borda'
+
+    try:
+        out = await rodada_continua(
+            esc, analisar=_analisar_stageando(staging, rel),
+            gate=dry.gate,
+            aplicar=aplicar_continuo_vivo(staging, tail_dry,
+                                          agora=rel))
+        if dry.compras != ['frxEURUSD'] or len(staging) != 0:
+            return _falha(nome, 'compras=%s staging=%d'
+                          % (dry.compras, len(staging)))
+        if not vistos or vistos[0][1:] != (True, True, 0.8):
+            return _falha(nome, 'tail nao continuo: %s' % (vistos,))
+        if out['despachos'][0]['duplicada']:
+            return _falha(nome, 'decisao marcada duplicada')
+        dry.log(gate_reason='dry_continua_resumo', cenario=nome,
+                compras=list(dry.compras), entry_s=vistos[0][0])
+        return True
+    finally:
+        dry.fechar()
+
+
+async def cenario_guarda_borda(logs_dir):
+    # Decisao termina dentro da guarda: aplicador vivo recusa sem
+    # consumir o pacote (merge 3B segue possivel) e sem compra.
+    nome = 'guarda_borda_recusa'
+    dry = _Dry(nome, logs_dir)
+    rel = _Relogio(1_800_000_900.0 - 50.0)
+    staging = StagingContinuo(clock=rel)
+    esc = _escalonador(rel, simbolos=['frxEURUSD'])
+
+    async def tail_dry(pk, *, conf_3b=None, continuo=False):
+        raise AssertionError('tail chamado dentro da guarda')
+
+    try:
+        try:
+            await rodada_continua(
+                esc, analisar=_analisar_stageando(staging, rel),
+                gate=dry.gate,
+                aplicar=aplicar_continuo_vivo(staging, tail_dry,
+                                              agora=rel))
+        except GuardaBordaContinua:
+            pass
+        else:
+            return _falha(nome, 'despachou dentro da guarda')
+        if dry.compras or len(staging) != 1:
+            return _falha(nome, 'compras=%s staging=%d'
+                          % (dry.compras, len(staging)))
+        dry.log(gate_reason='dry_continua_resumo', cenario=nome,
+                compras=[], staging_preservado=1)
+        return True
+    finally:
+        dry.fechar()
+
+
 CENARIOS = {
     'fora_borda_despacha': cenario_fora_borda,
     'halt_barra_sem_analisar': cenario_halt,
     'limite_diario_barra': cenario_limite,
     'staging_expirado_recusa': cenario_staging_expirado,
     'soak_25_escalonado': cenario_soak,
+    'compra_fora_borda_entry_continuo': cenario_compra_fora_borda,
+    'guarda_borda_recusa': cenario_guarda_borda,
 }
 
 
