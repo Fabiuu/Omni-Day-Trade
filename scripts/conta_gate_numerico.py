@@ -87,7 +87,7 @@ def diagnostico(linhas):
     e conhecido viram 'outro'; nenhum conteudo do log sai)."""
     stat_ok = {'available', 'unavailable', 'None'}
     lado_ok = {'CALL', 'PUT', 'BUY', 'SELL', 'WAIT', 'None'}
-    rc_ok = {'abstain', 'missing', 'timeout', 'quota_exceeded',
+    rc_ok = {'abstain', 'esperar', 'missing', 'timeout', 'quota_exceeded',
              'model_unavailable', 'invalid_response', 'not_applicable',
              'analyzing', 'collect_timeout', 'agent_error', 'call', 'put',
              'None'}

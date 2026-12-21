@@ -62,7 +62,7 @@ def orchestrator_and_client():
 
 @pytest.mark.asyncio
 async def test_numeric_collection_produces_8_records(orchestrator_and_client):
-    """Collector produces 8 records (6 LLM + 2 numeric)."""
+    """Collector produces 10 records (6 LLM + 4 numericos, frente 1)."""
     orch, client, team = orchestrator_and_client
     contexts = _build_contexts(team)
     candidate = _make_candidate()
@@ -75,9 +75,9 @@ async def test_numeric_collection_produces_8_records(orchestrator_and_client):
         monotonic=lambda: 100
     )
 
-    # 6 LLM agents + 2 numeric = 8 records
-    assert len(result['records']) == 8
-    assert len(result['rationales']) == 7  # 6 LLM + 1 numeric (analyst_technical) available
+    # 6 LLM + 4 numericos = 10 records
+    assert len(result['records']) == 10  # frente 1: 6 LLM + 4 numericos
+    assert len(result['rationales']) == 9  # frente 1: 6 LLM + numericos com voto/ESPERAR auditavel
 
     # Check Kairo (analyst_technical) is available with CALL
     kairo = result['records']['analyst_technical']
@@ -90,13 +90,13 @@ async def test_numeric_collection_produces_8_records(orchestrator_and_client):
     assert raiden['status'] == 'unavailable'
     assert raiden['reason_code'] == 'not_applicable'
 
-    # Other 3 numeric agents (entry_timer, timemachine, analyst_context_score) are unavailable in envelope
+    # frente 1: entry_timer vota, contexto ESPERAR (regime normal),
+    # timemachine sem azathoth segue fora da coleta
     envelope = result['envelope']
-    numeric_others = ['entry_timer', 'timemachine', 'analyst_context_score']
-    for name in numeric_others:
-        agent_entry = next((a for a in envelope.agents if a.id == name), None)
-        assert agent_entry is not None
-        assert agent_entry.status == 'unavailable'
+    by_id = {a.id: a for a in envelope.agents}
+    assert by_id['entry_timer'].status == 'available'
+    assert by_id['analyst_context_score'].reason_code == 'esperar'
+    assert by_id['timemachine'].status == 'unavailable'
 
     # Only 6 LLM calls made
     assert len(client.calls) == 6
@@ -321,8 +321,8 @@ async def test_context_not_mutated_and_memory_llm_path_unchanged():
     # Context not mutated
     assert contexts2 == original_contexts2
 
-    # 8 records (6 LLM + 2 numeric)
-    assert len(result2['records']) == 8
+    # 10 records (6 LLM + 4 numericos)
+    assert len(result2['records']) == 10  # frente 1
     assert len(result2['rationales']) == 6  # Only LLM rationales
 
     # 6 LLM calls only

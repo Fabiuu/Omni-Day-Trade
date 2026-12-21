@@ -347,7 +347,7 @@ class TestNumericDirectionalAgentIntegration:
             "direction": None,
             "confidence": None,
             "rationale": "",
-            "reason_code": "abstain"
+            "reason_code": "esperar"
         }
 
     @pytest.mark.asyncio

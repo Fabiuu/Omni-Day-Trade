@@ -65,7 +65,7 @@ async def test_aceite1_e2e_mock_full_chain(tmp_path):
     assert bound.direction == 'CALL'
     assert bound.execution_allowed is bound.purchase_allowed is False
     payload = json.loads(bound.canonical_json)
-    assert len(payload['records']) == 9
+    assert len(payload['records']) == 11  # frente 1
     assert set(payload['readings']['readings']) == {'entry_timer',
                                                     'analyst_context_score'}
 

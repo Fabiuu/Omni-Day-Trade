@@ -10,10 +10,10 @@ from engine.agents.directional_contract import AGENT_IDS, build_directional_vote
 VERSION = 'offline_selection_v1_exact_margin10_grid6_weights12'
 EXTRA_ZERO_CONFIDENCE = 'EXTRA_ZERO_CONFIDENCE'
 ORIGINAL_9, EXTRA_2 = AGENT_IDS[:9], AGENT_IDS[9:]
-# Forex, opt-in ODT_FOREX_SO_8_DIRECAO=1: so estes 8 ids votam direcao.
-# Filtros (analyst_volatility, entry_timer, analyst_context_score) ficam
-# fora de policy, denominador e scores mesmo se chegarem disponiveis com
-# CALL/PUT. Sem a flag: regra anterior (byte-identica).
+# Roster legado dos 8 votantes historicos, mantido SO para as
+# features da memoria noturna (vetor com formato fixo). Frente 1:
+# os 11 agentes votam direcao (CALL/PUT/ESPERAR); nenhum papel fica
+# fora de policy, denominador ou quorum por ser 'filtro'.
 DIRECAO_FOREX = ('favor', 'contra', 'analyst_technical', 'analyst_news',
                  'timemachine', 'synthesis', 'multiround_debate',
                  'risk_debate')
@@ -114,26 +114,17 @@ def select(records, *, trusted_scope, eligible_symbols, received_mono, now_mono,
                          and e.reason_code in ABSTAIN_CODES)
         reasons = [(e.id,e.reason_code) for e in env.agents if e.status!='available']
         policy = tuple(e.id for e in env.agents if e.status=='available')
-        if os.environ.get('ODT_FOREX_SO_8_DIRECAO') == '1':
-            policy = tuple(a for a in policy if a in DIRECAO_FOREX)
         quorum = len(policy) + abstainers
-        # v22x36f (registro, aprovado literal: "A >= 7 OU
-        # (A >= 6 e A+B >= 8)"): A = votos direcionais disponiveis com
-        # conf>0 entre os 8 de direcao (os 9 votantes - o roster de
-        # VOTERS, que inclui os 2 sombras e exclui Tokei/Atlas - MENOS
-        # o Raiden, que e filtro e nunca vota direcao); B = abstencoes
-        # registradas (presenca, nunca voto). Raiden sozinho NUNCA
-        # completa o quorum; 7 votos direcionais sempre bastam (18/11).
+        # Frente 1: A = votos direcionais disponiveis com conf>0 entre
+        # os 11 agentes (todos votam CALL/PUT/ESPERAR); B = ESPERAR e
+        # abstencoes registradas (presenca, nunca voto direcional).
         _a = sum(1 for e in env.agents
-                 if e.id not in ('analyst_volatility', 'entry_timer',
-                                 'analyst_context_score')
-                 and e.status == 'available'
+                 if e.status == 'available'
                  and _confidence(e.confidence) > 0)
         quorum_ok = _a >= 7 or (_a >= 6 and _a + abstainers >= 8)
-        # registro(relay do parent): quorum 5 votos direcionais
-        # dos 8 votantes (Raiden, Tokei e Atlas seguem como filtros, sem
-        # voto direcional), margem 10% e pesos iguais mantidos. Opt-in
-        # por env; default = regra anterior.
+        # Quorum 5 votos direcionais (perfil do launcher), margem 10%
+        # e pesos iguais mantidos. Opt-in por env; default = regra
+        # anterior.
         if os.environ.get('ODT_QUORUM_5DE8') == '1':
             quorum_ok = _a >= 5
     with localcontext(CTX):

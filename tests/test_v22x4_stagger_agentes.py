@@ -59,7 +59,8 @@ def test_stagger_sleeps_em_progressao_exata():
         collected = _collect(team, ctx, 0.05)
     finally:
         orch_mod.asyncio.sleep = real_sleep
-    assert delays == [0.05 * i for i in range(1, len(_PAR))]
+    # frente 1: stagger so nos 3 LLM paralelos (news/debates)
+    assert delays == [0.05, 0.10]
     avail = [e.id for e in collected['envelope'].agents
              if e.status == 'available']
     assert len(avail) >= 7
@@ -79,7 +80,7 @@ def test_stagger_arranques_reais_espalhados():
     assert len(starts) == len(_PAR)
     assert starts == sorted(starts) or all(
         b >= a - 0.02 for a, b in zip(starts, starts[1:]))
-    assert starts[-1] - starts[0] >= (len(_PAR) - 1) * stagger * 0.6
+    assert starts[-1] - starts[0] >= 2 * stagger * 0.6  # frente 1
     avail = [e.id for e in collected['envelope'].agents
              if e.status == 'available']
     assert len(avail) >= 7

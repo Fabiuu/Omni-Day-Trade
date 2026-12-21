@@ -77,7 +77,7 @@ def test_quorum_dir_telemetria():
             ('analyst_news', 'multiround_debate', 'risk_debate')}
     recs['analyst_technical'] = dict(status='unavailable', action=None)
     recs['analyst_volatility'] = dict(status='available', action='PUT')
-    assert runner._quorum_dir_telemetria(recs) == 3
+    assert runner._quorum_dir_telemetria(recs) == 4  # frente 1: volatilidade conta
     assert runner._quorum_dir_telemetria(None) == 0
 
 

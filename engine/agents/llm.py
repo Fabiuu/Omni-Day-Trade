@@ -779,7 +779,8 @@ def parse_directional_json(response: str, *, trunca_rationale: bool = False,
                            rationale_max: int = 500) -> dict:
     """Parse strict directional JSON with exact keys: direction, confidence, rationale.
 
-    - direction: "CALL" or "PUT" (strict)
+    - direction: "CALL", "PUT" or "ESPERAR" (strict; frente 1:
+      ESPERAR = dados presentes sem vantagem direcional)
     - confidence: int/float (not bool), finite 0..1
     - rationale: non-empty str <= 500 chars
     - Rejects extra/missing keys, WAIT/BUY/SELL, approve/stake/duration
@@ -805,8 +806,8 @@ def parse_directional_json(response: str, *, trunca_rationale: bool = False,
     if set(data.keys()) != expected:
         raise ValueError("chaves inválidas: esperadas direction,confidence,rationale")
     direction = data["direction"]
-    if type(direction) is not str or direction not in ("CALL", "PUT"):
-        raise ValueError("direction deve ser CALL ou PUT")
+    if type(direction) is not str or direction not in ("CALL", "PUT", "ESPERAR"):
+        raise ValueError("direction deve ser CALL, PUT ou ESPERAR")
     confidence = data["confidence"]
     if isinstance(confidence, bool) or not isinstance(confidence, (int, float)):
         raise ValueError("confidence deve ser número (não bool)")

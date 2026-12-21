@@ -49,7 +49,7 @@ def read_panel_cycles_json(path: str) -> dict:
 
 
 _RC_ABSTAIN_PANEL = ('abstencao_modelo', 'no_fresh_news',
-                     'no_news_for_synthetic')
+                     'no_news_for_synthetic', 'esperar')
 
 
 def _registro_ciclo(seq: int, *, symbol, epoch, collected, selection,

@@ -1,4 +1,4 @@
-"""Timing diagnóstico DEMO: nove votos e duas leituras, dados sintéticos."""
+"""Timing diagnóstico DEMO: onze votos e duas leituras, dados sintéticos."""
 import math
 from types import SimpleNamespace
 from engine.agents.team import build_team
@@ -65,6 +65,11 @@ async def run_roles_probe(client, model, *, cycles, clock):
             if collected['block_new_entries']:raise AssertionError('clear fixture blocked')
             per_status = {}
             for name in names:
+                # frente 1: entry_timer/contexto votam E tem leitura;
+                # o voto conta mesmo com a leitura presente.
+                _rec=collected['records'].get(name,{})
+                if _rec.get('status') == 'available' and _rec.get('action') in ('CALL', 'PUT'):
+                    vote_counts[name] += 1
                 if name in collected['role_readings']:
                     reading=collected['role_readings'][name]
                     status='reading_available' if name=='entry_timer' or reading['available'] else 'reading_unavailable'
@@ -72,8 +77,6 @@ async def run_roles_probe(client, model, *, cycles, clock):
                 else:
                     record=collected['records'].get(name,{})
                     status=record.get('status','missing')
-                    if status == 'available' and record.get('action') in ('CALL', 'PUT'):
-                        vote_counts[name] += 1
                     per_status[name]=dict(status=status,reason=record.get('reason_code','missing'))
                 statuses[name][status]=statuses[name].get(status,0)+1
             cycle_times.append(stamp()-start)
@@ -84,7 +87,7 @@ async def run_roles_probe(client, model, *, cycles, clock):
         for agent in team:
             if agent.name in originals:agent.analyze_direction=originals[agent.name]
     return dict(mode='DEMO',diagnostic_only=True,input_data_synthetic=True,orders=0,
-                live_trading=False,participants=11,directional_agents=9,reading_agents=2,
+                live_trading=False,participants=11,directional_agents=11,reading_agents=2,
                 measured_scope='factory_collection_with_role_readings_not_full_runner_or_feed',
                 cycle=summarize_latencies(cycle_times),
                 per_agent={name: (summarize_latencies(values) if values else

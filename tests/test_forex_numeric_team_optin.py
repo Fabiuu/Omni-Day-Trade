@@ -8,7 +8,10 @@ from engine.agents.team import build_team
 
 LLM = {'analyst_news', 'synthesis', 'favor', 'contra', 'multiround_debate', 'risk_debate'}
 NUMERIC = set(AGENT_IDS) - LLM
-NUMERIC_DIRECTIONAL = {'analyst_technical', 'analyst_volatility'}
+# frente 1: os 4 numericos votam (tecnico, volatilidade,
+# entry_timer, contexto); timemachine entra com azathoth.
+NUMERIC_DIRECTIONAL = {'analyst_technical', 'analyst_volatility',
+                       'entry_timer', 'analyst_context_score'}
 OTHER_NUMERIC = NUMERIC - NUMERIC_DIRECTIONAL
 WRAPPED_AGENTS = LLM | NUMERIC_DIRECTIONAL  # agents that have .inner
 
@@ -114,7 +117,7 @@ async def test_numeric_analyze_direction_missing_and_not_applicable():
     # Volatility com inputs validos (filter only) -> abstain
     # (v22t, assistente item 4; pre-aprovado decisão registrada)
     view = await vol.analyze_direction(None, {'symbol': 'frxEURUSD', 'duration_s': 900, 'indicators': {'atr_14': 0.001}, 'close': 1.1, 'regime': 'normal'})
-    assert view['status'] == 'unavailable' and view['reason_code'] == 'abstain'
+    assert view['status'] == 'unavailable' and view['reason_code'] == 'esperar'
     assert client.calls == []
 
 
