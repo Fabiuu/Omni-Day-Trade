@@ -316,7 +316,7 @@ def test_manual_review_bloqueia_so_o_par_ambiguo(tmp_path):
             day_start_ms=DAY, symbol='frxEURUSD', decision_id=1,
             proposal_id='p', created_ms=DAY + 2000,
             control_session_id='s')
-        assert k == 'eur:slot:87300'
+        assert k == 'eur:slot:87300:dec:1'
         # GBP segue bloqueado SO pela linha ambigua pendente.
         import pytest as _pt
         with _pt.raises(ValueError, match='active_pair'):

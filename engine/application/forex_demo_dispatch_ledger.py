@@ -118,7 +118,7 @@ def snapshot_reserved_demo_intent(conn,*,context,symbol,decision_row,proposal_id
         # POR SLOT (par + abertura do slot) — mesma formula da reserva
         # (risk.manager.reserve_forex_intent); a linha da decision traz
         # s.epoch em [3] e d.duration_s em [6].
-        key=slot_intent_key(scope,decision_row[3],decision_row[6])
+        key=slot_intent_key(scope,decision_row[3],decision_row[6],decision_row[0])
         row=_row(conn,key)
         if (row is None or row[:4]!=(scope,decision_row[0],proposal_id,float(stake_usd))
                 or row[5:]!=('intent',None,None) or type(row[4]) is not int

@@ -123,12 +123,8 @@ def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *,
     aprovados, recusados = [], []
     for c in cand:
         sim = c['symbol']
-        # Empilhar no mesmo par: mesma direcao libera sem teto;
-        # direcao oposta a qualquer aberta no par bloqueia.
-        if any(d != c['direction']
-               for d in direcoes_abertas.get(sim, ())):
-            recusados.append({**c, 'motivo': 'direcao_oposta_par'})
-            continue
+        # Sem limite de entradas simultaneas: mesmo par em qualquer
+        # direcao, quantas operacoes os agentes decidirem.
         # Sombra sem disputa (item 14) segue o caminho proprio.
         if sombra_sem_disputa and repeticoes[sim] == 1 and sombra_sem_disputa(c):
             aprovados.append(c)

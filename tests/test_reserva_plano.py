@@ -36,11 +36,12 @@ def test_ordem_de_prioridade_preservada():
     assert [q['symbol'] for q in r['reservas']] == ['frxEURUSD', 'frxGBPUSD', 'frxEURGBP']
 
 
-def test_par_duplicado_recusa_fail_closed():
+def test_par_duplicado_qualquer_direcao_gera_reservas():
     planos = [{'symbol': 'frxEURUSD', 'direction': 'CALL', 'stake': 1.0, 'motivos': []},
               {'symbol': 'frxEURUSD', 'direction': 'PUT', 'stake': 1.0, 'motivos': []}]
-    with pytest.raises(ValueError, match='par_duplicado'):
-        reservas_do_plano(planos, cycle_id='c1')
+    r = reservas_do_plano(planos, cycle_id='c1')
+    assert [q['direction'] for q in r['reservas']] == ['CALL', 'PUT']
+    assert len({q['proposal_id'] for q in r['reservas']}) == 2
 
 
 def test_cycle_id_invalido_recusa():

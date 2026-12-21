@@ -483,12 +483,11 @@ class RiskManager:
                         " ('bought_unrecorded','bought')",
                         (pair_scopes[symbol],)).fetchall()
                         if r[0] in ('CALL','PUT')]
-            _oposta=any(d!=_dir_nova for d in _dirs_abertas)
-            _sem_direcao=(_ambiguo or (symbol in exposure['active_pairs']
-                          and (_dir_nova is None or not _dirs_abertas)))
+            # Sem limite de entradas: direcao oposta/aberta no par nao
+            # bloqueia. So buy ambiguo (intent/unknown) bloqueia por
+            # seguranca de idempotencia, nao como limite de entrada.
             reason=('forex_kill_switch' if ctrl['kill']
-                    else 'direcao_oposta_par' if _oposta
-                    else 'active_pair' if _sem_direcao
+                    else 'active_pair' if _ambiguo
                     else reasons[0] if reasons else None)
             if reason:result=ReservationDenied(reason)
             else:
@@ -515,7 +514,7 @@ class RiskManager:
                     if _erow is not None:sig_epoch,dur_s=_erow
                     else:sig_epoch,dur_s=created_ms//1000,900
                 scope=pair_scopes[symbol]
-                chave=slot_intent_key(scope,sig_epoch,dur_s)
+                chave=slot_intent_key(scope,sig_epoch,dur_s,decision_id)
                 try:
                     conn.execute("INSERT INTO order_intents(idempotency_key,scope,decision_id,proposal_id,ask_price,created_ms,state) VALUES(?,?,?,?,?,?,'intent')",
                         (chave,scope,decision_id,proposal_id,float(self.forex_cfg.stake_usd),created_ms))

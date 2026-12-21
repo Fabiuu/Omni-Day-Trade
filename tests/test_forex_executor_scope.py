@@ -136,10 +136,9 @@ async def test_three_pairs_reserve_and_settle_replay(tmp_path,monkeypatch):
     assert conn.execute("SELECT count(*) FROM order_intents WHERE state='bought'").fetchone()[0]==3
     buys=lambda:sum('buy' in r for r in client.requests)
     before=buys()
-    # Mesmo slot: idempotencia bloqueia duplicata (empilhar e em
-    # borda nova na mesma direcao, nao no mesmo slot).
-    with pytest.raises(ValueError,match='slot_ja_reservado'):await ex.execute(new_decision('frxEURUSD',300))
-    assert buys()==before
+    # Mesmo slot, decisao nova: sem cadencia, compra de novo.
+    await ex.execute(new_decision('frxEURUSD',300))
+    assert buys()==before+1
     monkeypatch.setattr(mod.time,'time_ns',lambda:(START+901)*10**9)
     for item in orders:
         for _ in range(2):

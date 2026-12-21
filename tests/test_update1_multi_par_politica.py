@@ -69,16 +69,12 @@ def test_empilha_mesma_direcao_no_mesmo_par():
     assert r['recusados'] == []
 
 
-def test_direcao_oposta_no_mesmo_par_bloqueia():
+def test_direcao_oposta_no_mesmo_par_liberada():
     r = seleciona([_c('frxEURUSD', 'PUT')],
                   [{'symbol': 'frxEURUSD', 'direction': 'CALL'}])
-    assert r['aprovados'] == []
-    assert r['recusados'][0]['motivo'] == 'direcao_oposta_par'
-    # Na mesma borda: CALL aprovado bloqueia PUT seguinte do par.
-    r = seleciona([_c('frxEURUSD', 'CALL'), _c('frxEURUSD', 'PUT', 0.9)],
-                  [])
-    assert len(r['aprovados']) == 1
-    assert r['recusados'][0]['motivo'] == 'direcao_oposta_par'
+    assert len(r['aprovados']) == 1 and r['recusados'] == []
+    r = seleciona([_c('frxEURUSD', 'CALL'), _c('frxEURUSD', 'PUT', 0.9)], [])
+    assert len(r['aprovados']) == 2 and r['recusados'] == []
 
 
 def test_sem_teto_contando_ativos_aprova_todos():
