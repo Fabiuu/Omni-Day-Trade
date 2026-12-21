@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 360; alcancaveis das raizes: 224; sem import alcancavel: 136.
+- modulos engine: 361; alcancaveis das raizes: 224; sem import alcancavel: 137.
 
 ## Modulos sem import alcancavel
 
@@ -30,6 +30,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/api/painel_readonly_main.py | 102 | ferramenta | entrada propria | 0 | 2 | 9 |
 | engine/api/primeiro_uso.py | 186 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/api/painel_readonly.py | 2 | 1 | 2 |
 | engine/api/private_server.py | 47 | ferramenta | entrada propria | 0 | 1 | 2 |
+| engine/application/analise_continua.py | 224 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/application/aplicador_contrato.py | 88 | faltando ligacao | so testes importam | 0 | 3 | 2 |
 | engine/application/composer.py | 175 | faltando ligacao | so testes importam | 0 | 7 | 4 |
 | engine/application/drive_oauth.py | 87 | faltando ligacao | so outros sem-import importam: engine/api/config_local.py, engine/ops/backup_drive.py | 2 | 2 | 3 |
@@ -149,7 +150,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 136; o calculo acima achou 136.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 137; o calculo acima achou 137.
 - so na lista (hoje alcancaveis ou removidos): nenhum
 - so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
@@ -157,7 +158,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 ## Contagem por classe mecanica
 
 - ativo via script: 33
-- faltando ligacao: 71
+- faltando ligacao: 72
 - ferramenta: 18
 - incompleto: 14
 

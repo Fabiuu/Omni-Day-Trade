@@ -37,6 +37,56 @@ ARQ = 'medidor_cota.json'
 MAX_BYTES = 262144
 MAX_EVENTOS = 5000
 
+# COMPLETADO (frente analise continua): a cota conhecida era so a do
+# provedor com limites medidos acima (LIMITES). A cadeia de provedores
+# gratuitos aprovada tem mais provedores, mas limite nao medido NAO se
+# inventa aqui: limites_cadeia() recebe a configuracao do usuario
+# (provedor -> modelo -> {rpd,tpd,tpm}) e achata em chaves
+# 'provedor/modelo' para o mesmo MedidorCota. Sem configuracao, so os
+# limites medidos entram, prefixados com o provedor deles.
+PROVEDORES_CADEIA = ('nvidia', 'gemini', 'openrouter', 'groq')
+_CHAVES_LIMITE = ('rpd', 'tpd', 'tpm')
+
+
+def chave_cota(provedor, modelo):
+    """Chave do medidor para um par provedor/modelo da cadeia."""
+    if provedor not in PROVEDORES_CADEIA:
+        raise ValueError('provedor_fora_da_cadeia')
+    if type(modelo) is not str or not modelo:
+        raise ValueError('modelo_invalido')
+    return '%s/%s' % (provedor, modelo)
+
+
+def limites_cadeia(config=None):
+    """{chave_cota: {rpd,tpd,tpm}} para MedidorCota(limites=...).
+
+    config: {provedor: {modelo: {'rpd':..,'tpd':..,'tpm':..}}} com
+    valores numericos positivos ou None (sem teto conhecido naquela
+    dimensao). Fail-closed: provedor fora da cadeia, modelo vazio,
+    chave de limite desconhecida ou valor invalido levanta ValueError.
+    config None = so os limites medidos de LIMITES, sob 'groq/'."""
+    if config is None:
+        return {chave_cota('groq', m): dict(lim)
+                for m, lim in LIMITES.items()}
+    if type(config) is not dict or not config:
+        raise ValueError('config_cota_invalida')
+    out = {}
+    for provedor, modelos in config.items():
+        if provedor not in PROVEDORES_CADEIA \
+                or type(modelos) is not dict or not modelos:
+            raise ValueError('config_cota_invalida')
+        for modelo, lim in modelos.items():
+            if type(lim) is not dict or not lim \
+                    or any(k not in _CHAVES_LIMITE for k in lim):
+                raise ValueError('config_cota_invalida')
+            limpo = {}
+            for k, v in lim.items():
+                if v is not None and (not _num(v) or v <= 0):
+                    raise ValueError('config_cota_invalida')
+                limpo[k] = v
+            out[chave_cota(provedor, modelo)] = limpo
+    return out
+
 
 def _fallback(componente, exc):
     try:
@@ -113,6 +163,12 @@ class MedidorCota:
         dq = self._poda(modelo, t)
         return (len(dq), sum(x[1] for x in dq),
                 sum(x[1] for x in dq if t - x[0] < JANELA_MIN_S))
+
+    def conhece(self, modelo):
+        """True se ha limite configurado para a chave. pode() trata
+        desconhecido como ok (nao trava o robo); quem agenda analise
+        continua usa conhece() para falhar fechado sem cota declarada."""
+        return modelo in self._lim
 
     def pode(self, modelo, tokens_est=0):
         """(ok, motivo). Modelo sem limite conhecido = ok. Estado incerto
