@@ -266,6 +266,9 @@ def _normaliza(obj, tmp_path):
         # pid do processo (cycle-log, logs) e req_id aleatorio do
         # protocolo WS NUNCA sao parte da decisao: fora do digest.
         s = _re.sub(r'"pid":\s*\d+', '"pid":<PID>', s)
+        # issue 432: mono_ns e monotonico por desenho, nao deterministico
+        s = _re.sub(r'"mono_ns":\s*\d+', '"mono_ns":<MONO>', s)
+        s = _re.sub(r'"_mono_ns":\s*\d+', '"_mono_ns":<MONO>', s)
         s = _re.sub(r'\bpid \d+', 'pid <PID>', s)
         s = _re.sub(r'"req_id":\s*\d+', '"req_id":<REQ>', s)
         return s

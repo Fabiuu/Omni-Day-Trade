@@ -12795,7 +12795,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'ev15_melhor', 'ev15_ev', 'ev15_motivo',
             # item 14: motivos/confianca da sombra na linha propria.
             'sombra_motivos', 'sombra_motivo', 'confianca',
-            'fila_suprimidas')}
+            'fila_suprimidas', 'sombra_vetaria')}
         # itens 6+11 (aprovado pelo dono): campos novos so passam nos
         # eventos novos (por nome); nenhum evento legado muda.
         if fields.get('gate_reason') in (
