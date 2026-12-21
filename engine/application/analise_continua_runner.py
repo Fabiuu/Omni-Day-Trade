@@ -220,8 +220,9 @@ def aplicar_continuo_vivo(staging, tail, *, agora,
                     gate_reason='analise_continua_despacho',
                     cycle_id=pk.get('cycle_id'),
                     resultado=str(resultado)[:40])
-            except Exception:
-                pass
+            except Exception as exc:
+                saude_fontes.fallback(
+                    'analise_continua_despacho_log', exc)
         return resultado
 
     aplicar_staging = aplicar_do_staging(staging, aplicar_pk)
@@ -234,8 +235,9 @@ def aplicar_continuo_vivo(staging, tail, *, agora,
                         direction=reserva.get('direction'),
                         approved=False,
                         gate_reason='analise_continua_guarda_borda')
-                except Exception:
-                    pass
+                except Exception as exc:
+                    saude_fontes.fallback(
+                        'analise_continua_guarda_log', exc)
             raise GuardaBordaContinua(
                 'decisao_continua_dentro_da_guarda_borda')
         return await aplicar_staging(reserva)

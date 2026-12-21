@@ -31,7 +31,7 @@ def test_linha_aprovada_do_fallback_leva_os_tempos():
     trecho = SRC[i:i + 1400]
     for campo in ('fallback_gatilho=_fallback_gatilho_log(',
                   "'quorum_forcado': 'sim'", 'cycle_id=cycle_id',
-                  'quote_s=_quote_s', "reserva_s=_fases.get('reserva_s')",
+                  'quote_s=_quote_s', "reserva_s=_fases_tail.get('reserva_s')",
                   'decisao_ts=', 'decisao_antes_borda_s='):
         assert campo in trecho, campo
 
