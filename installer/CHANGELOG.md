@@ -1,12 +1,15 @@
 # Changelog do instalador (versão do `.iss` — FONTE ÚNICA)
 
 Changelog do empacotamento/instalador (Inno), versionado por
-`#define MyAppVersion` em `installer/omni_day_trade.iss`. Não confundir
-com o versionamento release-please do repo (package.json), que é outra
-superfície.
+`#define MyAppVersion` em `installer/omni_day_trade.iss`. O release-please do repo sincroniza esta mesma versao (item 8).
 
 ## 1.1.0 (09/12)
 
+- **Release do repo alinhada ao instalador (item 8)**: o release-please
+  passa a sincronizar o `#define MyAppVersion` deste `.iss` (extra-files
+  generico + marcador), sem `package.json` na raiz; a release fecha em
+  1.1.0, a mesma versao do instalador. JUnit da main de referencia:
+  14.203 casos, B=0, 7 skips, LOST=0.
 - **Versão decidida pelo dono**: update por cima do 1.0.0 instalado, com
   o MESMO AppId — o instalador atualiza sem desinstalar e o indicador de
   atualização disponível compara só o X.Y.Z (1.1.0 > 1.0.0).
