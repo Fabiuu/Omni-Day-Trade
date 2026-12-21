@@ -51,9 +51,9 @@ def test_tecnico_empate_registra_submotivo():
     ag = _wrap('analyst_technical', forex_technical_vote, ('indicators',))
     rec = _run(ag.analyze_direction(_candidate(), _ctx_tecnico()))
     # v22u (assistente): inputs validos sem sinal => abstain
-    assert rec['status'] == 'unavailable' and rec['reason_code'] == 'abstain'
+    assert rec['status'] == 'unavailable' and rec['reason_code'] == 'esperar'
     assert ag.last_diag['reason_detail'] == 'tie_both_eligible'
-    assert ag.last_diag['abstain'] is True
+    assert ag.last_diag['esperar'] is True
     assert ag.last_diag['call_score'] == 2 and ag.last_diag['put_score'] == 2
 
 
@@ -64,9 +64,9 @@ def test_tecnico_sem_lado_elegivel():
     ag = _wrap('analyst_technical', forex_technical_vote, ('indicators',))
     rec = _run(ag.analyze_direction(_candidate(), _ctx_tecnico(indic)))
     # v22u (assistente): inputs validos sem sinal => abstain
-    assert rec['reason_code'] == 'abstain'
+    assert rec['reason_code'] == 'esperar'
     assert ag.last_diag['reason_detail'] == 'no_eligible_side'
-    assert ag.last_diag['abstain'] is True
+    assert ag.last_diag['esperar'] is True
     assert ag.last_diag['call_score'] == 1 and ag.last_diag['put_score'] == 1
 
 
@@ -111,9 +111,9 @@ def test_tm_elegibilidade_mc():
                ('returns', 'duration_s', 'granularity_s', 'gross_payout'))
     rec = _run(ag.analyze_direction(_candidate(), _ctx_tm(returns=returns)))
     # v22u (assistente): inputs validos sem sinal => abstain
-    assert rec['reason_code'] == 'abstain'
+    assert rec['reason_code'] == 'esperar'
     assert ag.last_diag['reason_detail'] == 'mc_no_single_side'
-    assert ag.last_diag['abstain'] is True
+    assert ag.last_diag['esperar'] is True
     assert 'p_call' in ag.last_diag and 'threshold' in ag.last_diag
 
 
@@ -150,7 +150,7 @@ def test_record_byte_identico_ao_legado_ausente():
     ag = _wrap('analyst_technical', forex_technical_vote, ('indicators',))
     rec = _run(ag.analyze_direction(_candidate(), _ctx_tecnico()))
     assert rec == dict(status='unavailable', direction=None, confidence=None,
-                       rationale='', reason_code='abstain')
+                       rationale='', reason_code='esperar')
 
 
 def test_direction_fn_legado_sem_diag_chamada_intacta():

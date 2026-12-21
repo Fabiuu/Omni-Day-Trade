@@ -1,5 +1,6 @@
-"""issue 61: gate Kelly no runner (>=200 liquidadas, acerto >
-breakeven+2pp), fail-closed, sem mudar clamp/base."""
+"""issue 61 + frente 6: gate Kelly no runner (>=200 liquidadas,
+acerto > breakeven+2pp) atras da chave kelly_gate_ativo (padrao
+desligado), fail-closed, sem mudar clamp/base."""
 import sqlite3
 import sys
 from pathlib import Path
@@ -66,18 +67,32 @@ def _journal(n, wins, conta='DEMO'):
 
 def test_runner_journal_e_saldo():
     saldo = {'balance': '2000', 'currency': 'USD'}
-    assert runner._kelly_runner(_journal(200, 105), saldo) == (True, 2000.0)
-    assert runner._kelly_runner(_journal(199, 199), saldo) == (False, None)
-    assert runner._kelly_runner(_journal(200, 104), saldo) == (False, None)
+    assert runner._kelly_runner(_journal(200, 105), saldo, gate_ativo=True) == (True, 2000.0)
+    assert runner._kelly_runner(_journal(199, 199), saldo, gate_ativo=True) == (False, None)
+    assert runner._kelly_runner(_journal(200, 104), saldo, gate_ativo=True) == (False, None)
     # Conta fora do DEMO nao conta para o gate do runner DEMO.
     assert runner._kelly_runner(
-        _journal(200, 200, conta='REAL'), saldo) == (False, None)
+        _journal(200, 200, conta='REAL'), saldo, gate_ativo=True) == (False, None)
     for saldo_ruim in (None, {}, {'balance': 'x', 'currency': 'USD'},
                        {'balance': '2000', 'currency': 'EUR'},
                        {'balance': '-5', 'currency': 'USD'}, 0):
         assert runner._kelly_runner(
-            _journal(200, 200), saldo_ruim) == (False, None)
-    assert runner._kelly_runner(None, saldo) == (False, None)
+            _journal(200, 200), saldo_ruim,
+            gate_ativo=True) == (False, None)
+    assert runner._kelly_runner(None, saldo, gate_ativo=True) == (False, None)
+
+
+def test_chave_desligada_nunca_libera():
+    # Frente 6: padrao de fabrica desligado (sem gate_ativo, False ou
+    # tipo errado) = base fixa mesmo com historico apto e saldo alto.
+    saldo = {'balance': '2000', 'currency': 'USD'}
+    assert runner._kelly_runner(_journal(200, 200), saldo) == (False, None)
+    for ruim in (False, 'sim', 1, None):
+        assert runner._kelly_runner(
+            _journal(200, 200), saldo, gate_ativo=ruim) == (False, None)
+    # Chave ligada + historico apto libera (gate historico intacto).
+    assert runner._kelly_runner(
+        _journal(200, 200), saldo, gate_ativo=True) == (True, 2000.0)
 
 
 def test_clamp_e_base_intactos():

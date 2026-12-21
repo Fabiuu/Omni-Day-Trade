@@ -144,8 +144,8 @@ async def _roda2(tmp_path, monkeypatch, capsys, *, payout_map=None,
 
 def _opt_out_forcadas(tmp_path):
     """Opt-out explicito da engrenagem: este teste prova a mecanica
-    da entrada forcada; o padrao de fabrica e sem quorum nao opera
-    (sombra), provado em tests/test_sem_quorum_sombra.py."""
+    da entrada forcada; a chave ligada manda sem quorum pra sombra
+    (padrao de fabrica desligado, frente 5), provado em tests/test_sem_quorum_sombra.py."""
     work = tmp_path / 'work'
     work.mkdir(parents=True, exist_ok=True)
     (work / 'config-local.json').write_text(json.dumps(

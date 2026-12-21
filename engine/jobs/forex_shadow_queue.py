@@ -16,6 +16,7 @@ from engine.agents.forex_candle_shadow_settlement import (
 )
 
 ALLOWED_PAIRS = VALID_PAIRS
+_PAIRS_SQL = ', '.join(repr(p) for p in ALLOWED_PAIRS)
 DURATION_MS = SCOPE_DURATION * 1000
 WATERMARK_MAX_AGE_MS = 60_000  # final window: 0 < entry_ms - open_asof_ms <= 60000
 MAX_OUTBOX_LIMIT = 1000
@@ -40,7 +41,18 @@ class ForexShadowQueue:
         # Use explicit cursor with row_factory for own queries only
         cur = self.conn.cursor()
         cur.row_factory = sqlite3.Row
-        cur.executescript("""
+        # issue 8: banco antigo tem CHECK de 3 pares; renomeia p/ recriar
+        # com os 25 e copiar as linhas (nada apagado).
+        _legadas = []
+        for _t in ('forex_shadow_pending', 'forex_shadow_watermark',
+                   'forex_shadow_outbox'):
+            _row = cur.execute(
+                "SELECT sql FROM sqlite_master WHERE type='table' AND name=?",
+                (_t,)).fetchone()
+            if _row and 'frxAUDCAD' not in (_row[0] or ''):
+                cur.execute(f'ALTER TABLE {_t} RENAME TO {_t}_legado3')
+                _legadas.append(_t)
+        cur.executescript(f"""
             CREATE TABLE IF NOT EXISTS forex_shadow_pending (
                 pair TEXT NOT NULL PRIMARY KEY,
                 signal_id TEXT NOT NULL,
@@ -56,7 +68,7 @@ class ForexShadowQueue:
                 entry_price_str TEXT,    -- snapshot of entry price (first seen, Decimal str)
                 status TEXT NOT NULL DEFAULT 'pending',  -- 'pending', 'settled', 'unavailable'
                 created_ts INTEGER NOT NULL,  -- time.time_ns() // 1_000_000
-                CHECK (pair IN ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY')),
+                CHECK (pair IN ({_PAIRS_SQL})),
                 CHECK (team_side IS NULL OR team_side IN ('CALL', 'PUT')),
                 CHECK (tie_policy IN ('loss', 'unavailable', 'neutral')),
                 CHECK (status IN ('pending', 'settled', 'unavailable'))
@@ -67,7 +79,7 @@ class ForexShadowQueue:
                 pair TEXT NOT NULL PRIMARY KEY,
                 max_entry_ms INTEGER NOT NULL,
                 updated_ts INTEGER NOT NULL,
-                CHECK (pair IN ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY'))
+                CHECK (pair IN ({_PAIRS_SQL}))
             );
 
             -- Outbox: completed settlements ready for JSONL export
@@ -79,12 +91,18 @@ class ForexShadowQueue:
                 payload TEXT NOT NULL,  -- JSON of settlement record
                 delivered INTEGER NOT NULL DEFAULT 0,
                 created_ts INTEGER NOT NULL,
-                CHECK (pair IN ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY'))
+                CHECK (pair IN ({_PAIRS_SQL}))
             );
 
             CREATE INDEX IF NOT EXISTS idx_forex_shadow_outbox_undelivered
                 ON forex_shadow_outbox (delivered, created_ts);
         """)
+        for _t in _legadas:
+            _cols = [r[1] for r in cur.execute(f'PRAGMA table_info({_t})')]
+            _lista = ', '.join(_cols)
+            cur.execute(f'INSERT OR IGNORE INTO {_t} ({_lista}) '
+                        f'SELECT {_lista} FROM {_t}_legado3')
+            cur.execute(f'DROP TABLE {_t}_legado3')
         self.conn.commit()
 
     def _validate_not_in_transaction(self) -> None:

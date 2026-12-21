@@ -1,4 +1,4 @@
-"""Sem quorum nao opera, vai pra sombra (padrao de fabrica).
+"""Sem quorum nao opera, vai pra sombra (chave ligada na engrenagem).
 
 Replay do journal DEMO real que motivou a frente: recorte sem quorum
 n=37, acerto 35,1% (Wilson 95% teto 51,2% < breakeven 53,9% do
@@ -6,7 +6,7 @@ recorte), P/L -12,97; remover o recorte melhora o EV/op do total de
 -0,289 para -0,220 (+0,069/op). Criterio definido antes do replay:
 n>=30, teto Wilson abaixo do breakeven e melhora >= 0,05/op.
 
-Provas: padrao de fabrica ligado (fail-closed), sombra persistida
+Provas: padrao de fabrica DESLIGADO (frente 5, opt-in), sombra persistida
 stake 0 contada pelo medidor, lado medido sem autorizar entrada,
 fallback sem candidato aprovado nao compra sem quorum e candidato
 aprovado com quorum segue despachavel.
@@ -40,20 +40,20 @@ def _conn(tmp_path):
     return conn
 
 
-def test_padrao_de_fabrica_sem_forcadas_ligado(tmp_path):
-    # Ausente/invalido = ligado (fail-closed); so False explicito da
-    # engrenagem reabilita a entrada forcada.
-    assert PADRAO['demo96_sem_entradas_forcadas'] is True
-    assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is True
+def test_padrao_de_fabrica_sem_forcadas_desligado(tmp_path):
+    # Frente 5: ausente/invalido = DESLIGADO de fabrica; so True
+    # explicito da engrenagem manda sem quorum pra sombra.
+    assert PADRAO['demo96_sem_entradas_forcadas'] is False
+    assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is False
     (tmp_path / 'config-local.json').write_text(
         '{invalido', encoding='utf-8')
-    assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is True
-    (tmp_path / 'config-local.json').write_text(json.dumps(
-        {'demo96_sem_entradas_forcadas': False}), encoding='utf-8')
     assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is False
+    (tmp_path / 'config-local.json').write_text(json.dumps(
+        {'demo96_sem_entradas_forcadas': True}), encoding='utf-8')
+    assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is True
     from engine.api import config_local
     assert config_local._PREFS_PADRAO[
-        'demo96_sem_entradas_forcadas'] is True
+        'demo96_sem_entradas_forcadas'] is False
 
 
 def test_sombra_sem_quorum_persistida_e_contada(tmp_path):
@@ -129,7 +129,7 @@ def _ap(direction, quorum_forcado=None):
 
 def test_fallback_sem_aprovado_nao_compra_sem_quorum():
     aprovados = {'frxEURUSD': _ap('PUT', quorum_forcado='PUT')}
-    # Padrao de fabrica: forcado sem quorum nunca e o candidato.
+    # Chave ligada: forcado sem quorum nunca e o candidato.
     assert runner._escolhe_candidato_fallback(
         ('frxEURUSD',), aprovados, sem_forcados=True) is None
     # O forcado segue localizavel so pra sombra medida.
@@ -152,11 +152,15 @@ def test_fallback_com_quorum_segue_operando():
 
 
 @pytest.mark.asyncio
-async def test_fluxo_real_padrao_fabrica_sem_quorum_vira_sombra(
+async def test_fluxo_real_chave_ligada_sem_quorum_vira_sombra(
         tmp_path, monkeypatch, capsys):
-    # Cenario sem voto no padrao de fabrica (sem semear opt-out):
-    # a borda sem quorum vira sombra persistida, sem compra forcada;
-    # borda seguinte com quorum segue operando.
+    # Cenario sem voto com a chave LIGADA na engrenagem (padrao de
+    # fabrica e desligado, frente 5): a borda sem quorum vira sombra
+    # persistida, sem compra forcada; borda com quorum opera.
+    _work = tmp_path / 'work'
+    _work.mkdir(parents=True, exist_ok=True)
+    (_work / 'config-local.json').write_text(json.dumps(
+        {'demo96_sem_entradas_forcadas': True}), encoding='utf-8')
     _, out, linhas = await tmr._run_cenario_saida(
         tmp_path, monkeypatch, capsys, 'orcamento',
         forcar_entradas=False)
@@ -179,5 +183,5 @@ async def test_fluxo_real_padrao_fabrica_sem_quorum_vira_sombra(
             "SELECT COUNT(*) FROM decisions WHERE stake > 0"
             " AND reasons LIKE '%quorum=nao%'").fetchone()[0]
     assert sombras >= 1
-    # Nenhuma compra forcada sem quorum no padrao de fabrica.
+    # Nenhuma compra forcada sem quorum com a chave ligada.
     assert forcadas == 0

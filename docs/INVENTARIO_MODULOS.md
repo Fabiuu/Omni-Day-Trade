@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 341; alcancaveis das raizes vivas: 254; alcancaveis so por ferramenta: 49; sem import alcancavel: 38.
+- modulos engine: 342; alcancaveis das raizes vivas: 255; alcancaveis so por ferramenta: 48; sem import alcancavel: 39.
 
 ## Modulos sem import alcancavel
 
@@ -12,9 +12,10 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 |---|---|---|---|---|---|---|
 | engine/agents/evidence_context.py | 32 | faltando ligacao | so testes importam | 0 | 2 | 3 |
 | engine/agents/forex_candle_shadow_settlement.py | 112 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_demo_host.py, engine/jobs/forex_shadow_queue.py | 2 | 1 | 3 |
-| engine/agents/forex_shadow_baselines.py | 109 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/agents/forex_candle_shadow_settlement.py, engine/jobs/forex_demo_host.py | 3 | 2 | 3 |
+| engine/agents/forex_shadow_baselines.py | 112 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/agents/forex_candle_shadow_settlement.py, engine/jobs/forex_demo_host.py | 3 | 3 | 3 |
 | engine/agents/memory_replay.py | 68 | ferramenta | citado em ops/doc | 0 | 1 | 3 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
+| engine/application/analise_continua.py | 224 | faltando ligacao | so testes importam | 0 | 1 | 0 |
 | engine/application/aplicador_contrato.py | 88 | faltando ligacao | so testes importam | 0 | 3 | 2 |
 | engine/application/composer.py | 175 | faltando ligacao | so testes importam | 0 | 7 | 4 |
 | engine/application/session_binding.py | 76 | faltando ligacao | so outros sem-import importam: engine/execution/buy_port.py | 1 | 2 | 3 |
@@ -40,9 +41,9 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/execution/order_reconcile.py | 281 | incompleto | so testes importam | 0 | 2 | 2 |
 | engine/execution/startup_read.py | 342 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/jobs/fixture_execution_report.py | 32 | ferramenta | citado em ops/doc | 0 | 1 | 1 |
-| engine/jobs/forex_demo_host.py | 660 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_public_smoke.py | 1 | 8 | 5 |
+| engine/jobs/forex_demo_host.py | 663 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_public_smoke.py | 1 | 8 | 5 |
 | engine/jobs/forex_public_smoke.py | 269 | ferramenta | citado em ops/doc | 0 | 1 | 1 |
-| engine/jobs/forex_shadow_queue.py | 589 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_demo_host.py, engine/storage/forex_shadow_json_export.py | 2 | 7 | 3 |
+| engine/jobs/forex_shadow_queue.py | 607 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_demo_host.py, engine/storage/forex_shadow_json_export.py | 2 | 8 | 3 |
 | engine/ops/supervisor.py | 62 | faltando ligacao | so testes importam | 0 | 1 | 5 |
 | engine/ops/verified_demo_readonly.py | 156 | faltando ligacao | so testes importam | 0 | 2 | 3 |
 | engine/relay/browser_fallback_guard.py | 121 | faltando ligacao | so testes importam | 0 | 2 | 5 |
@@ -51,18 +52,18 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 38; o calculo acima achou 38.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 38; o calculo acima achou 39.
 - so na lista (hoje alcancaveis ou removidos): nenhum
-- so no calculo: nenhum
+- so no calculo: engine/application/analise_continua.py
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
 
 ## Contagem por classe mecanica
 
-- faltando ligacao: 27
+- faltando ligacao: 28
 - ferramenta: 7
 - incompleto: 4
 
 ## Modulos alcancaveis (resumo)
 
-254 modulos tem caminho de import a partir das raizes vivas e 49 so a partir de ferramenta com entrada propria (lista completa: `scripts/checa_modulos.py`).
+255 modulos tem caminho de import a partir das raizes vivas e 48 so a partir de ferramenta com entrada propria (lista completa: `scripts/checa_modulos.py`).
 

@@ -5,8 +5,6 @@ from decimal import Decimal
 import pytest
 
 from engine.data.forex_proposal import (
-    DEFAULT_MAX_AGE_S,
-    MAX_MAX_AGE_S,
     DerivForexProposal,
     ProposalError,
     Quote,

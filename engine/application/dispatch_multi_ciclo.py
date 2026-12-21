@@ -93,3 +93,75 @@ async def executar_borda_async(candidatos, ativos, *, cycle_id, calibrada,
     return {'plano': plano['planos'], 'recusados': plano['recusados'],
             'reservas': prep['reservas'], 'sombras': sombras,
             'execucao': execucao, 'ev_15min': plano.get('ev_15min')}
+
+
+# COMPLETADO (frente analise continua): a decisao era amarrada a borda
+# e a idempotencia era cycle_id+symbol (uma decisao por par por borda).
+# Fora da borda, cada analise que decide gera um decision_id proprio e
+# a idempotencia passa a ser POR DECISAO: reenviar o mesmo decision_id
+# (retry, replay, rodada repetida) nunca compra de novo; uma decisao
+# NOVA no mesmo par/direcao empilha normalmente (sem teto). O caminho
+# de compra e o MESMO executar_borda_async (plano, cadeia do stake,
+# limite diario em cascata, gate re-lido antes de cada contrato com
+# PAUSAR/HALT, sombras registradas antes da reserva); so muda a chave:
+# cycle_id := decision_id, logo proposal_id = '<decision_id>:<symbol>'.
+import re as _re
+
+_DECISION_RE = _re.compile(r'[A-Za-z0-9_.:-]{1,96}')
+
+
+class RegistroDecisoes:
+    """Reivindicacao atomica de decision_id (em memoria, por processo).
+
+    reivindicar() retorna True so na primeira vez. A reivindicacao vem
+    ANTES do dispatch (fail-closed): se o processo cair depois de
+    reivindicar, a mesma decisao nao re-compra no replay; a protecao
+    duravel segue sendo o proposal_id com decision_id no ledger do
+    aplicador. Decisao barrada pelo gate (HALT/limite) tambem fica
+    reivindicada: nao ha retry da mesma decisao, so analise nova."""
+
+    def __init__(self):
+        self._vistas = set()
+
+    def reivindicar(self, decision_id):
+        if type(decision_id) is not str \
+                or _DECISION_RE.fullmatch(decision_id) is None:
+            raise ValueError('decision_id_invalido')
+        if decision_id in self._vistas:
+            return False
+        self._vistas.add(decision_id)
+        return True
+
+    def __contains__(self, decision_id):
+        return decision_id in self._vistas
+
+    def __len__(self):
+        return len(self._vistas)
+
+
+async def executar_decisao_continua_async(candidatos, ativos, *,
+                                          decision_id, registro,
+                                          calibrada, gate, aplicar,
+                                          registrar_sombra=None,
+                                          **plano_kw):
+    """Dispatch de uma decisao fora da borda, a qualquer instante.
+
+    Mesmas protecoes do dispatch da borda (stake, limite diario,
+    HALT/PAUSAR via gate, sombra antes de reserva, sintetico recusado
+    no plano). Retorna a saida de executar_borda_async acrescida de
+    {'decision_id', 'duplicada': False}; decision_id ja reivindicado
+    retorna {'decision_id', 'duplicada': True, 'reservas': [],
+    'execucao': None} sem chamar gate nem aplicador."""
+    if not isinstance(registro, RegistroDecisoes):
+        raise ValueError('registro_invalido')
+    if not registro.reivindicar(decision_id):
+        return {'decision_id': decision_id, 'duplicada': True,
+                'plano': [], 'recusados': [], 'reservas': [],
+                'sombras': [], 'execucao': None, 'ev_15min': None}
+    out = await executar_borda_async(
+        candidatos, ativos, cycle_id=decision_id, calibrada=calibrada,
+        gate=gate, aplicar=aplicar, registrar_sombra=registrar_sombra,
+        **plano_kw)
+    out['decision_id'] = decision_id
+    out['duplicada'] = False
+    return out

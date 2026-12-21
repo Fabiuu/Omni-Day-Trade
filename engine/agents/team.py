@@ -1,6 +1,7 @@
 """Montagem do time de agentes do debate."""
 from engine.agents.analysts import EntryTimerAgent, NewsAnalyst, TechnicalAnalyst, VolatilityAnalyst, ContextScoreAnalyst
-from engine.agents.analysts import forex_technical_vote, forex_volatility_vote
+from engine.agents.analysts import (forex_technical_vote, forex_volatility_vote,
+                                    forex_entry_timer_vote, forex_context_vote)
 from engine.agents.timemachine import forex_monte_carlo_vote
 from engine.agents.base import ShadowAgent, DirectionalAgent
 from engine.agents.base import NumericDirectionalAgent
@@ -150,6 +151,10 @@ def build_team(
                                       + (('chart_signals', 'chart_last_candle')
                                          if grafico_enabled else ())),
                 'analyst_volatility': (forex_volatility_vote, ('indicators', 'close', 'regime')),
+                # frente 1: entry_timer e context_score votam de verdade
+                # (CALL/PUT/ESPERAR), nao sao mais so guard/modificador.
+                'entry_timer': (forex_entry_timer_vote, ('indicators', 'close')),
+                'analyst_context_score': (forex_context_vote, ('indicators', 'close', 'regime')),
             }
             if azathoth_directional_enabled:
                 numeric_wrappers['timemachine'] = (forex_monte_carlo_vote, ('returns', 'duration_s', 'granularity_s', 'gross_payout'))

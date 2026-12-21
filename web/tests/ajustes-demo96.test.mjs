@@ -205,3 +205,16 @@ test('regra 20: switch na engrenagem, padrao desligado, POST com a chave', () =>
   assert.match(secao, /corpoRegra20Sombra\(novo\)/);
   assert.match(secao, /if \(temRegra20Sombra\(j\)\) setRegra20\(lerRegra20Sombra\(j\)\)/);
 });
+
+test('kelly gate: chave, leitura fail-closed e corpo do POST', () => {
+  assert.equal(lib.CHAVE_KELLY_GATE, 'kelly_gate_ativo');
+  assert.equal(lib.lerKellyGate({ kelly_gate_ativo: true }), true);
+  assert.equal(lib.lerKellyGate({ kelly_gate_ativo: false }), false);
+  assert.equal(lib.lerKellyGate({ kelly_gate_ativo: 'sim' }), false);
+  assert.equal(lib.lerKellyGate({}), false);
+  assert.equal(lib.lerKellyGate(null), false);
+  assert.equal(lib.temKellyGate({ kelly_gate_ativo: false }), true);
+  assert.equal(lib.temKellyGate({}), false);
+  assert.deepEqual(lib.corpoKellyGate(true), { kelly_gate_ativo: true });
+  assert.deepEqual(lib.corpoKellyGate(false), { kelly_gate_ativo: false });
+});

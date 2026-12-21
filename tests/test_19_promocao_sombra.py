@@ -35,6 +35,7 @@ def test_promotion_threshold_hysteresis_and_persistence(tmp_path):
     events = conn.execute("SELECT kind,payload FROM journal WHERE kind='promotion'").fetchall()
     assert len(events) == 1
     payload = json.loads(events[0]["payload"])
+    assert isinstance(payload.pop("_mono_ns"), int)  # issue 432
     assert payload == {"agent_name": "shadow:analyst", "regime": "trend",
                        "eligible": 30, "correct": 30, "accuracy": 1.0}
     status = Scoreboard(conn).promotion_status("shadow:analyst", Regime.TREND)

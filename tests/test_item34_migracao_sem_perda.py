@@ -160,8 +160,9 @@ def test_update_100_para_110_pasta_nao_padrao(tmp_path):
          'sem_limite_diario': False, 'ativado_em': None},
         sort_keys=True).encode()
     esperado_local = json.dumps(
-        {'demo96_sem_entradas_forcadas': True,
-         'demo96_vol_extrema_sombra': True}, sort_keys=True).encode()
+        {'demo96_sem_entradas_forcadas': False,
+         'demo96_vol_extrema_sombra': True,
+         'kelly_gate_ativo': False}, sort_keys=True).encode()
     assert (inst / 'work' / 'config' / 'real.json').read_bytes() == esperado_real
     assert (inst / 'work' / 'config-local.json').read_bytes() == esperado_local
 

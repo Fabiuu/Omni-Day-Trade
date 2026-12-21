@@ -105,6 +105,10 @@ def insert_econ_events(conn: sqlite3.Connection, events: list[EconEvent]) -> Non
 
 
 def log_journal(conn: sqlite3.Connection, kind: str, payload: dict) -> None:
+    # issue 432: carimbo monotonico aditivo p/ ordenar recibo/STOP/
+    # liquidacao sem depender do relogio de parede (ts segue igual).
+    if isinstance(payload, dict) and '_mono_ns' not in payload:
+        payload = {**payload, '_mono_ns': time.monotonic_ns()}
     conn.execute(
         "INSERT INTO journal (ts, kind, payload) VALUES (?, ?, ?)",
         (time.time_ns() // 1_000_000, kind, json.dumps(payload, ensure_ascii=False)),

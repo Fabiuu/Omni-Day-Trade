@@ -12,7 +12,8 @@ from engine.agents.directional_selection import select
 from engine.agents.forex_role_pipeline import prepare_role_readings,apply_role_confidence
 from engine.application.forex_decision_quote import _decision
 
-VOTERS=tuple(a for a in AGENT_IDS if a not in {'entry_timer','analyst_context_score'})
+# frente 1: os 11 agentes votam; nenhum papel e so controle.
+VOTERS=tuple(AGENT_IDS)
 
 
 class EvidenceBindingError(ValueError):
@@ -121,7 +122,7 @@ def _bind_decision_evidence(*,conn,decision_id,scope,records,received_mono,now_m
             or not _int(scope.get('evidence_asof_ms')) or scope['evidence_asof_ms']>now_ms):
         raise EvidenceBindingError('exact_persisted_scope_mismatch')
     if type(records) is not dict or set(records)-set(VOTERS):
-        raise EvidenceBindingError('context_roles_cannot_vote')
+        raise EvidenceBindingError('unknown_voter_role')
     if type(source_stamps) is not tuple or not all(type(s) is SourceStamp for s in source_stamps):
         raise EvidenceBindingError('typed_source_receipts_required')
     stamps={s.role:s for s in source_stamps}

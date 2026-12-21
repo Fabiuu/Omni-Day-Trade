@@ -645,9 +645,9 @@ class TestParseDirectionalJson:
             parse_directional_json('{"direction": "CALL", "confidence": -0.1, "rationale": "x"}')
 
     def test_rejects_invalid_direction(self):
-        with pytest.raises(ValueError, match="CALL ou PUT"):
+        with pytest.raises(ValueError, match="CALL, PUT ou ESPERAR"):
             parse_directional_json('{"direction": "WAIT", "confidence": 0.5, "rationale": "x"}')
-        with pytest.raises(ValueError, match="CALL ou PUT"):
+        with pytest.raises(ValueError, match="CALL, PUT ou ESPERAR"):
             parse_directional_json('{"direction": "BUY", "confidence": 0.5, "rationale": "x"}')
 
     def test_rejects_extra_keys(self):

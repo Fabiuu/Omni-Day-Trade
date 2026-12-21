@@ -14,7 +14,7 @@ import RaioXAba from '../RaioXAba';
 import MarketCards from '../MarketCards';
 import { adaptRelayStatus, adaptRelayTrades, placarBreakeven } from '../../lib/relay-painel';
 import type { RecortesRelatorio, RecorteBalde } from '../../lib/relay-painel';
-import { lerRemoverEntradasForcadas, corpoRemoverEntradasForcadas, lerVolExtremaSombra, corpoVolExtremaSombra, temVolExtremaSombra, lerRegra20Sombra, corpoRegra20Sombra, temRegra20Sombra } from '../../lib/ajustes-demo96';
+import { lerRemoverEntradasForcadas, corpoRemoverEntradasForcadas, lerVolExtremaSombra, corpoVolExtremaSombra, temVolExtremaSombra, lerRegra20Sombra, corpoRegra20Sombra, temRegra20Sombra, lerKellyGate, corpoKellyGate, temKellyGate } from '../../lib/ajustes-demo96';
 import { agregaInvalidParse } from '../../lib/invalid-parse-painel';
 import type { InvalidParseContagem } from '../../lib/invalid-parse-painel';
 import { isFaixaAmostraInsuficiente } from '../../lib/calibracao-faixa-painel';
@@ -622,16 +622,19 @@ export function OperacaoSection() {
   const [remover, setRemover] = useState(false);
   const [volExtrema, setVolExtrema] = useState(false);
   const [regra20, setRegra20] = useState(false);
+  const [kellyGate, setKellyGate] = useState(false);
   const [conta, setConta] = useState<string>('DEMO');
   const [par, setPar] = useState('frxEURUSD');
   const [msgRemover, setMsgRemover] = useState('');
   const [msgVolExtrema, setMsgVolExtrema] = useState('');
   const [msgRegra20, setMsgRegra20] = useState('');
+  const [msgKellyGate, setMsgKellyGate] = useState('');
   useEffect(() => {
     try {
       setRemover(window.localStorage.getItem('odt_remover_entradas_forcadas') === '1');
       setVolExtrema(window.localStorage.getItem('odt_vol_extrema_sombra') === '1');
       setRegra20(window.localStorage.getItem('odt_regra20_sombra') === '1');
+      setKellyGate(window.localStorage.getItem('odt_kelly_gate') === '1');
       const salvo = window.localStorage.getItem('odt_par_exibicao');
       if (salvo && FOREX_PARES.includes(salvo as any)) setPar(salvo);
     } catch { /* ignore */ }
@@ -641,7 +644,7 @@ export function OperacaoSection() {
     // motor nunca gravou, e o toggle nao pisca para OFF.
     fetch('/config/preferencias', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
-      .then((j) => { if (j) { setRemover(lerRemoverEntradasForcadas(j)); if (temVolExtremaSombra(j)) setVolExtrema(lerVolExtremaSombra(j)); if (temRegra20Sombra(j)) setRegra20(lerRegra20Sombra(j)); } })
+      .then((j) => { if (j) { setRemover(lerRemoverEntradasForcadas(j)); if (temVolExtremaSombra(j)) setVolExtrema(lerVolExtremaSombra(j)); if (temRegra20Sombra(j)) setRegra20(lerRegra20Sombra(j)); if (temKellyGate(j)) setKellyGate(lerKellyGate(j)); } })
       .catch(() => { /* sem servidor local: vale o espelho local */ });
     (async () => {
       try {
@@ -719,6 +722,27 @@ export function OperacaoSection() {
       setMsgRegra20('Sem conexão com o motor — preferência só local.');
     }
   }
+  async function alternarKellyGate() {
+    const anterior = kellyGate;
+    const novo = !anterior;
+    setKellyGate(novo);
+    try { window.localStorage.setItem('odt_kelly_gate', novo ? '1' : '0'); } catch { /* ignore */ }
+    setMsgKellyGate('');
+    try {
+      const r = await fetch('/config/preferencias', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corpoKellyGate(novo)) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok && j && j.preferencias) setKellyGate(lerKellyGate(j.preferencias));
+      else {
+        if (!r.ok) {
+          setKellyGate(anterior);
+          try { window.localStorage.setItem('odt_kelly_gate', anterior ? '1' : '0'); } catch { /* ignore */ }
+        }
+        setMsgKellyGate('Sem conexão com o motor — preferência só local.');
+      }
+    } catch {
+      setMsgKellyGate('Sem conexão com o motor — preferência só local.');
+    }
+  }
   function trocarPar(v: string) {
     setPar(v);
     try { window.localStorage.setItem('odt_par_exibicao', v); } catch { /* ignore */ }
@@ -750,6 +774,14 @@ export function OperacaoSection() {
         </div>
       </div>
       {msgRegra20 ? <p className="v7-stub">{msgRegra20}</p> : null}
+      <div className="v7-cfg-row">
+        <div><h3>Gate Kelly (stake por saldo)</h3><p>Desligado por padrão: valor da entrada fixo. Ligado, o motor só libera a base por saldo depois do histórico mínimo de operações liquidadas com acerto acima do ponto de equilíbrio.</p></div>
+        <div className="v7-cfg-ctl">
+          <span className="v7-conn-status">{kellyGate ? '● Ligado' : '○ Desligado'}</span>
+          <button type="button" className={'v7-switch' + (kellyGate ? ' on' : '')} role="switch" aria-checked={kellyGate} aria-label="Gate Kelly (stake por saldo)" onClick={alternarKellyGate} />
+        </div>
+      </div>
+      {msgKellyGate ? <p className="v7-stub">{msgKellyGate}</p> : null}
       <div className="v7-cfg-row">
         <div><h3>Par em exibição</h3><p>O par que o painel mostra (status.symbol). O seletor de 25 pares mora aqui, não na tela principal.</p></div>
         <div className="v7-cfg-ctl">
