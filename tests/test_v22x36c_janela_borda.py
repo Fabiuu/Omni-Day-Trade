@@ -81,7 +81,11 @@ class TestWiringTrava:
             '_decisao_dentro_da_janela(_agora_decisao'):]
         trecho = trecho[:trecho.index('continue')]
         assert "gate_reason='fora_janela_borda'" in trecho
-        assert '_entries_puladas.add(entry_s)' in trecho
+        # Frente 2: _puladas e o alias do set da borda no caminho
+        # da borda (continuo usa set local e nao consome a borda).
+        assert '_puladas.add(entry_s)' in trecho
+        assert '_puladas = set() if continuo else _entries_puladas' \
+            in fonte
         assert "refusals.record(reason='fora_janela_borda')" in trecho
 
 

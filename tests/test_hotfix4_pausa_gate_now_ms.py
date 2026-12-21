@@ -100,7 +100,8 @@ async def test_pause_after_spawn_then_resume_next_boundary(tmp_path):
               symbol='frxEURUSD', direction='PUT', cycle_id='test:1',
               _broker_stamps=lambda view: {}, view=None,
               _marca_decisao_abortada=R._marca_decisao_abortada,
-              did=did, _entries_puladas=set(), outcome='running',
+              did=did, _entries_puladas=(_puladas_ns := set()),
+              _puladas=_puladas_ns, outcome='running',
               dispatched=dispatched)
     # Episode has already started when the owner creates the pause sentinel.
     (tmp_path / 'PAUSA_NORMAL').touch()
@@ -172,7 +173,8 @@ async def test_pause_resolved_reserve_then_owner_stop(tmp_path):
               symbol='frxEURUSD', direction='PUT', cycle_id='test:2',
               _broker_stamps=lambda view: {}, view=None,
               _marca_decisao_abortada=R._marca_decisao_abortada,
-              did=did, _entries_puladas=set(), outcome='running',
+              did=did, _entries_puladas=(_puladas_ns := set()),
+              _puladas=_puladas_ns, outcome='running',
               dispatched=dispatched)
     (tmp_path / 'PAUSA_NORMAL').touch()
     loop = ast.For(target=ast.Name(id='entry_s', ctx=ast.Store()),

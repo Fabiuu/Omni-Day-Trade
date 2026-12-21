@@ -14184,7 +14184,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                        aviso=lambda _t: print(_t, file=sys.stderr))
                          if getattr(args, 'expected_env', 'demo') != 'real' else None)
 
-                async def _tail_compra_borda(_pk=None, *, conf_3b=None, fase=None):
+                async def _tail_compra_borda(_pk=None, *, conf_3b=None, fase=None,
+                                     continuo=False, entry_borda_s=None):
                     nonlocal _, _comprando, _compras_borda, _t, orders_sent, orders_unknown, outcome, traded, winner_conf
                     if _pk is None:
                         _pk = _pk_atual_3b()
@@ -14212,6 +14213,29 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     selection = _pk.get('selection')
                     _multi_3b = bool((_pk or {}).get('multi_3b'))
                     symbol = _pk.get('symbol')
+                    # Frente 2 continuo: entry DESAMARRADO da grade
+                    # M15. continuo=True fixa entry_s local no
+                    # instante da decisao + lead curto (inteiro) e
+                    # isola o estado da borda (_entries_puladas,
+                    # _despacho/E-8, marcas do ciclo): o corpo do
+                    # tail (espera entry-1,5s, janela +-5s, reserva,
+                    # dispatch entry..entry+5s, protecoes) e o MESMO.
+                    # continuo=False: entry_s/_puladas sao os da
+                    # borda, comportamento byte-identico.
+                    _puladas = set() if continuo else _entries_puladas
+                    _fases_tail = {} if continuo else _fases
+                    _marca_tail = {} if continuo else _marca_ciclo
+                    if continuo:
+                        from engine.application.analise_continua_runner import (
+                            entry_continuo_s as _entry_continuo_s)
+                        entry_s = _entry_continuo_s(utc_borda())
+                    elif entry_borda_s is not None:
+                        entry_s = entry_borda_s
+                    else:
+                        # Sem entry explicito nao compra: o entry da
+                        # borda nao e mais lido da closure (era a
+                        # amarra que impedia a compra fora da borda).
+                        raise ValueError('entry_borda_obrigatorio')
                     if stop_flag['stop']:
                         return 'stop_borda'
                     # Sessao de compra morta reconecta ANTES da espera
@@ -14222,7 +14246,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     if _reconnect_on:
                         _sa_pre = getattr(session, 'socket_aberto', None)
                         if (callable(_sa_pre) and not _sa_pre()
-                                and entry_s - utc() > 10):
+                                and (continuo
+                                     or entry_s - utc() > 10)):
                             _gate_pre, _parou_pre = await _await_com_stop(
                                 _reconecta_serializado(), stop_flag)
                             if _parou_pre:
@@ -14235,11 +14260,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 approved=False,
                                 gate_reason='pre_reserva_reconnect_ok',
                                 cycle_id=cycle_id)
+                            if continuo:
+                                entry_s = _entry_continuo_s(utc_borda())
                     # Selecao valida e nao vazia numa borda ainda nao
                     # processada nem cancelada: o dispatch terminou e o
                     # timer E-8 nao cancela mais (liga sem await no meio).
-                    if (selection and symbol and direction
-                            and entry_s not in _entries_puladas
+                    if (not continuo and selection and symbol
+                            and direction
+                            and entry_s not in _puladas
                             and not _e8['cancelou']):
                         _despacho['pronto'] = True
                     # Intent freshness at dispatch is <2s, so the reservation
@@ -14277,10 +14305,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             borda_epoch=int(entry_s),
                             atraso_s=round(_agora_decisao - entry_s, 3),
                             tolerancia_s=JANELA_BORDA_TOLERANCIA_S,
-                            **_override_log)
+                            **(_override_log or {}))
                         # Decisao da borda consumida/descartada: sem
                         # recoleta do mesmo par/cycle_id (v22x3).
-                        _entries_puladas.add(entry_s)
+                        _puladas.add(entry_s)
                         return 'retry_borda'
                     # Item 6 (aprovacao do dono): payout ligado na
                     # confianca exigida, ponta a ponta, SO na DEMO (REAL
@@ -14326,7 +14354,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                           confidence=float(_conf6),
                                           confianca_exigida=_exig6,
                                           **(_override_log or {}))
-                                _entries_puladas.add(entry_s)
+                                _puladas.add(entry_s)
                                 return 'retry_borda'
                     elif (_lig6
                             and getattr(args, 'expected_env', 'demo') != 'real'):
@@ -14447,7 +14475,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   approved=True,
                                   gate_reason='broker_snapshot_stale',
                                   **_broker_stamps(view))
-                        _entries_puladas.add(entry_s)
+                        _puladas.add(entry_s)
                         return 'retry_borda'
                     _cur_rs = _candle_close_epoch(view)
                     _rolou_rs = _cycle_candle_rolled(anchor_candle, _cur_rs)
@@ -14456,8 +14484,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         decisao_ts=_decisao_ts)
                         if _rolou_rs else None)
                     if _tol_rs is not None:
-                        _marca_ciclo['tolerancia_1_candle'] = 'sim'
-                        _marca_ciclo['candle_idade_s'] = _tol_rs
+                        _marca_tail['tolerancia_1_candle'] = 'sim'
+                        _marca_tail['candle_idade_s'] = _tol_rs
                     if _tol_rs is None and _rolou_rs:
                         # v22c (decisão registrada): gate de candle atual na
                         # RESERVA — virada descarta o ciclo, sem reserva.
@@ -14467,7 +14495,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   approved=True,
                                   gate_reason='cycle_candle_rolled',
                                   **_broker_stamps(view))
-                        _entries_puladas.add(entry_s)
+                        _puladas.add(entry_s)
                         return 'retry_borda'
                     # Ordem do dono: validar exposição antes de reservar; falha fecha.
                     if fase is None and _exp_moeda.le_flag_exposicao_moeda():
@@ -14486,7 +14514,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _marca_decisao_abortada(conn, did,
                                                     'exposicao_moeda_erro')
                             _comprando = False
-                            _entries_puladas.add(entry_s)
+                            _puladas.add(entry_s)
                             return 'retry_borda'
                         if not _permitido_exp:
                             refusals.record(reason='exposicao_moeda')
@@ -14497,7 +14525,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _marca_decisao_abortada(conn, did,
                                                     'exposicao_moeda')
                             _comprando = False
-                            _entries_puladas.add(entry_s)
+                            _puladas.add(entry_s)
                             return 'retry_borda'
                     # Ordem 09:42 09/12: margem de envio contra o FIM
                     # do episodio — faltando < _MARGEM_ENVIO_EPISODIO_S
@@ -14514,7 +14542,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   gate_reason='episodio_sem_margem_envio')
                         _marca_decisao_abortada(conn, did,
                                                 'episodio_sem_margem_envio')
-                        _entries_puladas.add(entry_s)
+                        _puladas.add(entry_s)
                         return 'retry_borda'
                     _res_t0 = monotonic()
                     # v22x37d (decisão registrada): a partir da reserva a task
@@ -14608,17 +14636,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _marca_decisao_abortada(conn, did,
                                                 'reservation_refused')
                         _comprando = False
-                        _entries_puladas.add(entry_s)
+                        _puladas.add(entry_s)
                         return 'retry_borda'
                     # v22x37a: reserva medida no breakdown por etapa
                     # (aditivo dentro de timing_etapas_s).
-                    _fases['reserva_s'] = round(monotonic() - _res_t0, 3)
+                    _fases_tail['reserva_s'] = round(monotonic() - _res_t0, 3)
                     if result.get('status') != 'local_intent_reserved_no_dispatch':
                         refusals.record(reason='reservation_refused')
                         _marca_decisao_abortada(conn, did,
                                                 'reservation_refused')
                         _comprando = False
-                        _entries_puladas.add(entry_s)
+                        _puladas.add(entry_s)
                         return 'retry_borda'
                     if fase is not None:
                         fase['fases'].registra(
@@ -14644,7 +14672,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                      else {}),
                                   cycle_id=cycle_id,
                                   quote_s=_quote_s,
-                                  reserva_s=_fases.get('reserva_s'),
+                                  reserva_s=_fases_tail.get('reserva_s'),
                                   decisao_ts=round(_decisao_ts, 3),
                                   decisao_antes_borda_s=round(
                                       entry_s - _decisao_ts, 3))
@@ -15004,7 +15032,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   cycle_id=cycle_id,
                                   **_broker_stamps(view))
                         _marca_decisao_abortada(conn, did, _motivo)
-                        _entries_puladas.add(entry_s)
+                        _puladas.add(entry_s)
                         _sent = _parada_solicitada(work_root)
                         if _sent is not None:
                             outcome = 'stopped_by_owner'
@@ -15050,7 +15078,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   **_broker_stamps(view))
                         _marca_decisao_abortada(
                             conn, did, 'episodio_sem_margem_envio_recheck')
-                        _entries_puladas.add(entry_s)
+                        _puladas.add(entry_s)
                         return 'retry_borda'
                     log_cycle(symbol=symbol, direction=direction, approved=True,
                               gate_reason='dispatch_validated',
@@ -15167,7 +15195,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   cycle_id=cycle_id)
                         _marca_decisao_abortada(conn, did,
                                                 'corte_dispatch')
-                        _entries_puladas.add(entry_s)
+                        _puladas.add(entry_s)
                         return 'retry_borda'
                     # v22x37b (decisão registrada): frame de
                     # compra sai aqui; o cancelamento do E-8
@@ -15183,7 +15211,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # recibo.
                         async with _tx_compra(session):
                             await kernel.dispatch_once()
-                            _fases['dispatch_s'] = round(
+                            _fases_tail['dispatch_s'] = round(
                                 monotonic() - _disp_t0, 3)
                             orders_sent = 1
                             raw = await session._await_incoming_message(timeout_s=RECEIPT_TIMEOUT_S, req_id=_buy_request_id)
@@ -15222,7 +15250,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 return 'stop_borda'
                             _marca_decisao_abortada(conn, did,
                                                     'corte_dispatch')
-                            _entries_puladas.add(entry_s)
+                            _puladas.add(entry_s)
                             return 'retry_borda'
                         # issue 251: recusa exata de frescor pre-send. O
                         # kernel ja resolveu a intent como resolved_no_buy
@@ -15248,7 +15276,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 return 'stop_borda'
                             _marca_decisao_abortada(
                                 conn, did, 'dispatch_tardio_frescor')
-                            _entries_puladas.add(entry_s)
+                            _puladas.add(entry_s)
                             return 'retry_borda'
                         if _dispatch_tokei_blocked(kernel):
                             refusals.record(reason='tokei_blocked')
@@ -15289,7 +15317,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 return 'stop_borda'
                             _marca_decisao_abortada(
                                 conn, did, 'dispatch_tokei_blocked')
-                            _entries_puladas.add(entry_s)
+                            _puladas.add(entry_s)
                             return 'retry_borda'
                         _disp_diag = _diag_exc(_disp_exc)
                         # v22x38 hotfix 5 (decisão registrada via assistente): recusa
@@ -15348,7 +15376,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     else 'abortado_por_recusa_api')
                             _marca_decisao_abortada(conn, did,
                                                     'buy_recusado_api')
-                            _entries_puladas.add(entry_s)
+                            _puladas.add(entry_s)
                             return 'retry_borda'
                         # v22x36 (assistente): recusa de mercado fechado =
                         # market_closed limpo (sem intent unknown, sem HALT).
@@ -15363,7 +15391,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             if fase is not None:
                                 fase['fases'].aborta('abortado_por_recusa_api')
                             _marca_decisao_abortada(conn, did, 'market_closed')
-                            _entries_puladas.add(entry_s)
+                            _puladas.add(entry_s)
                             _comprando = False  # v22x37b: fim do
                             # tail de compra
                             return 'retry_borda'
@@ -18108,7 +18136,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         if symbol not in _staged_3b:
                             _staged_3b.append(symbol)
                         return ('continue', None)
-                    _r_tail_3b = await _tail_compra_borda()
+                    _r_tail_3b = await _tail_compra_borda(
+                        entry_borda_s=entry_s)
                     if _r_tail_3b == 'retry_borda':
                         return ('continue', None)
                     return ('break', None)
@@ -18207,14 +18236,23 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # Coleta/voto/evidence reusam os blocos do pipeline da
             # borda (collect_context_role_inputs, build_team,
             # Orchestrator.collect_forex_votes, select); o pacote
-            # fresco entra no staging 3B da proxima borda e despacha
-            # pelo MESMO dispatch (stake/limite/HALT intactos). A
-            # compra fora da borda no vivo NAO liga aqui: o tail e
-            # amarrado a borda (espera/janela); dispatch continuo
-            # fora da borda e provado no dry/soak DEMO. Sem quorum
-            # nao stageia (sombra/sem candidato, nunca forcado).
+            # fresco despacha NA HORA fora da borda pelo MESMO
+            # dispatch (plano/cadeia do stake/gate HALT-PAUSAR-limite
+            # re-lido por contrato) e o MESMO tail de compra com
+            # continuo=True (entry desamarrado da grade M15, settle
+            # em task paralela). Decisao que termina dentro da
+            # guarda da borda nao compra fora dela: o pacote fica
+            # no staging e pode mesclar no 3B da borda com todas
+            # as protecoes re-lidas. Sem quorum nao stageia nem
+            # despacha (sombra/sem candidato, nunca forcado).
             _staging_continuo = None
             _task_continua = None
+            # Tail registrado pelo pipeline da borda; preservado
+            # entre bordas para a decisao continua despachar a
+            # qualquer momento (antes da 1a borda fn=None e o
+            # aplicador recusa fail-closed).
+            _aplicador_3b = {'fn': None}
+            _comprando = False
             if (os.environ.get('ODT_ANALISE_CONTINUA') == '1'
                     and _multi_par_ativo
                     and getattr(args, 'universo_forex_25', False)
@@ -18227,6 +18265,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         EscalonadorContinuo as _EscalonadorCont)
                     from engine.application.analise_continua_runner import (
                         StagingContinuo as _StagingCont,
+                        aplicar_continuo_vivo as _aplicar_cont_vivo,
                         loop_continuo as _loop_continuo)
                     _staging_continuo = _StagingCont(clock=utc_borda)
                     _med_cont = getattr(llm, 'medidor', None)
@@ -18375,12 +18414,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   if _r.get('status') == 'available'
                                   and _r.get('action') == _dir_c
                                   and _r.get('confidence') is not None]
-                        _candidato_c = {
-                            'symbol': symbol, 'direction': _dir_c,
-                            'confianca': (sum(_cfs_c) / len(_cfs_c)
-                                          if _cfs_c else 0.5),
-                            'payout': _ratio_c,
-                            'duration_s': DURATION_S}
+                        _conf_bruta_c = (sum(_cfs_c) / len(_cfs_c)
+                                         if _cfs_c else 0.5)
+                        # Mesma calibracao/regime da selecao 3B da
+                        # borda (montar_candidatos + mapa isotonico):
+                        # a confianca que entra no plano continuo e
+                        # a mesma que entraria na borda.
+                        _sel_c3 = {'symbol': symbol,
+                                   'direction': _dir_c,
+                                   'confianca': _conf_bruta_c,
+                                   'payout': _ratio_c,
+                                   'duration_s': DURATION_S}
                         _pk_c = {
                             'symbol': symbol, 'direction': _dir_c,
                             'collected': _collected_c,
@@ -18388,6 +18432,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             'selection': _sel_c,
                             'role_inputs': _role_c,
                             'ratio': _ratio_c,
+                            'confianca_bruta': _conf_bruta_c,
+                            '_override_log': {},
                             'cycle_id': 'cont:%d:%s' % (
                                 int(_anchor_utc_c), symbol),
                             'anchor_utc': _anchor_utc_c,
@@ -18396,6 +18442,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 feeds[symbol].snapshot(
                                     utc(), monotonic())),
                             '_og': _og_c, '_decisao_ts': _anchor_utc_c}
+                        _reg_c = _regime_para_selecao_3b(_pk_c, symbol)
+                        if _reg_c is not None:
+                            _sel_c3['regime'] = _reg_c
+                        _mapa_c = mapa_isotonic(
+                            _ops_calibracao_3b(conn))
+                        _candidato_c = montar_candidatos(
+                            [_sel_c3], mapa=_mapa_c)['candidatos'][0]
                         _staging_continuo.registrar(
                             symbol, _candidato_c, _pk_c)
                         log_cycle(
@@ -18404,29 +18457,95 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             gate_reason='analise_continua_stageado',
                             confianca=_candidato_c['confianca'],
                             payout=_ratio_c)
-                        # No vivo o dispatch e o da borda (staging
-                        # 3B): retornar None evita dispatch fora da
-                        # borda pelo tail amarrado a janela.
-                        return None
+                        # Candidato devolvido = dispatch imediato
+                        # fora da borda pelo mesmo dispatch/tail
+                        # (aplicar_continuo_vivo). Gate/plano
+                        # bloqueando = pacote fica no staging para
+                        # o merge 3B com protecoes re-lidas.
+                        return _candidato_c
 
                     def _gate_continuo():
                         return _gate_3b_motivo(conn, risk, ref,
                                                work_root)
 
-                    async def _aplicar_continuo(_reserva):
-                        # Nunca chamado no vivo (analisar retorna
-                        # None apos stagear); fail-closed se um dia
-                        # for chamado sem tail fora-da-borda provado.
-                        raise RuntimeError(
-                            'aplicador_continuo_vivo_nao_ligado')
+                    async def _tail_continuo(_pk_c2, *, conf_3b=None,
+                                             continuo=False):
+                        # Mesmo tail da borda, entry desamarrado.
+                        # O estado do EPISODIO da borda (outcome/
+                        # traded/winner_conf/orders) e snapshotado e
+                        # restaurado: compra continua nao marca a
+                        # borda como operada nem fecha o episodio.
+                        # Excecao: manual_review_unknown (compra
+                        # ambigua) ESCALA e fica - fail-closed, igual
+                        # ao multi da borda. _compras_borda acumula.
+                        nonlocal outcome, traded, winner_conf
+                        nonlocal orders_sent, orders_unknown, _comprando
+                        _fn_tail = _aplicador_3b.get('fn')
+                        if _fn_tail is None:
+                            raise RuntimeError(
+                                'tail_continuo_sem_borda_registrada')
+                        _snap_ep = (outcome, traded, winner_conf,
+                                    orders_sent, orders_unknown)
+                        try:
+                            return await _fn_tail(
+                                _pk_c2, conf_3b=conf_3b,
+                                continuo=continuo)
+                        finally:
+                            if outcome != 'manual_review_unknown':
+                                (outcome, traded, winner_conf,
+                                 orders_sent,
+                                 orders_unknown) = _snap_ep
+                            else:
+                                traded = _snap_ep[1]
+                            _comprando = False
+
+                    _aplicar_continuo = _aplicar_cont_vivo(
+                        _staging_continuo, _tail_continuo,
+                        agora=utc_borda,
+                        log=lambda **_kw: log_cycle(**_kw))
+
+                    def _plano_continuo():
+                        # Protecoes dinamicas relidas a cada rodada,
+                        # as mesmas do dispatch 3B da borda: ativos
+                        # abertos, regra20 da engrenagem, Kelly e
+                        # rotulo de calibracao do mapa vigente.
+                        _toggles_c = _toggles96_ciclo(
+                            conn, work_root, int(utc_borda()))
+                        _kelly_c, _saldo_c = _kelly_runner(
+                            conn, _saldo_boot,
+                            gate_ativo=_toggles_c.get(
+                                'kelly_gate_ativo') is True)
+                        return {
+                            'ativos': _ativos_abertos(conn),
+                            'calibrada': mapa_isotonic(
+                                _ops_calibracao_3b(conn)) is not None,
+                            'regra20_ativa': _toggles_c[
+                                    'regra20_sombra_confianca_fraca'],
+                            'kelly_apto': _kelly_c,
+                            'saldo': _saldo_c}
+
+                    def _sombra_continua(_sombra):
+                        log_cycle(
+                            symbol=_sombra.get('symbol'),
+                            direction=_sombra.get('direction'),
+                            approved=False,
+                            gate_reason='sombra_regra20_continua',
+                            cycle_id=_sombra.get('cycle_id'),
+                            sombra_motivos=_sombra.get('motivos'),
+                            sombra_motivo=_sombra.get('motivo'),
+                            confianca=_sombra.get('confianca'))
 
                     _task_continua = asyncio.ensure_future(
                         _loop_continuo(
                             _esc_cont, analisar=_analisar_continuo,
                             gate=_gate_continuo,
                             aplicar=_aplicar_continuo,
-                            parar=lambda: bool(stop_flag['stop']),
+                            parar=lambda: bool(
+                                stop_flag['stop']
+                                or monotonic() >= deadline),
                             agora=utc_borda, dormir=sleep,
+                            plano_provider=_plano_continuo,
+                            registrar_sombra=_sombra_continua,
                             log=lambda **_kw: log_cycle(**_kw)))
                     log_cycle(
                         symbol=None, approved=False,
@@ -18830,7 +18949,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # para a linha auditoria_decisao da orquestracao 3B.
                 _auditoria_pesos = {}
                 _staged_3b = []  # 3B: pares com pacote de compra gravado (multi)
-                _aplicador_3b = {'fn': None}  # 3B: closure do tail p/ pos-pipeline
+                # 3B: closure do tail p/ pos-pipeline; fn preservada
+                # entre bordas p/ a decisao continua (frente 2) -
+                # o pipeline re-registra a cada borda.
+                _aplicador_3b.setdefault('fn', None)
                 _fallback_tentado = False
                 _fb_sem_janela_logado = None
                 _fallback_pendente = None
@@ -19000,7 +19122,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         await _aplicador_3b['fn'](
                             (_aprovados_borda.get(_reserva['symbol'])
                              or {}).get('pk_3b'), conf_3b=_conf_3b,
-                            fase=_fase)
+                            fase=_fase, entry_borda_s=entry_s)
                     def _reg_sombra_3b(_sombra):
                         # item 14: motivo e confianca na propria
                         # linha, sem depender de join com a auditoria.

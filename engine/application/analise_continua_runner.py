@@ -19,12 +19,17 @@ Mapa da auditoria desta frente:
   de analisar, erro isolado nunca derruba o runner) e o aplicador
   do staging para o dispatch continuo fora da borda (dry/soak).
 
-Honestidade: a compra FORA da borda no vivo ainda nao liga aqui - o
-tail de compra do runner e amarrado a borda (espera E-1,5s, janela
-+-5s, _entries_puladas). O que liga no vivo e coleta/voto/evidence
-fora da borda stageados e consumidos pelo dispatch da borda; o
-dispatch continuo fora da borda (rodada_continua) e provado no
-dry/soak DEMO (scripts/dry_continua.py), sem claim de edge.
+Compra fora da borda no vivo (empilhada sobre a ligacao do
+staging): o tail de compra foi desamarrado da grade M15 - com
+continuo=True ele fixa entry_s = entry_continuo_s(agora) (instante
+da decisao + lead curto, inteiro) e roda o MESMO corpo (espera
+entry-1,5s, janela +-5s, reserva, dispatch entry..entry+5s,
+protecoes intactas), sem tocar _entries_puladas/_despacho da
+borda. aplicar_continuo_vivo e o aplicador desse caminho: guarda
+fora-da-borda re-checada ANTES de consumir o staging (decisao que
+termina dentro da guarda nao compete com o pipeline da borda;
+pacote preservado para o merge 3B, fail-closed). Sem claim de
+edge: dry/soak prova fiacao/protecoes, nao acerto.
 
 Puro/injetavel: sem IO, sem socket, sem DEMO/REAL; analisar, gate,
 aplicar, relogio e sono sao injetados pelo runner.
@@ -46,6 +51,24 @@ TTL_STAGING_PADRAO_S = 240.0
 # borda (coleta/voto LLM) nem com o dispatch pos-pipeline.
 GUARD_BORDA_PADRAO_S = 100.0
 DURACAO_BORDA_S = 900.0
+# Lead do entry continuo: entry = floor(agora) + lead (inteiro, o
+# binder exige entry_ms int). O tail espera entry-1,5s, reserva na
+# janela (evidence: 0 < entry-now <= 60s) e despacha em
+# entry..entry+5s - mesmo desenho temporal da borda, sem a grade
+# M15. Lead 3s da 1,5-2,5s de espera antes da reserva sem
+# envelhecer a evidence da decisao.
+LEAD_ENTRY_CONTINUO_S = 3
+
+
+def entry_continuo_s(agora, lead_s=LEAD_ENTRY_CONTINUO_S):
+    """Entry da decisao continua: inteiro, futuro curto, fora da
+    grade da borda. Fail-closed em relogio/lead invalidos."""
+    if type(agora) not in (int, float) or isinstance(agora, bool) \
+            or not math.isfinite(agora) or agora <= 0:
+        raise ValueError('agora_invalido')
+    if type(lead_s) is not int or not 2 <= lead_s <= 60:
+        raise ValueError('lead_entry_invalido')
+    return int(math.floor(float(agora))) + lead_s
 
 
 def _positivo(nome, valor):
@@ -160,6 +183,68 @@ def aplicar_do_staging(staging, aplicar_pk):
     return aplicar
 
 
+class GuardaBordaContinua(RuntimeError):
+    """Decisao continua terminou dentro da guarda da borda: nao
+    despacha fora da borda (nao compete com o pipeline/dispatch da
+    borda) e o pacote staged fica preservado para o merge 3B."""
+
+
+def aplicar_continuo_vivo(staging, tail, *, agora,
+                          guard_borda_s=GUARD_BORDA_PADRAO_S, log=None):
+    """Aplicador VIVO da decisao continua: reserva do dispatch
+    (mesmo plano/gate de sempre) -> pacote fresco do staging
+    (vinculo symbol/direction, consumido uma vez) -> tail de compra
+    do runner com continuo=True (entry desamarrado da grade M15,
+    settle em task paralela via multi_3b). A guarda fora-da-borda e
+    re-checada ANTES de consumir: analise que atravessa a guarda
+    nao compra fora da borda nem perde o pacote (merge 3B segue
+    possivel com todas as protecoes re-lidas na borda)."""
+    if not callable(tail) or not callable(agora):
+        raise ValueError('tail_e_agora_obrigatorios')
+
+    async def aplicar_pk(pk, reserva):
+        pacote_conf = pk.get('confianca_bruta')
+        conf_3b = {
+            'proposal_id': reserva['proposal_id'],
+            'symbol': reserva['symbol'],
+            'direction': reserva['direction'],
+            'confianca_bruta': pacote_conf,
+            'decided_epoch': int(agora())}
+        resultado = await tail(
+            dict(pk, multi_3b=True, continuo=True),
+            conf_3b=conf_3b, continuo=True)
+        if log is not None:
+            try:
+                log(symbol=reserva['symbol'],
+                    direction=reserva['direction'], approved=False,
+                    gate_reason='analise_continua_despacho',
+                    cycle_id=pk.get('cycle_id'),
+                    resultado=str(resultado)[:40])
+            except Exception as exc:
+                saude_fontes.fallback(
+                    'analise_continua_despacho_log', exc)
+        return resultado
+
+    aplicar_staging = aplicar_do_staging(staging, aplicar_pk)
+
+    async def aplicar(reserva):
+        if dentro_da_guarda_borda(agora(), guard_borda_s):
+            if log is not None:
+                try:
+                    log(symbol=reserva.get('symbol'),
+                        direction=reserva.get('direction'),
+                        approved=False,
+                        gate_reason='analise_continua_guarda_borda')
+                except Exception as exc:
+                    saude_fontes.fallback(
+                        'analise_continua_guarda_log', exc)
+            raise GuardaBordaContinua(
+                'decisao_continua_dentro_da_guarda_borda')
+        return await aplicar_staging(reserva)
+
+    return aplicar
+
+
 def segundos_ate_borda(agora, duracao_s=DURACAO_BORDA_S):
     """Segundos ate a proxima borda M15 (grade epoch)."""
     return duracao_s - (float(agora) % duracao_s)
@@ -177,12 +262,17 @@ def dentro_da_guarda_borda(agora, guard_s=GUARD_BORDA_PADRAO_S,
 async def loop_continuo(escalonador, *, analisar, gate, aplicar,
                         parar, agora=None, dormir=None, log=None,
                         guard_borda_s=GUARD_BORDA_PADRAO_S,
-                        max_rodadas=None, **rodada_kw):
+                        max_rodadas=None, plano_provider=None,
+                        registrar_sombra=None, **rodada_kw):
     """Loop do scheduler no runner: rodada fora da borda, dorme ate
     o proximo vencimento (fatiado para o stop responder), HALT/PAUSAR
     (gate) barra ANTES de analisar (sem gastar cota), erro de rodada
     e isolado e logado por classe (nunca derruba o runner, nunca
-    vaza segredo). Retorna contadores auditaveis."""
+    vaza segredo). plano_provider() (opcional) e relido a CADA
+    rodada e devolve as protecoes dinamicas do dispatch da borda
+    (ativos abertos, regra20, Kelly, calibrada, limite): decisao
+    continua despacha com as protecoes do instante, nao as do boot.
+    Retorna contadores auditaveis."""
     agora = agora or time.time
     dormir = dormir or asyncio.sleep
     contadores = {'rodadas': 0, 'analisados': 0, 'despachos': 0,
@@ -216,9 +306,13 @@ async def loop_continuo(escalonador, *, analisar, gate, aplicar,
             await dormir(5.0)
             continue
         try:
+            kw = dict(rodada_kw)
+            if plano_provider is not None:
+                kw.update(plano_provider() or {})
             out = await rodada_continua(
                 escalonador, analisar=analisar, gate=gate,
-                aplicar=aplicar, **rodada_kw)
+                aplicar=aplicar,
+                registrar_sombra=registrar_sombra, **kw)
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # isolamento: runner nunca cai
