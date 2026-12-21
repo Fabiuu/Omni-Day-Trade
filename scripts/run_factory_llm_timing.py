@@ -78,7 +78,7 @@ async def main_async(cycles: int, candle_s: int, output: Path) -> None:
     assert report["factory_agents"] == 11
     assert report["ia_agents"] == 6
     assert report["numeric_agents"] == 5
-    assert report["missing_directional_agents"] == ["entry_timer", "analyst_context_score"]
+    assert report["missing_directional_agents"] == []
     assert report["live_trading"] is False
 
     report.update(scope=SCOPE, model=MODEL, thinking_off_requested=True,

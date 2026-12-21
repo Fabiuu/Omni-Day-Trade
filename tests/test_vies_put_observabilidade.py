@@ -83,7 +83,8 @@ def test_payload_sem_votos_ausencia_explicita_e_margem_recalculada():
     payload = monta_auditoria_decisao(symbol='frxEURUSD',
                                       direction='CALL')
     assert payload['direcao_votos'] == {
-        'n_call': None, 'n_put': None, 'soma_confianca_call': None,
+        'n_call': None, 'n_put': None, 'n_esperar': None,
+        'soma_confianca_call': None,
         'soma_confianca_put': None, 'margem_votos': None,
         'por_papel': {}, 'tecnico': None,
         'sombra_tecnico': {

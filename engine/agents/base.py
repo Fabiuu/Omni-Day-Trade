@@ -99,6 +99,25 @@ class DirectionalAgent:
         self.last_invalid_origem=None
         self.last_invalid_provedor=None
         self.last_uso_provedor=None
+        # frente 1: diag do voto ESPERAR (confianca declarada); o
+        # export le last_diag como nos numericos. None = sem ESPERAR.
+        self.last_diag=None
+
+    def _view_parsed(self,parsed):
+        # frente 1: ESPERAR e voto deliberado com dados, sem vantagem
+        # direcional - registro unavailable/'esperar' (presenca no
+        # quorum, nunca direcional), rationale preservada p/ auditoria
+        # e confianca declarada no last_diag.
+        if parsed.get('direction')=='ESPERAR':
+            self.last_diag={'reason_detail':'esperar_declarado',
+                            'esperar':True,
+                            'confidence':parsed.get('confidence')}
+            return dict(status='unavailable',direction=None,
+                        confidence=None,rationale=parsed.get('rationale',''),
+                        reason_code='esperar')
+        self.last_diag=None
+        return dict(status='available',**parsed,
+                    reason_code=parsed['direction'].lower())
 
     async def analyze(self,candidate,context):
         return await self.inner.analyze(candidate,context)
@@ -190,7 +209,7 @@ class DirectionalAgent:
                     self.last_rationale_truncada_de=parsed.pop('_rationale_truncada_de',None)
                     if os.environ.get('ODT_USO_POR_AGENTE')=='1':
                         self.last_uso_provedor=self._uso_da_chamada()
-                    return dict(status='available',**parsed,reason_code=parsed['direction'].lower())
+                    return self._view_parsed(parsed)
                 # v22j (decisão registrada): 1 retry com instrucao curta e,
                 # persistindo o erro, fallback de MODELO quando o
                 # cliente oferece rota seguinte (failover do runner).
@@ -235,7 +254,7 @@ class DirectionalAgent:
             self.last_latency_s=round(time.monotonic()-_lat_t0,3)
             self.last_rationale_truncada_de=parsed.pop('_rationale_truncada_de',None)
             self.last_uso_provedor=self._uso_da_chamada()
-            return dict(status='available',**parsed,reason_code=parsed['direction'].lower())
+            return self._view_parsed(parsed)
         except (ValueError,TypeError,RecursionError) as _exc:
             absent['reason_code']=('invalid_parse'
                                    if getattr(_exc,'news_invalid_parse',False)
@@ -307,7 +326,10 @@ class NumericDirectionalAgent:
             self.last_diag = {'reason_detail': 'missing_source', 'field': faltando}
             return absent
         projected = {k: context[k] for k in self.source_keys}
-        projected.update({k: context[k] for k in ('symbol', 'duration_s') if k in context})
+        # role_readings (Atlas/Tokei) entra so se presente: o voto de
+        # contexto usa a forca do USD quando disponivel; ausente nao
+        # derruba o voto (nunca vira 'missing').
+        projected.update({k: context[k] for k in ('symbol', 'duration_s', 'role_readings') if k in context})
         diag_box = {} if self._aceita_diag else None
         try:
             if self._aceita_diag:
@@ -331,10 +353,12 @@ class NumericDirectionalAgent:
         if diag_box:
             self.last_diag = dict(diag_box)
         if result is None:
-            # v22t (o dono/assistente): abstencao registrada quando a
-            # direction_fn sinaliza diag['abstain'] com inputs validos
-            # (ex.: filtro de volatilidade sem direcao). Conta como
-            # presenca no quorum forex, nunca como voto direcional.
+            # frente 1: diag['esperar'] com inputs validos = voto
+            # ESPERAR registrado (presenca no quorum, nunca voto
+            # direcional). diag['abstain'] legado segue aceito.
+            # Sem sinal = sem dados: not_applicable com motivo no diag.
+            if diag_box and diag_box.get('esperar') is True:
+                return dict(status='unavailable', direction=None, confidence=None, rationale='', reason_code='esperar')
             if diag_box and diag_box.get('abstain') is True:
                 return dict(status='unavailable', direction=None, confidence=None, rationale='', reason_code='abstain')
             return dict(status='unavailable', direction=None, confidence=None, rationale='', reason_code='not_applicable')
@@ -344,7 +368,7 @@ class NumericDirectionalAgent:
         direction = result.get('direction')
         confidence = result.get('confidence')
         rationale = result.get('rationale', '')
-        if direction not in ('CALL', 'PUT'):
+        if direction not in ('CALL', 'PUT', 'ESPERAR'):
             absent['reason_code'] = 'invalid_response'
             return absent
         if not isinstance(confidence, (int, float)) or isinstance(confidence, bool):
@@ -356,6 +380,16 @@ class NumericDirectionalAgent:
         if not isinstance(rationale, str) or len(rationale) > 500:
             absent['reason_code'] = 'invalid_response'
             return absent
+        if direction == 'ESPERAR':
+            # Voto deliberado com dados: presenca no quorum, nunca
+            # direcional; rationale e confianca ficam auditaveis.
+            diag = dict(self.last_diag or {})
+            diag.setdefault('esperar', True)
+            diag['confidence'] = float(confidence)
+            self.last_diag = diag
+            return dict(status='unavailable', direction=None,
+                        confidence=None, rationale=rationale,
+                        reason_code='esperar')
         return dict(status='available', direction=direction, confidence=float(confidence), rationale=rationale, reason_code=direction.lower())
 
 def _avisa_invalid_response(agent, role, model, raw):

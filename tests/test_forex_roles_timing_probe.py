@@ -14,18 +14,21 @@ async def test_roles_probe_measures_nine_directional_and_two_readings():
     assert report['live_trading'] is False
     assert report['input_data_synthetic'] is True
     assert report['participants'] == 11
-    assert report['directional_agents'] == 9
+    assert report['directional_agents'] == 11  # frente 1
     assert report['reading_agents'] == 2
     assert report['cycle']['n'] == 2
     assert report['status_counts']['entry_timer'] == {'reading_available': 2}
     assert report['status_counts']['analyst_context_score'] == {'reading_available': 2}
     assert report['status_counts']['analyst_volatility'] == {'unavailable': 2}
-    assert all(row['directional_records'] == 9 for row in report['records'])
-    # v22t (assistente item 4; pre-aprovado decisão registrada): inputs
-    # validos => abstain, nunca not_applicable
-    assert all(row['status']['analyst_volatility']['reason'] == 'abstain' for row in report['records'])
+    assert all(row['directional_records'] == 11 for row in report['records'])
+    # frente 1: inputs validos sem vantagem => ESPERAR registrado
+    assert all(row['status']['analyst_volatility']['reason'] == 'esperar' for row in report['records'])
     assert len(client.calls) == 12
-    assert all(metric['n'] == 2 for metric in report['per_agent'].values())
+    # frente 1: entry_timer/contexto medem voto + leitura (2+2)
+    assert all(metric['n'] == (4 if name in ('entry_timer',
+                                              'analyst_context_score')
+                               else 2)
+               for name, metric in report['per_agent'].items())
     assert pipeline.tokei_context is guard
     assert pipeline.atlas_context is atlas
 
