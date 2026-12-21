@@ -821,8 +821,20 @@ async def _t8_responder_buy_lento(ws_holder, stop_flag, clock, atraso=2.0,
         await asyncio.sleep(0.005)
 
 @pytest.mark.asyncio
+
+def _opt_out_forcadas(tmp_path):
+    """Opt-out explicito da engrenagem: este teste prova a mecanica
+    da entrada forcada; o padrao de fabrica e sem quorum nao opera
+    (sombra), provado em tests/test_sem_quorum_sombra.py."""
+    work = tmp_path / 'work'
+    work.mkdir(parents=True, exist_ok=True)
+    (work / 'config-local.json').write_text(json.dumps(
+        {'demo96_sem_entradas_forcadas': False}), encoding='utf-8')
+
+
 async def test_t8_copia_timer_e8_cancela_pipeline_lento(
         tmp_path, monkeypatch, capsys):
+    _opt_out_forcadas(tmp_path)
     # Clock em _T8_E-60: as fases de voto CABEM no orcamento (v22x36h:
     # restante 55s >= 25s de especialistas - mais perto do _T8_E-8 o gate
     # de orcamento pula as fases e o cenario nao existe). O PRIMEIRO
@@ -902,6 +914,7 @@ async def test_t8_copia_timer_e8_cancela_pipeline_lento(
 @pytest.mark.timeout(100)
 async def test_forcado_passa_pelo_hook_exposicao_moeda(
         tmp_path, monkeypatch, capsys):
+    _opt_out_forcadas(tmp_path)
     # Clock em _T8_E-60: as fases de voto CABEM no orcamento (v22x36h:
     # restante 55s >= 25s de especialistas - mais perto do _T8_E-8 o gate
     # de orcamento pula as fases e o cenario nao existe). O PRIMEIRO
@@ -1026,6 +1039,7 @@ async def test_forcado_passa_pelo_hook_exposicao_moeda(
 @pytest.mark.timeout(100)
 async def test_forcado_recusado_pelo_hook_nao_compra(
         tmp_path, monkeypatch, capsys):
+    _opt_out_forcadas(tmp_path)
     ws_holder = {}
     clock = {'t': _T8_E - 60}
     stop_flag = {'stop': False}

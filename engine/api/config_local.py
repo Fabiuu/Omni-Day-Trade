@@ -66,8 +66,9 @@ _CHAVES_PREFS = {
     'termos_cboe': bool,
     'concluida': bool,
     'callmebot_phone': str,
-    # Itens 1/21 (ordem registrada 03/12): interruptores DEMO 96,
-    # DESLIGADOS por padrao, lidos pelo runner a cada ciclo.
+    # Itens 1/21: interruptores DEMO 96, lidos pelo runner a cada
+    # ciclo. Sem entradas forcadas e o padrao de fabrica LIGADO
+    # (sem quorum nao opera, vai pra sombra); vol extrema desligado.
     'demo96_sem_entradas_forcadas': bool,
     'demo96_vol_extrema_sombra': bool,
     # Regra 20: filtro sombra de confianca fraca, chave da engrenagem,
@@ -91,7 +92,7 @@ _PREFS_PADRAO = {
     'termos_cboe': False,
     'concluida': False,
     'callmebot_phone': '',
-    'demo96_sem_entradas_forcadas': False,
+    'demo96_sem_entradas_forcadas': True,
     'demo96_vol_extrema_sombra': False,
     'regra20_sombra_confianca_fraca': False,
     'idioma': 'pt',

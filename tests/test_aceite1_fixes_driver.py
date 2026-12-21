@@ -2754,6 +2754,17 @@ def _assert_mesmo_relogio(readonly_mod, kwargs, mono_fake):
         'readonly (issue #284)')
 
 
+
+def _opt_out_forcadas(tmp_path):
+    """Opt-out explicito da engrenagem: este teste prova a mecanica
+    da entrada forcada; o padrao de fabrica e sem quorum nao opera
+    (sombra), provado em tests/test_sem_quorum_sombra.py."""
+    work = tmp_path / 'work'
+    work.mkdir(parents=True, exist_ok=True)
+    (work / 'config-local.json').write_text(json.dumps(
+        {'demo96_sem_entradas_forcadas': False}), encoding='utf-8')
+
+
 async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
                        profit_mode='settled', kill_after_buy=False,
                        clock_start=1000770.0, fallback_base=None, bar_schedule=(),
@@ -4991,6 +5002,7 @@ async def test_agente_explodindo_nao_derruba_ciclo_e_compra_sai(tmp_path, monkey
             return await super().complete(system, user, model)
 
     monkeypatch.setattr(dry, 'FakeLlm', FakeLlmExplodeFavor)
+    _opt_out_forcadas(tmp_path)
     E = 1000800
     feeds = {s: _BatchFeed([E - 120], last_rx=E - 33) for s in runner.PAIRS}
     # --perfil-demo-96: o caminho de PRODUCAO da DEMO (98908c5) - a

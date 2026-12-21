@@ -139,12 +139,24 @@ async def _roda3(tmp_path, monkeypatch, capsys, *, payouts, perfil=True,
 
 
 @pytest.mark.asyncio
+
+def _opt_out_forcadas(tmp_path):
+    """Opt-out explicito da engrenagem: este teste prova a mecanica
+    da entrada forcada; o padrao de fabrica e sem quorum nao opera
+    (sombra), provado em tests/test_sem_quorum_sombra.py."""
+    work = tmp_path / 'work'
+    work.mkdir(parents=True, exist_ok=True)
+    (work / 'config-local.json').write_text(json.dumps(
+        {'demo96_sem_entradas_forcadas': False}), encoding='utf-8')
+
+
 async def test_quote_aprovada_177_requote_reserva_171_entra_e_compra(
         tmp_path, monkeypatch, capsys):
     """REPRO da falha do continuo 06:45: ciclo aprova com quote 1.77
     (>= piso); a RE-QUOTAGEM da reserva vem 1.71 (< piso). Antes:
     PAYOUT_BELOW_MIN -> abortada=reservation_refused, sem BUY. Agora
     (decisão registrada): DEMO 96 entra e compra."""
+    _opt_out_forcadas(tmp_path)
     code, out, linhas, compras, db = await _roda3(
         tmp_path, monkeypatch, capsys, payouts=[1.77, 1.71])
     assert code == 0, out

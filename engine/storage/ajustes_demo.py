@@ -1,14 +1,18 @@
 """Interruptores da tela de Ajustes (itens 1/21 + regra 20).
 
 Toggles persistidos em <work_root>/config-local.json pela tela de
-Ajustes (POST /config/preferencias do config_local), DESLIGADOS por
-padrao, lidos pelo runner a cada ciclo (aplicados no proximo ciclo sem
-reiniciar). Os demo96 so valem com o perfil DEMO 96; a regra 20
-(filtro sombra de confianca fraca) vale no plano da borda sempre que
-lida, e o padrao DESLIGADO faz a confianca fraca comprar.
+Ajustes (POST /config/preferencias do config_local), lidos pelo runner
+a cada ciclo (aplicados no proximo ciclo sem reiniciar). Os demo96 so
+valem com o perfil DEMO 96; a regra 20 (filtro sombra de confianca
+fraca) vale no plano da borda sempre que lida, e o padrao DESLIGADO
+faz a confianca fraca comprar.
+
+Padrao de fabrica: demo96_sem_entradas_forcadas LIGADO (sem quorum
+nao opera, vai pra sombra medida); os demais DESLIGADOS. So um False
+booleano explicito na engrenagem reabilita a entrada forcada.
 
 Fail-closed: arquivo ausente, JSON invalido ou valor nao-booleano =
-toggle DESLIGADO (comportamento legado), nunca derruba o ciclo.
+padrao de fabrica acima, nunca derruba o ciclo.
 """
 import json
 import logging
@@ -17,6 +21,10 @@ from pathlib import Path
 
 CHAVES = ('demo96_sem_entradas_forcadas', 'demo96_vol_extrema_sombra',
           'regra20_sombra_confianca_fraca')
+# Padrao de fabrica por chave: sem quorum nao opera (sombra medida).
+PADRAO = {'demo96_sem_entradas_forcadas': True,
+          'demo96_vol_extrema_sombra': False,
+          'regra20_sombra_confianca_fraca': False}
 _LOG = logging.getLogger(__name__)
 
 
@@ -32,8 +40,11 @@ def _avisa_invalido(motivo, chave=None):
 
 
 def le_toggles(work_root):
-    """Le os toggles do config-local.json. Ausente/invalido = OFF."""
-    saida = {chave: False for chave in CHAVES}
+    """Le os toggles do config-local.json.
+
+    Ausente/invalido/tipo errado = PADRAO de fabrica (fail-closed:
+    sem entradas forcadas), nunca levanta."""
+    saida = dict(PADRAO)
     try:
         texto = (Path(work_root) / 'config-local.json').read_text(
             encoding='utf-8')
