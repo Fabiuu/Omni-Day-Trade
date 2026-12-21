@@ -77,11 +77,23 @@ o item conta como reconciliado, nao como pendente.
 - 63: itens 8/7/18 codigo+teste em main; item 5 parcial, fecha
   pos-instalacao (24h do primeiro dia util completo, so noticia
   forte bloqueando). Nao fechar antes dessa prova.
-- 8: falta a frente propria do host finito (3 -> 25, alinhando
-  orchestrator/risk/proposal) e, para ativo novo como ouro, recibo
+- 8: host finito alinhado aos 25 (tests/test_issue8_host_25.py):
+  PAIRS = universo do recibo publico, ciclo default nos majors
+  (MAJORS_PAIRS) e pairs=PAIRS roda os 25; orchestrator, proposal
+  e transport validam os mesmos 25 (registry/orcamento 50 = 25x2);
+  risco aditivo via forex_symbols (wrapper do streak repassa).
+  Smoke limitado segue nos majors explicito. Captura observada
+  recusa fora dos majors (fontes de noticia so mapeadas pra eles;
+  nao inventar fonte). Resta, para ativo novo como ouro, recibo
   publico do ativo + prova DEMO. Nenhum simbolo inventado.
 - 372/432: scripts/medicao_issues_372_432.py le cycle-log e journal
   (somente leitura) e resume afetados/breakeven da issue 372 e a
-  ordem monotonica recibo/STOP/liquidacao da issue 432. E
-  preparacao de medicao: nao adota criterio, nao muda gate e nao
-  substitui a amostra DEMO nem a decisao do dono.
+  ordem monotonica recibo/STOP/liquidacao da issue 432, com
+  checklist do criterio: 372 amostra/breakeven medidos e desfecho
+  dos que seriam vetados = None (evento sem chave de ligacao com
+  a liquidacao; nao juntar por simbolo/hora); 432 prova_campo
+  completa so com recibo+STOP+liquidacao, mono e zero inversao.
+  E preparacao de medicao: nao adota criterio, nao muda gate e nao
+  substitui a amostra DEMO (372) nem a longa DEMO (432) nem a
+  decisao do dono. Nenhuma das cinco fecha sem a prova de campo/
+  pos-instalacao descrita acima.

@@ -5,7 +5,11 @@ payout_conf_insuficiente do cycle-log, a fracao de candidatos afetados
 pela alternativa de vetar sem confianca e o breakeven medio dos
 afetados. NAO decide nada: o criterio de amostra citado e o proposto
 em docs/RECONCILIACAO_59_61_63_POS35.md, ainda nao adotado; a decisao
-segue do dono com amostra DEMO.
+segue do dono com amostra DEMO. O desfecho (acerto/P-L) dos que
+seriam vetados NAO e calculado: o evento payout_conf_ausente e
+gravado antes da persistencia da decisao e nao carrega chave de
+ligacao com a liquidacao - juntar por simbolo/hora seria inventar
+campo. Sai None com o motivo, nunca numero fabricado.
 
 Issue 432: confere a ordem monotonica (mono_ns do cycle-log e
 _mono_ns do journal) e lista a sequencia dos eventos relevantes
@@ -89,11 +93,41 @@ def conta_372(linhas):
             'atingido': ausente >= AMOSTRA_PROPOSTA_372,
             'adotado': False,
         },
+        # Checklist do criterio proposto (issue 372), sem adotar:
+        # amostra e breakeven medidos; desfecho indisponivel (acima).
+        'criterio': {
+            'adotado': False,
+            'amostra_minima_atingida': ausente >= AMOSTRA_PROPOSTA_372,
+            'pct_afetados_medido': gate > 0,
+            'breakeven_medido': bool(payouts),
+            'desfecho_dos_que_seriam_vetados': None,
+            'desfecho_motivo': 'sem chave de ligacao evento-liquidacao',
+            'decisao_pendente_do_dono': True,
+        },
     }
 
 
 def _relevante(texto):
     return type(texto) is str and any(t in texto for t in _RELEVANTES_432)
+
+
+def _prova_campo_432(textos, com_mono, inversoes):
+    # Criterio de fechamento da issue 432: ordem recibo/STOP/
+    # liquidacao conferivel na longa DEMO. Completa so com os tres
+    # tipos presentes, mono em tudo e zero inversao - artefato sem
+    # STOP (ex.: janela sem parada) nao prova a corrida.
+    juntos = ' '.join(textos)
+    tem = {
+        'recibo': 'recibo' in juntos,
+        'stop': ('stop' in juntos or 'halt' in juntos),
+        'liquidacao': ('liquid' in juntos or 'settle' in juntos),
+    }
+    monotonica = com_mono > 0 and inversoes == 0
+    return {
+        **{'tem_' + k: v for k, v in tem.items()},
+        'ordem_monotonica': monotonica,
+        'completa': monotonica and all(tem.values()),
+    }
 
 
 def ordem_432_cycle(linhas):
@@ -121,6 +155,8 @@ def ordem_432_cycle(linhas):
         'relevantes': len(relevantes),
         'sequencia_relevante': relevantes[:_TETO_SEQUENCIA],
         'sequencia_truncada': len(relevantes) > _TETO_SEQUENCIA,
+        'prova_campo': _prova_campo_432(
+            [r['gate_reason'] for r in relevantes], com, inversoes),
     }
 
 
@@ -162,6 +198,8 @@ def ordem_432_journal(db_path):
         'relevantes': len(relevantes),
         'sequencia_relevante': relevantes[:_TETO_SEQUENCIA],
         'sequencia_truncada': len(relevantes) > _TETO_SEQUENCIA,
+        'prova_campo': _prova_campo_432(
+            [r['kind'] for r in relevantes], com, inversoes),
     }
 
 

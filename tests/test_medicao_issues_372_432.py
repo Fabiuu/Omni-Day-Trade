@@ -76,3 +76,38 @@ def test_432_journal_somente_leitura(tmp_path):
     assert out['inversoes_adjacentes'] == 1
     assert [r['kind'] for r in out['sequencia_relevante']] == [
         'stop', 'liquidacao']
+
+
+def test_372_criterio_sem_desfecho_inventado():
+    linhas = _linhas(
+        {'gate_reason': 'payout_conf_ausente', 'symbol': 'frxEURUSD',
+         'payout': 1.85, 'confianca_exigida': 0.54, 'sombra_vetaria': True})
+    criterio = conta_372(linhas)['criterio']
+    assert criterio['adotado'] is False
+    assert criterio['amostra_minima_atingida'] is False
+    assert criterio['pct_afetados_medido'] is True
+    assert criterio['breakeven_medido'] is True
+    # sem chave evento->liquidacao: None declarado, nunca numero
+    assert criterio['desfecho_dos_que_seriam_vetados'] is None
+    assert criterio['decisao_pendente_do_dono'] is True
+
+
+def test_432_prova_campo_completa_e_incompleta():
+    completa = ordem_432_cycle(_linhas(
+        {'gate_reason': 'recibo_compra', 'mono_ns': 10},
+        {'gate_reason': 'stop_dono', 'mono_ns': 20},
+        {'gate_reason': 'liquidacao', 'mono_ns': 30}))
+    assert completa['prova_campo'] == {
+        'tem_recibo': True, 'tem_stop': True, 'tem_liquidacao': True,
+        'ordem_monotonica': True, 'completa': True}
+    # sem STOP a corrida nao foi provada; inversao tambem reprova
+    sem_stop = ordem_432_cycle(_linhas(
+        {'gate_reason': 'recibo_compra', 'mono_ns': 10},
+        {'gate_reason': 'liquidacao', 'mono_ns': 20}))
+    assert sem_stop['prova_campo']['completa'] is False
+    invertida = ordem_432_cycle(_linhas(
+        {'gate_reason': 'recibo_compra', 'mono_ns': 30},
+        {'gate_reason': 'stop_dono', 'mono_ns': 20},
+        {'gate_reason': 'liquidacao', 'mono_ns': 10}))
+    assert invertida['prova_campo']['ordem_monotonica'] is False
+    assert invertida['prova_campo']['completa'] is False
