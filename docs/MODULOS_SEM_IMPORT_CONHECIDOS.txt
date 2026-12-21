@@ -11,6 +11,12 @@
 # alcancavel da raiz do launcher via memory_runtime.
 # memory_capacity e memory_archive_index sairam: ligados no ciclo
 # noturno (lote C), alcancaveis da raiz do launcher via memory_runtime.
+# Frente 3 (modulos): raizes da trava ganharam os entrypoints vivos
+# painel_readonly_main, omni_app_bootstrap e run_backup_daily; 30 modulos
+# que ja eram alcancaveis por eles sairam da lista (136 -> 106), incl.
+# forex_demo_state, que estava como lixo candidato mas e vivo via painel.
+# Restam 106: 78 funcao real + 28 lixo candidato (docs/CLASSIFICACAO_
+# MODULOS_SEM_IMPORT.md, secao Frente 3).
 engine/agents/directional_adapter.py
 engine/agents/directional_scoreboard.py
 engine/agents/evidence_context.py
@@ -20,30 +26,17 @@ engine/agents/forex_shadow_baselines.py
 engine/agents/memory_replay.py
 engine/agents/pipeline_trace.py
 engine/agents/research_budget.py
-engine/agents/speech_balloons.py
-engine/api/atualizacao.py
-engine/api/config_local.py
-engine/api/continuo_readonly.py
-engine/api/forex_readonly.py
-engine/api/main.py
-engine/api/painel_estatico.py
-engine/api/painel_readonly.py
-engine/api/painel_readonly_main.py
-engine/api/primeiro_uso.py
 engine/api/private_server.py
 engine/application/analise_continua.py
 engine/application/aplicador_contrato.py
 engine/application/composer.py
-engine/application/drive_oauth.py
 engine/application/forex_collection_materializer.py
 engine/application/forex_dedicated_demo_session.py
 engine/application/forex_demo_buy_flag.py
 engine/application/forex_demo_monitor_collectors.py
 engine/application/forex_observed_cycle.py
-engine/application/omni_app_bootstrap.py
 engine/application/session_binding.py
 engine/application/sources_runner.py
-engine/application/windows_credential.py
 engine/backtest/capture_confidence.py
 engine/backtest/collector_sqlite_harness.py
 engine/backtest/paper_rise_fall.py
@@ -109,41 +102,24 @@ engine/launcher/__main__.py
 engine/launcher/controller.py
 engine/launcher/win_api.py
 engine/launcher/win_tray.py
-engine/ops/backup.py
-engine/ops/backup_drive.py
-engine/ops/backup_espaco.py
 engine/ops/backup_fontes.py
-engine/ops/backup_retention.py
-engine/ops/backup_rotacao.py
-engine/ops/backup_rotacao_24h7d.py
-engine/ops/backup_schedule.py
-engine/ops/backup_status.py
 engine/ops/buy_sentinel.py
 engine/ops/coleta_publica_deriv.py
 engine/ops/coleta_publica_escada.py
 engine/ops/coleta_universo.py
 engine/ops/coletor_fontes.py
-engine/ops/config_export.py
-engine/ops/first_use_flow.py
-engine/ops/health_alert.py
 engine/ops/http_fetchers.py
-engine/ops/setup_checks.py
-engine/ops/setup_state.py
 engine/ops/sql_allowlist.py
 engine/ops/supervisor.py
 engine/ops/verified_demo_readonly.py
 engine/relay/browser_fallback_guard.py
 engine/relay/guarded_runner.py
 engine/relay/public_capture.py
-engine/reporting.py
 engine/risk/forex_strict_database.py
 engine/signals/volume_profile.py
 engine/signals/vwap.py
 engine/stats/history.py
-engine/storage/continuo_status.py
-engine/storage/forex_demo_state.py
 engine/storage/forex_shadow_json_export.py
-engine/storage/forex_status.py
 engine/ui/homologacao.py
 engine/ui/protocol.py
 engine/ui/ws_adapter.py

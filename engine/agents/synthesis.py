@@ -102,15 +102,20 @@ def build_forex_specialist_packet(envelope, rationales):
     if type(rationales) is not dict or any(k not in _FOREX_SPECIALISTS for k in rationales):
         raise DirectionalContractError('invalid_rationales')
     for key,value in rationales.items():
-        if type(value) is not str or len(value)>500 or (value and by_id[key].status!='available'):
+        if type(value) is not str or len(value)>500 or (value and by_id[key].status!='available' and by_id[key].reason_code!='esperar'):
             raise DirectionalContractError('invalid_rationale:%s:%s'%(key,
                 len(value) if type(value) is str else type(value).__name__))
     rows=[]
     for key in _FOREX_SPECIALISTS:
         entry=by_id[key];available=entry.status=='available'
-        rationale=rationales.get(key,'') if available else ''
+        # frente 1: ESPERAR e voto deliberado com dados - entra no
+        # pacote da sintese com action ESPERAR e rationale auditavel.
+        esperar=entry.reason_code=='esperar'
+        rationale=rationales.get(key,'') if (available or esperar) else ''
         if available and not rationale.strip():raise DirectionalContractError('missing_rationale')
-        rows.append(dict(agent=key,status=entry.status,action=entry.action if available else None,
+        rows.append(dict(agent=key,status=entry.status,
+                         action=entry.action if available else ('ESPERAR' if esperar else None),
                          confidence=entry.confidence if available else None,
                          reason_code=entry.reason_code,rationale=rationale))
-    return rows if any(r['status']=='available' for r in rows) else []
+    return rows if any(r['status']=='available' or r['reason_code']=='esperar'
+                       for r in rows) else []

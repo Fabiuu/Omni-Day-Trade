@@ -258,7 +258,7 @@ def resumo_votos_direcao(records, direction):
     votos no lado oposto; negativo = decisao contra a maioria).
     Funcao pura, nunca levanta."""
     por_papel = {}
-    n_call = n_put = 0
+    n_call = n_put = n_esperar = 0
     soma_call = soma_put = 0.0
     if type(records) is dict:
         for papel in sorted(records)[:_MAX_PAPEIS]:
@@ -266,6 +266,11 @@ def resumo_votos_direcao(records, direction):
             if type(papel) is not str or not _PAPEL_RE.fullmatch(papel):
                 continue
             if type(registro) is not dict:
+                continue
+            # frente 1: ESPERAR deliberado entra no placar como
+            # contagem propria, nunca como voto direcional.
+            if registro.get('reason_code') == 'esperar':
+                n_esperar += 1
                 continue
             if registro.get('status') != 'available':
                 continue
@@ -291,6 +296,7 @@ def resumo_votos_direcao(records, direction):
     return {
         'n_call': n_call,
         'n_put': n_put,
+        'n_esperar': n_esperar,
         'soma_confianca_call': round(soma_call, 6),
         'soma_confianca_put': round(soma_put, 6),
         'margem_votos': margem,
@@ -304,7 +310,7 @@ def _bloco_votos(votos, direction):
     """Sanitiza o resumo de votos para o payload: contagem invalida
     vira None explicito e a margem e recalculada das contagens
     (resumo adulterado nao grava margem incoerente)."""
-    vazio = {'n_call': None, 'n_put': None,
+    vazio = {'n_call': None, 'n_put': None, 'n_esperar': None,
              'soma_confianca_call': None, 'soma_confianca_put': None,
              'margem_votos': None, 'por_papel': {}, 'tecnico': None,
              'sombra_tecnico': _sombra_tecnico({}, direction)}
@@ -333,9 +339,11 @@ def _bloco_votos(votos, direction):
     elif direction == 'PUT':
         margem = n_put - n_call
     tecnico = por_papel.get('analyst_technical')
+    n_esperar = _contagem(votos.get('n_esperar'))
     return {
         'n_call': n_call,
         'n_put': n_put,
+        'n_esperar': n_esperar if n_esperar is not None else 0,
         'soma_confianca_call': _num(votos.get('soma_confianca_call'),
                                     minimo=0.0, maximo=16.0),
         'soma_confianca_put': _num(votos.get('soma_confianca_put'),

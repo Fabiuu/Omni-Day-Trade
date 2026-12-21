@@ -434,3 +434,73 @@ nenhum modulo ou arquivo foi apagado. Modulos com funcao real sem
 consumidor seguro (bridge/UI/compra/setup/memoria) ficam preparados
 com teste e so ligam em etapa propria com consumidor real, nunca as
 cegas. Remocao de qualquer item exige revisao do dono desta lista.
+
+## Frente 3: entrypoints vivos na trava (primeiro lote)
+
+Ordem do dono substitui a regra de nao apagar: ligar os de funcao real
+(ou provar ja alcancaveis via entrypoint real e corrigir a classificacao)
+e remover o lixo com lista final documentada, fatiando por subsistema.
+
+### Ja existia, so registrou referencia (30 sairam da lista: 136 -> 106)
+
+As 3 raizes antigas da trava so cobriam o motor. Painel, bootstrap e
+backup diario ja eram lancados em producao (ops/painel/omni-tray.ps1 a
+partir de installer/Iniciar-Omni.bat, ops/painel/iniciar-painel.ps1,
+ops/painel/omni-backup-task.ps1, installer/build_payload.ps1) mas nao
+estavam em RAIZES de scripts/checa_modulos.py. Com os 3 entrypoints
+registrados, 30 modulos provaram ja alcancaveis (27 dos 110 de funcao
+real, atualizacao/config_export que entraram depois da classificacao, e
+1 do lixo):
+
+- `engine/agents/speech_balloons.py`
+- `engine/api/atualizacao.py`
+- `engine/api/config_local.py`
+- `engine/api/continuo_readonly.py`
+- `engine/api/forex_readonly.py`
+- `engine/api/main.py`
+- `engine/api/painel_estatico.py`
+- `engine/api/painel_readonly.py`
+- `engine/api/painel_readonly_main.py`
+- `engine/api/primeiro_uso.py`
+- `engine/application/drive_oauth.py`
+- `engine/application/omni_app_bootstrap.py`
+- `engine/application/windows_credential.py`
+- `engine/ops/backup.py`
+- `engine/ops/backup_drive.py`
+- `engine/ops/backup_espaco.py`
+- `engine/ops/backup_retention.py`
+- `engine/ops/backup_rotacao.py`
+- `engine/ops/backup_rotacao_24h7d.py`
+- `engine/ops/backup_schedule.py`
+- `engine/ops/backup_status.py`
+- `engine/ops/config_export.py`
+- `engine/ops/first_use_flow.py`
+- `engine/ops/health_alert.py`
+- `engine/ops/setup_checks.py`
+- `engine/ops/setup_state.py`
+- `engine/reporting.py`
+- `engine/storage/continuo_status.py`
+- `engine/storage/forex_demo_state.py`
+- `engine/storage/forex_status.py`
+
+Correcao de classificacao: `engine/storage/forex_demo_state.py` NAO e
+lixo nem legado parado: e importado por api/main, api/forex_readonly e
+api/painel_estatico, vivos via painel. Saiu de docs/MODULOS_LEGADO.txt
+(26 -> 25). Nenhum modulo foi apagado neste lote; nenhum codigo de
+motor/painel mudou, so a trava, as listas e o inventario regenerado.
+
+### Restante real (106 = 78 funcao real + 28 lixo candidato)
+
+Por subsistema: data 23, jobs 14, bridge 12, ops 10, agents 9,
+application 9, backtest 5, execution 5, launcher 4, ui 4, relay 3,
+signals 2, api/coletor/collector_work/risk/stats/storage 1 cada.
+Proximos lotes, um PR por subsistema, sem fingir ligacao: (1) lixo de
+cluster fechado (so importado por outro lixo + testes) removido com os
+testes dele e contagem JUnit documentada; (2) ferramentas com entrada
+propria/script operacional registradas como ferramenta, nao como vivo;
+(3) clusters MANTER PREPARADO (bridge, execution, ui) so ligam com
+consumidor real desenhado, nao com import artificial. Cuidado provado
+na auditoria: parte do lixo e dependencia de modulo real
+(fontes_trilhob via ops/coletor_fontes, forex_public_catalog_receipt/
+universe via data/forex_public_catalog_process, forex_demo_host via
+jobs/forex_public_smoke) e nao pode ser apagada sem tratar o consumidor.

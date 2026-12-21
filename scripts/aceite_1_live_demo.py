@@ -3743,14 +3743,20 @@ def _ops_calibracao_3b(conn):
             for _r in _rows]
 
 
-def _kelly_runner(conn, saldo_conhecido):
-    """issue 61: (kelly_apto, saldo) para a borda, fail-closed.
+def _kelly_runner(conn, saldo_conhecido, gate_ativo=False):
+    """issue 61 + frente 6: (kelly_apto, saldo) para a borda.
+
+    A chave kelly_gate_ativo da engrenagem e o interruptor mestre
+    (padrao DESLIGADO de fabrica): desligada, nem le o journal e a
+    base segue fixa. Ligada, vale o gate historico abaixo.
 
     Fonte: ops liquidadas do journal DEMO (order_intents settled +
     payout da decisao, mesma juncao do medidor) e o saldo ja conhecido
     do boot (sem request extra). Qualquer duvida - leitura, payout,
     lucro ou saldo invalido - devolve (False, None) e a base segue
     fixa. Nunca levanta."""
+    if gate_ativo is not True:
+        return False, None
     try:
         if type(saldo_conhecido) is dict:
             if saldo_conhecido.get('currency') != 'USD':
@@ -5689,14 +5695,12 @@ def _perfil_demo96_ativo(args, conta_confirmada=None):
 
 
 def _quorum_dir_telemetria(records):
-    """v22x37zz28o (so log): votos direcionais CALL/PUT disponiveis entre
-    os 8 votantes (fora os 3 filtros de direcao)."""
+    """(so log) votos direcionais CALL/PUT disponiveis entre os 11
+    agentes (frente 1: todos votam; ESPERAR nao conta direcao)."""
     if type(records) is not dict:
         return 0
     return len([k for k, r in records.items()
-                if k not in ('analyst_volatility', 'entry_timer',
-                             'analyst_context_score')
-                and type(r) is dict and r.get('status') == 'available'
+                if type(r) is dict and r.get('status') == 'available'
                 and r.get('action') in ('CALL', 'PUT')])
 
 
@@ -12795,7 +12799,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'ev15_melhor', 'ev15_ev', 'ev15_motivo',
             # item 14: motivos/confianca da sombra na linha propria.
             'sombra_motivos', 'sombra_motivo', 'confianca',
-            'fila_suprimidas')}
+            'fila_suprimidas', 'sombra_vetaria')}
         # itens 6+11 (aprovado pelo dono): campos novos so passam nos
         # eventos novos (por nome); nenhum evento legado muda.
         if fields.get('gate_reason') in (
@@ -12803,7 +12807,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 'payout_comprado_divergente', 'item6_flag_invalida',
                 'item6_exigida_erro'):
             for _k6 in ('confianca_exigida', 'payout_cotado',
-                        'payout_comprado', 'divergente', 'contract_id', 'payout_aviso_id'):
+                        'payout_comprado', 'divergente', 'contract_id', 'payout_aviso_id',
+                        'sombra_vetaria'):
                 if _k6 in fields:
                     safe[_k6] = fields[_k6]
         if (os.environ.get('ODT_RESUMO_FINAL') == '1'
@@ -12834,6 +12839,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         # v22x36d (decisão registrada): epoch UTC do ciclo p/ o Diario ao vivo
         # do painel (hora real por decisao; o ts textual nao trafega).
         safe['ts_epoch'] = int(utc())
+        # issue 432: ordem monotonica das linhas (recibo/STOP/liquidacao).
+        try:
+            safe['mono_ns'] = int(monotonic() * 1_000_000_000)
+        except NameError:
+            pass
         _marca_gate_sombra(safe)
         marca_top_n_sombra(safe, _rank_borda, os.environ)
         _anexar_llm_rotas(safe)
@@ -13932,7 +13942,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 details['scores'] = {a: str(s) for a, s in selection.scores}
                 details['quorum'] = selection.quorum_count
                 # v22x37zz28o: quorum direcional real (votos CALL/PUT dos
-                # 8 votantes) e o limiar da regra ativa; 'quorum' acima
+                # 11 agentes) e o limiar da regra ativa; 'quorum' acima
                 # segue a contagem legada de presencas.
                 details['quorum_dir'] = _quorum_dir_telemetria(
                     collected.get('records'))
@@ -14324,14 +14334,24 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # gate (padrao raiden), mas NUNCA em silencio -
                         # evento payout_conf_ausente pra medir a cobertura
                         # da confianca 3B.
+                        _ratio372 = (None if ratio is None
+                                     or isinstance(ratio, bool)
+                                     or type(ratio) not in (int, float, Decimal)
+                                     else float(ratio))
+                        try:
+                            _exig372 = confianca_exigida(
+                                _ratio372, piso=float(MIN_PAYOUT_TOTAL))
+                        except Exception:
+                            _exig372 = None
+                        # issue 372: sombra da alternativa (vetar sem
+                        # confianca) so medida; comportamento nao muda.
                         log_cycle(symbol=symbol, direction=direction,
                                   **({'regime': _regime_do_ciclo(contexts)} if _regime_do_ciclo(contexts) else {}),
                                   approved=True,
                                   gate_reason='payout_conf_ausente',
-                                  payout=(None if ratio is None
-                                          or isinstance(ratio, bool)
-                                          or type(ratio) not in (int, float, Decimal)
-                                          else float(ratio)),
+                                  payout=_ratio372,
+                                  confianca_exigida=_exig372,
+                                  sombra_vetaria=True,
                                   **(_override_log or {}))
 
                     stake_decisao = risk.forex_cfg.stake_usd
@@ -16930,7 +16950,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # v22d, concorrencia dos independentes 3 -> 6
                             # (meta span<35s). Ordem/quorum/limiar
                             # intactos; default do engine (3) inalterado.
-                            parallel_concurrency=6,
+                            parallel_concurrency=8,  # frente 1: 8 independentes
                             # v22x4 (decisão registrada): arranques
                             # escalonados p/ nao estourar o TPM da
                             # rota free (429 de tokens no DRY 02:33).
@@ -18797,13 +18817,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # Regra 20: chave da engrenagem relida nesta borda
                     # (ausente/invalida = DESLIGADA, confianca fraca
                     # compra no tier metade; ligada = sombra).
-                    _regra20_ativa = _toggles96_ciclo(
-                        conn, work_root, entry_s)[
-                            'regra20_sombra_confianca_fraca']
-                    # issue 61: gate Kelly relido nesta borda do
-                    # journal DEMO; duvida = base fixa (fail-closed).
+                    _toggles_borda = _toggles96_ciclo(
+                        conn, work_root, entry_s)
+                    _regra20_ativa = _toggles_borda[
+                        'regra20_sombra_confianca_fraca']
+                    # issue 61 + frente 6: gate Kelly so com a chave
+                    # kelly_gate_ativo ligada na engrenagem (padrao
+                    # desligado); duvida = base fixa (fail-closed).
                     _kelly_apto, _kelly_saldo = _kelly_runner(
-                        conn, _saldo_boot)
+                        conn, _saldo_boot,
+                        gate_ativo=_toggles_borda.get(
+                            'kelly_gate_ativo') is True)
                     _ativos_3b = _ativos_abertos(conn)
                     _out_3b = await executar_borda_async(
                         _mc3['candidatos'], _ativos_3b,

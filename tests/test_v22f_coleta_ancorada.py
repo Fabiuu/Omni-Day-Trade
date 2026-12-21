@@ -199,7 +199,7 @@ def test_6_independentes_em_paralelo_pleno():
         if getattr(agente, 'name', None) in _COLLECT_PARALLEL_IDS:
             agente.analyze_direction = _envolve(agente)
             marcados += 1
-    assert marcados == 6, marcados
+    assert marcados == 8, marcados  # frente 1
 
     ctx = _contexts(team, 'frxEURUSD', news_packet=True)
     orch = Orchestrator(conn=None, agents=team)
@@ -210,7 +210,7 @@ def test_6_independentes_em_paralelo_pleno():
         parallel_specialists=True, cycle_anchor_mono=100.0,
         # Opt-in explicito como o runner do ensaio (default do engine
         # segue 3 — test_seis_independentes...ordem_intacta intacto).
-        parallel_concurrency=6))
+        parallel_concurrency=8))  # frente 1
     assert set(intervalos) == set(_COLLECT_PARALLEL_IDS), intervalos
     inicio_max = max(i for i, _f in intervalos.values())
     fim_min = min(f for _i, f in intervalos.values())
@@ -221,8 +221,13 @@ def test_6_independentes_em_paralelo_pleno():
     # pre-existente, nao ligado ao paralelismo. Os demais 5 disponiveis.
     disponiveis = {r for r, v in collected['records'].items()
                    if type(v) is dict and v.get('status') == 'available'}
-    assert (set(_COLLECT_PARALLEL_IDS) - {'analyst_volatility'}) <= disponiveis
-    assert collected['records'].get('analyst_volatility') is not None
+    # frente 1: volatilidade/entry/contexto votam ESPERAR nesta fixture
+    # (unavailable/esperar), os demais independentes ficam available.
+    assert (set(_COLLECT_PARALLEL_IDS) - {'analyst_volatility',
+            'entry_timer', 'analyst_context_score'}) <= disponiveis
+    for papel in ('analyst_volatility', 'entry_timer',
+                  'analyst_context_score'):
+        assert collected['records'][papel]['reason_code'] == 'esperar'
 
 
 @pytest.mark.asyncio
@@ -255,7 +260,7 @@ async def test_runner_real_passa_concorrencia_6(tmp_path, monkeypatch,
         tarefa.cancel()
     out = json.loads(capsys.readouterr().out)
     assert code == 0, out
-    assert vistos and all(v == 6 for v in vistos), vistos
+    assert vistos and all(v == 8 for v in vistos), vistos  # frente 1
 
 
 @pytest.mark.asyncio

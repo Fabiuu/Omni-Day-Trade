@@ -59,3 +59,27 @@ def test_funcao_duplicada_avisa_sem_falhar(tmp_path):
         '"""A."""\nimport engine.b\ndef f(x):\n    return x\n')
     erros, avisos = cm.checa(tmp_path)
     assert erros == [] and any('funcao duplicada f/1' in a for a in avisos)
+
+
+def test_raizes_incluem_entrypoints_vivos_do_painel_e_backup():
+    # Frente 3: painel/bootstrap/backup sao lancados por ops/painel/*.ps1
+    # e pelo instalador; sem eles na trava, modulo vivo parecia sem import.
+    for raiz in ('engine/api/painel_readonly_main.py',
+                 'engine/application/omni_app_bootstrap.py',
+                 'scripts/run_backup_daily.py'):
+        assert raiz in cm.RAIZES
+        assert (ROOT / raiz).is_file()
+
+
+def test_modulos_do_painel_e_backup_sao_alcancaveis():
+    alc = cm.alcancaveis(ROOT)
+    for rel in ('engine/api/painel_readonly_main.py',
+                'engine/api/painel_readonly.py',
+                'engine/api/primeiro_uso.py',
+                'engine/application/omni_app_bootstrap.py',
+                'engine/ops/backup_rotacao_24h7d.py',
+                'engine/ops/config_export.py',
+                # era "lixo candidato"/LEGADO, mas e vivo via painel:
+                'engine/storage/forex_demo_state.py'):
+        assert rel in alc, rel
+        assert rel not in cm.conhecidos(ROOT), rel

@@ -85,7 +85,8 @@ def test_voto_de_candle_anterior_segue_sujeito_ao_ttl_30s():
     collected = _collect(team, ctx, clock=lambda: 95.0)
     anchor = 100.0  # candle do ciclo abriu em t=100; coleta anterior foi antes
     receipts = dict(collected['received_mono'])
-    first = sorted(receipts)[0]
+    first = sorted(n for n, r in collected['records'].items()
+                   if r.get('status') == 'available')[0]  # frente 1: ESPERAR e unavailable
     receipts[first] = 69.0   # voto de candle anterior: idade 31s em now=100
     collected2 = dict(collected, received_mono=receipts)
     env2 = _envelope(collected2, 'frxEURUSD', 100.0, anchor=anchor)

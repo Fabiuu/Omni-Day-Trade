@@ -29,7 +29,7 @@ def test_nine_votes_two_readings_and_exact_row_immutable_non_authority():
     assert bound.decision_id==bound.signal_id==1 and bound.direction=='CALL'
     assert bound.execution_allowed is bound.purchase_allowed is False
     payload=json.loads(bound.canonical_json)
-    assert len(payload['records'])==9
+    assert len(payload['records'])==11  # frente 1: os 11 votam
     assert set(payload['readings']['readings'])=={'entry_timer','analyst_context_score'}
     assert all(r['direction'] is None for r in payload['readings']['readings'].values())
     assert payload['atlas']['adjustment']==pytest.approx(-.05) and payload['atlas']['direction'] is None
@@ -47,7 +47,7 @@ def test_binding_refuses_bad_or_stale_evidence_without_writes(bad):
     elif bad=='signal':args['scope']['signal_id']='2'
     elif bad=='symbol':args['scope']['symbol']='frxGBPUSD'
     elif bad=='future':args['scope']['evidence_asof_ms']=NOW+1
-    elif bad=='rolevote':args['records']['entry_timer']=dict(record('CALL'),scope=args['scope'])
+    elif bad=='rolevote':args['records']['papel_desconhecido']=dict(record('CALL'),scope=args['scope'])
     elif bad=='sources_missing':args['source_stamps']=args['source_stamps'][:-1]
     elif bad=='sources_duplicate':args['source_stamps']+=args['source_stamps'][:1]
     elif bad=='expired':args['source_stamps']=tuple(SourceStamp(a,'fixture',NOW-2000,NOW-1) for a in VOTERS)

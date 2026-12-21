@@ -17,11 +17,11 @@ def forex(records=None, weights=W, **changes):
     return d.select(records, **args)
 
 
-# v22x36f (registro): quorum A>=7 OU (A>=6 E A+B>=8) com A =
-# direcionais conf>0 sem o Raiden. AGENT_IDS[-n:] corta pelo fim, entao
-# n=7/8/9 ficam abaixo do piso direcional; o cruzamento passa em n=10
-# (A=7) e n=11 (A=8). conf>0 porque voto conf-0 nao conta (18/11 18:55).
-@pytest.mark.parametrize('n,result', [(0,'NO_TRADE_QUORUM'),(6,'NO_TRADE_QUORUM'),(7,'NO_TRADE_QUORUM'),(9,'NO_TRADE_QUORUM'),(10,'CALL'),(11,'CALL')])
+# frente 1: quorum A>=7 OU (A>=6 E A+B>=8) com A = direcionais
+# conf>0 entre os 11 (todos votam). AGENT_IDS[-n:] corta pelo fim:
+# n<7 fica abaixo do piso; n>=7 passa. conf>0 porque voto conf-0
+# nao conta.
+@pytest.mark.parametrize('n,result', [(0,'NO_TRADE_QUORUM'),(6,'NO_TRADE_QUORUM'),(7,'CALL'),(9,'CALL'),(10,'CALL'),(11,'CALL')])
 def test_quorum_all_eleven_and_no_authority(n,result):
     entries = {a:record('CALL',confidence=1) for a in AGENT_IDS[-n:]} if n else {}
     view = forex(entries)

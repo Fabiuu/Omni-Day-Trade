@@ -100,7 +100,7 @@ def test_maioria_falhando_coleta_completa_com_todos_registrados():
     assert set(col['agent_errors']) == set(nomes)
     assert all(col['records'][n]['reason_code'] == 'agent_error'
                for n in nomes)
-    assert len(col['records']) == 8
+    assert len(col['records']) == 10  # frente 1: +entry/contexto
 
 
 def test_classe_do_erro_preservada_por_tipo():

@@ -67,10 +67,12 @@ _CHAVES_PREFS = {
     'concluida': bool,
     'callmebot_phone': str,
     # Itens 1/21: interruptores DEMO 96, lidos pelo runner a cada
-    # ciclo. Sem entradas forcadas e o padrao de fabrica LIGADO
-    # (sem quorum nao opera, vai pra sombra); vol extrema desligado.
+    # ciclo. Padrao de fabrica DESLIGADO (frentes 5/6): ligar sem
+    # entradas forcadas faz sem quorum ir pra sombra; vol extrema
+    # idem. kelly_gate_ativo libera o gate Kelly do runner.
     'demo96_sem_entradas_forcadas': bool,
     'demo96_vol_extrema_sombra': bool,
+    'kelly_gate_ativo': bool,
     # Regra 20: filtro sombra de confianca fraca, chave da engrenagem,
     # PADRAO DESLIGADA (fabrica/instalador/DEMO desligada).
     'regra20_sombra_confianca_fraca': bool,
@@ -92,8 +94,9 @@ _PREFS_PADRAO = {
     'termos_cboe': False,
     'concluida': False,
     'callmebot_phone': '',
-    'demo96_sem_entradas_forcadas': True,
+    'demo96_sem_entradas_forcadas': False,
     'demo96_vol_extrema_sombra': False,
+    'kelly_gate_ativo': False,
     'regra20_sombra_confianca_fraca': False,
     'idioma': 'pt',
     'fuso_horario': 'UTC',

@@ -9,7 +9,7 @@
 // (commit 11): POST sem sinal de origem do browser = 403.
 import { createClient } from '@supabase/supabase-js';
 import { NextRequest, NextResponse } from 'next/server';
-import { ACCESS_COOKIE, ownerEmail, REFRESH_COOKIE, csrfFailure } from '../../../../lib/panel-auth';
+import { ACCESS_COOKIE, accessMaxAgeSegundos, ownerEmail, REFRESH_COOKIE, csrfFailure } from '../../../../lib/panel-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,9 +26,16 @@ export async function POST(request: NextRequest) {
   } catch {
     return negado();
   }
+  // Erro do provedor no fragment/query (error/error_description,
+  // ex.: link expirado): nega sem ecoar a descricao e sem cookie.
+  if (typeof body?.error === 'string' && body.error
+      || typeof body?.error_description === 'string'
+      && body.error_description) {
+    return negado();
+  }
   const sb = createClient(url, anon, { auth: { autoRefreshToken: false, persistSession: false } });
   try {
-    let session: { access_token: string; refresh_token?: string | null } | null = null;
+    let session: { access_token: string; refresh_token?: string | null; expires_at?: number | null; expires_in?: number | null } | null = null;
     let email = '';
     const at = typeof body?.access_token === 'string' ? body.access_token : '';
     const th = typeof body?.token_hash === 'string' ? body.token_hash : '';
@@ -40,6 +47,10 @@ export async function POST(request: NextRequest) {
       session = {
         access_token: at,
         refresh_token: typeof body?.refresh_token === 'string' ? body.refresh_token : undefined,
+        // expires_at/expires_in do fragment: so dimensionam o
+        // maxAge do cookie (validacao real e o getUser acima).
+        expires_at: typeof body?.expires_at === 'number' ? body.expires_at : undefined,
+        expires_in: typeof body?.expires_in === 'number' ? body.expires_in : undefined,
       };
     } else if (th) {
       const type = body?.type === 'email' ? 'email' : 'magiclink';
@@ -59,7 +70,7 @@ export async function POST(request: NextRequest) {
     if (!dono || email.trim().toLowerCase() !== dono || !session?.access_token) return negado();
     const res = NextResponse.json({ ok: true });
     const opts = { httpOnly: true, secure: true, sameSite: 'lax' as const, path: '/' };
-    res.cookies.set(ACCESS_COOKIE, session.access_token, { ...opts, maxAge: 60 * 60 });
+    res.cookies.set(ACCESS_COOKIE, session.access_token, { ...opts, maxAge: accessMaxAgeSegundos(session) });
     if (session.refresh_token) {
       res.cookies.set(REFRESH_COOKIE, session.refresh_token, { ...opts, maxAge: 60 * 60 * 24 * 30 });
     }

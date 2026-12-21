@@ -16,6 +16,9 @@ from engine.jobs.forex_shadow_queue import ForexShadowQueue
 from engine.agents.forex_candle_shadow_settlement import VALID_TIE_POLICIES
 
 FOREX_HOST_APP_ID = 0x46444858
+# issue 8: host finito segue subconjunto de 3 do universo de 25
+# (fila/baselines/feed aceitam os 25; ampliar o host exige alinhar
+# orchestrator/risk/proposal, que ainda validam os 3 - nao mexer aqui).
 PAIRS = ('frxEURUSD', 'frxGBPUSD', 'frxUSDJPY')
 STAKE = 1
 CURRENCY = 'USD'

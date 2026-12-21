@@ -179,11 +179,12 @@ def forex_monte_carlo_vote(candidate: Candidate, context: dict, *, diag=None, ma
     
     # Exactly one side must pass
     if call_passes == put_passes:  # Both True or both False (tie/neither/both)
-        # v22u (o dono/assistente): inputs validos sem lado dominante =>
-        # abstencao registrada (presenca no quorum, sem voto), nunca
-        # not_applicable. Invalidos/ausentes seguem reason_detail legado.
+        # Inputs validos sem lado dominante = ESPERAR registrado
+        # (presenca no quorum, sem voto direcional), nunca
+        # not_applicable. Invalidos/ausentes seguem reason_detail legado:
+        # abstencao so sem dados, com motivo.
         if type(diag) is dict:
-            diag['abstain'] = True
+            diag['esperar'] = True
         _detail('mc_no_single_side', p_call=round(p_call, 6), p_put=round(p_put, 6),
                 threshold=round(threshold, 6))
         return None
