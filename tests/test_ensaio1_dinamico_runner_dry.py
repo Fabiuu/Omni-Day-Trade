@@ -109,7 +109,7 @@ async def test_runner_real_dry_checker_aprova(tmp_path, monkeypatch, capsys):
         assert 'entry_timer' in controles \
             and 'analyst_context_score' in controles
         assert controles['entry_timer'].get('agent') == 'entry_timer'
-        assert 'entry_timer' not in vl['votes']
+        assert 'entry_timer' in vl['votes']  # frente 1: vota e segue controle
         # t1e (registro:26 item 2, decisão registrada): o export carrega
         # o valor APLICADO do Atlas - ajuste 0.0 com o motivo exato quando
         # nao aplicavel (offline: sem dado USD), NUNCA o probe

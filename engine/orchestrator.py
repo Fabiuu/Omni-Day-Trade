@@ -536,9 +536,17 @@ class Orchestrator:
                 if name not in _COLLECT_PARALLEL_IDS:await _run_one(name)
             _par=[n for n in _FOREX_SPECIALISTS
                   if n in _COLLECT_PARALLEL_IDS]
+            # frente 1: stagger so entre especialistas LLM (TPM);
+            # numericos (technical/volatility/entry/contexto/timemachine)
+            # arrancam ja e nao empurram o ultimo LLM pra fora da janela.
+            _llm_par={'analyst_news', 'multiround_debate', 'risk_debate'}
+            _idx_llm={}
+            for _n in _par:
+                if _n in _llm_par:
+                    _idx_llm[_n]=len(_idx_llm)
             if _fase_cabe('especialistas'):
-                await asyncio.gather(*(_guarded(n, i)
-                                       for i, n in enumerate(_par)))
+                await asyncio.gather(*(_guarded(n, _idx_llm.get(n, 0))
+                                       for n in _par))
             if phase_timing is not None:phase_timing['especialistas_s']=phase_timing.get('especialistas_s',0.0)+(clock()-_fase_t0)
             _fase_t0=clock() if phase_timing is not None else None
             if _fase_cabe('sintese'):

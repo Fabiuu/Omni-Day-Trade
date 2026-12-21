@@ -16928,7 +16928,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # v22d, concorrencia dos independentes 3 -> 6
                             # (meta span<35s). Ordem/quorum/limiar
                             # intactos; default do engine (3) inalterado.
-                            parallel_concurrency=6,
+                            parallel_concurrency=8,  # frente 1: 8 independentes
                             # v22x4 (decisão registrada): arranques
                             # escalonados p/ nao estourar o TPM da
                             # rota free (429 de tokens no DRY 02:33).
