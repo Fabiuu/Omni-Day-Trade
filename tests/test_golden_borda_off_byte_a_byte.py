@@ -121,8 +121,11 @@ T0 = float(BORDA - 960)
 # (abstencoes marcadas) + schema aditivo das migracoes; decisions,
 # order_intents, outbox, journal e stdout identicos. Digest
 # 65135846... -> 6e1b9d4a....
-DIGEST_ESPERADO = ('6e1b9d4aee166e1d5e4a9bfadbae634d7a70b485755a1c462459'
-                   '930d085c62b3')
+# Re-pin sem limite de entradas (ordem expressa): chave idempotente
+# passa de ':slot:<epoch>' para ':slot:<epoch>:dec:<decision_id>'
+# (sem cadencia 1/par/slot). Digest 6e1b9d4a... -> a0b38d5d....
+DIGEST_ESPERADO = ('a0b38d5d236dc8c0b58e27a5a05ae1f8872eb233b59233353bb1'
+                   'a017a69f57a8')
 
 
 class FeedFixture:
