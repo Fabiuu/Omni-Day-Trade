@@ -3512,9 +3512,12 @@ def _motivo_pausa_gate(work_root):
 _MOTIVOS_SOMBRA_DECISAO_3B = frozenset(
     {'teto_pares_borda', 'perna_repetida', 'direcao_oposta_par',
      'par_ja_em_operacao',
-     # Itens 1/21 (ordem registrada 03/12): interruptor B - decisao
-     # CALL/PUT em volatilidade extrema vira sombra medida, nao entrada.
-     'vol_extrema_sombra'})
+     # Itens 1/21: interruptor B - decisao CALL/PUT em volatilidade
+     # extrema vira sombra medida, nao entrada.
+     'vol_extrema_sombra',
+     # Sem quorum nao opera: o lado que a entrada forcada tomaria
+     # vira sombra medida (padrao de fabrica do interruptor A).
+     'sem_quorum_sombra'})
 
 
 def _registrar_sombra_recusados_3b(recusados):
@@ -3532,6 +3535,22 @@ def _registrar_sombra_recusados_3b(recusados):
             out.append(dict(symbol=r['symbol'],
                             direction=r['direction'], motivo=m))
     return out
+
+
+def _persist_sombra_sem_quorum(conn, *, symbol, direction, epoch,
+                               regime=None):
+    """Sem quorum nao opera: persiste a sombra medida do lado que a
+    entrada forcada tomaria. Sem lado CALL/PUT nao ha o que medir
+    (None). Falha de persistencia NUNCA vira compra nem derruba o
+    ciclo: retorna False e o caller registra a recusa."""
+    if direction not in ('CALL', 'PUT'):
+        return None
+    try:
+        return _persist_sombra_decisao_3b(
+            conn, symbol=symbol, direction=direction, epoch=int(epoch),
+            motivo='sem_quorum_sombra', regime=regime)
+    except Exception:
+        return False
 
 
 def _persist_sombra_decisao_3b(conn, *, symbol, direction, epoch, motivo,
@@ -12136,14 +12155,31 @@ def _registra_candidato_forcado(aprovados_borda, symbol, *, direction,
         anchor_mono=anchor_mono, anchor_utc=anchor_utc)
 
 
-def _escolhe_candidato_fallback(ordem_borda, aprovados_borda):
-    """v22x37a FALLBACK_FORCADO (decisão registrada): melhor par com
-    voto da borda, na ordem do ranking. None = sem par aprovado."""
+def _escolhe_candidato_fallback(ordem_borda, aprovados_borda,
+                                sem_forcados=False):
+    """v22x37a FALLBACK_FORCADO: melhor par com voto da borda, na
+    ordem do ranking. None = sem par aprovado. Com sem_forcados
+    (padrao de fabrica do interruptor A), candidato sem quorum
+    (quorum_forcado) NUNCA e escolhido pra compra: o fallback so
+    despacha candidato aprovado com quorum."""
     for _s in (ordem_borda or ()):
         _ap = (aprovados_borda or {}).get(_s)
-        if _ap is not None:
-            return (_s, _ap['direction'], _ap['collected'],
-                    _ap['selection'], 'voto_borda')
+        if _ap is None:
+            continue
+        if sem_forcados and _ap.get('quorum_forcado'):
+            continue
+        return (_s, _ap['direction'], _ap['collected'],
+                _ap['selection'], 'voto_borda')
+    return None
+
+
+def _candidato_forcado_fallback(ordem_borda, aprovados_borda):
+    """Melhor candidato SEM quorum da borda (so pra sombra medida
+    quando o fallback nao despacha compra). None = nenhum."""
+    for _s in (ordem_borda or ()):
+        _ap = (aprovados_borda or {}).get(_s)
+        if _ap is not None and _ap.get('quorum_forcado'):
+            return (_s, _ap['direction'])
     return None
 
 
@@ -12181,12 +12217,18 @@ def _alvo_demo96_sem_voto(ordem_borda, ranking_borda, *, pares_ocupados=()):
 
 
 def _lado_demo96_sem_voto(args, auth, toggles, records, *, symbol,
-                           ordem_borda, ranking_borda, snapshot, pares_ocupados=()):
-    """Usa o ultimo candle apenas no par elegivel do DEMO verificado."""
+                           ordem_borda, ranking_borda, snapshot,
+                           pares_ocupados=(), apenas_sombra=False):
+    """Usa o ultimo candle apenas no par elegivel do DEMO verificado.
+
+    apenas_sombra: mede o lado pra sombra sem quorum mesmo com o
+    interruptor A ligado; NUNCA autoriza entrada (o caller so
+    persiste sombra). Sem a flag, interruptor ligado = None."""
     if (auth.get('environment') != 'demo' or auth.get('verified') is not True
             or auth.get('account_type') != 'demo'
             or not _perfil_demo96_ativo(args, 'DEMO')
-            or toggles['demo96_sem_entradas_forcadas']
+            or (toggles['demo96_sem_entradas_forcadas']
+                and not apenas_sombra)
             or _votos_disponiveis_demo96(records) != 0):
         return None
     alvo = _alvo_demo96_sem_voto(
@@ -12194,6 +12236,20 @@ def _lado_demo96_sem_voto(args, auth, toggles, records, *, symbol,
     if alvo is None or symbol != alvo:
         return None
     return _lado_ultimo_candle_fechado(snapshot)
+
+
+def _lado_sombra_sem_quorum(args, auth, toggles, records, agents, *,
+                            symbol, ordem_borda, ranking_borda,
+                            snapshot):
+    """Lado que a entrada forcada tomaria, SO pra sombra medida:
+    maioria/desempate dos votos; sem voto, ultimo candle do par
+    elegivel. None = sem lado mensuravel (nada persiste)."""
+    if _votos_disponiveis_demo96(records) > 0:
+        return _lado_forcado_demo96(records, agents)[0]
+    return _lado_demo96_sem_voto(
+        args, auth, toggles, records, symbol=symbol,
+        ordem_borda=ordem_borda, ranking_borda=ranking_borda,
+        snapshot=snapshot, pares_ocupados=(), apenas_sombra=True)
 
 
 def _db_da_conta(db_path, env):
@@ -17456,6 +17512,37 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         desempate=_desempate_fb,
                                         anchor_mono=anchor_mono,
                                         anchor_utc=anchor_utc)
+                            elif (not _fallback_este
+                                    and _perfil_demo96_ativo(
+                                        args, _conta_nq_fb)
+                                    and _toggles96[
+                                        'demo96_sem_entradas_forcadas']):
+                                # Sem quorum nao opera (padrao de
+                                # fabrica): nenhum candidato forcado
+                                # pro fallback; o lado vai pra
+                                # sombra medida persistida.
+                                _lado_sombra = _lado_sombra_sem_quorum(
+                                    args, auth, _toggles96,
+                                    collected.get('records'), agents,
+                                    symbol=symbol,
+                                    ordem_borda=_ordem_borda,
+                                    ranking_borda=_pares_rankeados,
+                                    snapshot=_snapshot_pos_coleta)
+                                if _persist_sombra_sem_quorum(
+                                        conn, symbol=symbol,
+                                        direction=_lado_sombra,
+                                        epoch=int(entry_s),
+                                        regime=_regime_do_ciclo(
+                                            contexts)) is False:
+                                    refusals.record(
+                                        reason=(
+                                            'sombra_sem_quorum_'
+                                            'persist_falhou'))
+                                log_cycle(
+                                    symbol=symbol,
+                                    direction=_lado_sombra,
+                                    approved=False,
+                                    gate_reason='sem_quorum_sombra')
                             _entries_puladas.add(entry_s)
                             return ('continue', None)
                         if getattr(args, 'v20_smoke', False):
@@ -17519,9 +17606,32 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # sem quorum fica DESLIGADA mesmo no DEMO 96
                             # (o no_quorum segue o fluxo normal).
                             if _toggles96['demo96_sem_entradas_forcadas']:
-                                log_cycle(symbol=symbol, approved=False,
-                                          gate_reason=(
-                                              'no_quorum_toggle_ajustes'))
+                                # Sem quorum nao opera (padrao de
+                                # fabrica): o lado que a forcada
+                                # tomaria vai pra sombra medida
+                                # persistida, nunca pra compra.
+                                _lado_sombra = _lado_sombra_sem_quorum(
+                                    args, auth, _toggles96,
+                                    collected.get('records'), agents,
+                                    symbol=symbol,
+                                    ordem_borda=_ordem_borda,
+                                    ranking_borda=_pares_rankeados,
+                                    snapshot=_snapshot_pos_coleta)
+                                if _persist_sombra_sem_quorum(
+                                        conn, symbol=symbol,
+                                        direction=_lado_sombra,
+                                        epoch=int(entry_s),
+                                        regime=_regime_do_ciclo(
+                                            contexts)) is False:
+                                    refusals.record(
+                                        reason=(
+                                            'sombra_sem_quorum_'
+                                            'persist_falhou'))
+                                log_cycle(
+                                    symbol=symbol,
+                                    direction=_lado_sombra,
+                                    approved=False,
+                                    gate_reason='sem_quorum_sombra')
                                 _entries_puladas.add(entry_s)
                                 return ('continue', None)
                             # decisão registrada: entrada SEMPRE - maioria,
@@ -18804,13 +18914,20 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             and getattr(args, 'universo_forex_25', False)
                             and _perfil_demo96_ativo(args, _conta_fb)):
                         _fallback_tentado = True
+                        # Sem quorum nao opera (padrao de fabrica do
+                        # interruptor A, relido no despacho): o
+                        # fallback so compra candidato aprovado COM
+                        # quorum; forcado sem quorum vira sombra.
+                        _sem_forcados_fb = le_toggles(work_root)[
+                            'demo96_sem_entradas_forcadas']
                         _cand_fb = None
                         _dir_fb = None
                         _fb_collected = None
                         _fb_sel = None
                         _fb_origem = None
                         _esc = _escolhe_candidato_fallback(
-                            _ordem_borda, _aprovados_borda)
+                            _ordem_borda, _aprovados_borda,
+                            sem_forcados=_sem_forcados_fb)
                         if _esc is not None:
                             (_cand_fb, _dir_fb, _fb_collected,
                              _fb_sel, _fb_origem) = _esc
@@ -18885,10 +19002,38 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _fb_sel = None
                             _fb_origem = None
                             _esc_pos = _escolhe_candidato_fallback(
-                                _ordem_borda, _aprovados_borda)
+                                _ordem_borda, _aprovados_borda,
+                                sem_forcados=_sem_forcados_fb)
                             if _esc_pos is not None:
                                 (_cand_fb, _dir_fb, _fb_collected,
                                  _fb_sel, _fb_origem) = _esc_pos
+                            elif _sem_forcados_fb and (
+                                    _forcado_fb := (
+                                        _candidato_forcado_fallback(
+                                            _ordem_borda,
+                                            _aprovados_borda))) is not None:
+                                # So havia candidato sem quorum:
+                                # NAO compra; o lado vai pra sombra
+                                # medida persistida.
+                                if _persist_sombra_sem_quorum(
+                                        conn, symbol=_forcado_fb[0],
+                                        direction=_forcado_fb[1],
+                                        epoch=int(entry_s)) is False:
+                                    refusals.record(
+                                        reason=(
+                                            'sombra_sem_quorum_'
+                                            'persist_falhou'))
+                                log_cycle(
+                                    symbol=_forcado_fb[0],
+                                    direction=_forcado_fb[1],
+                                    approved=False,
+                                    gate_reason='sem_quorum_sombra',
+                                    fallback_gatilho=(
+                                        _fallback_gatilho_log(
+                                            _pipe_cancelado,
+                                            antecipado=_fb_antecipado[
+                                                'disparou'])))
+                                _cand_fb = None
                             else:
                                 # decisão registrada (soak 23:15): sem par com
                                 # voto da borda NAO compra. O desempate

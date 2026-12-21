@@ -1,9 +1,11 @@
 """Itens 1/21 (ordens registradas 03/12): toggles DEMO 96 do Ajustes.
 
-- config_local aceita os 2 toggles como preferencias tipadas (default
-  DESLIGADO) e rejeita tipo errado;
+- config_local aceita os 2 toggles como preferencias tipadas e
+  rejeita tipo errado; sem entradas forcadas e o padrao de fabrica
+  LIGADO (sem quorum nao opera, vai pra sombra);
 - painel_readonly_main recusa host fora de loopback (fail-closed);
-- ajustes_demo.le_toggles: ausente/invalido = OFF, nunca levanta;
+- ajustes_demo.le_toggles: ausente/invalido = padrao de fabrica
+  (fail-closed), nunca levanta;
 - diff_toggles: so o que mudou, para o journal de quem/quando;
 - faixa de volatilidade extrema = a MESMA do Raiden (fonte unica).
 """
@@ -13,24 +15,28 @@ import pytest
 
 from engine.api import painel_readonly_main
 from engine.data.agent_learning import VOL_ALTA_LIMIAR, banda_vol_alta
-from engine.storage.ajustes_demo import CHAVES, diff_toggles, le_toggles
+from engine.storage.ajustes_demo import (
+    CHAVES, PADRAO, diff_toggles, le_toggles)
 
 
 def test_toggles_ausentes_caem_off(tmp_path):
-    assert le_toggles(tmp_path) == {chave: False for chave in CHAVES}
+    # Ausente = padrao de fabrica: sem forcadas LIGADO, resto OFF.
+    assert le_toggles(tmp_path) == PADRAO
+    assert PADRAO['demo96_sem_entradas_forcadas'] is True
 
 
 def test_toggles_json_invalido_cai_off(tmp_path):
     (tmp_path / 'config-local.json').write_text('{invalido', encoding='utf-8')
-    assert le_toggles(tmp_path) == {chave: False for chave in CHAVES}
+    assert le_toggles(tmp_path) == PADRAO
 
 
 def test_toggles_tipo_errado_cai_off_no_item(tmp_path):
     (tmp_path / 'config-local.json').write_text(json.dumps({
         'demo96_sem_entradas_forcadas': 'sim',
         'demo96_vol_extrema_sombra': True}), encoding='utf-8')
+    # Tipo errado na chave = padrao de fabrica dela (LIGADO).
     assert le_toggles(tmp_path) == {
-        'demo96_sem_entradas_forcadas': False,
+        'demo96_sem_entradas_forcadas': True,
         'demo96_vol_extrema_sombra': True,
         'regra20_sombra_confianca_fraca': False}
 
@@ -173,7 +179,7 @@ def test_preferencias_aceitam_os_2_toggles():
         'demo96_sem_entradas_forcadas'] is bool
     assert config_local._CHAVES_PREFS['demo96_vol_extrema_sombra'] is bool
     assert config_local._PREFS_PADRAO[
-        'demo96_sem_entradas_forcadas'] is False
+        'demo96_sem_entradas_forcadas'] is True
     assert config_local._PREFS_PADRAO['demo96_vol_extrema_sombra'] is False
 
 
@@ -182,7 +188,7 @@ def test_toggles_invalidos_avisa_sem_vazar_valor_bruto(tmp_path, caplog):
     p = tmp_path / 'config-local.json'
     p.write_text(json.dumps({'demo96_sem_entradas_forcadas': fixture_privada,
                              'demo96_vol_extrema_sombra': True}), encoding='utf-8')
-    assert le_toggles(tmp_path) == {'demo96_sem_entradas_forcadas': False,
+    assert le_toggles(tmp_path) == {'demo96_sem_entradas_forcadas': True,
                                     'demo96_vol_extrema_sombra': True,
                                     'regra20_sombra_confianca_fraca': False}
     assert 'demo96_sem_entradas_forcadas' in caplog.text
@@ -190,10 +196,10 @@ def test_toggles_invalidos_avisa_sem_vazar_valor_bruto(tmp_path, caplog):
 
 
 def test_toggles_arquivo_ausente_silencioso_e_json_invalido_avisa(tmp_path, caplog):
-    assert le_toggles(tmp_path) == dict.fromkeys(CHAVES, False)
+    assert le_toggles(tmp_path) == PADRAO
     assert not caplog.records
     (tmp_path / 'config-local.json').write_text('{fixture-private-value', encoding='utf-8')
-    assert le_toggles(tmp_path) == dict.fromkeys(CHAVES, False)
+    assert le_toggles(tmp_path) == PADRAO
     assert 'json_invalido' in caplog.text
     assert 'fixture-private-value' not in caplog.text
 
@@ -204,7 +210,7 @@ def test_flag_de_diagnostico_off_nao_altera_toggles(tmp_path, caplog, monkeypatc
     p.write_text(json.dumps({'demo96_sem_entradas_forcadas': 'invalido',
                              'demo96_vol_extrema_sombra': True,
                              'chave-externa-ignorada': 'dado-privado'}), encoding='utf-8')
-    esperado = {'demo96_sem_entradas_forcadas': False,
+    esperado = {'demo96_sem_entradas_forcadas': True,
                 'demo96_vol_extrema_sombra': True,
                 'regra20_sombra_confianca_fraca': False}
     monkeypatch.setenv('ODT_FLAG_ITEM21_TOGGLE_DIAG', '0')

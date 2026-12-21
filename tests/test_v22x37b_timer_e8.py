@@ -92,7 +92,19 @@ def _session_factory_fx(ws_holder):
 
 
 def _kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=None,
-            travar=True, **extra):
+            travar=True, forcar_entradas=True, **extra):
+    # Este harness prova a MECANICA do fallback forcado: semeia o
+    # opt-out explicito da engrenagem (demo96_sem_entradas_forcadas
+    # False), porque o padrao de fabrica e sem quorum nao opera
+    # (sombra). forcar_entradas=False roda no padrao de fabrica.
+    if forcar_entradas:
+        _work = tmp_path / 'work'
+        _work.mkdir(parents=True, exist_ok=True)
+        _cfg = _work / 'config-local.json'
+        if not _cfg.exists():
+            _cfg.write_text(json.dumps(
+                {'demo96_sem_entradas_forcadas': False}),
+                encoding='utf-8')
     kw = fix._integration_kwargs(tmp_path, monkeypatch, ws_holder, clock,
                                  False)
     kw['session_factory'] = _session_factory_fx(ws_holder)
@@ -506,7 +518,7 @@ async def test_fallback_respeita_tokei(tmp_path, monkeypatch, capsys):
 
 
 async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario, *,
-                              par_validado=None):
+                              par_validado=None, forcar_entradas=True):
     ws_holder = {}
     clock = {'t': E - 8.5 if cenario == 'orcamento' else E - 30}
     stop_flag = {'stop': False}
@@ -534,6 +546,7 @@ async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario, *,
 
     kw = _kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
                  travar=False, monotonic=fake_monotonic,
+                 forcar_entradas=forcar_entradas,
                  llm_factory=(lambda args: dry.FakeLlm()) if rapido
                  else (lambda args: LlmFalho()))
     if par_validado is not None:
