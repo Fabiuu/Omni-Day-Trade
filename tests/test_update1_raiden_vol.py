@@ -219,4 +219,6 @@ def test_linha_tokei_blocked_aceita_guard_reason():
     src = open('scripts/aceite_1_live_demo.py', encoding='utf-8').read()
     assert "'guard_reason'," in src
     assert "reading.get('reason_code') == 'raiden_vol_alta'" in src
-    assert src.count('vol_gate=_raiden_vol_gate_leitura(') == 2
+    # 2 caminhos da borda + 1 da analise continua fora da borda
+    # (frente 2): o mesmo vol_gate barra nos tres.
+    assert src.count('vol_gate=_raiden_vol_gate_leitura(') == 3
