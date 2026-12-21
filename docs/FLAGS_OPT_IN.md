@@ -2,10 +2,13 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 148; no perfil: 40; com nota: 23.
+- flags lidas no codigo: 151; no perfil: 41; com nota: 23.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
+| ODT_ANALISE_CONTINUA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
+| ODT_ANALISE_CONTINUA_MODELO | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |
+| ODT_ANALISE_CONTINUA_TOKENS_EST | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |
 | ODT_ANTI_OVERFIT | - | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +1 | 5 | (sem nota) | (sem nota) |
 | ODT_APRENDIZADO_LLM | `1` | engine/application/forex_demo_relay.py, scripts/aceite_1_live_demo.py +1 | 14 | (sem nota) | (sem nota) |
 | ODT_APRENDIZADO_NUMERICO | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +2 | 15 | (sem nota) | (sem nota) |
