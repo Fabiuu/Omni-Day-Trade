@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 360; alcancaveis das raizes: 255; sem import alcancavel: 105.
+- modulos engine: 361; alcancaveis das raizes: 255; sem import alcancavel: 106.
 
 ## Modulos sem import alcancavel
 
@@ -20,6 +20,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 | engine/agents/pipeline_trace.py | 530 | ativo via script | importado por scripts/forex_offline_rehearsal.py | 2 | 3 | 1 |
 | engine/agents/research_budget.py | 391 | faltando ligacao | so testes importam | 0 | 1 | 2 |
 | engine/api/private_server.py | 47 | ferramenta | entrada propria | 0 | 1 | 2 |
+| engine/application/analise_continua.py | 224 | faltando ligacao | so testes importam | 0 | 1 | 1 |
 | engine/application/aplicador_contrato.py | 88 | faltando ligacao | so testes importam | 0 | 3 | 2 |
 | engine/application/composer.py | 175 | faltando ligacao | so testes importam | 0 | 7 | 4 |
 | engine/application/forex_collection_materializer.py | 149 | faltando ligacao | LEGADO (parado, docs/MODULOS_LEGADO.txt); so outros sem-import importam: engine/jobs/forex_context_demo.py | 1 | 3 | 3 |
@@ -118,7 +119,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Observacao: contra a lista conhecida
 
-- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 106; o calculo acima achou 105.
+- docs/MODULOS_SEM_IMPORT_CONHECIDOS.txt lista 107; o calculo acima achou 106.
 - so na lista (hoje alcancaveis ou removidos): engine/jobs/retencao.py
 - so no calculo: nenhum
 - Contagens de conversas anteriores (290 modulos, 70 sem classe) nao sao forcadas: o numero de "sem classe" depende de quem classificou o que; aqui toda a lista sem import tem classe mecanica.
@@ -126,7 +127,7 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 ## Contagem por classe mecanica
 
 - ativo via script: 22
-- faltando ligacao: 57
+- faltando ligacao: 58
 - ferramenta: 15
 - incompleto: 11
 
