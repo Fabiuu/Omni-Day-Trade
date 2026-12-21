@@ -25,6 +25,9 @@ def seed(root, *, settled=True):
             'CREATE TABLE forex_shadow_outbox(event_id TEXT, payload TEXT,'
             ' entry_ms INTEGER, delivered INTEGER)')
         conn.execute(
+            'CREATE TABLE journal(id INTEGER, ts INTEGER, kind TEXT,'
+            ' payload TEXT)')
+        conn.execute(
             'INSERT INTO forex_shadow_pending VALUES(?,?,?,?)',
             ('frxGBPUSD', ENTRY_MS, ENTRY_MS + 900000, 'PUT'))
         if settled:
