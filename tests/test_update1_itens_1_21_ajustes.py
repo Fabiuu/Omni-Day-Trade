@@ -1,8 +1,8 @@
 """Itens 1/21 (ordens registradas 03/12): toggles DEMO 96 do Ajustes.
 
-- config_local aceita os 2 toggles como preferencias tipadas e
-  rejeita tipo errado; sem entradas forcadas e o padrao de fabrica
-  LIGADO (sem quorum nao opera, vai pra sombra);
+- config_local aceita os toggles como preferencias tipadas e
+  rejeita tipo errado; padrao de fabrica DESLIGADO (frentes 5/6:
+  sem forcadas e gate Kelly sao opt-in na engrenagem);
 - painel_readonly_main recusa host fora de loopback (fail-closed);
 - ajustes_demo.le_toggles: ausente/invalido = padrao de fabrica
   (fail-closed), nunca levanta;
@@ -20,9 +20,10 @@ from engine.storage.ajustes_demo import (
 
 
 def test_toggles_ausentes_caem_off(tmp_path):
-    # Ausente = padrao de fabrica: sem forcadas LIGADO, resto OFF.
+    # Ausente = padrao de fabrica: tudo OFF (frentes 5/6).
     assert le_toggles(tmp_path) == PADRAO
-    assert PADRAO['demo96_sem_entradas_forcadas'] is True
+    assert PADRAO['demo96_sem_entradas_forcadas'] is False
+    assert PADRAO['kelly_gate_ativo'] is False
 
 
 def test_toggles_json_invalido_cai_off(tmp_path):
@@ -34,18 +35,20 @@ def test_toggles_tipo_errado_cai_off_no_item(tmp_path):
     (tmp_path / 'config-local.json').write_text(json.dumps({
         'demo96_sem_entradas_forcadas': 'sim',
         'demo96_vol_extrema_sombra': True}), encoding='utf-8')
-    # Tipo errado na chave = padrao de fabrica dela (LIGADO).
+    # Tipo errado na chave = padrao de fabrica dela (DESLIGADO).
     assert le_toggles(tmp_path) == {
-        'demo96_sem_entradas_forcadas': True,
+        'demo96_sem_entradas_forcadas': False,
         'demo96_vol_extrema_sombra': True,
-        'regra20_sombra_confianca_fraca': False}
+        'regra20_sombra_confianca_fraca': False,
+        'kelly_gate_ativo': False}
 
 
 def test_toggles_ligados(tmp_path):
     (tmp_path / 'config-local.json').write_text(json.dumps({
         'demo96_sem_entradas_forcadas': True,
         'demo96_vol_extrema_sombra': True,
-        'regra20_sombra_confianca_fraca': True}), encoding='utf-8')
+        'regra20_sombra_confianca_fraca': True,
+        'kelly_gate_ativo': True}), encoding='utf-8')
     assert le_toggles(tmp_path) == {chave: True for chave in CHAVES}
 
 
@@ -179,8 +182,10 @@ def test_preferencias_aceitam_os_2_toggles():
         'demo96_sem_entradas_forcadas'] is bool
     assert config_local._CHAVES_PREFS['demo96_vol_extrema_sombra'] is bool
     assert config_local._PREFS_PADRAO[
-        'demo96_sem_entradas_forcadas'] is True
+        'demo96_sem_entradas_forcadas'] is False
     assert config_local._PREFS_PADRAO['demo96_vol_extrema_sombra'] is False
+    assert config_local._CHAVES_PREFS['kelly_gate_ativo'] is bool
+    assert config_local._PREFS_PADRAO['kelly_gate_ativo'] is False
 
 
 def test_toggles_invalidos_avisa_sem_vazar_valor_bruto(tmp_path, caplog):
@@ -188,9 +193,10 @@ def test_toggles_invalidos_avisa_sem_vazar_valor_bruto(tmp_path, caplog):
     p = tmp_path / 'config-local.json'
     p.write_text(json.dumps({'demo96_sem_entradas_forcadas': fixture_privada,
                              'demo96_vol_extrema_sombra': True}), encoding='utf-8')
-    assert le_toggles(tmp_path) == {'demo96_sem_entradas_forcadas': True,
+    assert le_toggles(tmp_path) == {'demo96_sem_entradas_forcadas': False,
                                     'demo96_vol_extrema_sombra': True,
-                                    'regra20_sombra_confianca_fraca': False}
+                                    'regra20_sombra_confianca_fraca': False,
+                                    'kelly_gate_ativo': False}
     assert 'demo96_sem_entradas_forcadas' in caplog.text
     assert fixture_privada not in caplog.text
 
@@ -210,9 +216,10 @@ def test_flag_de_diagnostico_off_nao_altera_toggles(tmp_path, caplog, monkeypatc
     p.write_text(json.dumps({'demo96_sem_entradas_forcadas': 'invalido',
                              'demo96_vol_extrema_sombra': True,
                              'chave-externa-ignorada': 'dado-privado'}), encoding='utf-8')
-    esperado = {'demo96_sem_entradas_forcadas': True,
+    esperado = {'demo96_sem_entradas_forcadas': False,
                 'demo96_vol_extrema_sombra': True,
-                'regra20_sombra_confianca_fraca': False}
+                'regra20_sombra_confianca_fraca': False,
+                'kelly_gate_ativo': False}
     monkeypatch.setenv('ODT_FLAG_ITEM21_TOGGLE_DIAG', '0')
     assert le_toggles(tmp_path) == esperado
     assert not caplog.records

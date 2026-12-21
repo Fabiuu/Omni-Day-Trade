@@ -3743,14 +3743,20 @@ def _ops_calibracao_3b(conn):
             for _r in _rows]
 
 
-def _kelly_runner(conn, saldo_conhecido):
-    """issue 61: (kelly_apto, saldo) para a borda, fail-closed.
+def _kelly_runner(conn, saldo_conhecido, gate_ativo=False):
+    """issue 61 + frente 6: (kelly_apto, saldo) para a borda.
+
+    A chave kelly_gate_ativo da engrenagem e o interruptor mestre
+    (padrao DESLIGADO de fabrica): desligada, nem le o journal e a
+    base segue fixa. Ligada, vale o gate historico abaixo.
 
     Fonte: ops liquidadas do journal DEMO (order_intents settled +
     payout da decisao, mesma juncao do medidor) e o saldo ja conhecido
     do boot (sem request extra). Qualquer duvida - leitura, payout,
     lucro ou saldo invalido - devolve (False, None) e a base segue
     fixa. Nunca levanta."""
+    if gate_ativo is not True:
+        return False, None
     try:
         if type(saldo_conhecido) is dict:
             if saldo_conhecido.get('currency') != 'USD':
@@ -18797,13 +18803,17 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # Regra 20: chave da engrenagem relida nesta borda
                     # (ausente/invalida = DESLIGADA, confianca fraca
                     # compra no tier metade; ligada = sombra).
-                    _regra20_ativa = _toggles96_ciclo(
-                        conn, work_root, entry_s)[
-                            'regra20_sombra_confianca_fraca']
-                    # issue 61: gate Kelly relido nesta borda do
-                    # journal DEMO; duvida = base fixa (fail-closed).
+                    _toggles_borda = _toggles96_ciclo(
+                        conn, work_root, entry_s)
+                    _regra20_ativa = _toggles_borda[
+                        'regra20_sombra_confianca_fraca']
+                    # issue 61 + frente 6: gate Kelly so com a chave
+                    # kelly_gate_ativo ligada na engrenagem (padrao
+                    # desligado); duvida = base fixa (fail-closed).
                     _kelly_apto, _kelly_saldo = _kelly_runner(
-                        conn, _saldo_boot)
+                        conn, _saldo_boot,
+                        gate_ativo=_toggles_borda.get(
+                            'kelly_gate_ativo') is True)
                     _ativos_3b = _ativos_abertos(conn)
                     _out_3b = await executar_borda_async(
                         _mc3['candidatos'], _ativos_3b,

@@ -226,7 +226,7 @@ test('middleware: access válido segue sem chamar refresh', async () => {
   assert.equal(res.cookies.jar.length, 0);
 });
 
-test('middleware: access vencido + refresh válido renova e propaga 1h+30d', async () => {
+test('middleware: access vencido + refresh válido renova e propaga expires_at+30d', async () => {
   resetEnv(); resetClientes();
   let chamou = 0;
   supaAuth = {
@@ -247,11 +247,13 @@ test('middleware: access vencido + refresh válido renova e propaga 1h+30d', asy
   assert.equal(req.cookies.get('odt_sb_refresh').value, 'rt-novo');
   const jar = new Map(res.cookies.jar.map((j) => [j[0], j]));
   assert.equal(jar.get('odt_sb_access')[1], SESSAO.access_token);
-  assert.equal(jar.get('odt_sb_access')[2].maxAge, 3600);
+  // maxAge vem do exp/expires_at da sessão (~3600s), não fixo.
+  assert.ok(jar.get('odt_sb_access')[2].maxAge >= 3598
+    && jar.get('odt_sb_access')[2].maxAge <= 3600);
   assert.equal(jar.get('odt_sb_refresh')[2].maxAge, 30 * 24 * 3600);
 });
 
-test('middleware: refresh de outro e-mail limpa os cookies', async () => {
+test('middleware: refresh de outro e-mail não propaga nem limpa', async () => {
   resetEnv(); resetClientes();
   supaAuth = {
     refreshSession: async () => ({
@@ -261,20 +263,35 @@ test('middleware: refresh de outro e-mail limpa os cookies', async () => {
   };
   const req = reqMiddleware({ odt_sb_refresh: 'rt-qualquer' });
   const res = await mw.middleware(req);
-  const jar = new Map(res.cookies.jar.map((j) => [j[0], j]));
-  assert.equal(jar.get('odt_sb_access')[2].maxAge, 0);
-  assert.equal(jar.get('odt_sb_refresh')[2].maxAge, 0);
+  // Só invalid_grant limpa: fora da allowlist não propaga (guard
+  // nega) e não apaga cookie nenhum.
+  assert.equal(res.cookies.jar.length, 0);
   assert.equal(req.cookies.get('odt_sb_access'), undefined);
 });
 
-test('middleware: refresh inválido limpa os cookies', async () => {
+test('middleware: refresh invalid_grant limpa os cookies', async () => {
   resetEnv(); resetClientes();
-  supaAuth = { refreshSession: async () => ({ data: {}, error: new Error('expirado') }) };
+  const erro = new Error('invalid_grant: refresh token revogado');
+  erro.code = 'invalid_grant';
+  supaAuth = { refreshSession: async () => ({ data: {}, error: erro }) };
   const req = reqMiddleware({ odt_sb_refresh: 'rt-morto' });
   const res = await mw.middleware(req);
   const jar = new Map(res.cookies.jar.map((j) => [j[0], j]));
   assert.equal(jar.get('odt_sb_access')[2].maxAge, 0);
   assert.equal(jar.get('odt_sb_refresh')[2].maxAge, 0);
+});
+
+test('middleware: erro transitório de refresh mantém os cookies', async () => {
+  resetEnv(); resetClientes();
+  supaAuth = {
+    refreshSession: async () => ({
+      data: {}, error: new Error('fetch failed: rede caiu'),
+    }),
+  };
+  const req = reqMiddleware({ odt_sb_refresh: 'rt-vivo' });
+  const res = await mw.middleware(req);
+  assert.equal(res.status, 200);
+  assert.equal(res.cookies.jar.length, 0);
 });
 
 test('middleware: sem cookies não chama nada e segue', async () => {

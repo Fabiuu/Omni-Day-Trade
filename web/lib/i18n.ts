@@ -253,6 +253,8 @@ export const MESSAGES: Record<string, [string, string]> = {
   "Fechar aviso": ["Close alert", "Cerrar aviso"],
   "Filtro": ["Filter", "Filtro"],
   "Filtro · aguardando": ["Filter · waiting", "Filtro · esperando"],
+  "Gate Kelly (stake por saldo)": ["Kelly gate (stake by balance)", "Puerta Kelly (stake por saldo)"],
+  "Desligado por padrão: valor da entrada fixo. Ligado, o motor só libera a base por saldo depois do histórico mínimo de operações liquidadas com acerto acima do ponto de equilíbrio.": ["Off by default: fixed entry value. When on, the engine only releases the balance-based base after the minimum settled-trade history with accuracy above breakeven.", "Desactivado por defecto: valor de entrada fijo. Activado, el motor solo libera la base por saldo tras el historial mínimo de operaciones liquidadas con acierto por encima del punto de equilibrio."],
   "Filtrar sinais fracos (só observar)": ["Filter weak signals (observe only)", "Filtrar señales débiles (solo observar)"],
   "Entradas com confiança baixa (abaixo de 0,55, ou até 0,65 com mercado lateral) são só registradas, sem operar.": ["Entries with low confidence (below 0.55, or up to 0.65 in a sideways market) are only recorded, without trading.", "Las entradas con confianza baja (por debajo de 0,55, o hasta 0,65 en mercado lateral) solo se registran, sin operar."],
   "Finalizar Configuração →": ["Finish Setup →", "Finalizar configuración →"],
