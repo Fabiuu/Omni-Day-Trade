@@ -25,7 +25,7 @@ os.environ.pop("HTTPS_PROXY", None)
 
 # ========== Fixtures ==========
 
-from engine.data.rss_fixtures import (
+from rss_fixtures import (
     FIXED_CLOCK,
     RSS20_FEED,
     RSS20_FEED_MINIMAL,

@@ -1,8 +1,6 @@
 """Session stake must propagate to every frozen forex call site."""
 
-import json
 import sqlite3
-from datetime import datetime, timezone
 from decimal import Decimal
 import pytest
 
@@ -11,11 +9,8 @@ import engine.agents.directional_selection as directional_selection
 from engine.agents.directional_contract import AGENT_IDS
 from engine.agents.llm import FakeLlmClient
 from engine.agents.team import build_team
-from engine.data.forex_proposal import DerivForexProposal, REQUIRED_ENDPOINT
-from engine.jobs.forex_demo_host import run_forex_demo, PAIRS
 from engine.orchestrator import Orchestrator
 from test_directional_selection import S, record
-from test_forex_demo_host import fixture
 
 
 NOW = 1700000000
@@ -194,150 +189,3 @@ async def test_collect_forex_votes_sem_stake_continua_1(monkeypatch):
     _assert_stake(built, 1)
 
 
-def _host_fixture():
-    return fixture()
-
-
-async def _host_run(root, **kwargs):
-    agents, client, packet = _host_fixture()
-    result = await run_forex_demo(
-        root,
-        agents=agents,
-        packet_provider=packet,
-        clock=lambda: datetime.fromtimestamp(NOW, timezone.utc),
-        monotonic=lambda: 100.0,
-        **kwargs,
-    )
-    return result, client
-
-
-def _proposal_adapter():
-    requests = []
-
-    async def transport(request):
-        requests.append(dict(request))
-        return dict(
-            msg_type="proposal",
-            req_id=request["req_id"],
-            echo_req=dict(request),
-            proposal=dict(
-                id="fixture-only",
-                ask_price="1.0",
-                payout="1.85" if request["contract_type"] == "CALL" else "1.75",
-            ),
-        )
-
-    snapshot = dict(
-        account_id="fixture-account",
-        account_type="demo",
-        currency="USD",
-        status="active",
-        endpoint=REQUIRED_ENDPOINT,
-        generation=1,
-    )
-    adapter = DerivForexProposal(
-        transport,
-        lambda: dict(snapshot),
-        clock=lambda: 100.0,
-        stake_usd=Decimal("2.35"),
-        account_id="fixture-account",
-    )
-    return adapter, requests
-
-
-def _journal_start(report):
-    with sqlite3.connect(report["db_path"]) as connection:
-        row = connection.execute(
-            "SELECT payload FROM journal WHERE kind='forex_demo_host_start'"
-        ).fetchone()
-    return json.loads(row[0])
-
-
-@pytest.mark.asyncio
-async def test_host_journal_stake_da_sessao(tmp_path):
-    adapter, requests = _proposal_adapter()
-    report, client = await _host_run(
-        tmp_path,
-        code_hash="a" * 40,
-        forex_proposal_adapter=adapter,
-        forex_stake_usd=Decimal("2.35"),
-        forex_payout_total_config=None,
-    )
-    assert len(client.calls) == 18
-    assert requests == []
-    start = _journal_start(report)
-    assert start["stake"] == 2.35
-    assert type(start["stake"]) is float
-
-
-def _baseline_packet(packet_factory, symbol, code):
-    value = packet_factory(symbol)
-    value["trusted_scope"]["signal_id"] = f"sig-{symbol}-{code}"
-    entry_epoch = 1700000900
-    value["shadow_baseline_evidence"] = {
-        "prices": {
-            "symbol": symbol,
-            "entry_epoch": entry_epoch,
-            "expiry_epoch": entry_epoch + 900,
-            "entry_price": Decimal("1.10000"),
-            "exit_price": Decimal("1.10010"),
-            "provenance": "verified_demo_prices",
-        },
-        "payouts": {
-            "symbol": symbol,
-            "entry_epoch": entry_epoch,
-            "expiry_epoch": entry_epoch + 900,
-            "provenance": "fixture-quote-1",
-            "CALL": Decimal("1.85"),
-            "PUT": Decimal("1.75"),
-        },
-    }
-    return value
-
-
-def _baseline_records(root):
-    return [json.loads(line) for line in (root / "shadow_baselines.jsonl").read_text().strip().split("\n")]
-
-
-@pytest.mark.asyncio
-async def test_host_baseline_stake_da_sessao(tmp_path):
-    agents, client, packet = _host_fixture()
-
-    def provider(symbol):
-        return _baseline_packet(packet, symbol, "a")
-
-    await run_forex_demo(
-        tmp_path,
-        agents=agents,
-        packet_provider=provider,
-        code_hash="a" * 40,
-        forex_stake_usd=Decimal("2.35"),
-        forex_payout_total_config="1.75",
-    )
-    records = _baseline_records(tmp_path)
-    assert len(records) == 3
-    for expected_symbol, rec in zip(PAIRS, records):
-        assert rec["signal_id"] == f"sig-{expected_symbol}-a"
-        assert rec["stake"] == "2.35"
-        assert type(rec["stake"]) is str
-
-
-@pytest.mark.asyncio
-async def test_host_sem_stake_continua_1(tmp_path):
-    agents, client, packet = _host_fixture()
-
-    def provider(symbol):
-        return _baseline_packet(packet, symbol, "b")
-
-    report = await run_forex_demo(
-        tmp_path,
-        agents=agents,
-        packet_provider=provider,
-        code_hash="b" * 40,
-        forex_payout_total_config="1.75",
-    )
-    start = _journal_start(report)
-    assert start["stake"] == 1
-    records = _baseline_records(tmp_path)
-    assert len(records) == 3
-    assert all(rec["stake"] == "1" for rec in records)

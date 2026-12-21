@@ -100,7 +100,7 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
     tearDown = _teardown
     decision = _decision
     async def test_report_keeps_fixture_amounts_separate_and_db_unchanged(self):
-        from engine.jobs.fixture_execution_report import fixture_execution_report
+        from fixture_execution_report import fixture_execution_report
         self.client.profit=.8;await self.h.run(await self.decision(1))
         self.client.profit=-1.;await self.h.run(await self.decision(2))
         self.client.terminal={'profit':None};await self.h.run(await self.decision(3))
@@ -114,6 +114,6 @@ class ReportTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(r['broker_settlement_verified'])
         self.assertEqual(self.conn.total_changes,before)
     async def test_unmarked_database_refused(self):
-        from engine.jobs.fixture_execution_report import fixture_execution_report
+        from fixture_execution_report import fixture_execution_report
         self.conn.execute("DELETE FROM engine_state WHERE key='isolated_fixture_db'")
         with self.assertRaises(ValueError):fixture_execution_report(self.conn)

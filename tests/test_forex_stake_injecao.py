@@ -7,9 +7,7 @@ from engine.data.forex_proposal import (
     REQUIRED_ENDPOINT,
     check_adapter_stake,
 )
-from engine.jobs.forex_demo_host import run_forex_demo
 from engine.orchestrator import Orchestrator
-from test_forex_demo_host import fixture
 
 
 def adapter(stake):
@@ -108,41 +106,6 @@ def test_orchestrator_adapter_setter_stake_guard():
     orch2 = Orchestrator(forex_directional_enabled=True)
     with pytest.raises(ValueError, match='^forex_stake_required$'):
         orch2.forex_proposal_adapter = adapter(Decimal('1'))
-
-
-@pytest.mark.asyncio
-async def test_host_run_forex_demo_adapter_stake_guard(tmp_path):
-    agents, client, provider = fixture()
-    with pytest.raises(ValueError, match='^forex_stake_required$'):
-        await run_forex_demo(
-            tmp_path,
-            agents=agents,
-            packet_provider=provider,
-            forex_proposal_adapter=adapter(Decimal('2.35')),
-        )
-    with pytest.raises(ValueError, match='^stake_mismatch_adapter$'):
-        await run_forex_demo(
-            tmp_path,
-            agents=agents,
-            packet_provider=provider,
-            forex_proposal_adapter=adapter(Decimal('2.35')),
-            forex_stake_usd=Decimal('1'),
-        )
-    with pytest.raises(ValueError, match='^forex_stake_invalid$'):
-        await run_forex_demo(
-            tmp_path,
-            agents=agents,
-            packet_provider=provider,
-            forex_proposal_adapter=adapter(Decimal('1')),
-            forex_stake_usd=1.0,
-        )
-    with pytest.raises(ValueError, match='^forex_stake_invalid$'):
-        await run_forex_demo(
-            tmp_path,
-            agents=agents,
-            packet_provider=provider,
-            forex_stake_usd=1,
-        )
 
 
 def test_forex_stake_usd_congelado_no_init():

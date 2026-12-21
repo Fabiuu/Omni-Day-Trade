@@ -1,33 +1,17 @@
 # Modulos engine sem import alcancavel CONHECIDOS (lista de partida da trava).
 # Remover da lista ao ligar, migrar ou excluir o modulo (no mesmo commit).
-# Etapa 3 (rss/modulos parados): 139 restantes. Sairam 32 da lista de 171:
-# 7 ligados agora (rss_connector no NewsRuntime; criterio_desligar,
-# carimbo_flags, medidor_flags, raiox_operacao e relatorio_breakeven na
-# revisao semanal, com flags_episodio alcancavel via carimbo_flags) e
-# 25 que ja eram alcancaveis das raizes (lista desatualizada).
-# Classificacao dos 171: docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md.
-# Nada foi apagado: lixo candidato e so lista, aguardando conferencia.
-# memory_consolidation saiu: ligado no ciclo noturno (issue 342),
-# alcancavel da raiz do launcher via memory_runtime.
-# memory_capacity e memory_archive_index sairam: ligados no ciclo
-# noturno (lote C), alcancaveis da raiz do launcher via memory_runtime.
-# Frente 3 (modulos): raizes da trava ganharam os entrypoints vivos
-# painel_readonly_main, omni_app_bootstrap e run_backup_daily; 30 modulos
-# que ja eram alcancaveis por eles sairam da lista (136 -> 106), incl.
-# forex_demo_state, que estava como lixo candidato mas e vivo via painel.
-# Restam 106: 78 funcao real + 28 lixo candidato (docs/CLASSIFICACAO_
-# MODULOS_SEM_IMPORT.md, secao Frente 3).
-# Frente 3 lote 2: 49 alcancaveis so por ferramenta com entrada propria
-# (RAIZES_FERRAMENTA em scripts/checa_modulos.py; 45 funcao real + 4 que
-# eram lixo candidato e sao dependencia de ferramenta) e 19 lixo de
-# cluster fechado removidos com os testes exclusivos. Restam 38:
-# 33 funcao real preparada sem consumidor seguro + 5 do cluster do host
-# DEMO legado preso ao smoke (docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md,
-# secao Frente 3 lote 2).
+# Historico: etapa 3 classificou 171 (docs/CLASSIFICACAO_MODULOS_SEM_IMPORT.md);
+# frente 3 lote 1 registrou entrypoints vivos do painel/bootstrap/backup
+# (136 -> 106); lote 2 registrou ferramenta com entrada propria e removeu
+# 19 lixo de cluster fechado (106 -> 38).
+# Frente 3 lote 3: 38 -> 28. Smoke decidido e removido com o cluster do
+# host DEMO legado (5); ws_adapter ligado na homologacao e memory_replay
+# em scripts/replay_scorecard.py (ferramenta); rss_fixtures e
+# fixture_execution_report movidos para tests/ (ferramenta de teste).
+# Restam 28 PREPARADOS assumidos, cada um com cluster + gatilho em
+# docs/MODULOS_PREPARADOS.txt (validado pela trava). Preparado nao e
+# vivo nem ferramenta: sem import artificial.
 engine/agents/evidence_context.py
-engine/agents/forex_candle_shadow_settlement.py
-engine/agents/forex_shadow_baselines.py
-engine/agents/memory_replay.py
 engine/agents/research_budget.py
 engine/application/aplicador_contrato.py
 engine/application/composer.py
@@ -46,19 +30,12 @@ engine/bridge/panel_snapshot.py
 engine/bridge/relay_ref.py
 engine/bridge/snapshot_producer.py
 engine/bridge/telemetry.py
-engine/data/rss_fixtures.py
 engine/data/w3_selection_audit.py
 engine/execution/buy_port.py
 engine/execution/intent_guard.py
 engine/execution/open_prepare.py
 engine/execution/order_reconcile.py
 engine/execution/startup_read.py
-engine/jobs/fixture_execution_report.py
-engine/jobs/forex_demo_host.py
-engine/jobs/forex_public_smoke.py
-engine/jobs/forex_shadow_queue.py
 engine/ops/supervisor.py
 engine/ops/verified_demo_readonly.py
 engine/relay/browser_fallback_guard.py
-engine/storage/forex_shadow_json_export.py
-engine/ui/ws_adapter.py

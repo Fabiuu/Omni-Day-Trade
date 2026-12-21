@@ -1,12 +1,8 @@
-"""Ensaio mock do aceite 4: processo para e reinicia; memoria recarrega identica pelo CAMINHO REAL do engine - trades JSON (conta=DEMO), fila shadow sqlite, recusas e stats do supervisor persistidos em snapshot JSON atomico (opt-in). Offline, sem rede."""
+"""Ensaio mock do aceite 4: processo para e reinicia; memoria recarrega identica pelo CAMINHO REAL do engine - trades JSON (conta=DEMO), recusas e stats do supervisor persistidos em snapshot JSON atomico (opt-in). Offline, sem rede."""
 
-import sqlite3
-from pathlib import Path
 import pytest
 from engine.storage.forex_operation_json import save_operation, load_operation, normalize_operation
-from engine.jobs.forex_shadow_queue import ForexShadowQueue
-from engine.storage.forex_shadow_json_export import export_shadow_operations
-from test_forex_shadow_queue import ENTRY_MS, EXPIRY_MS, OPEN_ASOF_MS, _candles_for
+ENTRY_MS = 1700000000000
 from engine.application.forex_demo_refusal_log import create_demo_refusal_log
 from engine.data.stream.core import TickValidator
 from engine.data.stream.supervisor import StreamSupervisor, TransientDisconnect
@@ -28,31 +24,6 @@ def test_restart_trades_json_recarregam_identicos(tmp_path):
     alterado["profit"] = 1.0
     with pytest.raises(ValueError, match="operation_conflict"):
         save_operation(destino, alterado)
-
-
-def test_restart_fila_shadow_sobrevive_ao_fechamento(tmp_path):
-    db = tmp_path / "queue.sqlite"
-    conn = sqlite3.connect(db)
-    queue = ForexShadowQueue(conn)
-    assert queue.enqueue(signal_id="a4-restart", pair="frxEURUSD", entry_ms=ENTRY_MS, team_side="CALL", team_reason=None, payout_total_config="1.85", code_hash="a"*40, open_asof_ms=OPEN_ASOF_MS) is True
-    conn.close()
-    conn = sqlite3.connect(db)
-    queue = ForexShadowQueue(conn)  # RESTART 1
-    assert len(queue.pending()) == 1
-    queue.advance("frxEURUSD", EXPIRY_MS, _candles_for("frxEURUSD", "1.0", "1.1"))
-    assert len(queue.outbox()) == 1
-    destino = tmp_path / "json"
-    primeiro = export_shadow_operations(queue, destino)
-    bytes_antes = Path(primeiro["paths"][0]).read_bytes()
-    conn.close()
-    conn = sqlite3.connect(db)
-    queue = ForexShadowQueue(conn)  # RESTART 2
-    segundo = export_shadow_operations(queue, destino)
-    assert segundo["paths"] == primeiro["paths"]
-    assert Path(segundo["paths"][0]).read_bytes() == bytes_antes
-    valor = load_operation(destino, conta="DEMO", operation_id=queue.outbox()[0]["event_id"] + ":team")
-    assert valor["conta"] == "DEMO" and valor["result"] == "win" and valor["profit"] == pytest.approx(0.85) and valor["provenance"] == "hypothetical"
-    conn.close()
 
 
 def test_restart_recusas_recarregam_identicas(tmp_path):
