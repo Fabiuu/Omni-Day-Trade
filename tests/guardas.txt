@@ -2,6 +2,7 @@ tests/test_227_windows_source_manifest.py
 tests/test_acerto_direcional_pacote7.py
 tests/test_allowlist_cycle_log_emitidos.py
 tests/test_analise_continua_fora_borda.py
+tests/test_analise_continua_runner.py
 tests/test_aplicador_contrato.py
 tests/test_arquivos_rastreados_sem_git.py
 tests/test_arranque_minimo_groq.py

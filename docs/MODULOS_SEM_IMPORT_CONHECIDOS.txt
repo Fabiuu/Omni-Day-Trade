@@ -31,7 +31,6 @@ engine/api/painel_readonly.py
 engine/api/painel_readonly_main.py
 engine/api/primeiro_uso.py
 engine/api/private_server.py
-engine/application/analise_continua.py
 engine/application/aplicador_contrato.py
 engine/application/composer.py
 engine/application/drive_oauth.py

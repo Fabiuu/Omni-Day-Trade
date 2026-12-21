@@ -600,6 +600,12 @@ _PERFIL_ENV_FIXA = {
     'ODT_WARMING_UP_ESTADO': '1',
     'ODT_BACKUP_LOGS': '1',
     'ODT_NEWS_BOOT_DIAG': '1',
+    # Frente 2: analise continua fora da borda ligada de fabrica no
+    # perfil do instalador (scheduler escalonado + staging por par
+    # consumido pelo dispatch 3B da borda; default do codigo OFF).
+    # Protecoes intactas: HALT/PAUSAR barra antes de analisar,
+    # stake/limite sao os do dispatch da borda.
+    'ODT_ANALISE_CONTINUA': '1',
 }
 
 # Driver 05:31 (ponto 2): pool LLM do DRY, SO SE AUSENTE (o plano B

@@ -69,7 +69,8 @@ class EscalonadorContinuo:
     def __init__(self, *, medidor, provedor, modelo, tokens_est,
                  simbolos=None, intervalo_s=INTERVALO_PADRAO_S,
                  cache_ttl_s=CACHE_TTL_PADRAO_S,
-                 retry_cota_s=RETRY_COTA_PADRAO_S, clock=None):
+                 retry_cota_s=RETRY_COTA_PADRAO_S, clock=None,
+                 chave_cota_override=None):
         if simbolos is None:
             simbolos = sorted(FOREX_UNIVERSE_20261112)
         simbolos = list(simbolos)
@@ -78,7 +79,15 @@ class EscalonadorContinuo:
                        for s in simbolos):
             # Sintetico/fora do universo: fail-closed, como no plano.
             raise ValueError('simbolos_fora_do_universo')
-        self._chave = chave_cota(provedor, modelo)
+        # COMPLETADO (ligacao no runner): o medidor compartilhado do
+        # runner indexa limites medidos pelo modelo puro (sem prefixo
+        # provedor/); override permite reservar na MESMA contagem do
+        # processo em vez de um medidor paralelo. Sem override, a
+        # chave canonica provedor/modelo da cadeia.
+        self._chave = (chave_cota_override
+                       if type(chave_cota_override) is str
+                       and chave_cota_override
+                       else chave_cota(provedor, modelo))
         if medidor is None or not medidor.conhece(self._chave):
             raise ValueError('cota_nao_configurada')
         if type(tokens_est) is not int or tokens_est <= 0:
