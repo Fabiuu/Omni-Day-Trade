@@ -316,7 +316,7 @@ class TestForexTechnicalVoteAdapter:
         view = asyncio.run(agent.analyze_direction(cand, ctx))
         if expected_direction is None:
             # v22u (assistente): tie com indicadores validos => abstain
-            assert view == {"status": "unavailable", "direction": None, "confidence": None, "rationale": "", "reason_code": "abstain"}
+            assert view == {"status": "unavailable", "direction": None, "confidence": None, "rationale": "", "reason_code": "esperar"}
         else:
             assert view["status"] == "available"
             assert view["direction"] == expected_direction

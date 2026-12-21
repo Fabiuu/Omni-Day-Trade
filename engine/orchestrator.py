@@ -27,6 +27,7 @@ from engine.storage.db import log_journal
 # nem specialist_votes). Concorrencia baixa de proposito (free tier).
 _COLLECT_PARALLEL_IDS = frozenset((
     'analyst_technical', 'analyst_volatility', 'analyst_news',
+    'entry_timer', 'analyst_context_score',
     'timemachine', 'multiround_debate', 'risk_debate'))
 _COLLECT_PARALLEL_CONCURRENCY = 3
 from decimal import Decimal, InvalidOperation
@@ -411,14 +412,23 @@ class Orchestrator:
                 # pacote da sintese limita a 500. Corta so o TEXTO mostrado
                 # a sintese (501..1000) e marca o corte com reticencias (final
                 # com 500); acima de 1000 segue falhando.
+                # frente 1: rationale do ESPERAR tambem entra no pacote
+                # da sintese (dado presente, sem direcao).
+                _com_esperar=available|{a.id for a in env.agents
+                                        if a.reason_code=='esperar'}
                 ctx['specialist_votes']=build_forex_specialist_packet(env,
                     {k:(v[:499]+'\u2026' if type(v) is str and 500<len(v)<=1000 else v)
-                     for k,v in rationales.items() if k in _FOREX_SPECIALISTS and k in available})
+                     for k,v in rationales.items() if k in _FOREX_SPECIALISTS and k in _com_esperar})
             elif name in ('favor','contra'):
                 entry=next(a for a in envelope().agents if a.id=='synthesis')
-                if entry.status=='available':
+                # frente 1: sintese ESPERAR e dado presente p/ favor e
+                # contra votarem; sem isso eles abstinham por 'missing'
+                # mesmo com a coleta completa.
+                if entry.status=='available' or entry.reason_code=='esperar':
                     ctx['synthesis_vote']=dict(agent='synthesis',status=entry.status,
-                        action=entry.action,confidence=entry.confidence,rationale=rationales['synthesis'])
+                        action=entry.action or 'ESPERAR',
+                        confidence=entry.confidence,
+                        rationale=rationales.get('synthesis',''))
             view=dict(status='unavailable',direction=None,confidence=None,rationale='',reason_code='model_unavailable')
             memory_ok=True
             if getattr(agent, 'memory_enabled', False):
@@ -499,7 +509,9 @@ class Orchestrator:
             records[name]=dict(scope=dict(trusted_scope),status=view['status'],action=view['direction'],
                 confidence=view['confidence'],reason_code=view['reason_code'])
             receipts[name]=clock()
-            if view['status']=='available':rationales[name]=view['rationale']
+            # frente 1: rationale do ESPERAR tambem e auditavel.
+            if view['status']=='available' or view.get('reason_code')=='esperar':
+                if view.get('rationale'):rationales[name]=view['rationale']
         # v21 (decisão registrada, fonte): os 6 especialistas
         # INDEPENDENTES (sem synthesis_vote/specialist_votes no ctx) rodam
         # em paralelo com concorrencia baixa SOMENTE com opt-in

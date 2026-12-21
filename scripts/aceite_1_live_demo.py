@@ -5689,14 +5689,12 @@ def _perfil_demo96_ativo(args, conta_confirmada=None):
 
 
 def _quorum_dir_telemetria(records):
-    """v22x37zz28o (so log): votos direcionais CALL/PUT disponiveis entre
-    os 8 votantes (fora os 3 filtros de direcao)."""
+    """(so log) votos direcionais CALL/PUT disponiveis entre os 11
+    agentes (frente 1: todos votam; ESPERAR nao conta direcao)."""
     if type(records) is not dict:
         return 0
     return len([k for k, r in records.items()
-                if k not in ('analyst_volatility', 'entry_timer',
-                             'analyst_context_score')
-                and type(r) is dict and r.get('status') == 'available'
+                if type(r) is dict and r.get('status') == 'available'
                 and r.get('action') in ('CALL', 'PUT')])
 
 
@@ -13932,7 +13930,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 details['scores'] = {a: str(s) for a, s in selection.scores}
                 details['quorum'] = selection.quorum_count
                 # v22x37zz28o: quorum direcional real (votos CALL/PUT dos
-                # 8 votantes) e o limiar da regra ativa; 'quorum' acima
+                # 11 agentes) e o limiar da regra ativa; 'quorum' acima
                 # segue a contagem legada de presencas.
                 details['quorum_dir'] = _quorum_dir_telemetria(
                     collected.get('records'))

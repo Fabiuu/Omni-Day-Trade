@@ -12,7 +12,10 @@ from test_directional_selection import S
 
 LLM = {'analyst_news', 'synthesis', 'favor', 'contra', 'multiround_debate', 'risk_debate'}
 NUMERIC = set(AGENT_IDS) - LLM
-NUMERIC_DIRECTIONAL = {'analyst_technical', 'analyst_volatility'}
+# frente 1: os 4 numericos votam (tecnico, volatilidade,
+# entry_timer, contexto); timemachine entra com azathoth.
+NUMERIC_DIRECTIONAL = {'analyst_technical', 'analyst_volatility',
+                       'entry_timer', 'analyst_context_score'}
 OTHER_NUMERIC = NUMERIC - NUMERIC_DIRECTIONAL
 WRAPPED_AGENTS = LLM | NUMERIC_DIRECTIONAL  # agents that have .inner
 
@@ -122,7 +125,7 @@ def _build_contexts(team, azathoth=False):
 
 @pytest.mark.asyncio
 async def test_azathoth_integration_produces_9_records():
-    """Integration: collect_forex_votes with Azathoth produces 9 records (8 available incl 6 LLM)."""
+    """Integration: collect_forex_votes with Azathoth produces 11 records (frente 1: os 11 votam)."""
     client = FakeLlmClient('{"direction":"CALL","confidence":0.9,"rationale":"deterministic-fixture"}')
     team = build_team(
         client, 'fake',
@@ -144,10 +147,10 @@ async def test_azathoth_integration_produces_9_records():
         monotonic=lambda: 100
     )
 
-    # 6 LLM + 3 numeric = 9 records
-    assert len(result['records']) == 9
-    # 6 LLM + 2 numeric (technical, timemachine) available = 8 rationales
-    assert len(result['rationales']) == 8
+    # 6 LLM + 5 numericos = 11 records
+    assert len(result['records']) == 11  # frente 1: os 11 votam
+    # frente 1: rationales dos votos e dos ESPERAR auditaveis
+    assert len(result['rationales']) == 10
 
     # Kairo (analyst_technical) available with CALL
     kairo = result['records']['analyst_technical']
@@ -168,13 +171,11 @@ async def test_azathoth_integration_produces_9_records():
     assert 0 <= azathoth['confidence'] <= 0.9
     assert 'MC:' in result['rationales']['timemachine'] and 'pwin=' in result['rationales']['timemachine']
 
-    # Other 2 numeric agents (entry_timer, analyst_context_score) unavailable in envelope
+    # frente 1: entry_timer vota; contexto ESPERAR (regime normal)
     envelope = result['envelope']
-    numeric_others = ['entry_timer', 'analyst_context_score']
-    for name in numeric_others:
-        agent_entry = next((a for a in envelope.agents if a.id == name), None)
-        assert agent_entry is not None
-        assert agent_entry.status == 'unavailable'
+    by_id = {a.id: a for a in envelope.agents}
+    assert by_id['entry_timer'].status == 'available'
+    assert by_id['analyst_context_score'].reason_code == 'esperar'
 
     # Only 6 LLM calls made
     assert len(client.calls) == 6
@@ -200,7 +201,7 @@ async def test_azathoth_integration_produces_9_records():
 
 @pytest.mark.asyncio
 async def test_missing_mc_source_returns_unavailable_missing_still_9_records():
-    """Missing MC source returns unavailable/missing, still 9 records, no fabrication."""
+    """Missing MC source returns unavailable/missing, still 11 records, no fabrication."""
     client = FakeLlmClient('{"direction":"CALL","confidence":0.9,"rationale":"deterministic-fixture"}')
     team = build_team(
         client, 'fake',
@@ -225,8 +226,8 @@ async def test_missing_mc_source_returns_unavailable_missing_still_9_records():
         monotonic=lambda: 100
     )
 
-    # Still 9 records (no fabrication)
-    assert len(result['records']) == 9
+    # Still 11 records (no fabrication)
+    assert len(result['records']) == 11  # frente 1: os 11 votam
 
     # Azathoth unavailable/missing
     azathoth = result['records']['timemachine']

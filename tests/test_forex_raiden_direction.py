@@ -1,4 +1,4 @@
-"""Testes para forex_volatility_vote — filtro de volatilidade sem viés direcional."""
+"""Testes para forex_volatility_vote — frente 1: volatilidade vota CALL/PUT/ESPERAR."""
 from __future__ import annotations
 
 import pytest
@@ -36,41 +36,47 @@ class TestForexVolatilityVote:
     """Testes para forex_volatility_vote."""
 
     def test_returns_none_always_not_applicable(self):
-        """Sempre retorna None (not_applicable) — nunca aprova CALL ou PUT."""
+        """Dados validos e momentum de alta: vota CALL auditavel."""
         cand = _make_candidate(Direction.CALL)
         ctx = _base_context()
         result = forex_volatility_vote(cand, ctx)
-        assert result is None
+        assert result["direction"] == "CALL"
+        assert 0.5 <= result["confidence"] <= 0.65
+        assert "atr/close" in result["rationale"]
 
     def test_candidate_direction_does_not_drive_result(self):
         """Direção do candidato NÃO impulsiona o voto."""
         ctx = _base_context()
         res_call = forex_volatility_vote(_make_candidate(Direction.CALL), ctx)
         res_put = forex_volatility_vote(_make_candidate(Direction.PUT), ctx)
-        assert res_call is None and res_put is None
+        assert res_call["direction"] == "CALL"
         assert res_call == res_put
 
     def test_normal_regime_valid_atr_close_returns_none(self):
-        """Regime normal com ATR/close válidos => None (filtro passa, mas sem direção)."""
+        """Regime normal, vol ok e momentum alinhado => CALL."""
         cand = _make_candidate(Direction.CALL)
         ctx = _base_context()
-        assert forex_volatility_vote(cand, ctx) is None
+        assert forex_volatility_vote(cand, ctx)["direction"] == "CALL"
 
     def test_volatile_regime_valid_atr_close_returns_none(self):
-        """Regime volatile com ATR/close válidos => None (filtro passa, mas sem direção)."""
+        """Regime volatile com dados validos => ESPERAR auditavel."""
         cand = _make_candidate(Direction.CALL)
         ctx = _base_context()
         ctx["regime"] = "volatile"
         ctx["indicators"]["atr_14"] = 0.006
-        assert forex_volatility_vote(cand, ctx) is None
+        diag = {}
+        result = forex_volatility_vote(cand, ctx, diag=diag)
+        assert result["direction"] == "ESPERAR"
+        assert diag["esperar"] is True
+        assert diag["reason_detail"] == "volatilidade_extrema"
 
     def test_extreme_regime_valid_atr_close_returns_none(self):
-        """Regime extreme com ATR/close válidos => None (filtro passa, mas sem direção)."""
+        """ATR extremo com dados validos => ESPERAR, nunca direcao."""
         cand = _make_candidate(Direction.CALL)
         ctx = _base_context()
         ctx["regime"] = "extreme"
         ctx["indicators"]["atr_14"] = 0.01
-        assert forex_volatility_vote(cand, ctx) is None
+        assert forex_volatility_vote(cand, ctx)["direction"] == "ESPERAR"
 
     def test_missing_indicators_returns_none(self):
         """Indicadores ausentes => None."""
@@ -169,7 +175,7 @@ class TestNumericDirectionalAgentWithVolatilityVote:
 
     @pytest.mark.asyncio
     async def test_agent_returns_unavailable_abstain(self):
-        """Inputs validos => unavailable abstain (assistente 23/11: abstem, nunca not_applicable)."""
+        """Inputs validos => voto CALL disponivel (frente 1)."""
         agent = NumericDirectionalAgent(
             VolatilityAnalyst(),
             forex_volatility_vote,
@@ -178,17 +184,14 @@ class TestNumericDirectionalAgentWithVolatilityVote:
         cand = _make_candidate(Direction.CALL)
         ctx = _base_context()
         view = await agent.analyze_direction(cand, ctx)
-        assert view == {
-            "status": "unavailable",
-            "direction": None,
-            "confidence": None,
-            "rationale": "",
-            "reason_code": "abstain",
-        }
+        assert view["status"] == "available"
+        assert view["direction"] == "CALL"
+        assert view["reason_code"] == "call"
+        assert "atr/close" in view["rationale"]
 
     @pytest.mark.asyncio
     async def test_agent_call_put_both_abstain(self):
-        """CALL e PUT ambos retornam unavailable abstain com inputs validos."""
+        """Candidato CALL ou PUT: o voto e o mesmo (dados mandam)."""
         agent = NumericDirectionalAgent(
             VolatilityAnalyst(),
             forex_volatility_vote,
@@ -198,9 +201,9 @@ class TestNumericDirectionalAgentWithVolatilityVote:
         for direction in (Direction.CALL, Direction.PUT):
             cand = _make_candidate(direction)
             view = await agent.analyze_direction(cand, ctx)
-            assert view["status"] == "unavailable"
-            assert view["direction"] is None
-            assert view["reason_code"] == "abstain"
+            assert view["status"] == "available"
+            assert view["direction"] == "CALL"
+            assert view["reason_code"] == "call"
 
     @pytest.mark.asyncio
     async def test_agent_missing_sources_returns_unavailable_missing(self):
@@ -271,7 +274,7 @@ class TestLegacyVolatilityAnalystUnchanged:
 
     @pytest.mark.asyncio
     async def test_legacy_analyze_wrapper_abstains_while_legacy_approves(self):
-        """Wrapper abstém (not_applicable) enquanto legacy aprova/rejeita conforme regra."""
+        """Wrapper vota direcao/ESPERAR; legacy aprova/rejeita conforme regra."""
         agent = VolatilityAnalyst()
         cand = _make_candidate(Direction.CALL)
         ctx = _base_context()
@@ -280,9 +283,9 @@ class TestLegacyVolatilityAnalystUnchanged:
         legacy_result = await agent.analyze(cand, ctx)
         assert legacy_result.approve is True
 
-        # Wrapper: sempre not_applicable
+        # Wrapper: voto direcional com os mesmos dados
         wrapper_result = forex_volatility_vote(cand, ctx)
-        assert wrapper_result is None
+        assert wrapper_result["direction"] == "CALL"
 
         # Volatile: legacy rejeita
         ctx_volatile = _base_context()
@@ -290,6 +293,6 @@ class TestLegacyVolatilityAnalystUnchanged:
         legacy_volatile = await agent.analyze(cand, ctx_volatile)
         assert legacy_volatile.approve is False
 
-        # Wrapper ainda abstém
+        # Wrapper em volatilidade extrema: ESPERAR
         wrapper_volatile = forex_volatility_vote(cand, ctx_volatile)
-        assert wrapper_volatile is None
+        assert wrapper_volatile["direction"] == "ESPERAR"

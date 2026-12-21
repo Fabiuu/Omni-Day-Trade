@@ -76,7 +76,7 @@ async def test_composed_numeric_collection_and_capture_keep_approved_zero(tmp_pa
         assert result['records']['analyst_volatility']['status']=='unavailable'
         # v22t (assistente item 4; pre-aprovado decisão registrada): inputs
         # validos => abstain, nunca not_applicable
-        assert result['records']['analyst_volatility']['reason_code']=='abstain'
+        assert result['records']['analyst_volatility']['reason_code']=='esperar'
         assert 'timemachine' in result['missing_directional_roles']
         assert result['source_ttl_verified'] is False and result['purchase_allowed'] is False
         assert con.execute('SELECT approved,payout FROM decisions').fetchone()==(0,0)
