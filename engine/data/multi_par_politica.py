@@ -129,21 +129,7 @@ def seleciona(candidatos, ativos, max_pares=MAX_PARES_BORDA, *,
         if sombra_sem_disputa and repeticoes[sim] == 1 and sombra_sem_disputa(c):
             aprovados.append(c)
             continue
-        if sim not in ocupados and len(ocupados) >= max_pares:
-            recusados.append({**c, 'motivo': 'teto_pares_borda'})
-            continue
         p = pernas(sim, c['direction'])
-        moeda = None
-        for sim_aberto, q in pernas_abertas:
-            if sim_aberto == sim:
-                continue  # empilhar no mesmo par e a ordem vigente
-            moeda = conflito_pernas(p, q)
-            if moeda:
-                break
-        if moeda:
-            recusados.append({**c, 'motivo': 'perna_repetida',
-                              'moeda': moeda})
-            continue
         aprovados.append(c)
         ocupados.add(sim)
         direcoes_abertas.setdefault(sim, set()).add(c['direction'])

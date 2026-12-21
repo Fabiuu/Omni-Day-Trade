@@ -45,12 +45,10 @@ def test_fora_do_universo_recusado():
     assert r['aprovados'] == []
 
 
-def test_mesma_moeda_mesmo_sinal_bloqueia():
+def test_mesma_moeda_mesmo_sinal_liberada():
     # EURUSD CALL (+EUR,-USD) x GBPUSD CALL (+GBP,-USD): USD- repetido
     r = seleciona([_c('frxGBPUSD', 'CALL'), _c('frxEURUSD', 'CALL')], [])
-    assert len(r['aprovados']) == 1
-    assert r['recusados'][0]['motivo'] == 'perna_repetida'
-    assert r['recusados'][0]['moeda'] == 'USD'
+    assert len(r['aprovados']) == 2 and r['recusados'] == []
 
 
 def test_sinais_opostos_na_moeda_nao_bloqueia():
@@ -108,8 +106,7 @@ def test_prioridade_confianca():
 def test_conflito_com_ativo():
     ativos = [{'symbol': 'frxEURUSD', 'direction': 'CALL'}]
     r = seleciona([_c('frxGBPUSD', 'CALL')], ativos)
-    assert r['aprovados'] == []
-    assert r['recusados'][0]['moeda'] == 'USD'
+    assert len(r['aprovados']) == 1 and r['recusados'] == []
 
 
 def test_invalidos_auditados_sem_derrubar():

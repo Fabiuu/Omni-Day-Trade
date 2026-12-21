@@ -22,3 +22,8 @@ def test_reservas_opostas_mesma_borda():
 def test_chave_por_decisao_sem_cadencia():
     a=slot_intent_key('eur',87300,900,1); b=slot_intent_key('eur',87300,900,2)
     assert a!=b and a==slot_intent_key('eur',87300,900,1)
+
+def test_perna_repetida_mesma_moeda_liberada():
+    cand=[_c('frxEURUSD','CALL'),_c('frxGBPUSD','CALL',0.89),_c('frxAUDUSD','CALL',0.88)]
+    r=seleciona(cand,[])
+    assert len(r['aprovados'])==3 and r['recusados']==[]

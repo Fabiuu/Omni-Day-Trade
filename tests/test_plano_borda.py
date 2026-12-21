@@ -37,9 +37,7 @@ def test_cascata_desconta_stakes_na_mesma_borda():
 def test_recusados_carregam_motivo_e_nao_entram_no_plano():
     p = plano_borda(C + [{'symbol': 'frxEURJPY', 'direction': 'CALL', 'confianca': 0.75}],
                     [], calibrada=True)
-    assert len(p['planos']) == 3
-    assert any(r['symbol'] == 'frxEURJPY' and r['motivo'] == 'perna_repetida'
-               for r in p['recusados'])
+    assert len(p['planos']) == 4 and p['recusados'] == []
 
 
 def test_sintetico_nunca_entra_no_plano():
