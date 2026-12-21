@@ -124,8 +124,10 @@ T0 = float(BORDA - 960)
 # Re-pin sem limite de entradas (ordem expressa): chave idempotente
 # passa de ':slot:<epoch>' para ':slot:<epoch>:dec:<decision_id>'
 # (sem cadencia 1/par/slot). Digest 6e1b9d4a... -> a0b38d5d....
-DIGEST_ESPERADO = ('a0b38d5d236dc8c0b58e27a5a05ae1f8872eb233b59233353bb1'
-                   'a017a69f57a8')
+# Re-pin issue 432: mono_ns/_mono_ns aditivos (valor normalizado).
+# Digest a0b38d5d... -> ae48a85e....
+DIGEST_ESPERADO = ('ae48a85ea610896a87fbb021dadffaa915e92e9b634bce8656df'
+                   '528bcd8bc22d')
 
 
 class FeedFixture:
@@ -266,6 +268,9 @@ def _normaliza(obj, tmp_path):
         # pid do processo (cycle-log, logs) e req_id aleatorio do
         # protocolo WS NUNCA sao parte da decisao: fora do digest.
         s = _re.sub(r'"pid":\s*\d+', '"pid":<PID>', s)
+        # issue 432: mono_ns e monotonico por desenho, nao deterministico
+        s = _re.sub(r'"mono_ns":\s*\d+', '"mono_ns":<MONO>', s)
+        s = _re.sub(r'"_mono_ns":\s*\d+', '"_mono_ns":<MONO>', s)
         s = _re.sub(r'\bpid \d+', 'pid <PID>', s)
         s = _re.sub(r'"req_id":\s*\d+', '"req_id":<REQ>', s)
         return s
