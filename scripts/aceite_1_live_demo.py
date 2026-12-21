@@ -3027,6 +3027,7 @@ def _emite_auditoria_decisoes_3b(log_cycle, *, selecoes, candidatos,
                 regime=sel.get('regime') or pesos.get('regime'),
                 pesos_finais=pesos.get('finais') or (),
                 pesos_pre_regime=pesos.get('pre_regime') or (),
+                pesos_pos_regime=pesos.get('pos_regime') or (),
                 amostras=pesos.get('amostras'),
                 versao_pesos=pesos.get('versao'),
                 stake_configurado_usd=stake_configurado_usd,
@@ -16603,13 +16604,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         conta=_conta_args(args),
                         extra_symbols=_syms_persistencia(
                             extra_syms, _forex_reserva))
+                    # item 17: pos-regime ANTES do piso final, para o
+                    # delta auditavel medir so o fator de regime. Com
+                    # pre e pos abaixo do piso 0,90, piso nos dois
+                    # lados apagava o delta (evidencia de campo).
+                    _pw_pos_regime = _pw
                     # Ciclo noturno (issue 342): piso 0,90 no peso final
                     # de todas as rotas, antes do select.
                     _pw, _wv = _aplica_piso_cerebro_ciclo(_pw, _wv)
-                    # item 17: o mesmo piso no pre-regime auditado,
-                    # senao o piso vira delta de regime falso.
-                    _pw_pre_regime = _aplica_piso_cerebro_ciclo(
-                        _pw_pre_regime, _wv)[0]
                     _prep_marks['prep_numerico_s'] = round(
                         monotonic() - _pm_t, 3)
                     # itens 6 e 17: guarda o peso final (o que entra
@@ -16620,6 +16622,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _auditoria_pesos[symbol] = {
                             'finais': _pw,
                             'pre_regime': _pw_pre_regime,
+                            'pos_regime': _pw_pos_regime,
                             'versao': _wv,
                             'regime': _regime_do_ciclo(contexts),
                             'amostras': _amostras_papeis_auditoria(
