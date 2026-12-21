@@ -49,9 +49,9 @@ def test_sintetico_nunca_entra_no_plano():
     assert p['recusados'][0]['motivo'] == 'sintetico_proibido'
 
 
-def test_1_por_par_no_plano():
+def test_sem_limite_por_par_no_plano():
     p = plano_borda([A, dict(A, direction='PUT')], [], calibrada=True)
-    assert len(p['planos']) == 1 and p['planos'][0]['direction'] == 'CALL'
+    assert len(p['planos']) == 2
 
 
 def test_streak_e_kelly_propagam_para_a_cadeia():
