@@ -29,6 +29,7 @@ motor sem caminho de revisao (bugs 1, 2 e 7):
 from __future__ import annotations
 
 import hashlib
+from contextlib import closing
 import json
 import os
 import re
@@ -198,8 +199,8 @@ def audit_estrito_limpo(db_path) -> bool:
     if is_link(p) or not p.is_file():
         return False
     try:
-        with sqlite3.connect(p.as_uri() + '?mode=ro', uri=True,
-                             timeout=1.0) as c:
+        with closing(sqlite3.connect(p.as_uri() + '?mode=ro', uri=True,
+                             timeout=1.0)) as c:
             c.execute('PRAGMA query_only=ON')
             tabelas = {r[0] for r in c.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'")}
