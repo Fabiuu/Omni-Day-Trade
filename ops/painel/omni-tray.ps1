@@ -30,10 +30,50 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 
-# Instancia unica: segunda execucao so abre o painel e sai.
+# Bug 6: janela do painel e unica. Reabrir (atalho, bandeja ou segunda
+# execucao) foca a janela 'Omni Day Trade' existente em vez de abrir
+# outra; so abre janela nova se nenhuma existir.
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class OmniJanela {
+  delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
+  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  public static bool Focar(string titulo) {
+    bool achou = false;
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var sb = new StringBuilder(256);
+      GetWindowText(h, sb, sb.Capacity);
+      if (sb.ToString() == titulo) {
+        ShowWindow(h, 9);
+        SetForegroundWindow(h);
+        achou = true;
+        return false;
+      }
+      return true;
+    }, IntPtr.Zero);
+    return achou;
+  }
+}
+"@
+function Focar-PainelExistente {
+ try { return [OmniJanela]::Focar('Omni Day Trade') } catch { return $false }
+}
+
+
+# Instancia unica: segunda execucao so foca o painel existente e sai
+# (bug 6: nunca uma segunda janela; sem janela, abre uma).
 $mutex=New-Object System.Threading.Mutex($false,'OmniDayTradeTray')
 if(-not $mutex.WaitOne(0)){
- Start-Process ('http://127.0.0.1:{0}/' -f $ApiPorta)
+ if(-not (Focar-PainelExistente)){
+  Start-Process ('http://127.0.0.1:{0}/' -f $ApiPorta)
+ }
  exit 0
 }
 
@@ -147,6 +187,8 @@ function Log-TrayErro([string]$Onde,$Erro){
 }
 
 function Abrir-Painel([string]$Caminho='/') {
+ # Bug 6: painel ja aberto = foca a janela existente, nao duplica.
+ if($Caminho -eq '/' -and (Focar-PainelExistente)){ return }
  $url=('http://127.0.0.1:{0}{1}' -f $ApiPorta,$Caminho)
  [string]$exe=[string](@(Get-Navegador)[0])
  if($exe -eq ''){Start-Process $url;return}
