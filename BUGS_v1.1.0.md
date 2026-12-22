@@ -30,9 +30,9 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   gravar token e chaves nao marca as etapas, entao usuario antigo
   reve o banner. O marcador de Drive conectado nunca era gravado apos
   a autorizacao, entao o rodape dizia nao conectado para sempre.
-- Status: marcador do Drive corrigido nesta branch; banner para
+- Status: marcador do Drive corrigido na PR #595 (16e43df); banner para
   usuario antigo segue aberto (migracao de setup com prova real).
-- Commit: ca66de1 (marcador do Drive)
+- Commit: 16e43df (marcador do Drive)
 
 ## 3. Engrenagem abre 404 sem voltar
 
@@ -44,8 +44,8 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Correcao: servidor estatico resolve rota sem extensao para o
   arquivo `.html` ou `index.html` correspondente do export, mantendo
   404 honesto para rota inexistente. Teste de regressao incluido.
-- Status: corrigido nesta branch, aguardando CI e merge.
-- Commit: ca66de1
+- Status: corrigido na PR #595 (16e43df), aguardando instalador novo.
+- Commit: 16e43df
 - Contorno imediato: Alt+seta esquerda volta ao painel; fechar e
   reabrir o app tambem volta. Para abrir configuracoes antes da
   correcao, usar o endereco terminando em `/config.html`.
@@ -60,10 +60,10 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Correcao: instalador grava tambem `omni-<versao>.ico` e atalhos e
   desinstalador apontam para o nome versionado, forcando leitura nova
   a cada versao. A bandeja segue lendo `omni.ico`.
-- Status: corrigido nesta branch, aguardando CI e merge. Vale no
+- Status: corrigido na PR #595 (16e43df). Vale no
   proximo instalador; na maquina atual, limpar o cache de icones do
   Windows ou reinstalar por cima com o instalador novo resolve.
-- Commit: ver historico da branch fix/painel-config-404
+- Commit: 16e43df
 
 ## 5. Link do assistente nao abre logins/chaves/tokens
 
@@ -77,7 +77,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   `config.html`), com teste de regressao. A tela de configuracao do
   export local nao exige sessao; o gate de login vale so no painel
   remoto.
-- Status: corrigido nesta branch, aguardando CI e merge.
+- Status: corrigido na PR #595 (16e43df), aguardando instalador novo.
 - Contorno imediato: abrir o endereco terminando em `/config.html`
   na barra do navegador do painel.
-- Commit: ca66de1
+- Commit: 16e43df
