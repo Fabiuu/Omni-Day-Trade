@@ -19,9 +19,14 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Status: HALT antigo provado e arquivado sem apagar (intent orfa
   reconciliada na conta DEMO como resolved_no_buy, audit limpo);
   painel v1.1.1 abriu sem esse HALT. Candles novos provados com o
-  fechamento do bug 7 (motor DEMO operando no instalador). Revisao
-  segura do HALT na interface segue aberta.
-- Commit: - (reconciliacao em campo, sem commit)
+  fechamento do bug 7 (motor DEMO operando no instalador). Migracao
+  segura implementada na branch fix/migracao-segura-v2: no boot, HALT
+  migravel so e arquivado sem apagar com evidencia valida e audit
+  limpo, reconciliando intent orfa na conta DEMO antes; revisao na
+  interface local com confirmacao, hash exato e audit estrito.
+  Prova em campo no proximo instalador.
+- Commit: - (reconciliacao em campo, sem commit; migracao na branch
+  fix/migracao-segura-v2)
 
 ## 2. Banner de primeira vez e conexoes apos update
 
@@ -35,7 +40,10 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Status: marcador do Drive corrigido na PR #595 (16e43df); na
   maquina, configuracao finalizada e painel v1.1.1 com
   mostrar_assistente=false (banner sumiu). Migracao automatica de
-  setup para usuario antigo segue aberta.
+  setup implementada na branch fix/migracao-segura-v2: uso anterior
+  provado + token DEMO validado + rotulo de IA resolvido conclui o
+  assistente preservando config e cofre, sem inventar prova de
+  backup/chaves. Prova em campo no proximo instalador.
 - Commit: 16e43df (marcador do Drive)
 
 ## 3. Engrenagem abre 404 sem voltar
@@ -146,5 +154,9 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   `gate_evidencia` arquivado apos a correcao, motor DEMO operando
   com candles frescos no painel/relay e processo vivo. Correcao
   de setup/build na PR #596; correcao do gerador/checker na
-  PR #599 (commit anotar apos squash).
+  PR #599 (commit anotar apos squash). Migracao segura na branch
+  fix/migracao-segura-v2: evidencia legada copiada para
+  work/arquivo-migracao no boot com gate reprovado e pelo setup
+  antes de sobrescrever evidence/; gerador arquiva o zip nomeado
+  no manifesto legado.
 - Commit: a592e0a (setup/build) + PR #599 (gerador/checker)

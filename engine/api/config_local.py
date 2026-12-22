@@ -630,6 +630,66 @@ def add_rotas(app: FastAPI, host: str) -> None:
         return {'ok': True, 'preferencias': prefs,
                 'segredos_importados': sorted(segredos)}
 
+    # Revisao segura do HALT na interface local (bug 1): so motivo
+    # migravel, com confirmacao explicita, hash exato do HALT exibido,
+    # audit estrito limpo, sem parada do dono e sem REAL ativo. O
+    # arquivamento move sem apagar; RETOMAR segue sem limpar HALT.
+    def _halt_revisao_estado():
+        import os
+        from pathlib import Path as _P
+        from engine.ops import migracao_update as mig
+        raiz = os.getenv('OMNIDAYT_FOREX_ROOT') or ''
+        if not raiz:
+            raise HTTPException(503, 'work_root_indisponivel')
+        root = _P(raiz)
+        halt = mig.ler_halt(root)
+        db = os.getenv('OMNIDAYT_DB') or str(
+            root.parent / 'data' / 'omni.db')
+        return root, halt, mig.audit_estrito_limpo(db)
+
+    @app.get('/config/halt/revisao')
+    def halt_revisao() -> dict:
+        _root, halt, audit_limpo = _halt_revisao_estado()
+        if halt is None:
+            return {'halt': False, 'revisavel': False}
+        return {'halt': True, 'motivo': halt['motivo'],
+                'sha256': halt['sha256'],
+                'audit_limpo': audit_limpo,
+                'revisavel': bool(halt['migravel'] and audit_limpo),
+                'modo_padrao': 'DEMO'}
+
+    @app.post('/config/halt/revisar')
+    async def halt_revisar(request: Request) -> dict:
+        import time as _time
+        from engine.ops import migracao_update as mig
+        from engine.ops import real_config
+        try:
+            corpo = await request.json()
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise HTTPException(422, 'corpo_json_invalido') from None
+        if not isinstance(corpo, dict) \
+                or corpo.get('confirmar') is not True:
+            raise HTTPException(422, 'confirmacao_obrigatoria')
+        root, halt, audit_limpo = _halt_revisao_estado()
+        if halt is None or not halt['migravel']:
+            return {'ok': False, 'motivo': 'halt_nao_migravel'}
+        if corpo.get('motivo') != halt['motivo'] \
+                or corpo.get('sha256') != halt['sha256']:
+            return {'ok': False, 'motivo': 'halt_mudou'}
+        if not audit_limpo:
+            return {'ok': False, 'motivo': 'audit_nao_limpo'}
+        if real_config.ativo_e_valido(real_config.carregar(root)):
+            return {'ok': False, 'motivo': 'real_ativo'}
+        arquivado = mig.arquivar_halt(
+            root, motivo_esperado=halt['motivo'],
+            sha256_esperado=halt['sha256'],
+            provas=('revisao_interface_local', 'audit_estrito_limpo'),
+            agora=int(_time.time()))
+        if arquivado is None:
+            return {'ok': False, 'motivo': 'arquivar_falhou'}
+        return {'ok': True, 'motivo': halt['motivo'],
+                'arquivado': True, 'modo_padrao': 'DEMO'}
+
     # primeiro uso: estado por etapa com prova (SetupState)
     from engine.api import primeiro_uso
     primeiro_uso.add_rotas(app)

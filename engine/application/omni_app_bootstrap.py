@@ -260,6 +260,17 @@ def montar_plano(install_dir, *, ler=None, validar=None,
     if env is None:
         env = os.environ
     llm_service, llm_username = _labels_llm(env, raiz)
+    # Migracao segura de setup (bug 2): usuario antigo com uso
+    # anterior provado, token DEMO validado acima e rotulo de IA
+    # resolvido nao reve o assistente apos update. Best-effort: falha
+    # aqui nao bloqueia o motor, so mantem o aviso. Nao toca cofre,
+    # dados nem modo (padrao DEMO).
+    try:
+        from engine.ops.migracao_update import migrar_setup_legado
+        migrar_setup_legado(work, token_demo_validado=True,
+                            rotulo_ia_resolvido=True)
+    except Exception:
+        pass
     pythonw = str(raiz / 'python' / 'pythonw.exe')
     motor = [pythonw,
              str(app_dir / 'scripts' / 'launcher_demo_continuo.py'),

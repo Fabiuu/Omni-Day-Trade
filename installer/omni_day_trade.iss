@@ -134,6 +134,16 @@ begin
     Parar := Raiz + '\app\ops\painel\omni-parar-processos.ps1';
     if FileExists(Parar) then
       Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + Parar + '" -InstallDir "' + Raiz + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    { Migracao segura: a evidencia DRY atual e COPIADA para
+      work\arquivo-migracao\ antes de o payload sobrescrever
+      evidence\ (legado preservado sem apagar; work\ e data\ nunca
+      sao tocados). Falha da copia so vai para o log: o gate do
+      launcher continua fail-closed com a evidencia nova. }
+    if FileExists(Raiz + '\evidence\dry-evidence.json') then
+    begin
+      Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "$dst=''' + Raiz + '\work\arquivo-migracao\evidencia-' + GetDateTimeString('yyyy/mm/dd-hh:nn:ss', '-', '-') + '''; New-Item -ItemType Directory -Force -Path (Split-Path $dst) | Out-Null; Copy-Item -LiteralPath ''' + Raiz + '\evidence'' -Destination $dst -Recurse -Force"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+      Log('setup: copia da evidencia anterior em work\arquivo-migracao (resultado ' + IntToStr(ResultCode) + ')');
+    end;
     DelTree(Raiz + '\app', True, True, True);
     DelTree(Raiz + '\painel', True, True, True);
     Log('setup: app e painel limpos para o payload novo (dados preservados)');

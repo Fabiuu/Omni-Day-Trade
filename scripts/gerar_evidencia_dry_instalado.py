@@ -117,10 +117,18 @@ def instala_evidencia(install_dir, manifesto_canonico, *, agora=None):
     atual = destino / 'dry-evidence.json'
     if atual.is_file():
         try:
-            hash_atual = str(json.loads(
-                atual.read_text(encoding='utf-8')).get('code_hash') or '')
-        except (OSError, ValueError):
+            man_atual = json.loads(atual.read_text(encoding='utf-8'))
+            hash_atual = str(man_atual.get('code_hash') or '')
+            # O zip legado e o nomeado no manifesto LEGADO (pode
+            # diferir do zip novo); sem nome valido, cai para o nome
+            # novo, como antes. Nada e apagado.
+            zip_legado_nome = man_atual.get('zip_name')
+            if type(zip_legado_nome) is not str or not zip_legado_nome \
+                    or Path(zip_legado_nome).name != zip_legado_nome:
+                zip_legado_nome = zip_nome
+        except (OSError, ValueError, AttributeError):
             hash_atual = ''
+            zip_legado_nome = zip_nome
         ts = time.strftime(
             '%Y%m%d-%H%M%S',
             time.localtime(time.time() if agora is None else agora))
@@ -128,9 +136,9 @@ def instala_evidencia(install_dir, manifesto_canonico, *, agora=None):
                                               ts))
         legado.mkdir(parents=True, exist_ok=False)
         shutil.copy2(atual, legado / 'dry-evidence.json')
-        zip_atual = destino / zip_nome
+        zip_atual = destino / zip_legado_nome
         if zip_atual.is_file():
-            shutil.copy2(zip_atual, legado / zip_nome)
+            shutil.copy2(zip_atual, legado / zip_legado_nome)
     shutil.copy2(zip_origem, destino / zip_nome)
     shutil.copy2(manifesto_canonico, atual)
     return legado
