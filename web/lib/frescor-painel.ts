@@ -79,3 +79,53 @@ export function pillRobo(e: EntradaPillRobo): PillRobo {
   if (e.observado) return { texto: 'Robô operando · Forex 15 min', dot: 'v7-pill-dot' };
   return { texto: 'Robô · Forex 15 min', dot: 'v7-pill-dot' };
 }
+
+// Parciais bugs 8/9 (campo build 603): a base 'unavailable' do
+// continuo/forex local (sem linha do par, 200 marcado) era aceita
+// pelo front e sobrescrevia os votos do relay; no poll seguinte os
+// votos voltavam - oscilacao. Status local so vale com linha do par,
+// status observed, idade de ate 2 bordas e algum agente observado
+// ou com motivo real (abstencao). Sem isso, o painel cai para o
+// relay ou preserva o ultimo dado.
+export function temVotoObservado(agents: unknown): boolean {
+  if (!Array.isArray(agents)) return false;
+  return agents.some((a) => {
+    if (!a || typeof a !== 'object') return false;
+    const r = a as Record<string, unknown>;
+    if (r.status === 'observed') return true;
+    return typeof r.reason_code === 'string' && r.reason_code.length > 0;
+  });
+}
+
+export function aceitaStatusLocal(v: unknown, symbol: string): boolean {
+  if (!v || typeof v !== 'object') return false;
+  const r = v as Record<string, unknown>;
+  if (r.schema_version !== 1 || r.symbol !== symbol) return false;
+  if (!Array.isArray(r.agents) || r.agents.length !== 11) return false;
+  if (r.conta !== null && r.conta !== 'DEMO') return false;
+  if (r.linha_simbolo === false) return false;
+  if (r.status !== 'observed') return false;
+  if (typeof r.age_s === 'number' && Number.isFinite(r.age_s)
+      && r.age_s > 1800) return false;
+  return temVotoObservado(r.agents);
+}
+
+// Poll novo sem nenhum voto (relay com agentes={} transitorio entre
+// bordas) nao apaga os votos da borda anterior do mesmo par enquanto
+// eles forem recentes (<= 2 bordas pelo heartbeat anterior). O resto
+// do status novo (saldo, estado, candles) segue valendo.
+export function preservaVotos<T extends Record<string, any>>(
+  anterior: T | null, novo: T, agoraS: number,
+): T {
+  if (!anterior || anterior.symbol !== novo.symbol) return novo;
+  if (temVotoObservado(novo.agents)) return novo;
+  if (!temVotoObservado(anterior.agents)) return novo;
+  const hb = anterior.heartbeat_ts_epoch;
+  if (typeof hb === 'number' && Number.isFinite(hb)
+      && agoraS - hb > 1800) return novo;
+  const out: Record<string, any> = { ...novo, agents: anterior.agents };
+  if ((novo.atlas?.confidence === null
+        || novo.atlas?.confidence === undefined)
+      && anterior.atlas) out.atlas = anterior.atlas;
+  return out as T;
+}

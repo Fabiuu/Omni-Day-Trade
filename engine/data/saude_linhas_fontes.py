@@ -70,15 +70,22 @@ def _linha_registro(it, rotulo, dias_max, agora):
     from engine.data.saude_fontes import dias_uteis_entre
     it = it if type(it) is dict else None
     ok = it.get('ultimo_ok') if it else None
+    err = it.get('ultimo_erro') if it else None
+    # Parcial bug 14: erro antigo nao sustenta FALHA/ATENCAO para
+    # sempre (indices em ATENCAO por erro de dias atras, com o ultimo
+    # OK dentro da janela). Erro so conta enquanto recente: ate 1 dia
+    # util atras (a proxima coleta diaria e a prova nova).
+    erro_recente = (type(err) in (int, float)
+                    and 0 <= agora - err
+                    and dias_uteis_entre(err, agora) <= 1)
     if type(ok) not in (int, float):
-        if it and it.get('erro'):
+        if it and it.get('erro') and erro_recente:
             return {'estado': 'FALHA', 'rotulo': rotulo, 'texto': str(it['erro'])[:80]}
         return {'estado': 'SEM_REGISTRO', 'rotulo': rotulo, 'texto': 'sem dado (fail-closed)'}
     idade = round(agora - ok, 1)
-    err = it.get('ultimo_erro')
     if dias_uteis_entre(ok, agora) > dias_max:
         return {'estado': 'FALHA', 'rotulo': rotulo, 'texto': 'atrasado', 'idade_s': idade}
-    if type(err) in (int, float) and err > ok:
+    if erro_recente and err > ok:
         return {'estado': 'ATENCAO', 'rotulo': rotulo,
                 'texto': str(it.get('erro') or 'erro')[:80], 'idade_s': idade}
     return {'estado': 'OK', 'rotulo': rotulo, 'texto': 'ok', 'idade_s': idade}
@@ -106,7 +113,10 @@ def _linha_gdelt(it, agora):
     """429 do GDELT = 'limitado' (backoff, dado em cache), nunca 'erro'."""
     if type(it) is dict and str(it.get('erro') or '').startswith('limitado'):
         ue, ok = it.get('ultimo_erro'), it.get('ultimo_ok')
-        if type(ue) in (int, float) and (type(ok) not in (int, float) or ue > ok):
+        # Parcial bug 14: 'limitado' antigo tambem expira (limiar do
+        # gdelt_doc, 3 h); depois disso vale a linha normal.
+        if type(ue) in (int, float) and 0 <= agora - ue <= 10800.0 \
+                and (type(ok) not in (int, float) or ue > ok):
             return {'estado': 'LIMITADO', 'rotulo': 'noticia',
                     'texto': 'limitado (429): backoff, usando o ultimo dado bom',
                     'idade_s': round(agora - ok, 1) if type(ok) in (int, float) else None}

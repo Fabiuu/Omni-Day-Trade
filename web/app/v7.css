@@ -84,7 +84,9 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-consenso-barra span.teal{background:#43d17c}
 .v7-consenso-barra span.red{background:#ff5d7e}
 .v7-consenso-barra.vazia span{background:rgba(255,255,255,.12)}
-.v7-ch-sessoes small{font-size:18px;letter-spacing:.12em;word-spacing:42px;color:rgba(139,147,184,.5)}
+/* Parcial bug 13: 18px + word-spacing 42px estourava o cabecalho e as sessoes sumiam da tela (sem prova visual no campo); compacto e legivel. */
+.v7-ch-sessoes{text-align:right;white-space:nowrap}
+.v7-ch-sessoes small{font-size:11px;letter-spacing:.03em;word-spacing:normal;color:rgba(167,170,197,.85)}
 .v7-chart{grid-column:2;grid-row:3;padding:10px;display:flex;flex-direction:column}
 .v7-chart-head{display:flex;align-items:center;gap:12px}
 .v7-par{font:700 15px OmniInter,system-ui,sans-serif;color:#eef0ff}

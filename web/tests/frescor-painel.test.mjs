@@ -120,3 +120,30 @@ test('select de idioma da primeira abertura chama setLang e grava preferencia', 
   assert.ok(src.includes('value={lang}'));
   assert.ok(src.includes('setLang(idioma); gravar({ idioma })'));
 });
+
+// Parciais bugs 8/9: base unavailable nao sobrescreve votos.
+test('aceitaStatusLocal descarta base sem linha/votos e aceita voto real', () => {
+  const agents = Array.from({length: 11}, () => ({status: 'unavailable', direction: null, confidence: null, reason_code: null}));
+  const base = {schema_version: 1, symbol: 'frxEURUSD', conta: null, status: 'unavailable', linha_simbolo: false, agents};
+  assert.equal(lib.aceitaStatusLocal(base, 'frxEURUSD'), false);
+  const comVoto = {...base, conta: 'DEMO', status: 'observed', linha_simbolo: true, age_s: 60,
+    agents: agents.map((a, i) => i === 0 ? {...a, status: 'observed', direction: 'CALL', confidence: 0.6} : a)};
+  assert.equal(lib.aceitaStatusLocal(comVoto, 'frxEURUSD'), true);
+  assert.equal(lib.aceitaStatusLocal({...comVoto, age_s: 3600}, 'frxEURUSD'), false);
+  assert.equal(lib.aceitaStatusLocal(comVoto, 'frxGBPUSD'), false);
+});
+
+test('preservaVotos mantem votos recentes quando o poll novo vem vazio', () => {
+  const comVoto = [{status: 'observed', direction: 'CALL', confidence: 0.6}];
+  const vazio = [{status: 'unavailable', direction: null, confidence: null, reason_code: null}];
+  const anterior = {symbol: 'frxEURUSD', agents: comVoto, heartbeat_ts_epoch: 1000, atlas: {confidence: 0.6}};
+  const novo = {symbol: 'frxEURUSD', agents: vazio, heartbeat_ts_epoch: 1100, atlas: {confidence: null}, saldo_demo: 10};
+  const out = lib.preservaVotos(anterior, novo, 1200);
+  assert.equal(out.agents, comVoto);
+  assert.equal(out.atlas.confidence, 0.6);
+  assert.equal(out.saldo_demo, 10);
+  // voto velho nao e preservado para sempre
+  assert.equal(lib.preservaVotos(anterior, novo, 1000 + 1801).agents, vazio);
+  // outro par nao herda voto
+  assert.equal(lib.preservaVotos(anterior, {...novo, symbol: 'frxGBPUSD'}, 1200).agents, vazio);
+});

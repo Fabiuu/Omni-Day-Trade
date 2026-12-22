@@ -252,7 +252,10 @@ async def _gdelt_doc_passo(pasta, log, now, sleep=asyncio.sleep, work_root=None)
                                   _m['espera_s']), agora=now)
             _saude(False, 'limitado')
             return 'limitado'
-        ok = status == 'ok'
+        # Parcial bug 14: 'empty' e consulta bem-sucedida sem artigo
+        # novo, nao falha - registrar como erro grudava FALHA/ATENCAO
+        # antiga na saude mesmo com o servico coletando.
+        ok = status in ('ok', 'empty')
         if ok:
             _bo.marca_ok(pasta, 'gdelt_doc')
         log.info('gdelt_doc: %s', status)
@@ -266,19 +269,32 @@ async def _gdelt_doc_passo(pasta, log, now, sleep=asyncio.sleep, work_root=None)
 
 def estados_gdelt_events(resumo):
     """{'gdelt_events': (ok, erro), 'gdelt_gkg': (ok, erro)} a partir do
-    resumo de process_new_files (detalhes por file_type). Tipo sem nenhum
-    detalhe na rodada fica de fora (nada a registrar). Falha de qualquer
-    arquivo do tipo = falha; so ok/duplicado = ok. So nomes de status."""
+    resumo de process_new_files (detalhes por file_type). Falha de
+    qualquer arquivo do tipo = falha; so ok/duplicado = ok. Parcial
+    bug 14: ciclo COMPLETO (cycle_completed_at/entries_checked no
+    resumo) sem detalhe do tipo = conferiu o lastupdate e nao havia
+    arquivo novo desse tipo - e OK, nao ausencia de registro; sem
+    registrar, o ultimo_ok envelhecia ate virar FALHA antiga com o
+    servico coletando. Resumo sem marca de ciclo completo segue sem
+    registrar nada. So nomes de status."""
     out = {}
     det = resumo.get('details') if type(resumo) is dict else None
+    ciclo_completo = type(resumo) is dict and (
+        type(resumo.get('cycle_completed_at')) in (int, float)
+        or type(resumo.get('entries_checked')) is int)
     for tipo, fonte in (('events', 'gdelt_events'), ('gkg', 'gdelt_gkg')):
         sts = [d.get('status') for d in (det or ())
                if type(d) is dict and d.get('file_type') == tipo]
         if not sts:
+            if ciclo_completo:
+                out[fonte] = (True, None)
             continue
         if 'error' in sts:
             out[fonte] = (False, 'status_error')
         elif any(x in ('ok', 'skipped_duplicate') for x in sts):
+            out[fonte] = (True, None)
+        elif ciclo_completo and all(
+                x == 'pending_geo' for x in sts):
             out[fonte] = (True, None)
     return out
 

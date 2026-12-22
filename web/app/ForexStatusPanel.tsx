@@ -1,9 +1,9 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { haltView, haltMeasurement, haltMigravel } from '../lib/halt-painel';
-import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll, pillRobo } from '../lib/frescor-painel';
+import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll, pillRobo, aceitaStatusLocal, preservaVotos } from '../lib/frescor-painel';
 import { pulaRotasLocais } from '../lib/fonte-painel';
-import { sessoesPainel } from '../lib/sessoes-painel';
+import { sessoesPainel, rotuloSessoes } from '../lib/sessoes-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
 // quando a API local nao existe (Vercel) - ultimo trade, votos,
 // heartbeat e resultado REAIS; a fiacao e a que a UI v7 reusa.
@@ -248,6 +248,11 @@ export default function ForexStatusPanel() {
     return()=>{disposed=true;if(t)clearInterval(t);};
   },[temStatus]);
   const [data,setData]=useState<Status|null>(null);
+  // Parcial bug 9: o efeito de polling nao depende de data (recriaria
+  // o intervalo a cada poll); sem ref, a closure via o dado velho e
+  // a preservacao de votos/falha usava estado atrasado.
+  const dataRef=useRef<Status|null>(null);
+  useEffect(()=>{dataRef.current=data;},[data]);
   const [reconectando,setReconectando]=useState(false);
   const [connection,setConnection]=useState('Conectando');
   const [candlesView,setCandlesView]=useState<CandlesView|null>(null);
@@ -343,7 +348,10 @@ export default function ForexStatusPanel() {
         if(!soRelay){
         try{const r0=await fetch(`/api/continuo/status?symbol=${symbol}`,{cache:'no-store',signal:control.signal});
           if(r0.ok){const v0=await r0.json();
-            if(v0.schema_version===1&&v0.symbol===symbol&&Array.isArray(v0.agents)&&v0.agents.length===11&&(v0.conta===null||v0.conta==='DEMO')){value=v0;fonte='Contínuo DEMO · votos reais';}}}catch{}
+            // Parciais 8/9: base sem linha/votos (200 marcado) e
+            // descartada aqui e o painel cai para o relay, sem 404
+            // em polling e sem sobrescrever votos com unavailable.
+            if(aceitaStatusLocal(v0,symbol)){value=v0;fonte='Contínuo DEMO · votos reais';}}}catch{}
         }
         if(!value){
           // v22x22: relay Supabase (Vercel) ANTES do journal local -
@@ -357,13 +365,15 @@ export default function ForexStatusPanel() {
                 // v22x28: candles/stats do MESMO heartbeat.
                 const cv=adaptRelayCandles(sj,symbol);
                 if(!disposed)setCandlesView(cv?{fonte:'relay',symbol,candles:cv.candles,stats_dia:cv.stats_dia,status:v2.status}:null);}}}catch{}}
-        if(!value&&!soRelay){const response=await fetch(`/api/forex/status?symbol=${symbol}`,{cache:'no-store',signal:control.signal});
-          if(!response.ok)throw new Error('unavailable');
-          const v1=await response.json();
-          if(v1.schema_version!==1||v1.symbol!==symbol||!Array.isArray(v1.agents)||v1.agents.length!==11||v1.conta!==null&&v1.conta!=='DEMO')throw new Error('invalid');
-          value=v1;fonte='Fonte local conectada';}
-        if(!disposed){const next=aplicaPoll({dado:data,reconectando},{sucesso:true,dado:value});setData(next.dado);setTemStatus(next.dado!==null);setReconectando(next.reconectando);setConnection(fonte);}
-      }catch{if(!disposed){const next=aplicaPoll({dado:data,reconectando},{sucesso:false,dado:null});setData(next.dado);setTemStatus(next.dado!==null);setReconectando(next.reconectando);setConnection('Reconectando');}}
+        if(!value&&!soRelay){try{const response=await fetch(`/api/forex/status?symbol=${symbol}`,{cache:'no-store',signal:control.signal});
+          if(response.ok){const v1=await response.json();
+            if(aceitaStatusLocal(v1,symbol)){value=v1;fonte='Fonte local conectada';}}}catch{}}
+        // Sem fonte com voto neste poll: falha honesta que PRESERVA
+        // o ultimo dado (nunca sucesso com null/unavailable por cima
+        // dos votos - era a oscilacao do parcial bug 9).
+        if(!value)throw new Error('unavailable');
+        if(!disposed){const comVotos=preservaVotos(dataRef.current,value,Date.now()/1000);const next=aplicaPoll({dado:dataRef.current,reconectando},{sucesso:true,dado:comVotos});setData(next.dado);setTemStatus(next.dado!==null);setReconectando(next.reconectando);setConnection(fonte);}
+      }catch{if(!disposed){const next=aplicaPoll({dado:dataRef.current,reconectando},{sucesso:false,dado:null});setData(next.dado);setTemStatus(next.dado!==null);setReconectando(next.reconectando);setConnection('Reconectando');}}
       finally{clearTimeout(timer);if(active===control)active=null;}
     }
     const visivel=()=>{if(!document.hidden)refresh();};
@@ -611,7 +621,7 @@ export default function ForexStatusPanel() {
             apagadas, espacadas, como na referencia. bug 13: estado e
             horario reais por praca (fuso de cada centro), nao rotulo
             estatico. */}
-        <div className="v7-ch-sessoes" title={sessoesPainel(nowMs).map(s=>`${s.id}: ${s.aberta?'aberta':'fechada'}, sessao ${s.horario} no horario da praca, agora ${s.horaLocal} la`).join(' · ')}><small>{sessoesPainel(nowMs).map(s=>`${s.id} ${s.aberta?'aberta':'fechada'} ${s.horario}`).join(' · ')}</small></div>
+        <div className="v7-ch-sessoes" title={sessoesPainel(nowMs).map(s=>`${s.id}: ${s.aberta?'aberta':'fechada'}, sessao ${s.horario} no horario da praca, agora ${s.horaLocal} la`).join(' · ')}><small>{rotuloSessoes(nowMs)}</small></div>
         <div className="v7-ch-bloco direita"><small>HOJE</small><b className={stats&&stats.resultado_dia!==null?(stats.resultado_dia<0?'v7-neg':undefined):'espera'}>{stats&&stats.resultado_dia!==null?moneyBR(stats.resultado_dia):'sem dado'}</b></div>
       </div>
 

@@ -18,6 +18,7 @@ from pathlib import Path
 LIMIAR_S = {'coletor': 900.0, 'feed': 900.0, 'payout': 900.0, 'dxy': 900.0, 'llm': 900.0,
             'news': 10800.0, 'calendario': 10800.0,
             'fxnewsbias': 14400.0, 'gdelt_doc': 10800.0,
+            'gdelt_events': 10800.0, 'gdelt_gkg': 10800.0,
             'calendario_ecb': 10800.0, 'calendario_fomc': 10800.0,
             'calendario_bea': 10800.0,
             'cot': 11 * 86400.0,

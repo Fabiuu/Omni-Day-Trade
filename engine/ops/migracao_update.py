@@ -24,9 +24,11 @@ motor sem caminho de revisao (bugs 1, 2 e 7):
   provada) + token DEMO validado na corretora + rotulo de chave de IA
   resolvido marca a configuracao como concluida, preservando todas as
   preferencias e o cofre. Etapa so vira ok com prova do objetivo:
-  deriv_demo pela validacao DEMO ja feita por quem chama e
-  termos_cboe pelo aceite ja gravado; backup_recovery e api_keys
-  nunca sao inventados aqui.
+  deriv_demo pela validacao DEMO ja feita por quem chama,
+  termos_cboe pelo aceite ja gravado, google pelo Drive ja
+  conectado e backup_recovery pela restauracao ja verificada na
+  saude (parcial bug 11, mesmo com a config ja concluida);
+  api_keys nunca e inventada aqui.
 - Modo padrao segue DEMO: nada aqui le ou grava modo REAL, ordem,
   token ou segredo.
 """
@@ -405,6 +407,52 @@ def _le_json_dict(path: Path) -> dict | None:
     return doc if type(doc) is dict else None
 
 
+def _reconciliar_etapas_com_prova(work, estado, etapas, prefs, ts):
+    """Parcial bug 11 (campo build 603): etapas backup/drive ficavam
+    pendentes para sempre em instalacao antiga ja concluida, mesmo
+    com a prova do objetivo ja existente na maquina. Reconcilia SO
+    com prova real, nunca inventa:
+    - deriv_demo: token DEMO validado por quem chama;
+    - termos_cboe: aceite ja gravado nas preferencias;
+    - google: Drive conectado (marcador ou token OAuth no cofre, a
+      mesma prova de backup_status.drive_estado);
+    - backup_recovery: saude 'backup_restauracao' com ultimo_ok sem
+      erro posterior (o backup diario so registra esse OK depois de
+      decifrar/verificar a copia). Backup apenas criado, sem
+      restauracao verificada, NAO marca a etapa.
+    api_keys segue sem reconciliacao aqui (rotulo resolvido nao prova
+    chave gravada). Falha de leitura = etapa fica como esta."""
+    def _marca(etapa, prova):
+        if etapas.get(etapa, {}).get('status') != 'ok':
+            estado.mark(etapa, 'ok', proof=prova, now=ts)
+    _marca('deriv_demo', 'migracao_conta_demo_validada')
+    if prefs.get('termos_cboe') is True:
+        _marca('termos_cboe', 'termos_aceitos_usuario')
+    try:
+        from engine.ops.backup_status import drive_estado
+        if drive_estado(work) == 'conectado':
+            _marca('google', 'drive_conectado_legado')
+    except Exception as exc:
+        from engine.data.saude_fontes import fallback
+        fallback('migracao_update.drive_estado', exc)
+    try:
+        saude = _le_json_dict(
+            work / 'saude-fontes' / 'saude_fontes.json') or {}
+        rest = saude.get('backup_restauracao')
+        if type(rest) is dict:
+            ok_t = rest.get('ultimo_ok')
+            erro_t = rest.get('ultimo_erro')
+            if type(ok_t) in (int, float) \
+                    and not isinstance(ok_t, bool) and ok_t > 0 \
+                    and (type(erro_t) not in (int, float)
+                         or erro_t <= ok_t):
+                _marca('backup_recovery',
+                       'backup_restauracao_verificada')
+    except Exception as exc:
+        from engine.data.saude_fontes import fallback
+        fallback('migracao_update.backup_restauracao', exc)
+
+
 def migrar_setup_legado(work_root, *, token_demo_validado: bool,
                         rotulo_ia_resolvido: bool, agora=None) -> dict:
     """Marca setup de usuario antigo como concluido, com prova.
@@ -425,8 +473,6 @@ def migrar_setup_legado(work_root, *, token_demo_validado: bool,
     prefs = _le_json_dict(config_path)
     if prefs is None:
         return {'migrado': False, 'motivo': 'sem_config_legada'}
-    if prefs.get('concluida') is True:
-        return {'migrado': False, 'motivo': 'ja_concluida'}
     from engine.ops.setup_state import SetupState
     estado = SetupState(work / 'setup-state.json')
     etapas = estado.status()
@@ -439,19 +485,15 @@ def migrar_setup_legado(work_root, *, token_demo_validado: bool,
             or any(e.get('status') == 'ok' for e in etapas.values()))
     except OSError:
         uso_anterior = False
-    if not uso_anterior:
+    ja_concluida = prefs.get('concluida') is True
+    if not uso_anterior and not ja_concluida:
         return {'migrado': False, 'motivo': 'sem_uso_anterior_provado'}
     ts = int(time.time() if agora is None else agora)
-    # Etapas com prova do objetivo disponivel na migracao. As demais
-    # ficam como estao (honesto): concluir o assistente nao inventa
-    # prova de backup nem de chave de IA.
-    if etapas['deriv_demo'].get('status') != 'ok':
-        estado.mark('deriv_demo', 'ok',
-                    proof='migracao_conta_demo_validada', now=ts)
-    if prefs.get('termos_cboe') is True \
-            and etapas['termos_cboe'].get('status') != 'ok':
-        estado.mark('termos_cboe', 'ok',
-                    proof='termos_aceitos_usuario', now=ts)
+    # Parcial bug 11: mesmo ja concluida, reconcilia as etapas cuja
+    # prova ja existe (backup/drive pendentes para sempre no campo).
+    _reconciliar_etapas_com_prova(work, estado, etapas, prefs, ts)
+    if ja_concluida:
+        return {'migrado': False, 'motivo': 'ja_concluida'}
     novas = dict(prefs)
     novas['concluida'] = True
     novas['migracao_setup'] = 'legado_v1'

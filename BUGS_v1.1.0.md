@@ -4,6 +4,16 @@ Registro numerado dos bugs observados na instalacao v1.1.0 (update
 preservando dados, modo DEMO). Prints referenciados de forma generica,
 sem dados sensiveis. Atualizar status e commit a cada correcao.
 
+Campo build 603 (main 457e305): bugs 17 e 18 provados em campo.
+Bugs 8 a 16: 10, 12 e 15 provados em campo (3/9); parciais 8
+(spam 404 continuo/status), 9 (votos do relay oscilando,
+forex/status unavailable), 11 (etapas backup/drive pendentes), 13
+(sem prova visual), 14 (GDELT FALHA antiga, indices ATENCAO,
+migration pendente) e 16 (janela de observacao curta). Correcoes
+dos parciais acionaveis 8, 9, 11, 13 e 14 na branch
+fix/parciais-bugs8-14-setup, aguardando prova em campo no proximo
+instalador; 16 segue em observacao, sem correcao nova.
+
 ## 1. HALT terminal_sem_prova sem candles
 
 - Print: painel em HALT, motivo detalhado `terminal_sem_prova`, valor
@@ -180,9 +190,15 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   limite pelo mesmo executor de comandos, market honesto
   indisponivel); front para o polling ao receber 404 e nao chama
   saude/recusas com fonte relay.
-- Status: corrigido em codigo + testes; prova em campo no proximo
-  instalador.
-- Commit: eb47e5e (PR #600)
+- Parcial no campo build 603: spam 404 continuo em
+  `/api/continuo/status` - sem linha do par, a rota respondia 404
+  por desenho a cada polling. Correcao: 200 com a base
+  `unavailable` marcada (`linha_simbolo=false`) e o front descarta
+  a base (`aceitaStatusLocal`), caindo para o relay sem erro
+  repetido.
+- Status: parcial corrigido em codigo + testes; prova em campo no
+  proximo instalador (rede do painel sem 404 continuo/status).
+- Commit: eb47e5e (PR #600) + branch fix/parciais-bugs8-14-setup
 
 ## 9. Agentes e consenso vazios com o motor operando
 
@@ -199,9 +215,21 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   relay; relay preserva {action, confidence} e busca votos em 200
   linhas da cauda; atlas publica adjusted_confidence; decisoes
   carregam quorum/quorum_forcado e o Diario exibe.
-- Status: corrigido em codigo + testes; prova em campo no proximo
-  instalador.
-- Commit: eb47e5e (PR #600)
+- Parcial no campo build 603: votos do relay oscilando e
+  `forex/status unavailable`. Causas: janela de 200 linhas curta no
+  universo de 25 pares (a linha de votos saia da janela entre
+  bordas e agentes voltava vazio), voto do par mais recente
+  atribuido ao par exibido, base `unavailable` aceita por cima dos
+  votos e `/api/forex/status` local proxando engine inexistente no
+  instalado. Correcao: leitura unica de 2000 linhas, `agentes_par`
+  (par da linha de votos; `par` acompanha os votos), front so
+  aceita status local com voto/motivo real, poll vazio preserva os
+  votos recentes do mesmo par e forex/status local le o cycle-log.
+  Migration `agentes_par` no repo, NAO aplicada (aguardando go; o
+  relay sobrevive sem a coluna via PGRST204).
+- Status: parcial corrigido em codigo + testes; prova em campo no
+  proximo instalador (votos estaveis entre bordas).
+- Commit: eb47e5e (PR #600) + branch fix/parciais-bugs8-14-setup
 
 ## 13. Sessoes NY/LDN/TKY sem estado nem horario
 
@@ -210,9 +238,13 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Correcao: estado aberta/fechada e horario da sessao calculados no
   fuso de cada praca (com horario de verao local), atualizando com
   o relogio do painel; tooltip com a hora atual em cada praca.
-- Status: corrigido em codigo + testes; prova em campo no proximo
-  instalador.
-- Commit: eb47e5e (PR #600)
+- Parcial no campo build 603: sem prova visual - o CSS das sessoes
+  (18px, word-spacing 42px) estourava o cabecalho e o rotulo
+  sumia da tela. Correcao: rotulo compacto e legivel (11px, sem
+  word-spacing gigante, nowrap) via `rotuloSessoes`.
+- Status: parcial corrigido em codigo + testes; prova VISUAL em
+  campo no proximo instalador.
+- Commit: eb47e5e (PR #600) + branch fix/parciais-bugs8-14-setup
 
 ## 14. Saude FALHA antiga e Supabase PGRST204 (coluna stop_dono)
 
@@ -229,9 +261,20 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   relay avalia com o mercado real; qualquer coluna nomeada num
   PGRST204 e removida e o upsert refeito (so id/ts_epoch sao
   essenciais), com memoria persistida; migration cria stop_dono.
-- Status: corrigido em codigo + testes; migration pendente de
-  aplicacao na base (o relay sobrevive sem ela).
-- Commit: eb47e5e (PR #600)
+- Parcial no campo build 603: GDELT em FALHA antiga e indices em
+  ATENCAO. Causas: `gdelt_doc` com status `empty` (consulta ok sem
+  artigo novo) era registrado como erro; ciclo GDELT Events/GKG
+  completo sem arquivo novo nao registrava OK e o ultimo_ok
+  envelhecia ate FALHA; linha de saude dos indices mantinha
+  ATENCAO por erro de dias atras. Correcao: `empty` e OK, ciclo
+  completo sem detalhe do tipo e OK, erro antigo (mais de 1 dia
+  util) nao sustenta ATENCAO/FALHA nas linhas e `limitado` do
+  GDELT expira no limiar.
+- Status: parcial corrigido em codigo + testes; migrations
+  `stop_dono` e `agentes_par` pendentes de aplicacao na base,
+  aguardando go (o relay sobrevive sem elas). Prova em campo no
+  proximo instalador.
+- Commit: eb47e5e (PR #600) + branch fix/parciais-bugs8-14-setup
 ## 10. Grafico mistura candles com gap de horas/dias
 
 - Print: serie M15 descontinua no grafico, velas de horas/dias atras
@@ -242,8 +285,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Correcao: so o ultimo trecho contiguo M15 (diff de epoch == 900)
   sai do launcher, do validador do relay e do adaptador web; vela
   velha nunca mistura com a nova. Nenhuma vela e sintetizada.
-- Status: corrigido na branch fix/bugs10-11, com testes; prova em
-  campo no proximo instalador.
+- Status: PROVADO em campo no build 603.
 - Commit: eb47e5e (PR #600)
 
 ## 11. Backup Drive/onboarding inconsistentes
@@ -268,8 +310,16 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   prova do marcador; status/sinal/bootstrap do token aceitam o alvo
   composto legado; card Deriv/Google tratam 404 como status
   indisponivel, nao como desconectado.
-- Status: corrigido na branch fix/bugs10-11, com testes; prova em
-  campo no proximo instalador.
+- Parcial no campo build 603: etapas backup/drive seguiam
+  pendentes. Causa: a migracao de setup retornava `ja_concluida`
+  antes de reconciliar etapas e nunca marcava google/backup com a
+  prova ja existente. Correcao: reconciliacao mesmo ja concluida,
+  so com prova real - google pelo Drive conectado (marcador/token
+  OAuth) e backup_recovery pela restauracao verificada na saude
+  (`backup_restauracao` OK sem erro posterior); backup sem
+  restauracao verificada nao marca, api_keys nao e inventada.
+- Status: parcial corrigido em codigo + testes; prova em campo no
+  proximo instalador (etapas backup/drive ok apos o boot).
 ## 12. Duas pilhas coexistindo e bandeja nao identificavel
 
 - Print: relay/painel da pilha antiga vivos ao lado do launcher/motor
@@ -294,8 +344,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   (bandeja primeiro); bandeja identificavel com nome+versao+modo no
   tooltip, titulo do balao e cabecalho do menu, icone versionado
   preferido. Testes de regressao incluidos.
-- Status: corrigido em codigo; prova em campo no proximo instalador
-  (reabrir apos encerrar a bandeja a forca e conferir uma pilha so).
+- Status: PROVADO em campo no build 603.
 ## 15. Rodape com build sem versao (parece versao errada/antiga)
 
 - Print: painel instalado v1.1.1 com rodape mostrando so um SHA
@@ -309,7 +358,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   unica do .iss, via OMNI_APP_VERSION no export do instalador ou
   leitura do .iss no checkout); build fail-closed exige HEAD ==
   -Commit e arvore rastreada limpa quando o RepoDir e checkout git.
-- Status: corrigido com testes; prova em campo no proximo instalador.
+- Status: PROVADO em campo no build 603.
 - Commit: eb47e5e (PR #600)
 
 ## 16. Saldo DEMO cai sem trade no dia (resultado 0, 0 trades)
@@ -329,6 +378,8 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   calculado).
 - Status: corrigido com testes; a queda ja vista e a correcao do
   saldo inflado para o saldo real da conta DEMO, nao perda nova.
+  Campo build 603: janela de observacao curta, sem prova longa -
+  segue em observacao, sem correcao nova.
 - Commit: eb47e5e (PR #600)
 
 ## 17. Migracao de evidencia legada nao automatica
@@ -355,9 +406,9 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   tambem pelo alvo composto legado. O gate profundo do launcher
   (account_ref + reexecucao post-dry) nao muda: sem evidencia valida
   o motor nao opera.
-- Status: corrigido em codigo + testes; prova em campo no proximo
-  instalador (update por cima e conferir a migracao sozinha).
-- Commit: branch fix/bugs17-18 (anotar apos squash)
+- Status: PROVADO em campo no build 603 (migracao sozinha no
+  update por cima).
+- Commit: 457e305 (PR #603)
 
 ## 18. Bandeja nao respawna o motor
 
@@ -375,6 +426,20 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   2x e `gate_evidencia` persistente forca evidencia nova (bug 17).
   Retomar respawna o motor morto apos remover o `STOP_DONO`; Sair
   desliga o watchdog antes de encerrar os filhos.
+- Status: PROVADO em campo no build 603 (respawn do motor).
+- Commit: 457e305 (PR #603)
+
+## 19. Setup dentro da instalacao se mata no update
+
+- Print: setup executado de dentro da pasta da instalacao (ex.:
+  `work\`) morre no meio do update.
+- Causa provada no codigo: `omni-parar-processos.ps1` encerra todo
+  processo com executavel dentro da pasta da instalacao; o proprio
+  setup, rodando de dentro dela, casava com o prefixo e era morto
+  pelo script que ele mesmo chamou.
+- Correcao: a cadeia de ancestrais do script (setup, copia
+  temporaria e o proprio script) fica fora da varredura; a pilha
+  antiga segue sendo encerrada como antes.
 - Status: corrigido em codigo + testes; prova em campo no proximo
-  instalador (matar o motor e conferir o respawn; PARAR/Retomar).
-- Commit: branch fix/bugs17-18 (anotar apos squash)
+  instalador (rodar o setup de dentro de `work\`).
+- Commit: branch fix/parciais-bugs8-14-setup

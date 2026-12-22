@@ -15,6 +15,7 @@
     "stats_dia",
     "ultimo_buy",
     "agentes",
+    "agentes_par",
     "cycle_log_tail",
     "erros_recentes",
     "agentes_motivos",
