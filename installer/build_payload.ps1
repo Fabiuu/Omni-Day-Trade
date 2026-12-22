@@ -12,7 +12,10 @@ param(
  [Parameter(Mandatory=$true)][string]$Commit,
  [string]$EmbedVersion='3.13.17',
  [string]$LlmService='',
- [string]$LlmUsername=''
+ [string]$LlmUsername='',
+ # Bug 7: so build de TESTE (CI) pode levar evidencia placeholder;
+ # build de verdade exige evidencia DRY do MESMO commit, com zip.
+ [switch]$PermitirEvidenciaTeste
 )
 # -LlmService/-LlmUsername (Driver 22:21): NOMES das entradas do
 # Credential Manager usadas pelo runner (nao segredos). Default: as
@@ -246,6 +249,16 @@ $evMan=$null
 try{$evMan=Get-Content -Raw -Encoding UTF8 $EvidencePath | ConvertFrom-Json}catch{$evMan=$null}
 $evZipNome=$null
 if($evMan -and $evMan.PSObject.Properties['zip_name']){$evZipNome=[string]$evMan.zip_name}
+# Bug 7: evidencia de outro commit/sem zip passava calada e o motor
+# instalado caia em HALT gate_evidencia. Fail-closed no build; a
+# excecao de teste e explicita (-PermitirEvidenciaTeste, so CI).
+if(-not $PermitirEvidenciaTeste){
+ if(-not $evMan){throw 'evidencia de DRY ilegivel: manifesto JSON invalido'}
+ if([string]$evMan.code_hash -ne $Commit){throw 'evidencia de DRY de outro commit: code_hash diverge do -Commit'}
+ if([string]$evMan.status -ne 'dry_ok' -or [int]$evMan.checker_rc -ne 0){throw 'evidencia de DRY nao aceita: status/checker_rc invalidos'}
+ if(-not $evZipNome){throw 'evidencia de DRY sem zip_name: gate reprova sem o zip'}
+ if(-not $evMan.PSObject.Properties['zip_sha256'] -or [string]$evMan.zip_sha256 -notmatch '^[0-9a-f]{64}$'){throw 'evidencia de DRY sem zip_sha256 valido'}
+}
 if($evZipNome){
  if([IO.Path]::GetFileName($evZipNome) -ne $evZipNome){throw "zip_name invalido no manifesto: $evZipNome"}
  $evZipOrigem=Join-Path (Split-Path -Parent (Resolve-Path $EvidencePath).Path) $evZipNome
@@ -257,7 +270,7 @@ if($evZipNome){
  Copy-Item $evZipOrigem (Join-Path $evDir $evZipNome)
  Write-Output ('EVIDENCIA_ZIP_OK ' + $evZipNome)
 }else{
- Write-Output 'EVIDENCIA_SEM_ZIP (manifesto sem zip_name: so aceitavel em build de TESTE)'
+ Write-Output 'EVIDENCIA_SEM_ZIP (build de TESTE com -PermitirEvidenciaTeste; motor nao sobe com ela)'
 }
 
 $bytes=(Get-ChildItem $payload -Recurse -File | Measure-Object Length -Sum).Sum
