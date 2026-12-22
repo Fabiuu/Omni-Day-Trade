@@ -465,6 +465,36 @@ instalador; 16 segue em observacao, sem correcao nova.
 - Correcao: a cadeia de ancestrais do script (setup, copia
   temporaria e o proprio script) fica fora da varredura; a pilha
   antiga segue sendo encerrada como antes.
+- Status: PROVADO em campo no build 604 com ressalva: setup de
+  dentro de `work\` com o 604 ja instalado completou o update
+  (rc 0); a transicao vinda de build anterior ao 604 ainda morre,
+  porque quem roda no update e o parar-processos da instalacao
+  antiga, sem a exclusao de ancestrais.
+- Commit: 77537be (PR #604)
+
+## 20. Evidencia DRY reprocessada inteira a cada install
+
+- Print: apos update/reinstall, painel vazio por dezenas de minutos
+  (sem votos, sem candles, robo sem dado) enquanto a migracao de
+  evidencia roda o ensaio DRY completo de novo, mesmo reinstalando
+  o mesmo build.
+- Causa provada no codigo: o payload do instalador sobrescrevia
+  `evidence\` com o placeholder legado a cada install
+  (`payload\*` com `ignoreversion`) e a copia arquivada em
+  `work\arquivo-migracao` nunca era restaurada. A pre-checagem
+  reprovava sempre e a bandeja gerava evidencia nova com ensaio
+  completo (espera de borda + liquidacao), mesmo com evidencia
+  valida do mesmo commit ja gerada na maquina. Campo build 604:
+  migracao de 36 min ate o motor operar.
+- Correcao: instalador nao sobrescreve `evidence\` existente
+  (`onlyifdoesntexist`; instalacao nova recebe o placeholder) e o
+  bootstrap restaura a copia arquivada quando ela passa na mesma
+  pre-checagem para o commit instalado ou o equivalente versionado
+  (motor/estrategia inalterados), sem apagar o arquivo. Sem copia
+  valida, o ensaio completo segue como antes; o gate profundo do
+  launcher (account_ref + reexecucao) nao muda. Trial curto para
+  commit novo sem equivalencia segue em aberto.
 - Status: corrigido em codigo + testes; prova em campo no proximo
-  instalador (rodar o setup de dentro de `work\`).
-- Commit: branch fix/parciais-bugs8-14-setup
+  instalador (reinstall do mesmo build sem migracao, painel com
+  votos/candles de imediato).
+- Commit: branch fix/bug20-evidencia-reuso

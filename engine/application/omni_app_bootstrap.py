@@ -288,12 +288,18 @@ def montar_plano(install_dir, *, ler=None, validar=None,
     # novo e sempre seguro, operar com evidencia duvidosa nao).
     try:
         from engine.ops import migracao_update as _mig
+        equiv = _mig.commit_equivalente_evidencia(app_dir)
         motivos_evidencia = _mig.evidencia_precisa_migracao(
-            evidence, commit,
-            commit_equivalente=_mig.commit_equivalente_evidencia(
-                app_dir))
+            evidence, commit, commit_equivalente=equiv)
         if motivos_evidencia:
-            _mig.arquivar_copia_evidencia(evidence, work)
+            # Bug 20: evidencia valida do mesmo commit (ou equivalente
+            # versionado) ja gerada nesta maquina e reaproveitada da
+            # copia arquivada; so sem ela o ensaio DRY roda de novo.
+            if _mig.restaurar_evidencia_arquivada(
+                    evidence, work, commit, commit_equivalente=equiv):
+                motivos_evidencia = []
+            else:
+                _mig.arquivar_copia_evidencia(evidence, work)
     except Exception:
         motivos_evidencia = ['pre_checagem_falhou']
     evidencia_migracao = {
