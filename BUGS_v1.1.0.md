@@ -64,3 +64,20 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   proximo instalador; na maquina atual, limpar o cache de icones do
   Windows ou reinstalar por cima com o instalador novo resolve.
 - Commit: ver historico da branch fix/painel-config-404
+
+## 5. Link do assistente nao abre logins/chaves/tokens
+
+- Print: clique em "Abrir assistente de configuracao" nao abre a tela
+  de logins, chaves e tokens. Bloqueia a resolucao dos bugs 1 e 2.
+- Causa provada: mesma raiz do bug 3. O link usa a rota `/config`
+  (rota_assistente do status de primeiro uso), mas o export estatico
+  gera `config.html` e o servidor nao resolvia a rota sem extensao,
+  devolvendo 404 antes de qualquer tela de conexoes.
+- Correcao: mesma do bug 3 (servidor estatico resolve `/config` para
+  `config.html`), com teste de regressao. A tela de configuracao do
+  export local nao exige sessao; o gate de login vale so no painel
+  remoto.
+- Status: corrigido nesta branch, aguardando CI e merge.
+- Contorno imediato: abrir o endereco terminando em `/config.html`
+  na barra do navegador do painel.
+- Commit: ca66de1
