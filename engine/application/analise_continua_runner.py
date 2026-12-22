@@ -326,9 +326,16 @@ async def loop_continuo(escalonador, *, analisar, gate, aplicar,
         contadores['despachos'] += len(out['despachos'])
         contadores['adiados_cota'] += len(out['adiados_cota'])
         contadores['erros'] += len(out['erros'])
+        # Bug 9: adiado por cota e erro por par nao podem sumir do
+        # log. Sem isto, rodada vazia por cota esgotada era
+        # indistinguivel de rodada sem par devido, e o continuo
+        # ficou morto em silencio com agentes sem votar.
         _log(gate_reason='analise_continua_rodada',
              pares=list(out['analisados']),
-             executadas=len(out['despachos']))
+             executadas=len(out['despachos']),
+             adiados_cota=list(out['adiados_cota']),
+             erros_rodada=list(out['erros']),
+             sem_candidato=list(out['sem_candidato']))
         espera = escalonador.proximo_vencimento() - agora()
         # Sono fatiado (<=5s): stop/HALT respondem rapido; vencimento
         # no passado = rodada imediata seguinte, sem giro quente

@@ -202,6 +202,28 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Status: corrigido em codigo + testes; prova em campo no proximo
   instalador.
 - Commit: eb47e5e (PR #600)
+- Reaberto em campo (rodadas com 0 pares, agentes sem votar fora
+  da borda): causa provada nos logs do motor. A cota do scheduler
+  continuo estava presa num unico modelo medido, o ultimo elo da
+  cadeia de provedores, e cada analise cobrava a estimativa flat
+  de tokens no medidor compartilhado, em dobro com o registro
+  real de cada chamada. Esgotado o teto diario desse modelo
+  (uso 189800 de 190000 uteis, estimativa 1000 por analise), toda
+  rodada adiava por cota e nenhum par era analisado, com as
+  demais rotas livres e a borda votando normal. O log da rodada
+  nao carregava adiados/erros, entao a morte do continuo era
+  silenciosa (mais de mil rodadas vazias seguidas).
+- Correcao do reaberto: reserva de cota na primeira chave medida
+  com cota (modelo de referencia primeiro, demais depois), sem
+  cobranca flat no medidor compartilhado (token real ja registrado
+  na chamada; medidor proprio do scheduler segue cobrando a
+  estimativa), e log da rodada com adiados_cota/erros_rodada/
+  sem_candidato. Fail-closed preservado: sem cota em nenhuma
+  chave, adia com motivo; chave sem limite conhecido nao agenda.
+- Status do reaberto: corrigido em codigo + testes
+  (tests/test_bug9_cota_continuo.py); prova em campo no proximo
+  instalador.
+- Commit do reaberto: branch fix/bug9-cota-continuo (hash no PR)
 
 ## 13. Sessoes NY/LDN/TKY sem estado nem horario
 
