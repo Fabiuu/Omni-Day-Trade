@@ -232,3 +232,42 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Status: corrigido em codigo + testes; migration pendente de
   aplicacao na base (o relay sobrevive sem ela).
 - Commit: branch fix/bugs8-9-13-14 (hash no PR)
+## 10. Grafico mistura candles com gap de horas/dias
+
+- Print: serie M15 descontinua no grafico, velas de horas/dias atras
+  coladas nas novas como se fosse serie continua.
+- Causa provada no codigo: o launcher publicava as ultimas 60 velas
+  do banco sem olhar o epoch e o grafico espacava por indice (rotulo
+  so HH:MM), entao gap de motor parado/fim de semana sumia.
+- Correcao: so o ultimo trecho contiguo M15 (diff de epoch == 900)
+  sai do launcher, do validador do relay e do adaptador web; vela
+  velha nunca mistura com a nova. Nenhuma vela e sintetizada.
+- Status: corrigido na branch fix/bugs10-11, com testes; prova em
+  campo no proximo instalador.
+- Commit: - (anotar apos squash)
+
+## 11. Backup Drive/onboarding inconsistentes
+
+- Print: etapas do primeiro uso pendentes com `concluida=true`,
+  rodape com Drive nao conectado e card Deriv nao conectado, com o
+  relay DEMO autenticado e operando.
+- Causa provada no codigo, tres furos: (a) ninguem marcava as etapas
+  deriv_demo/api_keys/google no SetupState (so termos e
+  backup_recovery tinham rota), pendentes para sempre; (b) o marcador
+  do Drive so nascia num autorizar novo, instalacao legada com token
+  OAuth no cofre nunca ganhava o marcador e o rodape dizia nao
+  conectado; (c) a tela Deriv lia so o alvo simples do cofre, mas o
+  runner le via keyring o alvo composto usuario@servico, onde o
+  token legado pode estar sozinho; rota de status ausente (404 JSON)
+  tambem virava "nao conectado".
+- Correcao: gravar token DEMO validado marca deriv_demo, gravar
+  chave LLM marca api_keys, autorizar o Drive marca google (prova do
+  ato, codigo sem segredo); status do primeiro uso expoe
+  etapas_pendentes e o botao Finalizar mostra pendentes junto do
+  concluida; drive_estado aceita token OAuth no cofre como a mesma
+  prova do marcador; status/sinal/bootstrap do token aceitam o alvo
+  composto legado; card Deriv/Google tratam 404 como status
+  indisponivel, nao como desconectado.
+- Status: corrigido na branch fix/bugs10-11, com testes; prova em
+  campo no proximo instalador.
+- Commit: - (anotar apos squash)

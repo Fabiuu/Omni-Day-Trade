@@ -323,7 +323,7 @@ export function CallMeBotCard() {
 // do Drive (OAuth). Antes de conectar, o client_secret precisa estar
 // em config/drive_credentials.json (passo a passo no LEIA-ME).
 export function GoogleCard() {
-  const [estado, setEstado] = useState<'carregando' | 'desconectado' | 'conectado'>('carregando');
+  const [estado, setEstado] = useState<'carregando' | 'desconectado' | 'conectado' | 'indisponivel'>('carregando');
   const [secretPresente, setSecretPresente] = useState(false);
   const [secret, setSecret] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -332,10 +332,11 @@ export function GoogleCard() {
   async function atualizar() {
     try {
       const r = await fetch('/config/drive/status');
+      if (!r.ok) throw new Error('status'); // bug 11: 404 nao e desconectado
       const j = await r.json();
       setSecretPresente(Boolean(j && j.client_secret_presente));
       setEstado(j && j.conectado ? 'conectado' : 'desconectado');
-    } catch { setEstado('desconectado'); }
+    } catch { setEstado('indisponivel'); }
   }
   useEffect(() => { atualizar(); }, []);
 
@@ -371,6 +372,8 @@ export function GoogleCard() {
       <div className="v7-cc-act">
         {estado === 'conectado'
           ? <span className="v7-conn-status ok">● Conectado ao Drive</span>
+          : estado === 'indisponivel'
+            ? <span className="v7-conn-status off">○ Status indisponível</span>
           : !secretPresente
             ? <>
                 <input className="v7-cfg-input" type="password" placeholder="Cole o JSON do client_secret..."
@@ -520,11 +523,24 @@ export function PrefsSection() {
 }
 
 function FinalizarRow(props: { prefs: Prefs; ocupado: boolean; msg: string; onFinalizar: () => void; }) {
+  // bug 11: concluida=true com etapa obrigatoria pendente nao pode
+  // parecer tudo pronto; mostra quantas faltam ao lado do concluida.
+  const [pendentes, setPendentes] = useState<number | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    fetch('/config/primeiro-uso/status', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (vivo) setPendentes(Array.isArray(j?.etapas_pendentes) ? j.etapas_pendentes.length : null); })
+      .catch(() => {});
+    return () => { vivo = false; };
+  }, []);
   return (
     <>
       <button type="button" className="v7-btn-finish" disabled={props.ocupado} onClick={props.onFinalizar}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2 0-2.8-.8-.7-2.1-.7-3 .8z"/><path d="M12 15l-3-3a22 22 0 012-3.9A12.7 12.7 0 0122 2c0 2.7-.9 7.4-5.5 11a22.3 22.3 0 01-4.5 2z"/><path d="M9 12H4s.5-3.8 8-9c0 0 1.9 4.6-3 9z"/><path d="M12 15v5s3.8-.5 9-8c0 0-4.6-1.9-9 3z"/></svg>
-        {props.prefs.concluida ? '✓ Configuração concluída' : 'Finalizar Configuração →'}
+        {props.prefs.concluida
+          ? '✓ Configuração concluída' + (pendentes ? ` · ${pendentes} etapa(s) pendente(s)` : '')
+          : 'Finalizar Configuração →'}
       </button>
       {props.msg && <span className="v7-conn-status">{props.msg}</span>}
     </>

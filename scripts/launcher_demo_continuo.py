@@ -1842,9 +1842,18 @@ def _le_candles_dia(cfg, *, agora=time.time):
                     ' WHERE symbol=? AND granularity_s=900'
                     ' ORDER BY epoch DESC LIMIT ?',
                     (symbol, _STATE_CANDLES_MAX)).fetchall()
-                candles[str(symbol)] = [
+                serie = [
                     [int(e), float(o), float(h), float(l), float(c)]
                     for e, o, h, l, c in reversed(rows)]
+                # bug 10: so o ultimo trecho CONTIGUO M15 (diff==900).
+                # Gap de horas/dias (motor parado, fim de semana) nao
+                # pode misturar velas velhas com as novas como se a
+                # serie fosse continua no grafico (espaco por indice).
+                inicio = len(serie)
+                while inicio > 1 and serie[inicio - 1][0] \
+                        - serie[inicio - 2][0] == 900:
+                    inicio -= 1
+                candles[str(symbol)] = serie[inicio - 1:] if serie else []
             agora_s = int(agora())
             # v22x35.1 (decisão registrada): a borda do dia e a meia-noite de
             # Brasilia, NAO o piso UTC (agora_s % 86400).

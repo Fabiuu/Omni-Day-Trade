@@ -22,6 +22,45 @@ from fastapi import FastAPI, HTTPException, Request
 
 _ALVO_CREDENCIAL = 'OmniDayTrade/DerivTokenDemo'
 _USUARIO_CREDENCIAL = 'deriv-demo'
+# bug 11: o runner le o token via keyring get_password(servico,
+# usuario), cujo TargetName e o COMPOSTO usuario@servico; instalacao
+# legada pode ter o token so nesse alvo (relay DEMO autenticado) e a
+# tela dizia Deriv nao conectado lendo so o alvo simples. Leitura de
+# status aceita os dois; gravacao nova segue no alvo simples.
+_ALVO_CREDENCIAL_COMPOSTO = _USUARIO_CREDENCIAL + '@' + _ALVO_CREDENCIAL
+# chaves LLM do pool: gravar uma prova a etapa api_keys do onboarding
+_NOMES_CHAVE_LLM = frozenset(
+    {'nvidia-key', 'llm-groq', 'llm-gemini', 'llm-gemini2',
+     'llm-openrouter'})
+
+
+def _tem_token_demo(cred) -> bool:
+    return (cred.ler_credencial(_ALVO_CREDENCIAL) is not None
+            or cred.ler_credencial(_ALVO_CREDENCIAL_COMPOSTO)
+            is not None)
+
+
+def _marcar_etapa(etapa: str, prova: str) -> None:
+    """bug 11: etapa do onboarding so vira ok com a prova do ato que
+    a concluiu (token DEMO validado na API, chave LLM gravada no
+    cofre, OAuth do Drive concluido). Antes ninguem marcava
+    deriv_demo/api_keys/google: etapas pendentes para sempre, mesmo
+    com concluida=true. Falha ao marcar nunca desfaz o ato ja
+    provado nem vaza segredo (so codigo de prova)."""
+    import os
+    import time
+    from pathlib import Path
+    raiz = os.getenv('OMNIDAYT_FOREX_ROOT') or ''
+    if not raiz:
+        return
+    try:
+        from engine.ops.setup_state import SetupState
+        SetupState(Path(raiz) / 'setup-state.json').mark(
+            etapa, 'ok', proof=prova, now=int(time.time()))
+    except Exception:
+        pass
+
+
 _TIMEOUT_S = 12
 
 # v22x36b-config (decisão registrada, portado do 8d1bf90): Configuracao
@@ -291,7 +330,7 @@ def add_rotas(app: FastAPI, host: str) -> None:
     @app.get('/config/token-demo/status')
     def status_token() -> dict:
         try:
-            tem = cred.ler_credencial(_ALVO_CREDENCIAL) is not None
+            tem = _tem_token_demo(cred)
         except RuntimeError:
             raise HTTPException(
                 503, 'credential_manager_indisponivel') from None
@@ -326,6 +365,8 @@ def add_rotas(app: FastAPI, host: str) -> None:
         except RuntimeError:
             raise HTTPException(
                 503, 'credential_manager_indisponivel') from None
+        # prova: _validar_token_deriv confirmou conta DEMO na API
+        _marcar_etapa('deriv_demo', 'conta_demo_validada_config')
         return {'ok': True}
 
     @app.delete('/config/token-demo')
@@ -351,8 +392,7 @@ def add_rotas(app: FastAPI, host: str) -> None:
     def status_segredos() -> dict:
         try:
             tem = {
-                'token_demo': cred.ler_credencial(_ALVO_CREDENCIAL)
-                is not None,
+                'token_demo': _tem_token_demo(cred),
             }
             for nome in ('backup-senha', 'nvidia-key'):
                 alvo, _usuario = _alvo_segredo(nome)
@@ -370,8 +410,7 @@ def add_rotas(app: FastAPI, host: str) -> None:
         (teste antigo pinado); o wizard novo consulta este."""
         try:
             tem = {
-                'token_demo': cred.ler_credencial(_ALVO_CREDENCIAL)
-                is not None,
+                'token_demo': _tem_token_demo(cred),
             }
             for nome in ('backup-senha',) + tuple(_ALVOS_SEGREDOS):
                 alvo, _usuario = _alvo_segredo(nome)
@@ -401,6 +440,8 @@ def add_rotas(app: FastAPI, host: str) -> None:
         except RuntimeError:
             raise HTTPException(
                 503, 'credential_manager_indisponivel') from None
+        if nome in _NOMES_CHAVE_LLM:
+            _marcar_etapa('api_keys', 'chave_llm_gravada_cofre')
         return {'ok': True}
 
     @app.delete('/config/segredos/{nome}')
@@ -501,6 +542,7 @@ def add_rotas(app: FastAPI, host: str) -> None:
                                     encoding='utf-8')
             except (OSError, HTTPException):
                 out = dict(out, marcador_drive=False)
+            _marcar_etapa('google', 'drive_oauth_concluido')
         return out
 
     # -- exportar/importar configuracao (PC novo) --------------------

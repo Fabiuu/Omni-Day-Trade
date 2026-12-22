@@ -817,7 +817,13 @@ export function adaptRelayCandles(statusRow: unknown, symbol: string): RelayCand
   };
   const raw = statusRow.candles;
   if (isRecord(raw) && Array.isArray(raw[symbol])) {
-    out.candles = (raw[symbol] as unknown[]).filter(candleTupla).slice(-60);
+    const serie = (raw[symbol] as unknown[]).filter(candleTupla).slice(-60);
+    // bug 10: heartbeat antigo pode misturar velas de horas/dias
+    // atras com as novas; o grafico espacado por indice fingia
+    // continuidade. So o ultimo trecho contiguo M15 (diff 900).
+    let inicio = serie.length;
+    while (inicio > 1 && serie[inicio - 1][0] - serie[inicio - 2][0] === 900) inicio -= 1;
+    out.candles = serie.length ? serie.slice(inicio - 1) : [];
   }
   const sd = statusRow.stats_dia;
   if (isRecord(sd)) {
