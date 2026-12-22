@@ -16,8 +16,12 @@ import argparse
 import asyncio
 import json
 import sys
+from pathlib import Path
 
 from engine.application.forex_demo_relay import relay_configurado, relay_loop
+from engine.ops.durable_json import OwnerLease, StatusOwnerBusy
+
+_LEASE_VIVA = []  # mantem a posse fora do alcance do GC (bug 12)
 
 
 def main(argv=None):
@@ -32,6 +36,19 @@ def main(argv=None):
                           'motivo': 'envs_ausentes_ou_desligado'},
                          sort_keys=True))
         return 0
+    # Bug 12: instancia unica do relay por work-root. Sem posse, o relay
+    # antigo (orfao de bandeja anterior) e o novo empurravam status e
+    # consumiam comandos em duplicidade. O SO solta a posse na morte do
+    # processo; duplicado sai limpo sem abrir socket.
+    try:
+        lease = OwnerLease(Path(args.work_root)
+                           / 'relay-continuo').acquire()
+    except (StatusOwnerBusy, OSError):
+        print(json.dumps({'relay': 'duplicado',
+                          'motivo': 'instancia_ja_ativa'}, sort_keys=True))
+        return 0
+    _LEASE_VIVA.clear()
+    _LEASE_VIVA.append(lease)
     host = cfg['url'].split('//', 1)[-1].split('/', 1)[0]
     print(json.dumps({'relay': 'start', 'host': host,
                       'interval_s': args.interval}, sort_keys=True))
