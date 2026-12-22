@@ -43,9 +43,10 @@ Tres modos, todos fail-closed e sem segredos/identificadores em log:
 --audit-empty
         Gate de relancamento do controlador (t1c): SOMENTE uma
         janela SEM SINAL pode ser repetida. Audita o banco entre
-        tentativas: 0 ordens, 0 decisoes aprovadas, 0 intents nao
-        terminais, outbox vazio. Saida 0 = limpo; 1 = sujo (PARAR,
-        revisao manual, nunca novo runner negociador).
+        tentativas: 0 ordens, 0 intents nao terminais, outbox vazio;
+        decisao aprovada DEMO recusada sem ordem nao suja (bug 22).
+        Saida 0 = limpo; 1 = sujo (PARAR, revisao manual, nunca novo
+        runner negociador).
 
         t1d : no --dry, status sem sinal/teto
         (no_signal_documented, market_closed,
@@ -267,11 +268,35 @@ def _audita_banco(db_path, motivos):
         conn.close()
 
 
+def _aprovada_recusada_sem_ordem(banco, dec):
+    """Bug 22: decisao aprovada DEMO recusada a jusante (payout,
+    direcao oposta, gate de limite/HALT) sem ordem NAO suja o banco do
+    trial: conta DEMO, nenhuma ordem ligada, nenhum intent ligado fora
+    de resolved_no_buy sem contrato. Qualquer duvida (conta
+    REAL, ordem, intent pendente/com contrato) = False (segue sujo,
+    fail-closed). Nada e apagado nem reescrito: o audit reconhece o
+    estado terminal real e o relancamento segue sozinho."""
+    if dec['conta'] != 'DEMO':
+        return False
+    if any(o['decision_id'] == dec['id'] for o in banco['ordens']):
+        return False
+    for intent in banco['intents']:
+        if intent['decision_id'] != dec['id']:
+            continue
+        if intent['state'] != 'resolved_no_buy':
+            return False
+        if intent['contract_id'] is not None:
+            return False
+    return True
+
+
 def _audita_vazio(banco, motivos):
-    """INCONCLUSIVO so vale com ZERO ordem e ZERO pendencia."""
+    """INCONCLUSIVO so vale com ZERO ordem e ZERO pendencia. Decisao
+    aprovada DEMO recusada sem ordem (bug 22) nao e pendencia."""
     if banco is None:
         return
-    if banco['aprovadas']:
+    if any(not _aprovada_recusada_sem_ordem(banco, d)
+           for d in banco['aprovadas']):
         motivos.append('inconclusivo_com_decisao_aprovada')
     if banco['ordens']:
         motivos.append('inconclusivo_com_ordem')

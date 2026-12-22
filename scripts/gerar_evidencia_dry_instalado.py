@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import shutil
+import re
 import subprocess
 import sys
 import time
@@ -73,27 +74,57 @@ def montar_env(base_env, *, install_dir, out_dir, motor, pin,
     return env
 
 
-def comando_controlador(install_dir, out_dir, commit):
+def seed_base_study_fresco(install_dir, *, hoje=None):
+    """Bug 23 (trial curto): pasta do cache do estudo base M15 da
+    producao (work/base-study) para semear o trial, SO se todo arquivo
+    frx*.json for valido e da data de hoje (UTC) - dado real do dia,
+    nada sintetico. Cache velho/misto/ilegivel = None (o trial
+    recalcula como antes; nunca aborta por semente velha, que o
+    supervisor recusaria com --exige-hoje)."""
+    base = Path(install_dir) / 'work' / 'base-study'
+    if not base.is_dir() or base.is_symlink():
+        return None
+    dia = hoje or time.strftime('%Y-%m-%d', time.gmtime())
+    arquivos = [q for q in sorted(base.iterdir())
+                if re.fullmatch(r'frx[A-Z]{6}\.json', q.name)]
+    if not arquivos:
+        return None
+    for q in arquivos:
+        try:
+            if q.is_symlink() or q.stat().st_size > 4_000_000:
+                return None
+            doc = json.loads(q.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return None
+        if type(doc) is not dict or doc.get('date') != dia \
+                or type(doc.get('study')) is not dict:
+            return None
+    return Path(install_dir) / 'work'
+
+
+def comando_controlador(install_dir, out_dir, commit, *, seed_dir=None):
     """Comando PowerShell do controlador DRY no layout instalado.
     Valores sao caminhos/commit locais sem aspas simples; pin nao
-    entra aqui (so env)."""
+    entra aqui (so env). seed_dir (bug 23) semeia o base-study fresco
+    da producao no trial, encurtando o ensaio sem dado sintetico."""
     install_dir = Path(install_dir)
     if "'" in str(install_dir) or "'" in str(out_dir) \
-            or "'" in str(commit):
+            or "'" in str(commit) or "'" in str(seed_dir or ''):
         raise ValueError('caminho_com_aspas')
     controlador = (install_dir / 'app' / 'ops' / 'host'
                    / 'controlador-ensaio1-live-demo.ps1')
     flags = ','.join("'%s'" % f for f in RUNNER_EXTRA_FLAGS)
+    seed = (" -SeedBaseStudyDir '%s'" % seed_dir) if seed_dir else ''
     ps = ("& '%s' -RepoDir '%s' -RuntimeRoot '%s' -OutDir '%s' "
           "-WorkRoot '%s' -CodeHash '%s' -Etapa Dry "
           "-UniversoForexCompleto -MaxMinutes 30 "
           "-DryDeadlineSeconds 7200 -DeadlineSeconds 7200 "
           "-ProducaoDbPath '%s' -PythonExe '%s' -Pythonw '%s' "
-          "-RunnerExtraFlags @(%s) -UsarWatchdog") % (
+          "-RunnerExtraFlags @(%s) -UsarWatchdog%s") % (
         controlador, install_dir / 'app', install_dir, out_dir,
         install_dir / 'work', commit, install_dir / 'data' / 'omni.db',
         install_dir / 'python' / 'python.exe',
-        install_dir / 'python' / 'pythonw.exe', flags)
+        install_dir / 'python' / 'pythonw.exe', flags, seed)
     return ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
             '-Command', ps]
 
@@ -232,8 +263,9 @@ def _main_gerador(install_dir):
                      perfil_pool=_PERFIL_ENV_POOL_LLM)
     log_path = out_dir.parent / 'controller.all.txt'
     with open(log_path, 'wb') as fo:
-        r = subprocess.run(comando_controlador(install_dir, out_dir,
-                                               commit),
+        r = subprocess.run(comando_controlador(
+            install_dir, out_dir, commit,
+            seed_dir=seed_base_study_fresco(install_dir)),
                            stdout=fo, stderr=subprocess.STDOUT, env=env,
                            cwd=str(install_dir / 'app'))
     resultado = None

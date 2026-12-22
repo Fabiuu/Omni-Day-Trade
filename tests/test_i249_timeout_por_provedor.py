@@ -1,9 +1,9 @@
 """i249 (issue #249 parte 2, ordem 10:45:13): timeout POR PROVEDOR na
 coleta de votos. O orquestrador aceita agent_timeout_s como DICT
 {agente: segundos} - agente ausente do mapa fica SEM wait_for (legado
-byte-identico). O runner monta o mapa com o default 25.0 para TODOS os
+byte-identico). O runner monta o mapa com o default curto de 12.0 (bug 21) para TODOS os
 agentes elegiveis + o override da env ODT_TIMEOUT_AGENTE; sem a env o
-mapa NAO e usado e o scalar 25.0 legado segue intacto.
+mapa NAO e usado e o scalar curto segue intacto.
 """
 import asyncio
 
@@ -88,14 +88,14 @@ def test_t2_scalar_legado_intacto():
 
 
 def test_t3_runner_monta_mapa_com_default_e_override():
-    # sem env: scalar legado (o runner passa EXATAMENTE 25.0, como hoje)
-    assert runner._mapa_timeout_coleta({}) == 25.0
+    # sem env: scalar curto do bug 21 (12.0)
+    assert runner._mapa_timeout_coleta({}) == 12.0
     # com env: dict cobre TODOS os agentes da coleta (incl.
     # multiround_debate/risk_debate) com o default + o override
     d = runner._mapa_timeout_coleta({'ODT_TIMEOUT_AGENTE': 'favor=3'})
     assert d['favor'] == 3.0
-    assert d['multiround_debate'] == 25.0
-    assert d['risk_debate'] == 25.0
+    assert d['multiround_debate'] == 12.0
+    assert d['risk_debate'] == 12.0
     assert len(d) == 11
     # env invalida: ValueError sobe (strict, nunca engolido)
     with pytest.raises(ValueError):
