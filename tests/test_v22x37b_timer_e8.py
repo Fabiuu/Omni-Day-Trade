@@ -357,12 +357,15 @@ async def test_fila_esgotada_fallback_imediato_sem_esperar_e8(
         tmp_path, monkeypatch, capsys):
     # Fila de EURUSD sem ranking, LLM indisponivel e candle de alta.
     # A decisao pode ser preparada antes da borda, o BUY nao.
+    # Bug 21 (gate = budget 18): em E-30 os especialistas cabem ate
+    # E-5 e os numericos formam quorum sem LLM (dispatch normal);
+    # o cenario sem voto comeca em E-20 (restante 15 < 18).
     from websockets.frames import Opcode
     from websockets.protocol import OPEN
     from websockets.server import ServerProtocol
 
     ws_holder = {}
-    clock = {'t': E - 30}
+    clock = {'t': E - 20}
     stop_flag = {'stop': False}
     chamadas = []
     base_role = dry._make_role_inputs(clock)
@@ -521,7 +524,11 @@ async def test_fallback_respeita_tokei(tmp_path, monkeypatch, capsys):
 async def _run_cenario_saida(tmp_path, monkeypatch, capsys, cenario, *,
                               par_validado=None, forcar_entradas=True):
     ws_holder = {}
-    clock = {'t': E - 8.5 if cenario == 'orcamento' else E - 30}
+    # Bug 21: no_quorum sem voto precisa restante < budget dos
+    # especialistas (E-20); em E-30 eles cabem e os numericos
+    # formam quorum mesmo com LLM fora.
+    clock = {'t': E - 8.5 if cenario == 'orcamento'
+             else E - 20 if cenario == 'no_quorum' else E - 30}
     stop_flag = {'stop': False}
     base_role = dry._make_role_inputs(clock)
 

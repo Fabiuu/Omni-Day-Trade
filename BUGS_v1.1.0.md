@@ -518,6 +518,11 @@ instalador; 16 segue em observacao, sem correcao nova.
   ABSTAIN sem chamar o agente; teto de coleta de 50s e marco E-5s da
   borda, o que vier primeiro (decisao < 60s); continuo com o mesmo
   teto; onda paralela com timeout por par ate E-5s (max 55s).
+  Gate de inicio da fase = o proprio budget duro (18/12/12): gate
+  estimado legado maior (25/15/15) pulava fase viavel no meio da
+  janela e esvaziava a coleta (missing em tudo, sem coleta_span);
+  fase dependente pulada pelo deadline no meio da coleta e prazo
+  global explicito (collection_deadline_missed), nao no_quorum.
 - Status: corrigido em codigo + testes
   (tests/test_bugs21_23_votacao_banco_trial.py); prova em campo no
   proximo instalador (coleta <= 42s, decisao < 60s, ABSTAIN no log

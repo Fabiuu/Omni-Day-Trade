@@ -706,12 +706,12 @@ def timeouts_por_agente(env=None):
 TIMEOUT_AGENTE_CURTO_S = 12.0
 ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 18, 'sintese': 12,
                              'favor_contra': 12}
-# Gate de inicio da fase = custo estimado conservador legado
-# (25/15/15, v22x36h): fase que nao cabia antes segue nao
-# comecando (agente nunca chamado = missing, sem presenca no
-# quorum); o teto DURO novo (18/12/12) so encurta quem comecou.
-GATE_FASES_VOTACAO_S = {'especialistas': 25, 'sintese': 15,
-                        'favor_contra': 15}
+# Gate de inicio da fase = o proprio orcamento duro acima (18/12/12):
+# fase so comeca se o budget inteiro cabe ate o deadline, e quem
+# comecou e cortado no restante da fase. Gate estimado legado maior
+# que o budget (25/15/15) pulava fase viavel no meio da janela e
+# esvaziava a coleta (missing em tudo, sem coleta_span) sem apertar
+# o teto: decisao < 60s vem do budget cumulativo + teto de 50s.
 TETO_COLETA_VOTACAO_S = 50.0
 
 
@@ -14101,6 +14101,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 nonlocal orders_unknown, winner_conf, decisao_fim
                 nonlocal decisao_t0, coleta_t0, coleta_fim, anchor_mono
                 nonlocal _coletas_borda, _compras_borda, _sondas_borda
+                nonlocal _prazo_global_borda
                 nonlocal _divergencia_reconnect, _ja, _jc, _jd, _t, _
                 nonlocal _idx_borda, _fallback_este, _fallback_pendente
                 nonlocal _comprando, _conta_nq
@@ -15968,6 +15969,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                          _lote=False,
                                          _timing_prev=(None, None, None)):
                     nonlocal _coletas_borda, _sondas_borda
+                    nonlocal _prazo_global_borda
                     nonlocal _divergencia_reconnect, _idx_borda
                     nonlocal outcome, feed_down
                     # Snapshot do legado: fases/marca do par anterior
@@ -16022,8 +16024,18 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # tentou o proximo par ja atrasado). So dispara
                     # depois de ao menos 1 coleta: o 1o par passa pelos
                     # gates normais (diagnostico de recusa preservado).
+                    # Bug 21: apos prazo global nesta borda, restante
+                    # menor que o budget da 1a fase tambem nao comeca
+                    # par novo - coletaria vazio (tudo missing, span
+                    # 0) e esconderia o prazo em no_quorum. Sem prazo
+                    # global previo, a fila segue o caminho existente
+                    # (fallback/orcamento intactos).
                     if (not _lote and _coletas_borda >= 1
-                            and utc_borda() > entry_s - 5):
+                            and (utc_borda() > entry_s - 5
+                                 or (_prazo_global_borda
+                                     and utc_borda() > entry_s - 5
+                                     - ORCAMENTO_FASES_VOTACAO_S[
+                                         'especialistas']))):
                         refusals.record(
                             reason='collection_deadline_missed')
                         log_cycle(symbol=symbol, approved=False,
@@ -17050,9 +17062,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 anchor_mono + (entry_s - 5 - anchor_utc),
                                 coleta_t0 + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S),
-                            phase_gate_s=dict(
-                                GATE_FASES_VOTACAO_S)),
+                                ORCAMENTO_FASES_VOTACAO_S)),
                             stop_flag)
                         _llm_deadline_libera()
                         if _parou:
@@ -17116,7 +17126,25 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # com motivo explicito (o smoke v22e das 11:00
                         # caiu no cycle_candle_rolled da reserva com
                         # span 57s, escondendo a causa: coleta longa).
-                        if utc_borda() > entry_s - 5:
+                        # Bug 21: fase dependente pulada pelo gate de
+                        # deadline no meio da coleta (especialistas
+                        # rodaram, sintese/favor_contra nao cabem ate
+                        # E-5s no relogio da borda) e o mesmo prazo
+                        # global - a coleta nao fechou completa;
+                        # classificar no_quorum esconderia a causa.
+                        # Coleta que nem comecou (especialistas
+                        # pulados, sem records) e fase pulada longe
+                        # de E-5s seguem o caminho existente
+                        # (orcamento/no_quorum/fallback intactos).
+                        _fase_pulada = collected.get('phase_skipped')
+                        if (utc_borda() > entry_s - 5
+                                or (_fase_pulada
+                                    in ('sintese', 'favor_contra')
+                                    and collected.get('records')
+                                    and utc_borda() > entry_s - 5
+                                    - ORCAMENTO_FASES_VOTACAO_S[
+                                        _fase_pulada])):
+                            _prazo_global_borda = True
                             refusals.record(
                                 reason='collection_deadline_missed')
                             _depois = _candle_close_epoch(
@@ -18421,9 +18449,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _anchor_mono_c
                                 + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S),
-                            phase_gate_s=dict(
-                                GATE_FASES_VOTACAO_S))
+                                ORCAMENTO_FASES_VOTACAO_S))
                         if _collected_c.get('block_new_entries'):
                             log_cycle(
                                 symbol=symbol, approved=False,
@@ -18845,6 +18871,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     continue
                 _coletas_borda = 0
                 _sondas_borda = 0
+                _prazo_global_borda = False
                 _role_inputs_borda = {}
                 _slots_borda = {}
                 if getattr(args, 'universo_forex_25', False):

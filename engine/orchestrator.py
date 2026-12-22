@@ -286,7 +286,7 @@ class Orchestrator:
             check_adapter_stake(adapter, getattr(self, 'forex_stake_usd', None))
         self._forex_proposal_adapter = adapter
 
-    async def collect_forex_votes(self, candidate, *, trusted_scope, eligible_symbols, contexts, monotonic=None, context_roles_enabled=False, context_role_inputs=None, extra_symbols=None, official_gate=None, vol_gate=None, tokei_factor=1.0, parallel_specialists=False, cycle_anchor_mono=None, parallel_concurrency=None, parallel_favor_contra=False, phase_timing=None, agent_timeout_s=None, stagger_specialists_s=None, phase_deadline_mono=None, phase_budget_s=None, phase_gate_s=None):
+    async def collect_forex_votes(self, candidate, *, trusted_scope, eligible_symbols, contexts, monotonic=None, context_roles_enabled=False, context_role_inputs=None, extra_symbols=None, official_gate=None, vol_gate=None, tokei_factor=1.0, parallel_specialists=False, cycle_anchor_mono=None, parallel_concurrency=None, parallel_favor_contra=False, phase_timing=None, agent_timeout_s=None, stagger_specialists_s=None, phase_deadline_mono=None, phase_budget_s=None):
         # v22u (assistente item 1): timeout POR AGENTE — quem nao responde
         # ate o prazo vira abstencao (reason_code 'collect_timeout', conta
         # presenca no quorum, sem voto), NUNCA trava a decisao. Kwarg
@@ -346,11 +346,6 @@ class Orchestrator:
                        or not math.isfinite(v) or v <= 0
                        for v in phase_budget_s.values())):
             raise ValueError('invalid_phase_budget_s')
-        if phase_gate_s is not None and (type(phase_gate_s) is not dict
-                or any(type(v) not in (int, float) or isinstance(v, bool)
-                       or not math.isfinite(v) or v <= 0
-                       for v in phase_gate_s.values())):
-            raise ValueError('invalid_phase_gate_s')
 
         # Bug 21: orcamento de fase e deadline DURO cumulativo, nao so
         # gate de inicio. Antes a fase que cabia no papel rodava ate o
@@ -361,9 +356,12 @@ class Orchestrator:
         # sintese -> favor_contra) garante coleta <= soma dos budgets
         # a partir do inicio da votacao, e fase que termina cedo
         # devolve folga para a seguinte.
-        # Gate de inicio (sem afrouxar): fase so comeca se o custo
-        # estimado dela (phase_gate_s; default = o proprio budget,
-        # semantica legada) couber ate o deadline. Agente nunca
+        # Gate de inicio = o proprio budget duro: fase so comeca se
+        # o budget inteiro dela couber ate o deadline. Gate estimado
+        # MAIOR que o budget (legado 25/15/15 contra budget 18/12/12)
+        # pulava fase que cabia no teto duro e esvaziava a coleta
+        # (sem votos, sem coleta_span) sem ganhar seguranca: a fase
+        # nunca passa do budget. Agente nunca
         # chamado = 'missing', sem presenca no quorum
         # (collect_timeout conta presenca so de quem rodou e
         # estourou). Fase pulada pula as dependentes.
@@ -391,8 +389,12 @@ class Orchestrator:
             return limite
 
         def _abre_fase(fase):
-            # clock() so quando precisa (t0 ou gate): caminho legado
-            # sem budget/deadline nao ganha leitura extra de relogio.
+            # Caminho legado sem budget/deadline: nenhuma leitura
+            # extra de relogio (relogio escalonado de teste/campo
+            # mudaria os recebimentos) e nenhuma fase pulada.
+            if phase_deadline_mono is None and phase_budget_s is None:
+                _fase_limite['mono'] = None
+                return True
             agora = None
             if _coleta_t0['mono'] is None:
                 agora = clock()
@@ -403,10 +405,9 @@ class Orchestrator:
             if fase in _fase_decisao:
                 return _fase_decisao[fase]
             cabe = True
-            _gate = phase_gate_s if phase_gate_s is not None \
-                else phase_budget_s
-            if phase_deadline_mono is not None and _gate is not None:
-                custo = _gate.get(fase)
+            if phase_deadline_mono is not None \
+                    and phase_budget_s is not None:
+                custo = phase_budget_s.get(fase)
                 if type(custo) in (int, float):
                     if agora is None:
                         agora = clock()
@@ -671,15 +672,20 @@ class Orchestrator:
                         'favor_contra_s' if name in ('favor','contra') else
                         'especialistas_s')
                     phase_timing[_k]=phase_timing.get(_k,0.0)+(clock()-_fase_t0)
+        # Fase pulada pelo gate de deadline e fato da coleta, nao
+        # ausencia comum: o runner classifica o prazo global com
+        # motivo explicito em vez de esconder em no_quorum.
+        _pulada=({'phase_skipped': _fase_pulada['nome']}
+                 if _fase_pulada['nome'] else {})
         if role_view is not None:
             return dict(records=records,received_mono=receipts,rationales=rationales,envelope=envelope(),
                 role_readings=role_view['readings'],block_new_entries=False,
-                agent_errors=agent_errors,
+                agent_errors=agent_errors, **_pulada,
                 **({'memory_summaries': memory_summaries} if memory_summaries else {}))
         return dict(records=records,received_mono=receipts,rationales=rationales,envelope=envelope(),
             agent_errors=agent_errors,
             agent_error_fases=agent_error_fases,
-            agent_error_stacks=agent_error_stacks,
+            agent_error_stacks=agent_error_stacks, **_pulada,
             **({'memory_summaries': memory_summaries} if memory_summaries else {}))
 
     def select_forex_votes(self, collected, *, trusted_scope, eligible_symbols, now_mono, weight_would_be=None, extra_symbols=None, cycle_anchor_mono=None):
