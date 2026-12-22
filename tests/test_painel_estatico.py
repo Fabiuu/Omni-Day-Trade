@@ -220,6 +220,23 @@ def test_estatico_serve_index(tmp_path):
     assert c.get('/api/painel/status').json() == {'ok': 1}
 
 
+def test_estatico_rota_sem_extensao_serve_html_do_export(tmp_path):
+    # Engrenagem do painel aponta /config; o export gera config.html.
+    (tmp_path / 'index.html').write_text('<h1>painel</h1>', 'utf-8')
+    (tmp_path / 'config.html').write_text('<h1>config</h1>', 'utf-8')
+    app = FastAPI()
+    add_painel_estatico(app, static_dir=str(tmp_path),
+                        transport=httpx.ASGITransport(app=_upstream()))
+    c = TestClient(app)
+    for rota in ('/config', '/config/', '/config.html'):
+        r = c.get(rota)
+        assert r.status_code == 200, rota
+        assert '<h1>config</h1>' in r.text
+    # sem SPA fallback: rota inexistente segue 404 honesto
+    assert c.get('/nao-existe').status_code == 404
+    assert c.get('/api/painel/status').json() == {'ok': 1}
+
+
 def test_wiring_readonly_fail_closed(tmp_path, monkeypatch):
     # f9t (Driver item 1): sem OMNIDAYT_PAINEL_READONLY explicita, o
     # modo estatico sobe READONLY (fail-closed); so '0' libera.
