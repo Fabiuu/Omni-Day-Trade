@@ -3,15 +3,15 @@
 # So as libs Google do upload; nada do runner muda. Versoes resolvidas
 # para win_amd64 py3.12 (somente wheels) sem conflito com aceite1.
 google-api-python-client==2.204.1
-google-auth-oauthlib==1.5.0
-google-api-core==2.46.1
-google-auth==2.63.5
+google-auth-oauthlib==1.6.0
+google-api-core==2.46.2
+google-auth==2.63.7
 google-auth-httplib2==0.4.4
 googleapis-common-protos==1.76.0
 httplib2==0.32.1
 proto-plus==1.29.0
 protobuf==7.36.2
-pyparsing==3.3.3
+pyparsing==3.3.4
 uritemplate==4.2.0
 rsa==4.9.1
 pyasn1==0.6.5
