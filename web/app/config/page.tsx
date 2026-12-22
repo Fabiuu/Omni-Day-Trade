@@ -95,7 +95,7 @@ export default async function ConfigPage() {
       <div className="v7-config-foot">
         {/* ui/painel-novo (§6 nº 2): versao REAL do build + modo, uma
             string so, mesma fonte no painel e no /config. */}
-        <span className="v7-ver"><svg width="12" height="12" viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="3" fill="#a855f7"/><ellipse cx="20" cy="20" rx="17" ry="7" stroke="#8b5cf6" strokeWidth="2"/><ellipse cx="20" cy="20" rx="17" ry="7" stroke="#e879f9" strokeWidth="2" transform="rotate(60 20 20)"/></svg><b>Omni Day Trade</b>{VERSAO.curto} · DEMO</span>
+        <span className="v7-ver"><svg width="12" height="12" viewBox="0 0 40 40" fill="none"><circle cx="20" cy="20" r="3" fill="#a855f7"/><ellipse cx="20" cy="20" rx="17" ry="7" stroke="#8b5cf6" strokeWidth="2"/><ellipse cx="20" cy="20" rx="17" ry="7" stroke="#e879f9" strokeWidth="2" transform="rotate(60 20 20)"/></svg><b>Omni Day Trade</b>{VERSAO.rotulo} · DEMO</span>
       </div>
     </div>
     </div>

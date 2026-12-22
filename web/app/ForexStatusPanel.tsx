@@ -640,7 +640,7 @@ export default function ForexStatusPanel() {
             {ONDA_ALTURAS.map((h,i)=>(<line key={i} x1={i*10+5} x2={i*10+5} y1={12-h/2} y2={12+h/2} stroke="rgba(45,212,191,.55)" strokeWidth="1.4" />))}
           </svg>
         </span>
-        <span className="v7-footer-dir"><BackupLinha/><b className="v7-footer-pill" title={derivRotulo}>{VERSAO.curto} · {contaAtual}</b></span>
+        <span className="v7-footer-dir"><BackupLinha/><b className="v7-footer-pill" title={derivRotulo}>{VERSAO.rotulo} · {contaAtual}</b></span>
       </footer>
     </div>
     {confirmStop&&<div className="v7-dialog-back" role="presentation" onClick={()=>!stopBusy&&setConfirmStop(false)}><div className="v7-dialog v7-glass" role="alertdialog" aria-modal="true" aria-label="Confirmar parada de tudo" onClick={e=>e.stopPropagation()}><h2>■ PARAR TUDO</h2><p>{ehRelay?'Enfileirar comando STOP assinado (HMAC) no relay. O motor Windows cria STOP_DONO persistente no próximo polling e para de abrir operações DEMO.':'Criar STOP_DONO no app local. O launcher interrompe o contínuo DEMO no próximo ciclo (<=5s) e não abre novas operações.'}</p><p>Contrato eventualmente aberto liquida até o fim (settlement não é cancelado).</p><div className="v7-dialog-actions"><button type="button" className="v7-parar" disabled={stopBusy} onClick={()=>pararTudo(ehRelay)}>{stopBusy?'Enviando…':'Confirmar parada'}</button><button type="button" disabled={stopBusy} onClick={()=>setConfirmStop(false)}>Cancelar</button></div></div></div>}
