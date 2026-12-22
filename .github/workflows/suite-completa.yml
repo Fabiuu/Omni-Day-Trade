@@ -103,7 +103,7 @@ jobs:
           cache: 'pip'
           cache-dependency-path: requirements-dev.txt
       - name: install test dependencies
-        run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
+        run: python -m pip install -r requirements-dev.txt pytest-xdist==3.9.0
       - name: collect the full suite by exact path
         run: |
           PYTHONPATH="$PWD/.github/ci${PYTHONPATH:+:$PYTHONPATH}" \
@@ -148,7 +148,7 @@ jobs:
       - name: Verify Node.js
         run: node --version
       - name: install test dependencies
-        run: python -m pip install -r requirements-dev.txt pytest-xdist==3.8.0
+        run: python -m pip install -r requirements-dev.txt pytest-xdist==3.9.0
       - name: resolve shard file list
         run: |
           python - <<'PY'
