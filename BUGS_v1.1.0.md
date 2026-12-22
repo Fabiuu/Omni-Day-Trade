@@ -330,3 +330,51 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Status: corrigido com testes; a queda ja vista e a correcao do
   saldo inflado para o saldo real da conta DEMO, nao perda nova.
 - Commit: eb47e5e (PR #600)
+
+## 17. Migracao de evidencia legada nao automatica
+
+- Print: apos update, motor em HALT `gate_evidencia` sem caminho de
+  saida pela interface; so rodando o gerador de evidencia na mao.
+- Causa provada no codigo: a migracao segura (PR #600) so COPIAVA a
+  evidencia legada para `work/arquivo-migracao` e mantinha o original
+  reprovando o gate. O gerador da evidencia do commit/conta atuais
+  (`scripts/gerar_evidencia_dry_instalado.py`, bug 7) nao tinha
+  nenhum chamador automatico (bandeja, bootstrap, setup e launcher
+  nao o invocavam), e evidencia ausente era erro terminal do
+  bootstrap. Update por cima troca o commit, entao a evidencia
+  anterior vira legada a cada versao.
+- Correcao: pre-checagem barata em `engine/ops/migracao_update.py`
+  (`evidencia_precisa_migracao`, com a mesma equivalencia versionada
+  do launcher, agora fonte unica) alimenta o plano do bootstrap
+  (`evidencia_migracao.precisa` + comando do gerador, copia legada
+  arquivada sem apagar); a bandeja roda o gerador sozinha antes do
+  motor, avisa no balao e sobe o motor ao terminar (falha agenda
+  retry em 30 min, sem loop). Gerador ganha lock exclusivo (um por
+  instalacao, rc 3 se outro vivo), status em
+  `work/migracao-evidencia.json` sem segredo e leitura do token
+  tambem pelo alvo composto legado. O gate profundo do launcher
+  (account_ref + reexecucao post-dry) nao muda: sem evidencia valida
+  o motor nao opera.
+- Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador (update por cima e conferir a migracao sozinha).
+- Commit: branch fix/bugs17-18 (anotar apos squash)
+
+## 18. Bandeja nao respawna o motor
+
+- Print: bandeja viva e painel aberto, motor morto sem voltar
+  (crash, HALT ou apos PARAR/Retomar); so fechando e reabrindo o app.
+- Causa provada no codigo: `Start-OmniMotor` subia motor e relay uma
+  unica vez, sem guardar os processos; nenhum timer conferia
+  `HasExited`. Retomar so removia o `STOP_DONO` via painel, sem
+  religar processo nenhum.
+- Correcao: bandeja guarda `procMotor`/`procRelay`/`procMigracao` e
+  um watchdog de 15 s respawna o que cair com backoff (15 s dobrando
+  ate 5 min). `STOP`/`STOP_DONO` do dono nunca sao contrariados;
+  HALT fora da lista migravel avisa uma vez e nao entra em loop;
+  HALT migravel tenta o arquivamento no boot do launcher no maximo
+  2x e `gate_evidencia` persistente forca evidencia nova (bug 17).
+  Retomar respawna o motor morto apos remover o `STOP_DONO`; Sair
+  desliga o watchdog antes de encerrar os filhos.
+- Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador (matar o motor e conferir o respawn; PARAR/Retomar).
+- Commit: branch fix/bugs17-18 (anotar apos squash)

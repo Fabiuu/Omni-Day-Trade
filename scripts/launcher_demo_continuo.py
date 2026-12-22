@@ -188,49 +188,25 @@ _CHECKER_SNIPPET = (
 # arquivos que mudaram - restrita a feed/launcher/testes; ZERO em
 # binder/checker/runner de decisao/supervisor. O arquivo NAO lista o
 # proprio R (auto-referencia impossivel); R ja e provado pelo MANIFEST.
-_EQUIVALENCIA_PATH = ('ops', 'equivalencia-evidencia.json')
-_EQUIV_CATEGORIAS = ('tests/',)
-_EQUIV_ARQUIVOS = frozenset({'engine/data/forex_public_feed.py',
-                             'scripts/launcher_demo_continuo.py'})
+# Fonte unica da lista fechada e da leitura: engine/ops/migracao_update
+# (bug 17: a pre-checagem do bootstrap usa a MESMA equivalencia, sem
+# uma segunda copia divergente).
 
 
 def _equiv_arquivos_ok(arquivos):
     """Lista fechada de CATEGORIAS: so feed/launcher/testes. Qualquer
     arquivo fora (binder, checker, runner de decisao, supervisor, ...)
     = recusa fail-closed."""
-    if type(arquivos) is not list or not arquivos:
-        return False
-    for a in arquivos:
-        if type(a) is not str or a.startswith('/') or '..' in a:
-            return False
-        if a in _EQUIV_ARQUIVOS:
-            continue
-        if any(a.startswith(cat) for cat in _EQUIV_CATEGORIAS):
-            continue
-        return False
-    return True
+    from engine.ops.migracao_update import equiv_arquivos_ok
+    return equiv_arquivos_ok(arquivos)
 
 
 def _commit_equivalente(cfg):
     """Commit E equivalente aceito para o runner R, ou None. O arquivo
     de equivalencia vem do PROPRIO runner-root (archive R): adultera-lo
     invalida o MANIFEST (sha256), entao a declaracao e a prova."""
-    arq = Path(cfg.runner_root).joinpath(*_EQUIVALENCIA_PATH)
-    if not arq.is_file():
-        return None
-    try:
-        d = json.loads(arq.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        return None
-    if type(d) is not dict:
-        return None
-    e = d.get('evidencia_commit')
-    if (type(e) is not str or len(e) != 40
-            or not all(c in '0123456789abcdef' for c in e)):
-        return None
-    if not _equiv_arquivos_ok(d.get('arquivos')):
-        return None
-    return e
+    from engine.ops.migracao_update import commit_equivalente_evidencia
+    return commit_equivalente_evidencia(cfg.runner_root)
 
 
 

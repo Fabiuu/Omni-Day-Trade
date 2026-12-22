@@ -1,7 +1,8 @@
 # v22x35.1 (decisão registrada, opcao a): bootstrap do app instalado na
 # host. Sem rede/Windows: ler/validar injetados. Pinos: sem token
-# = SemToken; evidencia ausente = RuntimeError (fail-closed); token
-# NUNCA no plano; commit do arquivo COMMIT (40 hex).
+# = SemToken; evidencia ausente/legada = migracao automatica pedida
+# no plano (bug 17, motor segurado pela bandeja ate a prova nova);
+# token NUNCA no plano; commit do arquivo COMMIT (40 hex).
 import json
 
 import pytest
@@ -133,11 +134,15 @@ def test_conta_real_propaga_recusa(instalacao):
                           env=dict(ENV_LLM))
 
 
-def test_evidencia_ausente_fail_closed(instalacao):
+def test_evidencia_ausente_pede_migracao_automatica(instalacao):
+    # Bug 17: antes era RuntimeError terminal e ninguem gerava a
+    # evidencia; agora o plano pede a migracao e a bandeja gera.
     (instalacao / 'evidence' / 'dry-evidence.json').unlink()
-    with pytest.raises(RuntimeError, match='evidencia'):
-        boot.montar_plano(instalacao, ler=_ler_ok, validar=_val_ok,
-                          env=dict(ENV_LLM))
+    plano = boot.montar_plano(instalacao, ler=_ler_ok, validar=_val_ok,
+                              env=dict(ENV_LLM))
+    assert plano['evidencia_migracao']['precisa'] is True
+    assert plano['evidencia_migracao']['motivos'] == ['evidencia_ausente']
+    assert TOKEN not in json.dumps(plano)
 
 
 def test_commit_ausente_ou_invalido(instalacao):
