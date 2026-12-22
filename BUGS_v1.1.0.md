@@ -270,4 +270,30 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   indisponivel, nao como desconectado.
 - Status: corrigido na branch fix/bugs10-11, com testes; prova em
   campo no proximo instalador.
+## 12. Duas pilhas coexistindo e bandeja nao identificavel
+
+- Print: relay/painel da pilha antiga vivos ao lado do launcher/motor
+  novos; icone da bandeja sem identidade clara (versao/modo).
+- Causa provada no codigo: a instancia unica da PR #596 era so o mutex
+  da bandeja + foco de janela. Bandeja encerrada a forca deixava o
+  mutex abandonado (a bandeja nova caia no WaitOne) e relay/painel
+  orfaos sem dono; relay nao tinha lock proprio e duplicava; o painel
+  novo morria no bind da porta enquanto o launcher aceitava o HTTP do
+  painel antigo como prontidao; a janela antiga sobrevivia e era
+  focada como se fosse a atual; o parar-processos do setup fazia uma
+  varredura so, entao filho gerado durante a parada sobrevivia. A
+  bandeja mostrava tooltip fixo sem versao, balao sem titulo, menu sem
+  cabecalho e icone pelo caminho nao versionado (cache antigo).
+- Correcao: bandeja nova trata mutex abandonado, encerra relay/painel
+  orfaos da mesma instalacao/sessao (motor nunca: lock proprio e
+  settlement) confirmando a saida, fecha janelas da pilha anterior e
+  duplicadas de mesmo titulo, e so entao sobe a pilha nova; relay e
+  painel ganham posse exclusiva por work-root (painel tambem por
+  porta); launcher do painel exige o filho proprio vivo para declarar
+  prontidao; parar-processos re-varre ate nao restar processo
+  (bandeja primeiro); bandeja identificavel com nome+versao+modo no
+  tooltip, titulo do balao e cabecalho do menu, icone versionado
+  preferido. Testes de regressao incluidos.
+- Status: corrigido em codigo; prova em campo no proximo instalador
+  (reabrir apos encerrar a bandeja a forca e conferir uma pilha so).
 - Commit: - (anotar apos squash)
