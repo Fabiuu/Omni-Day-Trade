@@ -22,10 +22,12 @@ def _secao(nome):
 def test_files_so_traz_payload_e_icone():
     linhas = [l for l in _secao('Files').splitlines()
               if l.strip() and not l.lstrip().startswith(';')]
-    assert len(linhas) == 2
+    assert len(linhas) == 3
     assert 'Source: "payload\\*"' in linhas[0]
     assert 'DestDir: "{app}"' in linhas[0]
     assert 'Source: "omni.ico"' in linhas[1]
+    # icone versionado fura o cache de icones do Windows no update
+    assert 'DestName: "omni-{#MyAppVersion}.ico"' in linhas[2]
     for l in linhas:
         assert 'deleteafterinstall' not in l.lower()
 
