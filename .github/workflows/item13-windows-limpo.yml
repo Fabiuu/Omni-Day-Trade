@@ -49,7 +49,7 @@ jobs:
       - name: monta payload
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_payload.ps1 -RepoDir "$env:GITHUB_WORKSPACE" -EvidencePath "$env:GITHUB_WORKSPACE\evidencia\dry-evidence.json" -Commit "$env:GITHUB_SHA" -LlmService "OmniDayTrade.NVIDIA.FreePrototype" -LlmUsername "nemotron-3-ultra"
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_payload.ps1 -RepoDir "$env:GITHUB_WORKSPACE" -EvidencePath "$env:GITHUB_WORKSPACE\evidencia\dry-evidence.json" -Commit "$env:GITHUB_SHA" -LlmService "OmniDayTrade.NVIDIA.FreePrototype" -LlmUsername "nemotron-3-ultra" -PermitirEvidenciaTeste
       - name: compila instalador (Inno Setup)
         shell: pwsh
         run: |
