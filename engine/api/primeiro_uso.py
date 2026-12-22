@@ -37,6 +37,9 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 
 _ALVO_TOKEN = 'OmniDayTrade/DerivTokenDemo'
+# bug 11: alvo composto do keyring (usuario@servico), o que o runner
+# le; legado pode ter o token so nele (relay autenticado, tela nao).
+_ALVO_TOKEN_COMPOSTO = 'deriv-demo@' + _ALVO_TOKEN
 _ALVO_BACKUP = 'OmniDayTrade/BackupSenha'
 
 
@@ -69,6 +72,15 @@ def _tem(cred, alvo):
         return cred.ler_credencial(alvo) is not None
     except RuntimeError:
         return None
+
+
+def _tem_token_demo(cred):
+    # True se qualquer alvo tem; None so se nenhum provou e algum
+    # ficou ilegivel (sinal indisponivel, nao ausencia provada).
+    sinais = [_tem(cred, _ALVO_TOKEN), _tem(cred, _ALVO_TOKEN_COMPOSTO)]
+    if any(s is True for s in sinais):
+        return True
+    return None if any(s is None for s in sinais) else False
 
 
 def _teste_restore(raiz: Path, now: int) -> str:
@@ -119,10 +131,14 @@ def add_rota_status(app: FastAPI) -> None:
         return {
             'etapas': etapas,
             'sinais': {
-                'token_demo_no_cofre': _tem(cred, _ALVO_TOKEN),
+                'token_demo_no_cofre': _tem_token_demo(cred),
                 'senha_backup_no_cofre': _tem(cred, _ALVO_BACKUP),
             },
             'pronto': pronto,
+            # bug 11: concluida=true com etapa obrigatoria pendente
+            # nao pode parecer tudo pronto; a lista expoe o furo
+            # para a tela mostrar pendentes junto do concluida.
+            'etapas_pendentes': estado.pending(),
             'concluida': concluida,
             'mostrar_assistente': not concluida and not pronto,
             'rota_assistente': '/config',

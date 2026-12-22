@@ -108,6 +108,17 @@ test('candles adaptados: tuplas validas do simbolo, stats repassados', () => {
   assert.deepEqual(c.stats_dia, { resultado_dia: -3.5, trades_dia: 2, limite_diario: null, parada_automatica: null });
 });
 
+test('bug 10: candles com gap de horas/dias so expoem o trecho contiguo', () => {
+  const row = { candles: { frxEURUSD: [
+    [1000, 1.1, 1.2, 1.0, 1.15], [1900, 1.1, 1.2, 1.0, 1.15],
+    [1900 + 3 * 86400, 1.1, 1.2, 1.0, 1.15],
+    [1900 + 3 * 86400 + 900, 1.1, 1.2, 1.0, 1.15],
+  ] } };
+  const c = lib.adaptRelayCandles(row, 'frxEURUSD');
+  assert.deepEqual(c.candles.map((v) => v[0]),
+    [1900 + 3 * 86400, 1900 + 3 * 86400 + 900]);
+});
+
 test('candles: sem colunas = null (sem dado), nunca inventado', () => {
   assert.equal(lib.adaptRelayCandles({ ts_epoch: 1500 }, 'frxEURUSD'), null);
   assert.equal(lib.adaptRelayCandles(null, 'frxEURUSD'), null);

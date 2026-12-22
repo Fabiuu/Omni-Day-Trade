@@ -37,7 +37,12 @@ class SemConfigLLM(RuntimeError):
 
 def _ler_token(alvo):
     from engine.application import windows_credential as cred
-    return cred.ler_credencial(alvo)
+    token = cred.ler_credencial(alvo)
+    if token is None and alvo == ALVO_TOKEN:
+        # bug 11: legado pode ter o token so no alvo composto do
+        # keyring (usuario@servico), o mesmo que o runner le.
+        token = cred.ler_credencial(USUARIO_TOKEN + '@' + alvo)
+    return token
 
 
 def _validar(token):

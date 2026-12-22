@@ -78,17 +78,27 @@ DRIVE_ARQ = 'drive-conectado.json'
 
 
 def drive_estado(work_root):
-    """Pacote 7 (ordem do usuario 30/11): 'conectado' so se o assistente
+    """Pacote 7 (ordem do usuario 30/11): 'conectado' se o assistente
     gravou work_root/drive-conectado.json ({"conectado": true}) depois do
-    OAuth feito pelo usuario; senao 'nao_conectado'. Nunca some do painel e
-    nunca e deduzido de upload: este modulo nao faz OAuth nem rede."""
+    OAuth feito pelo usuario. Bug 11: instalacao legada ja tinha o
+    token OAuth no cofre mas nunca ganhou o marcador (so nasce no
+    autorizar novo), entao o rodape dizia Drive nao conectado com o
+    card Google conectado; token no cofre e a mesma prova do OAuth,
+    nao deducao de upload. Sem marcador e sem token: 'nao_conectado'.
+    Nunca some do painel; este modulo nao faz OAuth nem rede."""
     try:
         p = Path(work_root) / DRIVE_ARQ
         if is_link(p) or not p.is_file() or p.stat().st_size > 1024:
-            return 'nao_conectado'
+            raise ValueError('sem_marcador')
         d = json.loads(p.read_text(encoding='utf-8'))
         if type(d) is dict and d.get('conectado') is True:
             return 'conectado'
     except (OSError, ValueError):
-        return 'nao_conectado'
+        pass
+    try:
+        from engine.application import drive_oauth
+        if drive_oauth.tem_token():
+            return 'conectado'
+    except Exception:
+        pass
     return 'nao_conectado'

@@ -1300,7 +1300,13 @@ def _valida_candles(valor, *, max_linhas=120, max_simbolos=8):
                    for v in (o, h, l, c)):
                 return None
             ok.append([e, o, h, l, c])
-        out[symbol] = ok
+        # bug 10: state.json antigo pode trazer serie descontinua
+        # (gap de horas/dias); publica so o ultimo trecho contiguo
+        # M15, nunca velas velhas misturadas as novas no grafico.
+        inicio = len(ok)
+        while inicio > 1 and ok[inicio - 1][0] - ok[inicio - 2][0] == 900:
+            inicio -= 1
+        out[symbol] = ok[inicio - 1:] if ok else []
     return out
 
 
