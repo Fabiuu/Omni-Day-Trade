@@ -16,10 +16,12 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   episodios novos. Sem episodio novo nao ha candles novos. Nao ha
   caminho na interface para revisar e limpar o HALT; RETOMAR so
   remove a parada do dono.
-- Status: aberto, diagnostico fechado; falta ler motivo/detalhe/ts do
-  arquivo de HALT na maquina para distinguir HALT antigo de novo e
-  implementar revisao segura na interface.
-- Commit: -
+- Status: HALT antigo provado e arquivado sem apagar (intent orfa
+  reconciliada na conta DEMO como resolved_no_buy, audit limpo);
+  painel v1.1.1 abriu sem esse HALT. Candles novos seguem bloqueados
+  pelo bug 7 (motor nao sobe no instalador). Revisao segura do HALT
+  na interface segue aberta.
+- Commit: - (reconciliacao em campo, sem commit)
 
 ## 2. Banner de primeira vez e conexoes apos update
 
@@ -30,8 +32,10 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   gravar token e chaves nao marca as etapas, entao usuario antigo
   reve o banner. O marcador de Drive conectado nunca era gravado apos
   a autorizacao, entao o rodape dizia nao conectado para sempre.
-- Status: marcador do Drive corrigido na PR #595 (16e43df); banner para
-  usuario antigo segue aberto (migracao de setup com prova real).
+- Status: marcador do Drive corrigido na PR #595 (16e43df); na
+  maquina, configuracao finalizada e painel v1.1.1 com
+  mostrar_assistente=false (banner sumiu). Migracao automatica de
+  setup para usuario antigo segue aberta.
 - Commit: 16e43df (marcador do Drive)
 
 ## 3. Engrenagem abre 404 sem voltar
@@ -44,9 +48,10 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Correcao: servidor estatico resolve rota sem extensao para o
   arquivo `.html` ou `index.html` correspondente do export, mantendo
   404 honesto para rota inexistente. Teste de regressao incluido.
-- Status: corrigido na PR #595 (16e43df), aguardando instalador novo.
+- Status: corrigido na PR #595 (16e43df) e provado no instalador
+  v1.1.1 em campo: `/config` responde 200.
 - Commit: 16e43df
-- Contorno imediato: Alt+seta esquerda volta ao painel; fechar e
+- Contorno imediato (versoes antigas): Alt+seta esquerda volta ao painel; fechar e
   reabrir o app tambem volta. Para abrir configuracoes antes da
   correcao, usar o endereco terminando em `/config.html`.
 
@@ -60,9 +65,9 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Correcao: instalador grava tambem `omni-<versao>.ico` e atalhos e
   desinstalador apontam para o nome versionado, forcando leitura nova
   a cada versao. A bandeja segue lendo `omni.ico`.
-- Status: corrigido na PR #595 (16e43df). Vale no
-  proximo instalador; na maquina atual, limpar o cache de icones do
-  Windows ou reinstalar por cima com o instalador novo resolve.
+- Status: corrigido na PR #595 (16e43df) e provado no instalador
+  v1.1.1 em campo: atalhos da area de trabalho e do menu Iniciar e o
+  desinstalador apontam para `omni-1.1.1.ico` (icone versionado).
 - Commit: 16e43df
 
 ## 5. Link do assistente nao abre logins/chaves/tokens
@@ -77,7 +82,48 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   `config.html`), com teste de regressao. A tela de configuracao do
   export local nao exige sessao; o gate de login vale so no painel
   remoto.
-- Status: corrigido na PR #595 (16e43df), aguardando instalador novo.
-- Contorno imediato: abrir o endereco terminando em `/config.html`
+- Status: corrigido na PR #595 (16e43df) e provado no instalador
+  v1.1.1 em campo: rota do assistente `/config` responde 200.
+- Contorno imediato (versoes antigas): abrir o endereco terminando em `/config.html`
   na barra do navegador do painel.
 - Commit: 16e43df
+
+## 6. Dois Omni abertos (janela duplicada)
+
+- Print: duas janelas do painel lado a lado apos reabrir o app; a
+  duplicada acabou de abrir.
+- Causa provada em campo: backend unico (uma bandeja pelo mutex, um
+  relay, um painel na porta local, nenhum motor duplicado), mas cada
+  abertura da bandeja e cada segunda execucao abriam uma janela nova
+  do navegador sem focar a existente. A janela antiga sobrevive ao
+  fechamento/reabertura do app e a nova abre ao lado.
+- Correcao: bandeja foca a janela existente do painel (titulo exato)
+  ao reabrir e na segunda execucao; so abre janela nova se nenhuma
+  existir. Fechar a janela duplicada nao para bandeja nem motor.
+- Status: corrigido nesta branch, aguardando CI e merge; prova em
+  campo no proximo instalador.
+- Commit: - (correcao nesta branch)
+
+## 7. Motor nao sobe no instalador (sem candles novos)
+
+- Print: painel abre em DEMO sem o HALT do bug 1, mas sem candles
+  novos; depois o motor grava HALT `gate_evidencia`.
+- Causa provada em campo, duas camadas: (a) setup por cima nao
+  limpava `app\`/`painel\`, arquivo removido entre versoes ficava
+  para tras e o `MANIFEST.sha256` de conjunto exato reprovava
+  (`runner_commit_diverge`, motor nem comeca); (b) o instalador
+  levava evidencia DRY legada de outro commit, sem `zip_name`/
+  `zip_sha256`, e o gate de evidencia reprovava a cada episodio
+  (`evidencia_de_outro_commit`, `evidencia_zip_nome`,
+  `evidencia_sem_sha`). O build aceitava a evidencia placeholder
+  calado.
+- Correcao nesta branch: setup para o app pelo script proprio e
+  limpa so `app\`/`painel\` antes do payload (dados preservados,
+  mesma lista do updater zip); build recusa evidencia de outro
+  commit/sem zip, excecao so com `-PermitirEvidenciaTeste` explicito
+  (CI). Em campo, os arquivos extras foram movidos para quarentena
+  em `work\` sem apagar e o manifesto passou a conferir.
+- Status: aberto parcial. Falta gerar evidencia DRY aceita do commit
+  da release (mesmo commit e conta) e provar motor operando com
+  candles novos no instalador; sem isso o gate segue barrando.
+- Commit: - (correcao nesta branch)
