@@ -102,3 +102,17 @@ test('HALT measurement uses the observed value, unit and limit, never free-form 
     {observed:'indisponível',limit:null});
   assert.equal(lib.haltMeasurement('unknown', null).observed,'indisponível');
 });
+
+test('revisao HALT: so motivo migravel tem botao, servidor reprova o resto',()=>{
+  assert.equal(lib.haltMigravel('terminal_sem_prova'),true);
+  assert.equal(lib.haltMigravel('gate_evidencia'),true);
+  assert.equal(lib.haltMigravel('intents_manual_review'),true);
+  assert.equal(lib.haltMigravel('rate_limited'),false);
+  assert.equal(lib.haltMigravel('rc_manual_review'),false);
+  assert.equal(lib.haltMigravel(null),false);
+  const src=readFileSync(new URL('../app/ForexStatusPanel.tsx',import.meta.url),'utf8');
+  assert.ok(src.includes("fetch('/config/halt/revisao'"),'le revisao local');
+  assert.ok(src.includes("fetch('/config/halt/revisar'"),'confirma com hash');
+  assert.ok(src.includes('haltMigravel(haltInfo.code)'),'botao so migravel');
+  assert.ok(src.includes("data?.conta!=='REAL'"),'sem botao em REAL');
+});

@@ -22,12 +22,25 @@ test('relay pula as rotas locais; qualquer outra fonte mantém o comportamento a
   }
 });
 
-test('a lista de rotas puladas com relay é exatamente history, candles e backup/status', () => {
+test('a lista de rotas puladas com relay inclui saude e recusas (bug 8)', () => {
   assert.deepEqual([...lib.ROTAS_LOCAIS_PULADAS_COM_RELAY], [
     '/api/forex/history',
     '/api/forex/candles',
     '/api/backup/status',
+    '/api/saude',
+    '/api/recusas',
   ]);
+});
+
+test('SaudeAviso e RecusasAviso condicionam o fetch a fonte (bug 8)', () => {
+  for (const [arquivo, rota] of [['../app/SaudeAviso.tsx', '/api/saude'],
+                                 ['../app/RecusasAviso.tsx', '/api/recusas']]) {
+    const src = ler(arquivo);
+    assert.ok(src.includes('pulaRotasLocais(process.env.NEXT_PUBLIC_PAINEL_FONTE)'),
+      `${arquivo} tem de ter a guarda de relay`);
+    assert.ok(src.indexOf('pulaRotasLocais') < src.indexOf(`fetch('${rota}'`),
+      `a guarda de ${rota} tem de preceder o fetch`);
+  }
 });
 
 test('ForexStatusPanel condiciona os 3 fetches locais à fonte', () => {

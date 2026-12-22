@@ -7,6 +7,8 @@ whitelist, codigos, corpos e headers (tests/test_painel_estatico.py).
 ADITIVO e por flag: nada registra sem add_painel_estatico(); o modo
 Node existente nao muda. Nada de remover tela ou feature.
 """
+import json
+import re
 import sqlite3
 import time
 import urllib.parse
@@ -293,6 +295,277 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
                          503)
         return _json(dados, 200, NO_STORE)
 
+    # --- bug 8 (auditoria): rotas que o front chama e so existiam no
+    # Next/Vercel. No app instalado davam 404 em polling continuo
+    # (erros a cada ciclo, command a cada 15 s), o rodape ficava
+    # 'fonte de erros indisponivel' para sempre e PARAR/PAUSAR (que no
+    # local tambem tem source='relay') postavam em /relay/command 404.
+    # Aqui elas nascem LOCAIS, dos arquivos do PC, mesmo shape.
+    _KINDS_COMANDO = {'stop', 'resume', 'pause', 'unpause', 'set_stake',
+                      'set_limite_diario', 'set_limite_sessao', 'backtest'}
+    _FORMATO_VALOR = re.compile(r'[0-9]{1,6}(\.[0-9]{1,2})?')
+
+    def _erros_locais(limit):
+        from pathlib import Path as _P
+        from datetime import datetime as _dt
+        from engine.application.forex_demo_relay import sanitizar_erro
+        rows = []
+        try:
+            linhas = (_P(forex_root) / 'invalid-responses.jsonl') \
+                .read_text(encoding='utf-8', errors='replace') \
+                .splitlines()
+        except OSError:
+            return rows
+        for ln in reversed(linhas):
+            if len(rows) >= limit:
+                break
+            try:
+                d = json.loads(ln)
+            except ValueError:
+                continue
+            if type(d) is not dict:
+                continue
+            try:
+                epoch = int(_dt.fromisoformat(str(d.get('ts')))
+                            .timestamp())
+            except (ValueError, OverflowError):
+                epoch = None
+            rows.append({'ts_epoch': epoch,
+                         'papel': str(d.get('role') or ''),
+                         'modelo': str(d.get('model') or ''),
+                         'corpo': sanitizar_erro(
+                             str(d.get('body') or ''))})
+        return rows
+
+    async def relay_erros_local(request: Request):
+        try:
+            limite = int(request.query_params.get('limit', '50'))
+        except ValueError:
+            limite = 50
+        limite = max(1, min(limite, 200))
+        return _json(_erros_locais(limite), 200,
+                     dict(NO_STORE, **{'X-Erros-Modo': 'local'}))
+
+    async def relay_command_get_local():
+        # Sem fila local: o estado real da pausa e a sentinela. Lista
+        # vazia = nenhum comando pendente (nunca inventa ack).
+        from pathlib import Path as _P
+        pausa = _P(forex_root) / 'PAUSA_NORMAL'
+        commands = []
+        try:
+            if pausa.is_file():
+                commands.append(
+                    {'kind': 'pause',
+                     'ts': int(pausa.stat().st_mtime),
+                     'ack': True, 'ack_result': 'paused'})
+        except OSError:
+            pass
+        return _json({'commands': commands}, 200, NO_STORE)
+
+    async def _executa_comando_local(kind, payload):
+        from engine.application.forex_demo_relay import executar_comando
+        try:
+            resultado = executar_comando(forex_root, kind, payload)
+        except (OSError, ValueError):
+            return _json({'detail': 'Comando local indisponivel'}, 503)
+        if 'recusado' in str(resultado):
+            return _json({'detail': str(resultado),
+                          'executed': False, 'result': resultado}, 400)
+        return _json({'queued': False, 'executed': True,
+                      'result': resultado,
+                      'ts': int(time.time())}, 200, NO_STORE)
+
+    async def relay_command_post_local(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            return _json({'detail': 'JSON invalido'}, 400)
+        if type(body) is not dict:
+            return _json({'detail': 'JSON invalido'}, 400)
+        kind = str(body.get('kind') or '')
+        if kind not in _KINDS_COMANDO:
+            return _json({'detail': 'Comando desconhecido'}, 400)
+        payload = body.get('payload') or {}
+        if type(payload) is not dict:
+            return _json({'detail': 'Payload invalido'}, 400)
+        # Mesmas validacoes de shape da rota Next (fail-closed); o
+        # executar_comando revalida formato/REAL/exclusividade.
+        if kind == 'set_stake':
+            v = payload.get('stake_usd')
+            if (type(v) is not str or not _FORMATO_VALOR.fullmatch(v)
+                    or float(v) <= 0):
+                return _json({'detail': 'Formato de valor invalido'}, 400)
+        if kind in ('set_limite_diario', 'set_limite_sessao'):
+            chave = ('limite_perda_diaria_usd'
+                     if kind == 'set_limite_diario'
+                     else 'limite_perda_sessao_usd')
+            v = payload.get(chave)
+            if (type(v) is not str or (v != '' and (
+                    not _FORMATO_VALOR.fullmatch(v) or float(v) <= 0))):
+                return _json({'detail': 'Formato de limite invalido'}, 400)
+            if payload.get('origem') != 'humano' \
+                    or payload.get(chave + '_origem') != 'humano':
+                return _json(
+                    {'detail': 'Limite so por clique humano no painel'},
+                    400)
+        if kind == 'backtest' and payload.get('grafico') not in (
+                None, '0', '1'):
+            return _json({'detail': 'Formato invalido'}, 400)
+        return await _executa_comando_local(kind, payload)
+
+    async def relay_log_test_local():
+        # Autoteste local honesto: grava a linha de teste no canal de
+        # erros do PC e confirma relendo. Nenhum comando ao motor.
+        from pathlib import Path as _P
+        from engine.ops.jsonl_seguro import append_linha
+        ts = int(time.time())
+        try:
+            append_linha(
+                _P(forex_root) / 'invalid-responses.jsonl',
+                {'ts': time.strftime('%Y-%m-%dT%H:%M:%S+00:00',
+                                     time.gmtime(ts)),
+                 'role': 'WEB_LOG_SELFTEST', 'model': 'painel_autoteste',
+                 'body': 'Teste controlado de persistencia do log; '
+                         'nenhuma falha real e nenhum comando ao PC. '
+                         '|| SOLUCAO: Nenhuma acao necessaria.'})
+        except OSError:
+            return _json({'persisted': False}, 503)
+        rows = [r for r in _erros_locais(20)
+                if r['papel'] == 'WEB_LOG_SELFTEST'
+                and r['ts_epoch'] is not None
+                and r['ts_epoch'] >= ts - 300]
+        return _json({'persisted': bool(rows), 'rows': rows[:1]},
+                     200, NO_STORE)
+
+    async def forex_candles_local(request: Request):
+        valores = request.query_params.getlist('symbol')
+        symbol = (valores[0] if valores else '') or 'frxEURUSD'
+        if symbol not in _SIMBOLOS:
+            return _json({'detail': 'Ativo inválido'}, 422)
+        from pathlib import Path as _P
+        try:
+            raw = json.loads((_P(forex_root) / 'state.json')
+                             .read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return _json({'detail': 'State local indisponível'}, 503)
+        if type(raw) is not dict:
+            return _json({'detail': 'State local indisponível'}, 503)
+        ts = raw.get('ts_epoch')
+        ts = ts if type(ts) in (int, float) else 0
+        age = max(0, int(time.time() - ts))
+        lista = (raw.get('candles') or {}).get(symbol) \
+            if type(raw.get('candles')) is dict else None
+        candles = [c for c in (lista or [])
+                   if type(c) is list and len(c) == 5
+                   and all(type(v) in (int, float) for v in c)][-60:]
+        sd = raw.get('stats_dia')
+        stats = None
+        if type(sd) is dict:
+            stats = {
+                'resultado_dia': sd.get('resultado_dia')
+                if type(sd.get('resultado_dia')) in (int, float) else None,
+                'trades_dia': sd.get('trades_dia')
+                if type(sd.get('trades_dia')) in (int, float) else None,
+                'limite_diario': None, 'parada_automatica': None}
+        return _json({
+            'schema_version': 1, 'symbol': symbol, 'granularity_s': 900,
+            'candles': candles, 'stats_dia': stats,
+            'saldo_demo': raw.get('saldo_demo')
+            if type(raw.get('saldo_demo')) in (int, float) else None,
+            'saldo_demo_ts': raw.get('saldo_demo_ts')
+            if type(raw.get('saldo_demo_ts')) in (int, float) else None,
+            'age_s': age,
+            'status': 'observed' if 0 <= time.time() - ts <= 90
+            else 'stale'}, 200, NO_STORE)
+
+    async def forex_pause_local(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        acao = 'unpause' if type(body) is dict \
+            and body.get('acao') == 'unpause' else 'pause'
+        return await _executa_comando_local(acao, {'origin': 'painel-v7'})
+
+    async def forex_stake_local(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        valor = str(body.get('stake_usd') or '') \
+            if type(body) is dict else ''
+        if not _FORMATO_VALOR.fullmatch(valor) or float(valor) <= 0:
+            return _json({'detail': 'Formato de valor invalido'}, 400)
+        return await _executa_comando_local(
+            'set_stake', {'stake_usd': valor})
+
+    def _config_motor():
+        from pathlib import Path as _P
+        try:
+            cfg = json.loads((_P(forex_root) / 'odt-config.json')
+                             .read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return {}
+        return cfg if type(cfg) is dict else {}
+
+    async def forex_limite_get_local():
+        cfg = _config_motor()
+        real_ativo = False
+        try:
+            from engine.ops import real_config
+            real_ativo = bool(real_config.ativo_e_valido(
+                real_config.carregar(forex_root)))
+        except Exception:
+            real_ativo = False
+        out = {'ok': True, 'real_ativo': real_ativo}
+        for chave in ('limite_perda_diaria_usd',
+                      'limite_perda_diaria_usd_pendente',
+                      'limite_perda_sessao_usd',
+                      'limite_perda_sessao_usd_pendente'):
+            v = cfg.get(chave)
+            out[chave] = v if type(v) is str and v else None
+        return _json(out, 200, NO_STORE)
+
+    async def forex_limite_post_local(request: Request):
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        if type(body) is not dict:
+            return _json({'detail': 'JSON invalido'}, 400)
+        kind = str(body.get('kind') or '')
+        if kind not in ('set_limite_diario', 'set_limite_sessao'):
+            return _json({'detail': 'Comando desconhecido'}, 400)
+        chave = ('limite_perda_diaria_usd'
+                 if kind == 'set_limite_diario'
+                 else 'limite_perda_sessao_usd')
+        valor = body.get('valor')
+        if type(valor) is not str or (valor != '' and (
+                not _FORMATO_VALOR.fullmatch(valor)
+                or float(valor) <= 0)):
+            return _json({'detail': 'Formato de limite invalido'}, 400)
+        origem = body.get('origem')
+        return await _executa_comando_local(kind, {
+            chave: valor, 'origem': origem,
+            chave + '_origem': origem})
+
+    async def forex_market_local():
+        # Indices/VIX sao fontes WEB (Vercel); no app local nao ha
+        # coleta delas. Itens honestos 'unavailable' no mesmo shape,
+        # nunca numero inventado nem 404 em polling.
+        agora = int(time.time())
+        itens = [
+            ('SP500', 'S&P / US 500'), ('NASDAQ100', 'Nasdaq / US Tech 100'),
+            ('DAX', 'DAX / Germany 40'), ('NIKKEI225', 'Nikkei / Japan 225'),
+            ('DXY', 'DXY aproximado'), ('VIX', 'VIX · medo/estresse')]
+        return _json({'items': [
+            {'id': i, 'label': rotulo,
+             'source': 'fonte web (painel online)', 'url': '',
+             'value': None, 'asOf': None, 'checkedAt': agora,
+             'state': 'unavailable',
+             'note': 'Sem coleta desta fonte no app local.'}
+            for i, rotulo in itens]}, 200, NO_STORE)
+
     async def forex_stop():
         # v22x351 (decisão registrada): PARAR TUDO do app LOCAL grava o
         # STOP_DONO DIRETO no work_root (mesmo modo ARQUIVO do stop
@@ -373,6 +646,27 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
                           methods=['GET'])
         app.add_api_route('/api/saude', saude_local, methods=['GET'])
         app.add_api_route('/api/recusas', recusas_local, methods=['GET'])
+        # bug 8: paridade local das rotas que o front chama.
+        app.add_api_route('/api/forex/relay/erros', relay_erros_local,
+                          methods=['GET'])
+        app.add_api_route('/api/forex/relay/command',
+                          relay_command_get_local, methods=['GET'])
+        app.add_api_route('/api/forex/relay/command',
+                          relay_command_post_local, methods=['POST'])
+        app.add_api_route('/api/forex/relay/log-test',
+                          relay_log_test_local, methods=['POST'])
+        app.add_api_route('/api/forex/candles', forex_candles_local,
+                          methods=['GET'])
+        app.add_api_route('/api/forex/pause', forex_pause_local,
+                          methods=['POST'])
+        app.add_api_route('/api/forex/stake', forex_stake_local,
+                          methods=['POST'])
+        app.add_api_route('/api/forex/limite', forex_limite_get_local,
+                          methods=['GET'])
+        app.add_api_route('/api/forex/limite', forex_limite_post_local,
+                          methods=['POST'])
+        app.add_api_route('/api/forex/market', forex_market_local,
+                          methods=['GET'])
     if static_dir:
         from fastapi.staticfiles import StaticFiles
 

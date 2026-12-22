@@ -159,8 +159,9 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
         base['linha_simbolo'] = False
         return base
     base['linha_simbolo'] = True
+    gate_mais_recente = escolhida.get('gate_reason')
     votos = escolhida.get('votes')
-    if type(votos) is not dict:
+    if type(votos) is not dict or not votos:
         # Driver gate v22x11 item 1: borda recusada (collect_window,
         # reservation_refused) sai SEM votes no cycle-log; os votos
         # REAIS dessa MESMA borda estao no export votes-*.jsonl,
@@ -191,7 +192,25 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
                 escolhida.setdefault('atlas',
                                      controles.get('analyst_context_score'))
                 escolhida['ts'] = exportada.get('ts')
-    if type(votos) is not dict:
+    if type(votos) is not dict or not votos:
+        # bug 9 (auditoria): a linha mais nova do par costuma ser de
+        # dispatch/recusa/resumo SEM votes; devolver a base vazia com
+        # linha_simbolo=True fazia o painel aceitar 11 indisponiveis e
+        # nunca consultar o relay, com o motor operando. Votos reais
+        # sao os da linha mais recente DO MESMO PAR que os carrega
+        # (mesma regra do montar_status do relay); o gate_reason segue
+        # o da linha mais nova. Sem nenhuma linha com votos, a marca
+        # volta a False e a rota cai para o relay (404 honesto).
+        for obj in reversed(linhas):
+            if obj.get('symbol') != symbol:
+                continue
+            v = obj.get('votes')
+            if type(v) is dict and v:
+                escolhida = obj
+                votos = v
+                break
+    if type(votos) is not dict or not votos:
+        base['linha_simbolo'] = False
         return base
     # Driver gate v22x11 item 2: a linha REAL do cycle-log nao tem ts
     # (so run_id/pid). Sem ts: idade honesta pelo mtime do arquivo,
@@ -211,10 +230,8 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
     base.update(conta='DEMO', status='observed', age_s=age,
                 run_id=escolhida.get('run_id'),
                 cycle_id=escolhida.get('cycle_id'),
-                gate_reason=escolhida.get('gate_reason'))
+                gate_reason=gate_mais_recente)
     for item in base['agents']:
-        if item['role'] != 'vote':
-            continue
         rec = votos.get(item['id'])
         if type(rec) is not dict:
             continue
@@ -223,12 +240,17 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
         # 'action' - os dois sao a MESMA coleta (fonte real).
         acao = rec.get('action') if rec.get('action') is not None \
             else rec.get('direction')
-        if (rec.get('status') == 'available'
-                and acao in ('CALL', 'PUT')
-                and type(conf) in (int, float) and math.isfinite(conf)
-                and 0 <= conf <= 1):
+        conf_ok = (type(conf) in (int, float) and math.isfinite(conf)
+                   and 0 <= conf <= 1)
+        if rec.get('status') == 'available' and acao in ('CALL', 'PUT'):
+            # bug 9: direcao real sem confianca tambem e observado
+            # (antes exigia os dois e o agente caia indisponivel);
+            # filtro/gate/modificador com registro disponivel idem.
             item.update(status='observed', direction=acao,
-                        confidence=conf)
+                        confidence=conf if conf_ok else None)
+        elif rec.get('status') == 'available' and item['role'] != 'vote':
+            item.update(status='observed',
+                        confidence=conf if conf_ok else None)
         # reason_code REAL do registro vai junto quando existe
         # (diagnostico; nunca sintetiza voto ausente).
         if type(rec.get('reason_code')) is str:
@@ -244,11 +266,21 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
     atlas = escolhida.get('atlas')
     if type(atlas) is dict:
         ajuste = atlas.get('adjustment')
+        # bug 9: confidence era sempre None neste caminho, entao o
+        # CONSENSO do painel ficava 'aguardando' para sempre quando a
+        # fonte era o continuo local. A confianca consolidada real e
+        # adjusted_confidence (mesma chave que o relay publica).
+        conf_atlas = atlas.get('adjusted_confidence')
+        if conf_atlas is None:
+            conf_atlas = atlas.get('confidence')
         base['atlas'] = dict(
             status='observed',
             adjustment=(ajuste if type(ajuste) in (int, float)
                         and math.isfinite(ajuste) else None),
-            confidence=None, calibrated=False)
+            confidence=(conf_atlas if type(conf_atlas) in (int, float)
+                        and math.isfinite(conf_atlas)
+                        and 0 <= conf_atlas <= 1 else None),
+            calibrated=atlas.get('calibrated') is True)
     return base
 
 

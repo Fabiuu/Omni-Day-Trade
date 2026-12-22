@@ -63,14 +63,16 @@ def test_build_payload_limpa_vercel_git_commit_sha():
 def test_front_novo_marcadores_existem_no_web():
     # Os marcadores que o gate do workflow verifica no payload construido
     # tem que existir na fonte web: o shell do front novo (app-shell) e a
-    # versao curta no rodape (VERSAO.curto). Se algum sumir da fonte, o
-    # gate do instalador falha sem motivo - travar aqui, nao no CI Windows.
+    # versao no rodape (VERSAO.rotulo = vX.Y.Z + SHA curto, bug 15;
+    # o SHA curto segue no export, que e o que o gate procura). Se
+    # algum sumir da fonte, o gate do instalador falha sem motivo -
+    # travar aqui, nao no CI Windows.
     home = _ler(RAIZ + '/web/app/home-client.tsx')
     assert 'app-shell' in home, (
         'home-client.tsx sem app-shell (marcador do front novo sumiu)')
     painel = _ler(RAIZ + '/web/app/ForexStatusPanel.tsx')
-    assert 'VERSAO.curto' in painel, (
-        'ForexStatusPanel.tsx sem VERSAO.curto no rodape '
+    assert 'VERSAO.rotulo' in painel, (
+        'ForexStatusPanel.tsx sem VERSAO.rotulo no rodape '
         '(versao do painel sumiu)')
     assert "import VERSAO from '../lib/versao'" in painel, (
         'ForexStatusPanel.tsx sem o import da versao')

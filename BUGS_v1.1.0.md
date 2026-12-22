@@ -19,9 +19,14 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Status: HALT antigo provado e arquivado sem apagar (intent orfa
   reconciliada na conta DEMO como resolved_no_buy, audit limpo);
   painel v1.1.1 abriu sem esse HALT. Candles novos provados com o
-  fechamento do bug 7 (motor DEMO operando no instalador). Revisao
-  segura do HALT na interface segue aberta.
-- Commit: - (reconciliacao em campo, sem commit)
+  fechamento do bug 7 (motor DEMO operando no instalador). Migracao
+  segura implementada na branch fix/migracao-segura-v2: no boot, HALT
+  migravel so e arquivado sem apagar com evidencia valida e audit
+  limpo, reconciliando intent orfa na conta DEMO antes; revisao na
+  interface local com confirmacao, hash exato e audit estrito.
+  Prova em campo no proximo instalador.
+- Commit: - (reconciliacao em campo, sem commit; migracao na branch
+  fix/migracao-segura-v2)
 
 ## 2. Banner de primeira vez e conexoes apos update
 
@@ -35,7 +40,10 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Status: marcador do Drive corrigido na PR #595 (16e43df); na
   maquina, configuracao finalizada e painel v1.1.1 com
   mostrar_assistente=false (banner sumiu). Migracao automatica de
-  setup para usuario antigo segue aberta.
+  setup implementada na branch fix/migracao-segura-v2: uso anterior
+  provado + token DEMO validado + rotulo de IA resolvido conclui o
+  assistente preservando config e cofre, sem inventar prova de
+  backup/chaves. Prova em campo no proximo instalador.
 - Commit: 16e43df (marcador do Drive)
 
 ## 3. Engrenagem abre 404 sem voltar
@@ -146,5 +154,179 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   `gate_evidencia` arquivado apos a correcao, motor DEMO operando
   com candles frescos no painel/relay e processo vivo. Correcao
   de setup/build na PR #596; correcao do gerador/checker na
-  PR #599 (commit anotar apos squash).
+  PR #599 (commit anotar apos squash). Migracao segura na branch
+  fix/migracao-segura-v2: evidencia legada copiada para
+  work/arquivo-migracao no boot com gate reprovado e pelo setup
+  antes de sobrescrever evidence/; gerador arquiva o zip nomeado
+  no manifesto legado.
 - Commit: a592e0a (setup/build) + PR #599 (gerador/checker)
+
+## 8. Endpoints do front inexistentes no painel local (404 em polling)
+
+- Print: rodape "fonte de erros indisponivel" permanente e rede do
+  painel com 404 repetidos.
+- Causa provada no codigo: `/api/forex/relay/erros`,
+  `/api/forex/relay/command`, `/api/forex/relay/log-test`,
+  `/api/forex/candles`, `/api/forex/pause`, `/api/forex/stake`,
+  `/api/forex/limite` e `/api/forex/market` so existiam no Next
+  (Vercel); o servidor local do app instalado nao os servia. O front
+  fazia polling de erros a cada ciclo e de command a cada 15 s, e
+  PARAR/PAUSAR no local (source relay) postavam em command 404. Na
+  Vercel, os avisos de saude/recusas faziam polling 404 das rotas
+  so-locais `/api/saude` e `/api/recusas`.
+- Correcao: rotas locais nascem no servidor estatico a partir dos
+  arquivos do PC (erros do canal local, command executa direto com
+  as mesmas validacoes de shape, candles do state.json, pause/stake/
+  limite pelo mesmo executor de comandos, market honesto
+  indisponivel); front para o polling ao receber 404 e nao chama
+  saude/recusas com fonte relay.
+- Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador.
+- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+
+## 9. Agentes e consenso vazios com o motor operando
+
+- Print: 11 agentes indisponiveis, quorum 0/8 e consenso
+  "aguardando" com o motor operando.
+- Causa provada no codigo, quatro camadas: (a) a linha mais nova do
+  par no cycle-log (dispatch/recusa/resumo) nao carrega votes e o
+  continuo devolvia a base vazia aceita pelo front, sem cair para o
+  relay; (b) o relay descartava a confianca do voto (so a action
+  viajava); (c) o atlas do continuo saia sempre com confidence nula;
+  (d) as decisoes do Diario do relay nao carregavam o quorum.
+- Correcao: continuo usa os votos reais mais recentes do mesmo par
+  (gate da linha mais nova preservado) e sem voto nenhum cai para o
+  relay; relay preserva {action, confidence} e busca votos em 200
+  linhas da cauda; atlas publica adjusted_confidence; decisoes
+  carregam quorum/quorum_forcado e o Diario exibe.
+- Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador.
+- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+
+## 13. Sessoes NY/LDN/TKY sem estado nem horario
+
+- Print: rotulo estatico "NY LDN TKY" no cabecalho do grafico.
+- Causa provada: texto fixo no componente, sem relogio nem fuso.
+- Correcao: estado aberta/fechada e horario da sessao calculados no
+  fuso de cada praca (com horario de verao local), atualizando com
+  o relogio do painel; tooltip com a hora atual em cada praca.
+- Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador.
+- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+
+## 14. Saude FALHA antiga e Supabase PGRST204 (coluna stop_dono)
+
+- Print: fontes em FALHA antiga grudada e erro PGRST204 do relay.
+- Causa provada no codigo: (a) erro sem ultimo OK virava FALHA para
+  sempre, sem idade; erro apos o ultimo OK sustentava ATENCAO sem
+  prazo; o relay avaliava saude como se o mercado estivesse sempre
+  aberto. (b) `stop_dono` constava no contrato de colunas mas
+  nenhuma migration criava a coluna; o PGRST204 derrubava o ciclo
+  inteiro do relay (heartbeat e comandos) e a memoria de coluna
+  ausente era descartada ao reler os offsets.
+- Correcao: FALHA/ATENCAO por erro so enquanto o erro e recente;
+  mercado fechado perdoa a idade das fontes dependentes de mercado;
+  relay avalia com o mercado real; qualquer coluna nomeada num
+  PGRST204 e removida e o upsert refeito (so id/ts_epoch sao
+  essenciais), com memoria persistida; migration cria stop_dono.
+- Status: corrigido em codigo + testes; migration pendente de
+  aplicacao na base (o relay sobrevive sem ela).
+- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+## 10. Grafico mistura candles com gap de horas/dias
+
+- Print: serie M15 descontinua no grafico, velas de horas/dias atras
+  coladas nas novas como se fosse serie continua.
+- Causa provada no codigo: o launcher publicava as ultimas 60 velas
+  do banco sem olhar o epoch e o grafico espacava por indice (rotulo
+  so HH:MM), entao gap de motor parado/fim de semana sumia.
+- Correcao: so o ultimo trecho contiguo M15 (diff de epoch == 900)
+  sai do launcher, do validador do relay e do adaptador web; vela
+  velha nunca mistura com a nova. Nenhuma vela e sintetizada.
+- Status: corrigido na branch fix/bugs10-11, com testes; prova em
+  campo no proximo instalador.
+- Commit: - (anotar apos squash)
+
+## 11. Backup Drive/onboarding inconsistentes
+
+- Print: etapas do primeiro uso pendentes com `concluida=true`,
+  rodape com Drive nao conectado e card Deriv nao conectado, com o
+  relay DEMO autenticado e operando.
+- Causa provada no codigo, tres furos: (a) ninguem marcava as etapas
+  deriv_demo/api_keys/google no SetupState (so termos e
+  backup_recovery tinham rota), pendentes para sempre; (b) o marcador
+  do Drive so nascia num autorizar novo, instalacao legada com token
+  OAuth no cofre nunca ganhava o marcador e o rodape dizia nao
+  conectado; (c) a tela Deriv lia so o alvo simples do cofre, mas o
+  runner le via keyring o alvo composto usuario@servico, onde o
+  token legado pode estar sozinho; rota de status ausente (404 JSON)
+  tambem virava "nao conectado".
+- Correcao: gravar token DEMO validado marca deriv_demo, gravar
+  chave LLM marca api_keys, autorizar o Drive marca google (prova do
+  ato, codigo sem segredo); status do primeiro uso expoe
+  etapas_pendentes e o botao Finalizar mostra pendentes junto do
+  concluida; drive_estado aceita token OAuth no cofre como a mesma
+  prova do marcador; status/sinal/bootstrap do token aceitam o alvo
+  composto legado; card Deriv/Google tratam 404 como status
+  indisponivel, nao como desconectado.
+- Status: corrigido na branch fix/bugs10-11, com testes; prova em
+  campo no proximo instalador.
+## 12. Duas pilhas coexistindo e bandeja nao identificavel
+
+- Print: relay/painel da pilha antiga vivos ao lado do launcher/motor
+  novos; icone da bandeja sem identidade clara (versao/modo).
+- Causa provada no codigo: a instancia unica da PR #596 era so o mutex
+  da bandeja + foco de janela. Bandeja encerrada a forca deixava o
+  mutex abandonado (a bandeja nova caia no WaitOne) e relay/painel
+  orfaos sem dono; relay nao tinha lock proprio e duplicava; o painel
+  novo morria no bind da porta enquanto o launcher aceitava o HTTP do
+  painel antigo como prontidao; a janela antiga sobrevivia e era
+  focada como se fosse a atual; o parar-processos do setup fazia uma
+  varredura so, entao filho gerado durante a parada sobrevivia. A
+  bandeja mostrava tooltip fixo sem versao, balao sem titulo, menu sem
+  cabecalho e icone pelo caminho nao versionado (cache antigo).
+- Correcao: bandeja nova trata mutex abandonado, encerra relay/painel
+  orfaos da mesma instalacao/sessao (motor nunca: lock proprio e
+  settlement) confirmando a saida, fecha janelas da pilha anterior e
+  duplicadas de mesmo titulo, e so entao sobe a pilha nova; relay e
+  painel ganham posse exclusiva por work-root (painel tambem por
+  porta); launcher do painel exige o filho proprio vivo para declarar
+  prontidao; parar-processos re-varre ate nao restar processo
+  (bandeja primeiro); bandeja identificavel com nome+versao+modo no
+  tooltip, titulo do balao e cabecalho do menu, icone versionado
+  preferido. Testes de regressao incluidos.
+- Status: corrigido em codigo; prova em campo no proximo instalador
+  (reabrir apos encerrar a bandeja a forca e conferir uma pilha so).
+## 15. Rodape com build sem versao (parece versao errada/antiga)
+
+- Print: painel instalado v1.1.1 com rodape mostrando so um SHA
+  curto que nao consta na main, sem o X.Y.Z ao lado.
+- Causa provada no codigo: o rodape exibia so `VERSAO.curto` (SHA do
+  build); a versao do app nunca aparecia no painel. E o
+  `build_payload.ps1` aceitava `-Commit` sem conferir o checkout:
+  payload podia sair com VERSION de uma versao e COMMIT/rodape de
+  outro commit ou de arvore modificada, sem o build recusar.
+- Correcao: rodape e /config mostram `vX.Y.Z · SHA` (versao da fonte
+  unica do .iss, via OMNI_APP_VERSION no export do instalador ou
+  leitura do .iss no checkout); build fail-closed exige HEAD ==
+  -Commit e arvore rastreada limpa quando o RepoDir e checkout git.
+- Status: corrigido com testes; prova em campo no proximo instalador.
+- Commit: - (anotar apos squash)
+
+## 16. Saldo DEMO cai sem trade no dia (resultado 0, 0 trades)
+
+- Print: saldo DEMO cai 28.38 com resultado do dia 0 e 0 trades.
+- Causa provada no codigo: `aplica_settle` somava o sell_price sem
+  idempotencia - retry do poll ou reconciliacao pos-boot (saldo do
+  boot ja incluindo o credito) somava o mesmo credito de novo,
+  inflando o saldo.json; o boot seguinte gravava o saldo real e o
+  painel mostrava a queda sem trade no dia. Agravante: no launcher,
+  saldo.json velho sobrescrevia sempre o saldo calculado do recibo +
+  creditos pos-buy, divergindo da precedencia do relay.
+- Correcao: settle idempotente por contrato (chave = hash truncado,
+  sem id em claro no arquivo; chaves sobrevivem a boot/recibo) nos
+  dois caminhos de liquidacao; launcher usa a mesma precedencia do
+  relay (saldo.json anterior ao buy/credito nao sobrescreve o
+  calculado).
+- Status: corrigido com testes; a queda ja vista e a correcao do
+  saldo inflado para o saldo real da conta DEMO, nao perda nova.
+- Commit: - (anotar apos squash)

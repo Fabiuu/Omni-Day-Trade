@@ -38,6 +38,12 @@ AO_VIVO = frozenset(('feed', 'payout', 'dxy', 'llm', 'calendario_ecb',
 DIARIAS = frozenset(('vix', 'sp500', 'nasdaq100', 'dax', 'nikkei225',
                      'dxy_diario'))
 DIARIA_DIAS_UTEIS = 2
+# bug 14 (auditoria): fontes que so produzem com o mercado aberto.
+# Com o mercado fechado, idade estourada NAO e FALHA (era a FALHA
+# antiga de fim de semana/feriado grudada no painel). News/calendario
+# rodam 24/7 e seguem FALHA apos o limiar mesmo com mercado fechado;
+# backup, restauracao, ack_espelho e coletor tem regra propria.
+DEPENDENTES_MERCADO = AO_VIVO | DIARIAS
 _ARQ = 'saude_fontes.json'
 
 
@@ -264,28 +270,51 @@ def avalia(work_root, fontes, *, agora=None, mercado_aberto=True):
         it = doc.get(f) if type(doc.get(f)) is dict else None
         if not it or type(it.get('ultimo_ok')) not in (int, float):
             est = 'SEM_REGISTRO'
-            if it and it.get('erro') and not str(it['erro']).startswith('limitado'):
+            # bug 14: erro SEM ultimo_ok so e FALHA enquanto recente
+            # (dentro do limiar da fonte). Erro antigo de fonte que
+            # nunca mais rodou nao prova falha atual - volta a
+            # SEM_REGISTRO sem o texto do erro grudado. Excecao:
+            # 'limitado' (429/backoff) recente segue visivel em
+            # SEM_REGISTRO - e o estado esperado da fonte, nao falha.
+            erro_t = (it or {}).get('ultimo_erro')
+            recente = (type(erro_t) in (int, float)
+                       and 0 <= t - erro_t <= LIMIAR_S.get(f, 10800.0))
+            if (it and it.get('erro')
+                    and not str(it['erro']).startswith('limitado')
+                    and recente):
                 est = 'FALHA'
-            if (f in AO_VIVO or f == 'coletor') and not mercado_aberto:
+            if (f in DEPENDENTES_MERCADO or f == 'coletor') \
+                    and not mercado_aberto:
                 est = 'OK'
-            out[f] = {'estado': est, 'idade_s': None,
-                      'erro': (it or {}).get('erro')}
+            erro = (it or {}).get('erro')
+            if est != 'FALHA' and not (
+                    recente and str(erro or '').startswith('limitado')):
+                erro = None
+            out[f] = {'estado': est, 'idade_s': None, 'erro': erro}
             continue
         idade = t - it['ultimo_ok']
         if f in DIARIAS:
             estourou = dias_uteis_entre(it['ultimo_ok'], t) > DIARIA_DIAS_UTEIS
         else:
             estourou = idade > LIMIAR_S.get(f, 10800.0)
-            if f in AO_VIVO and not mercado_aberto:
-                estourou = False
-            # Coletor publico: mercado fechado so perdoa o estado PARADO
-            # (saida limpa). Em CALENDAR_WAIT ele bate coracao a cada 5 min;
-            # silencio > limiar = processo morto = FALHA, aberto ou fechado.
-            if (f == 'coletor' and not mercado_aberto
-                    and it.get('estado_coletor') == 'PARADO'):
-                estourou = False
+        # bug 14: mercado fechado perdoa a idade de toda fonte que so
+        # produz com mercado aberto (antes so AO_VIVO; news/calendario/
+        # diarias viravam FALHA antiga no fim de semana).
+        if f in DEPENDENTES_MERCADO and not mercado_aberto:
+            estourou = False
+        # Coletor publico: mercado fechado so perdoa o estado PARADO
+        # (saida limpa). Em CALENDAR_WAIT ele bate coracao a cada 5 min;
+        # silencio > limiar = processo morto = FALHA, aberto ou fechado.
+        if (f == 'coletor' and not mercado_aberto
+                and it.get('estado_coletor') == 'PARADO'):
+            estourou = False
+        # bug 14: erro apos o ultimo OK so sustenta ATENCAO/FALHA
+        # enquanto recente; erro antigo (ex.: sexta, mercado fechado
+        # no fim de semana) nao fica grudado como estado atual.
         erro_novo = (type(it.get('ultimo_erro')) in (int, float)
-                     and it['ultimo_erro'] > it['ultimo_ok'])
+                     and it['ultimo_erro'] > it['ultimo_ok']
+                     and t - it['ultimo_erro']
+                     <= LIMIAR_S.get(f, 10800.0))
         atrasado = (not estourou and f in ATENCAO_S and idade > ATENCAO_S[f])
         if estourou or (erro_novo and f in FALHA_IMEDIATA):
             est = 'FALHA'

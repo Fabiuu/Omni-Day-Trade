@@ -1,8 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { haltView, haltMeasurement } from '../lib/halt-painel';
+import { haltView, haltMeasurement, haltMigravel } from '../lib/halt-painel';
 import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll, pillRobo } from '../lib/frescor-painel';
 import { pulaRotasLocais } from '../lib/fonte-painel';
+import { sessoesPainel } from '../lib/sessoes-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
 // quando a API local nao existe (Vercel) - ultimo trade, votos,
 // heartbeat e resultado REAIS; a fiacao e a que a UI v7 reusa.
@@ -29,7 +30,7 @@ type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string
   contrato_aberto_informado?:boolean; estado_robo?:string|null; halt_reason?:string|null; halt_details?:unknown; conta_demo_autenticada?:boolean|null; contrato_aberto?:any; ultimo_buy?:any; saldo_demo?:number|null; saldo_demo_ts?:number|null;
   // Estado de rede do launcher (relay, chave ADITIVA); ausente = null (sem aviso).
   rede?:string|null; rede_desde?:number|null;
-  decisoes?:Array<{ts:number;symbol:string;acao:string;motivo:string|null}>|null;
+  decisoes?:Array<{ts:number;symbol:string;acao:string;motivo:string|null;quorum?:number|null;quorum_forcado?:boolean}>|null;
   stake_usd?:string; stake_usd_pendente?:string|null; real_somente_leitura?:boolean; stats_dia_real?:Record<string,number>|null; contrato_aberto_real?:Record<string,unknown>|null;
   // item 9: limites de perda manuais (ativo + pendente) e REAL ativo,
   // publicados pelo relay (ver adaptRelayStatus); ausente = null/false.
@@ -230,18 +231,21 @@ export default function ForexStatusPanel() {
   // Sem a rota (export local) ou falha: aviso honesto, nada inventado.
   const [erros,setErros]=useState<any[]|null>(null);
   useEffect(()=>{
-    let disposed=false;
+    let disposed=false;let t:ReturnType<typeof setInterval>|null=null;
     async function refreshErros(){
       try{
         const r=await fetch('/api/forex/relay/erros?limit=5',{cache:'no-store'});
+        // bug 8: 404 = rota inexistente neste painel; parar o polling
+        // em vez de martelar a cada ciclo (o rodape segue honesto).
+        if(r.status===404){if(t)clearInterval(t);if(!disposed)setErros(null);return;}
         if(!r.ok)throw new Error('unavailable');
         const rows=await r.json();
         if(!Array.isArray(rows))throw new Error('invalid');
         if(!disposed){setErros(rows);}
       }catch{if(!disposed)setErros(null);}
     }
-    refreshErros();const t=setInterval(refreshErros,intervaloPoll(temStatus,FX_POLL_MS));
-    return()=>{disposed=true;clearInterval(t);};
+    refreshErros();t=setInterval(refreshErros,intervaloPoll(temStatus,FX_POLL_MS));
+    return()=>{disposed=true;if(t)clearInterval(t);};
   },[temStatus]);
   const [data,setData]=useState<Status|null>(null);
   const [reconectando,setReconectando]=useState(false);
@@ -280,7 +284,7 @@ export default function ForexStatusPanel() {
   // retomar e imediato, sem rito de emergencia.
   const [pauseBusy,setPauseBusy]=useState(false);
   const [lastPause,setLastPause]=useState<{kind:string;ts:number;ack:boolean;ack_result:string|null}|null>(null);
-  useEffect(()=>{let active=true;async function read(){try{const r=await fetch('/api/forex/relay/command',{cache:'no-store'});if(!r.ok)return;const j=await r.json();const row=j.commands?.find((x:any)=>x.kind==='pause'||x.kind==='unpause');if(active)setLastPause(row??null);}catch{}}read();const t=setInterval(read,15000);return()=>{active=false;clearInterval(t);};},[]);
+  useEffect(()=>{let active=true;let t:ReturnType<typeof setInterval>|null=null;async function read(){try{const r=await fetch('/api/forex/relay/command',{cache:'no-store'});if(r.status===404){if(t)clearInterval(t);return;}if(!r.ok)return;const j=await r.json();const row=j.commands?.find((x:any)=>x.kind==='pause'||x.kind==='unpause');if(active)setLastPause(row??null);}catch{}}read();t=setInterval(read,15000);return()=>{active=false;if(t)clearInterval(t);};},[]);
   async function pausarRetomar(ehRelay:boolean,pausado:boolean){
     setPauseBusy(true);setStopMsg(null);
     const acao=pausado?'unpause':'pause';
@@ -297,6 +301,28 @@ export default function ForexStatusPanel() {
       }
     }catch{setStopMsg('Sem conexão com a rota de pausa.');}
     finally{setPauseBusy(false);}
+  }
+  // Revisao segura do HALT (bug 1): dois passos no banner. O servidor
+  // local reprova motivo nao migravel, HALT trocado (hash), audit nao
+  // limpo, parada do dono e REAL ativo; arquiva sem apagar. No relay
+  // remoto a rota local nao existe e a mensagem diz isso.
+  const [haltBusy,setHaltBusy]=useState(false);
+  const [haltConfirm,setHaltConfirm]=useState(false);
+  async function revisarHalt(){
+    if(!haltConfirm){setHaltConfirm(true);return;}
+    setHaltBusy(true);setStopMsg(null);
+    try{
+      const r0=await fetch('/config/halt/revisao',{cache:'no-store'});
+      const rev=await r0.json().catch(()=>null);
+      if(!r0.ok||!rev?.revisavel){
+        setStopMsg('Revisão do HALT indisponível: abra o painel local do PC e confira se não há operação pendente.');
+        return;
+      }
+      const r=await fetch('/config/halt/revisar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmar:true,motivo:rev.motivo,sha256:rev.sha256})});
+      const j=await r.json().catch(()=>({}));
+      setStopMsg(r.ok&&j.ok?'HALT arquivado sem apagar. Reinicie o Omni para o motor retomar em DEMO.':('Revisão recusada: '+(j.motivo||r.status)));
+    }catch{setStopMsg('Revisão do HALT indisponível: abra o painel local do PC.');}
+    finally{setHaltBusy(false);setHaltConfirm(false);}
   }
   useEffect(()=>{
     let disposed=false; let active:AbortController|null=null;
@@ -582,8 +608,10 @@ export default function ForexStatusPanel() {
           {consensoConf!==null&&consensoDir?<div className="v7-consenso-barra" role="img" aria-label={`Consenso ${consensoTxt}`}><span className={consensoDir==='CALL'?'teal':'red'} style={{width:`${Math.round(consensoConf*100)}%`}}/><span className={consensoDir==='CALL'?'red':'teal'} style={{width:`${Math.round((1-consensoConf)*100)}%`}}/></div>:<div className="v7-consenso-barra vazia"><span style={{width:'100%'}}/></div>}
         </div>
         {/* ui/painel-novo (rodada 3, item 7): sessoes maiores e mais
-            apagadas, espacadas, como na referencia. */}
-        <div className="v7-ch-sessoes"><small>NY LDN TKY</small></div>
+            apagadas, espacadas, como na referencia. bug 13: estado e
+            horario reais por praca (fuso de cada centro), nao rotulo
+            estatico. */}
+        <div className="v7-ch-sessoes" title={sessoesPainel(nowMs).map(s=>`${s.id}: ${s.aberta?'aberta':'fechada'}, sessao ${s.horario} no horario da praca, agora ${s.horaLocal} la`).join(' · ')}><small>{sessoesPainel(nowMs).map(s=>`${s.id} ${s.aberta?'aberta':'fechada'} ${s.horario}`).join(' · ')}</small></div>
         <div className="v7-ch-bloco direita"><small>HOJE</small><b className={stats&&stats.resultado_dia!==null?(stats.resultado_dia<0?'v7-neg':undefined):'espera'}>{stats&&stats.resultado_dia!==null?moneyBR(stats.resultado_dia):'sem dado'}</b></div>
       </div>
 
@@ -596,7 +624,7 @@ export default function ForexStatusPanel() {
         </div>
         <div className="v7-plot">
           <div className="v7-globo" aria-hidden="true" />
-          {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b>{haltInfo.code&&!haltInfo.cause.includes(haltInfo.code)?<span>Motivo: {haltInfo.code}</span>:null}{haltInfo.hora?<span>Atualizado às {haltInfo.hora}</span>:null}<span>Próximo passo: {haltInfo.next}</span>{haltMeasurementInfo?<span>Valor no disparo: {haltMeasurementInfo.observed}{haltMeasurementInfo.limit?` · Limite: ${haltMeasurementInfo.limit}`:null}</span>:null}</div>
+          {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b>{haltInfo.code&&!haltInfo.cause.includes(haltInfo.code)?<span>Motivo: {haltInfo.code}</span>:null}{haltInfo.hora?<span>Atualizado às {haltInfo.hora}</span>:null}<span>Próximo passo: {haltInfo.next}</span>{haltMeasurementInfo?<span>Valor no disparo: {haltMeasurementInfo.observed}{haltMeasurementInfo.limit?` · Limite: ${haltMeasurementInfo.limit}`:null}</span>:null}{haltMigravel(haltInfo.code)&&!data?.real_somente_leitura&&data?.conta!=='REAL'?<button type="button" className="v7-pausa" disabled={haltBusy} onClick={revisarHalt} title="Arquiva este HALT sem apagar, só com nenhuma operação pendente provada no PC local. Não limpa outros HALTs nem a parada do dono.">{haltBusy?'Revisando…':haltConfirm?'Confirmar arquivamento do HALT':'Revisar HALT (arquivar sem apagar)'}</button>:null}</div>
           :data?.real_somente_leitura?<div className="v7-halt-minimal" role="status"><b>CONTA REAL · SOMENTE LEITURA</b><span>Liquidando contrato REAL aberto. Nenhuma compra nova na conta REAL sem clique. Volta sozinho para DEMO.</span></div>
           :mostraRede?<div className="v7-rede-minimal" role="alert"><b>Sem rede, tentando de novo</b><span>{redeTxt}</span></div>
           :offerResume?<div className="v7-halt-minimal" role="alert"><b>MOTOR PAUSADO</b><span>Retome no botão RETOMAR. Nenhuma operação nova é aberta.</span></div>:null}
@@ -640,7 +668,7 @@ export default function ForexStatusPanel() {
             {ONDA_ALTURAS.map((h,i)=>(<line key={i} x1={i*10+5} x2={i*10+5} y1={12-h/2} y2={12+h/2} stroke="rgba(45,212,191,.55)" strokeWidth="1.4" />))}
           </svg>
         </span>
-        <span className="v7-footer-dir"><BackupLinha/><b className="v7-footer-pill" title={derivRotulo}>{VERSAO.curto} · {contaAtual}</b></span>
+        <span className="v7-footer-dir"><BackupLinha/><b className="v7-footer-pill" title={derivRotulo}>{VERSAO.rotulo} · {contaAtual}</b></span>
       </footer>
     </div>
     {confirmStop&&<div className="v7-dialog-back" role="presentation" onClick={()=>!stopBusy&&setConfirmStop(false)}><div className="v7-dialog v7-glass" role="alertdialog" aria-modal="true" aria-label="Confirmar parada de tudo" onClick={e=>e.stopPropagation()}><h2>■ PARAR TUDO</h2><p>{ehRelay?'Enfileirar comando STOP assinado (HMAC) no relay. O motor Windows cria STOP_DONO persistente no próximo polling e para de abrir operações DEMO.':'Criar STOP_DONO no app local. O launcher interrompe o contínuo DEMO no próximo ciclo (<=5s) e não abre novas operações.'}</p><p>Contrato eventualmente aberto liquida até o fim (settlement não é cancelado).</p><div className="v7-dialog-actions"><button type="button" className="v7-parar" disabled={stopBusy} onClick={()=>pararTudo(ehRelay)}>{stopBusy?'Enviando…':'Confirmar parada'}</button><button type="button" disabled={stopBusy} onClick={()=>setConfirmStop(false)}>Cancelar</button></div></div></div>}

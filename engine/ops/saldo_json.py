@@ -3,13 +3,15 @@
 Grava o saldo DEMO que o runner JA conhece, sem request extra:
   boot   : retorno do session.balance() (leitura) apos a sessao verificada;
   BUY    : balance_after do recibo;
-  settle : saldo anterior + sell_price do contrato liquidado.
+  settle : saldo anterior + sell_price do contrato liquidado
+           (idempotente por contrato, bug 16).
 Escrita atomica. Falha nunca derruba o runner: conta em _FALHAS.
 O relay le com le_saldo(): saldo mais velho que max_idade_s = None
 ("sem dado"), nunca valor velho como atual.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -36,7 +38,28 @@ def _num(v):
     return x
 
 
-def _grava(work_root, saldo, fonte, agora):
+_MAX_SETTLES = 64
+
+
+def _chave_settle(contract_id):
+    # Bug 16: chave de idempotencia do settle sem gravar o id do
+    # contrato em claro no arquivo (so o hash, truncado).
+    if type(contract_id) is not int or isinstance(contract_id, bool) \
+            or contract_id <= 0:
+        return None
+    return hashlib.sha256(str(contract_id).encode()).hexdigest()[:16]
+
+
+def _settles_validos(d):
+    v = d.get('settles_aplicados') if type(d) is dict else None
+    if type(v) is not list:
+        return []
+    return [x for x in v if type(x) is str
+            and len(x) == 16
+            and all(c in '0123456789abcdef' for c in x)][-_MAX_SETTLES:]
+
+
+def _grava(work_root, saldo, fonte, agora, settles=None):
     root = Path(work_root)
     alvo = root / NOME
     try:
@@ -46,6 +69,15 @@ def _grava(work_root, saldo, fonte, agora):
         dados = {'saldo_demo': round(saldo, 2),
                  'ts_epoch': int(agora if agora is not None else time.time()),
                  'fonte': fonte, 'environment': 'demo', 'currency': 'USD'}
+        # Bug 16: as chaves de settle ja aplicados sobrevivem a
+        # boot/recibo (o saldo novo ja inclui aqueles creditos);
+        # sem isso, reconciliar de novo somava o sell_price outra vez
+        # e o proximo boot derrubava o saldo sem trade no dia.
+        if settles is None:
+            base = _le_base(work_root)
+            settles = _settles_validos(base) if base else []
+        if settles:
+            dados['settles_aplicados'] = settles[-_MAX_SETTLES:]
         tmp = root / (NOME + '.tmp')
         tmp.write_text(json.dumps(dados), encoding='utf-8')
         os.replace(tmp, alvo)
@@ -83,12 +115,23 @@ def grava_recibo(work_root, raw_recibo, *, agora=None):
     return _grava(work_root, v, 'buy_balance_after', agora)
 
 
-def aplica_settle(work_root, sell_price, *, agora=None):
+def aplica_settle(work_root, sell_price, *, agora=None, contract_id=None):
     base = _le_base(work_root)
     sp = _num(sell_price)
     if base is None or sp is None:
         return False
-    return _grava(work_root, base['saldo_demo'] + sp, 'settle', agora)
+    # Bug 16: settle e idempotente por contrato. Retry do poll,
+    # reconciliacao pos-boot (saldo do boot ja com o credito) ou os
+    # dois caminhos de liquidacao nao somam o sell_price duas vezes;
+    # sem contract_id (chamada legada) mantem o comportamento antigo.
+    chave = _chave_settle(contract_id)
+    settles = _settles_validos(base)
+    if chave is not None:
+        if chave in settles:
+            return False
+        settles = (settles + [chave])[-_MAX_SETTLES:]
+    return _grava(work_root, base['saldo_demo'] + sp, 'settle', agora,
+                  settles=settles)
 
 
 def _le_base(work_root):

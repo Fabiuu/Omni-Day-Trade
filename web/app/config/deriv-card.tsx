@@ -19,7 +19,9 @@ export default function DerivCard() {
   useEffect(() => {
     let vivo = true;
     fetch('/config/token-demo/status', { cache: 'no-store' })
-      .then((r) => r.json())
+      // bug 11: rota ausente (404 JSON) nao e token ausente; sem
+      // r.ok o card dizia "Nao conectado" com o relay DEMO vivo.
+      .then((r) => { if (!r.ok) throw new Error('status'); return r.json(); })
       .then((j) => {
         if (!vivo) return;
         if (j && j.tem_token) {

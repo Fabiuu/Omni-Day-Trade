@@ -37,7 +37,12 @@ class SemConfigLLM(RuntimeError):
 
 def _ler_token(alvo):
     from engine.application import windows_credential as cred
-    return cred.ler_credencial(alvo)
+    token = cred.ler_credencial(alvo)
+    if token is None and alvo == ALVO_TOKEN:
+        # bug 11: legado pode ter o token so no alvo composto do
+        # keyring (usuario@servico), o mesmo que o runner le.
+        token = cred.ler_credencial(USUARIO_TOKEN + '@' + alvo)
+    return token
 
 
 def _validar(token):
@@ -260,6 +265,17 @@ def montar_plano(install_dir, *, ler=None, validar=None,
     if env is None:
         env = os.environ
     llm_service, llm_username = _labels_llm(env, raiz)
+    # Migracao segura de setup (bug 2): usuario antigo com uso
+    # anterior provado, token DEMO validado acima e rotulo de IA
+    # resolvido nao reve o assistente apos update. Best-effort: falha
+    # aqui nao bloqueia o motor, so mantem o aviso. Nao toca cofre,
+    # dados nem modo (padrao DEMO).
+    try:
+        from engine.ops.migracao_update import migrar_setup_legado
+        migrar_setup_legado(work, token_demo_validado=True,
+                            rotulo_ia_resolvido=True)
+    except Exception:
+        pass
     pythonw = str(raiz / 'python' / 'pythonw.exe')
     motor = [pythonw,
              str(app_dir / 'scripts' / 'launcher_demo_continuo.py'),

@@ -38,7 +38,8 @@ def test_tooltip_cabe_no_limite_de_63_caracteres_e_restaura():
     t = _tray()
     textos = re.findall(r"\$icone\.Text='([^']*)'", t)
     assert textos and all(len(x) <= 63 for x in textos)
-    assert "$icone.Text='Omni Day Trade (DEMO)'" in t  # restaura
+    # bug 12: restaura o rotulo identificavel (nome+versao+modo)
+    assert '$icone.Text=$script:rotuloBandeja' in t
 
 
 def test_continuo_grava_o_arquivo_no_work_root_do_motor():

@@ -32,4 +32,5 @@ $T lib/modo-real.ts --outDir /tmp/modo-real-build
 $T lib/i18n.ts --outDir /tmp/i18n-build
 $T lib/primeiro-uso.ts --outDir /tmp/primeiro-uso-build
 $T lib/atualizacao.ts --outDir /tmp/atualizacao-build
+$T lib/sessoes-painel.ts --outDir /tmp/sessoes-painel-build
 node --test tests/*.test.mjs

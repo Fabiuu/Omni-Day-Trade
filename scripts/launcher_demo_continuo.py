@@ -1842,9 +1842,18 @@ def _le_candles_dia(cfg, *, agora=time.time):
                     ' WHERE symbol=? AND granularity_s=900'
                     ' ORDER BY epoch DESC LIMIT ?',
                     (symbol, _STATE_CANDLES_MAX)).fetchall()
-                candles[str(symbol)] = [
+                serie = [
                     [int(e), float(o), float(h), float(l), float(c)]
                     for e, o, h, l, c in reversed(rows)]
+                # bug 10: so o ultimo trecho CONTIGUO M15 (diff==900).
+                # Gap de horas/dias (motor parado, fim de semana) nao
+                # pode misturar velas velhas com as novas como se a
+                # serie fosse continua no grafico (espaco por indice).
+                inicio = len(serie)
+                while inicio > 1 and serie[inicio - 1][0] \
+                        - serie[inicio - 2][0] == 900:
+                    inicio -= 1
+                candles[str(symbol)] = serie[inicio - 1:] if serie else []
             agora_s = int(agora())
             # v22x35.1 (decisão registrada): a borda do dia e a meia-noite de
             # Brasilia, NAO o piso UTC (agora_s % 86400).
@@ -1975,22 +1984,31 @@ def _montar_state_payload(cfg, *, agora=time.time):
     # ultimo buy (creditados na conta mas ausentes do recibo); sem isso
     # o painel ficava no saldo pos-BUY ate a proxima compra.
     saldo = None
+    compra_ts = None
+    credito_ts = None
     try:
         ultimo = _ultimo_buy(cfg.work_root) or {}
         v = ultimo.get('balance_after')
         if type(v) in (int, float) and not isinstance(v, bool):
-            saldo = float(v) + _creditos_pos_ultimo_buy(
-                cfg, ultimo.get('purchase_time'))
-            saldo = round(saldo, 2)
+            compra_ts = ultimo.get('purchase_time')
+            creditos, credito_ts = _creditos_pos_ultimo_buy(cfg, compra_ts)
+            saldo = round(float(v) + creditos, 2)
     except Exception:
         saldo = None
     saldo_ts = None
     if os.environ.get('ODT_SALDO_ULTIMO') == '1':
-        # pacote 7: ultimo saldo conhecido (saldo.json) com horario; so exibicao
+        # pacote 7: ultimo saldo conhecido (saldo.json) com horario; so
+        # exibicao. Bug 16: a precedencia e a MESMA do relay - saldo.json
+        # anterior ao ultimo buy NAO sobrescreve o saldo calculado do
+        # recibo + creditos pos-buy (antes sobrescrevia sempre, e o
+        # painel local divergia do relay e pulava sem trade no dia).
         try:
             from engine.ops.saldo_json import ultimo_saldo
             _u = ultimo_saldo(cfg.work_root)
-            if _u is not None:
+            _base_ts = max([x for x in (compra_ts, credito_ts)
+                            if type(x) is int], default=None)
+            if _u is not None and (saldo is None or _base_ts is None
+                                   or int(_u[1]) >= _base_ts):
                 saldo, saldo_ts = round(_u[0], 2), int(_u[1])
         except Exception:
             _FALHAS_SALDO_ULT['n'] += 1
@@ -2030,18 +2048,21 @@ def _montar_state_payload(cfg, *, agora=time.time):
 
 
 def _creditos_pos_ultimo_buy(cfg, purchase_time):
-    """Soma sell_price dos settles com settle_epoch > purchase_time do
-    ultimo buy (outbox terminal, leitura ro). Sem base = 0.0."""
+    """(soma sell_price, ultimo settle_epoch) dos settles com
+    settle_epoch > purchase_time do ultimo buy (outbox terminal,
+    leitura ro). Sem base = (0.0, None). Bug 16: o epoch entra na
+    precedencia contra o saldo.json."""
     if type(purchase_time) not in (int, float) or isinstance(
             purchase_time, bool):
-        return 0.0
+        return 0.0, None
     import sqlite3 as _sq
     total = 0.0
+    ultimo_epoch = None
     try:
         conn = _sq.connect('file:%s?mode=ro' % cfg.db_path, uri=True)
         try:
             rows = conn.execute(
-                "SELECT t.payload FROM order_intents o"
+                "SELECT t.payload, o.settle_epoch FROM order_intents o"
                 " JOIN forex_demo_terminal_outbox t"
                 " ON t.intent_key = o.idempotency_key"
                 " WHERE o.state = 'settled' AND o.settle_epoch > ?",
@@ -2049,15 +2070,18 @@ def _creditos_pos_ultimo_buy(cfg, purchase_time):
         finally:
             conn.close()
     except Exception:
-        return 0.0
+        return 0.0, None
     import json as _json
-    for (payload,) in rows:
+    for (payload, epoch) in rows:
         try:
             sp = _json.loads(payload)['settlement']['sell_price']
             total += float(sp)
         except Exception:
             continue
-    return total
+        if type(epoch) is int and (ultimo_epoch is None
+                                   or epoch > ultimo_epoch):
+            ultimo_epoch = epoch
+    return total, ultimo_epoch
 
 
 def _grava_state_json(work_root, payload):
@@ -2124,9 +2148,13 @@ def _state_writer_inicia(cfg, *, agora=time.time, dormir=time.sleep,
 
 def classifica_pendencias(db_path):
     """Leitura (uri ro) do que o audit recusou. 'reconciliavel' SO quando
-    todo intent nao terminal e bought_unrecorded COM contract_id e nao ha
+    todo intent nao terminal e bought_unrecorded COM contract_id ou
+    intent orfa SEM contract_id (crash/update no meio do slot; o
+    --reconcile-only decide pela leitura read-only da conta DEMO:
+    liquidada vira settled, nunca existiu vira resolved_no_buy, o
+    resto segue pendente e o audit pos-reconciliacao barra) e nao ha
     ordem nao terminal; qualquer outro caso = 'bloqueado' (unknown,
-    uncertain, reserved, sem contract_id, erro de leitura)."""
+    uncertain, reserved, bought, erro de leitura)."""
     import contextlib
     import sqlite3
     try:
@@ -2151,7 +2179,8 @@ def classifica_pendencias(db_path):
         return 'bloqueado'
     if not linhas:
         return 'limpo'
-    if all(st == 'bought_unrecorded' and cid is not None
+    if all((st == 'bought_unrecorded' and cid is not None)
+           or (st == 'intent' and cid is None)
            for st, cid in linhas):
         return 'reconciliavel'
     return 'bloqueado'
@@ -2163,8 +2192,14 @@ def reconcilia_no_boot(cfg, *, agora, spawn, status_final, audit_limpo,
     ODT_RECONCILIA_NO_BOOT=1. Em vez do halt manual, UM spawn do runner com
     --reconcile-only (settlement read-only na Deriv, sem ordem). Exige rc 0,
     status 'reconcile_only' do arquivo do episodio e audit limpo depois.
-    Devolve (ok, motivo)."""
-    env = os.environ if environ is None else environ
+    Devolve (ok, motivo). Sem environ explicito vale o perfil fixo do
+    instalador (a flag mora nele; ler so o ambiente do processo do
+    launcher deixava a reconciliacao desligada no app instalado)."""
+    if environ is None:
+        env = dict(os.environ)
+        env.update(_PERFIL_ENV_FIXA)
+    else:
+        env = environ
     if env.get('ODT_RECONCILIA_NO_BOOT') != '1':
         return False, 'reconcilia_desligado'
     classifica = classifica or classifica_pendencias
@@ -2181,6 +2216,65 @@ def reconcilia_no_boot(cfg, *, agora, spawn, status_final, audit_limpo,
     if not audit_limpo(cfg.db_path):
         return False, 'reconcilia_audit_sujo'
     return True, None
+
+
+def _migracao_halt_legado(cfg, *, agora, valida, audit_limpo, spawn,
+                          status_final):
+    """Migracao segura de update no boot (bugs 1 e 7): HALT legado de
+    motivo migravel so e arquivado (sem apagar) com prova atual --
+    evidencia DRY valida do commit atual E audit limpo, reconciliando
+    antes intent orfa/bought_unrecorded pela conta DEMO quando for o
+    caso. Sem prova, com parada do dono ou com motivo fora da lista,
+    nada muda: o loop para na sentinela como antes. Evidencia legada
+    reprovada e copiada para o arquivo de migracao (original intacto,
+    gate intacto). Nunca levanta."""
+    try:
+        from engine.ops import migracao_update as mig
+        work = Path(cfg.work_root)
+        if (work / 'STOP').exists() or (work / 'STOP_DONO').exists():
+            return
+        halt = mig.ler_halt(work)
+        if halt is None or not halt['migravel']:
+            return
+        status, motivos = valida(cfg)
+        if status != 'dry_evidence_ok':
+            copia = mig.arquivar_copia_evidencia(
+                cfg.evidence_path, work, agora=int(agora()))
+            _registra(cfg, {'evento': 'migracao_halt_bloqueada',
+                            'motivo': halt['motivo'],
+                            'causa': 'evidencia_nao_valida',
+                            'evidencia_arquivada': bool(
+                                copia and copia['novo'])})
+            return
+        provas = ['evidencia_dry_valida']
+        if not audit_limpo(cfg.db_path):
+            ok, _motivo = reconcilia_no_boot(
+                cfg, agora=agora, spawn=spawn,
+                status_final=status_final, audit_limpo=audit_limpo)
+            if not ok:
+                _registra(cfg, {'evento': 'migracao_halt_bloqueada',
+                                'motivo': halt['motivo'],
+                                'causa': 'pendencia_sem_prova_demo'})
+                return
+            provas.append('reconciliacao_boot_demo')
+        provas.append('audit_limpo')
+        arquivado = mig.arquivar_halt(
+            work, motivo_esperado=halt['motivo'],
+            sha256_esperado=halt['sha256'], provas=provas,
+            agora=int(agora()))
+        _registra(cfg, {'evento': ('migracao_halt_arquivado'
+                                   if arquivado else
+                                   'migracao_halt_bloqueada'),
+                        'motivo': halt['motivo'],
+                        'causa': None if arquivado else 'arquivar_falhou'})
+    except Exception:
+        # Migracao e best-effort fail-closed: o HALT fica e o loop
+        # para na sentinela; nunca derruba o launcher nem opera.
+        try:
+            _registra(cfg, {'evento': 'migracao_halt_bloqueada',
+                            'causa': 'falha_interna'})
+        except Exception:
+            pass
 
 
 def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
@@ -2258,6 +2352,13 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                                      manifesto=manifesto):
             _registra(cfg, {'evento': 'runner_commit_diverge'})
             return 'runner_commit_diverge', []
+        # Migracao segura de update: arquiva HALT legado migravel so
+        # com evidencia valida + audit limpo (reconciliando intent
+        # orfa na DEMO antes, quando houver). Sem prova, o HALT fica
+        # e o topo do loop para na sentinela, como antes.
+        _migracao_halt_legado(cfg, agora=agora, valida=valida,
+                              audit_limpo=audit_limpo, spawn=spawn,
+                              status_final=status_final)
         estado = _carrega_estado(cfg)
         corte = resolve_corte(agora(), cfg.janela_variante_min,
                               cfg.deadline_abs_epoch)
@@ -2299,6 +2400,15 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             # Gate de evidencia A CADA EPISODIO (Driver 04:56 ponto 1).
             status, motivos = valida(cfg)
             if status != 'dry_evidence_ok':
+                # Evidencia legada preservada em copia antes do HALT
+                # (original intacto; o gate segue reprovando).
+                try:
+                    from engine.ops import migracao_update as _mig
+                    _mig.arquivar_copia_evidencia(
+                        cfg.evidence_path, cfg.work_root,
+                        agora=int(agora()))
+                except Exception:
+                    pass
                 return _halt(cfg, 'gate_evidencia', list(motivos))
             # Audit-empty COMPLETO A CADA EPISODIO (Driver 05:13 C; leitura
             # ro; intent ativo/pendente NUNCA relanca - reconciliacao

@@ -26,6 +26,7 @@ import sys
 import uvicorn
 
 _REDIRECT = None  # mantem o handle vivo
+_LEASE_VIVA = []  # posse exclusiva do painel (bug 12), fora do GC
 
 APP_FACTORY = "engine.api.painel_readonly:create_app"
 LOG_NOME = "painel-api.log"
@@ -81,6 +82,24 @@ def main(argv=None) -> int:
     painel_readonly.BIND_HOST = args.host
     root = os.getenv("OMNIDAYT_FOREX_ROOT") or os.getcwd()
     os.makedirs(root, exist_ok=True)
+    # Bug 12: instancia unica do painel por (work-root, porta). Painel
+    # antigo orfao segurando a porta fazia o painel novo morrer no bind
+    # enquanto o launcher aceitava o HTTP do antigo como "pronto" - duas
+    # pilhas coexistindo. Sem posse: sai com rc 3 sem subir servidor.
+    from pathlib import Path
+
+    from engine.ops.durable_json import OwnerLease, StatusOwnerBusy
+    try:
+        lease = OwnerLease(
+            Path(root) / ("painel-%d" % args.port)).acquire()
+    except (StatusOwnerBusy, OSError):
+        try:
+            print("painel_duplicado_instancia_ja_ativa", file=sys.stderr)
+        except Exception:
+            pass  # pythonw sem stderr: o rc 3 e o sinal
+        return 3
+    _LEASE_VIVA.clear()
+    _LEASE_VIVA.append(lease)
     log_path = os.path.join(root, LOG_NOME)
     logging.config.dictConfig(_log_dict(log_path))
     # decisão registrada: sob pythonw sys.stdout/sys.stderr sao

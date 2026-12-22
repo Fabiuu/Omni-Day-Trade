@@ -1,0 +1,356 @@
+"""Migracao segura de update: arquiva legado sem apagar, sem afrouxar gate.
+
+Cobre os residuos que um update por cima preserva e que barravam o
+motor sem caminho de revisao (bugs 1, 2 e 7):
+
+- HALT_SISTEMA de motivo migravel (terminal_sem_prova, gate_evidencia,
+  intents_manual_review) so sai do caminho por ARQUIVAMENTO (move para
+  work/arquivo-migracao/ com manifesto de hashes e provas), nunca por
+  remocao. Quem chama precisa provar ANTES: evidencia DRY valida do
+  commit atual e audit do banco limpo (boot) ou confirmacao explicita
+  do dono com audit estrito limpo (revisao na interface local).
+  STOP/STOP_DONO do dono nunca sao tocados e a presenca deles bloqueia
+  qualquer arquivamento. Motivo fora da lista fechada nao migra.
+- Evidencia DRY legada e copiada para o arquivo de migracao (o
+  original fica onde esta; o gate continua reprovando ate existir
+  evidencia valida do commit atual). Idempotente pelo hash do
+  manifesto.
+- Setup de usuario antigo: config local existente com uso anterior
+  provado (banco de dados presente, termos aceitos ou etapa ja
+  provada) + token DEMO validado na corretora + rotulo de chave de IA
+  resolvido marca a configuracao como concluida, preservando todas as
+  preferencias e o cofre. Etapa so vira ok com prova do objetivo:
+  deriv_demo pela validacao DEMO ja feita por quem chama e
+  termos_cboe pelo aceite ja gravado; backup_recovery e api_keys
+  nunca sao inventados aqui.
+- Modo padrao segue DEMO: nada aqui le ou grava modo REAL, ordem,
+  token ou segredo.
+"""
+from __future__ import annotations
+
+import hashlib
+from contextlib import closing
+import json
+import os
+import re
+import shutil
+import sqlite3
+import tempfile
+import time
+from pathlib import Path
+
+from engine.ops.linkguard import is_link
+
+MOTIVOS_HALT_MIGRAVEIS = frozenset({
+    'terminal_sem_prova',
+    'gate_evidencia',
+    'intents_manual_review',
+})
+_CODIGO_RE = re.compile(r'^[a-z_]{1,80}$')
+_PROVA_RE = re.compile(r'^[a-z0-9_]{1,64}$')
+_SHA256_RE = re.compile(r'^[0-9a-f]{64}$')
+_MAX_HALT_BYTES = 8192
+_MAX_MANIFESTO_BYTES = 1024 * 1024
+_PASTA_ARQUIVO = 'arquivo-migracao'
+_ESTADOS_TERMINAIS = ('settled', 'resolved_no_buy', 'no_signal')
+_STATUS_TERMINAIS = ('won', 'lost', 'sold')
+
+
+def _arquivo_regular(path: Path, max_bytes: int) -> bytes | None:
+    try:
+        if is_link(path) or not path.is_file():
+            return None
+        with path.open('rb') as fh:
+            raw = fh.read(max_bytes + 1)
+    except OSError:
+        return None
+    return raw if len(raw) <= max_bytes else None
+
+
+def ler_halt(work_root) -> dict | None:
+    """Le o HALT_SISTEMA de forma limitada. Devolve motivo, sha256 do
+    conteudo exato e se o motivo e migravel; None se ausente, link,
+    grande demais ou ilegivel (fail-closed: ilegivel nao migra)."""
+    raw = _arquivo_regular(Path(work_root) / 'HALT_SISTEMA',
+                           _MAX_HALT_BYTES)
+    if raw is None:
+        return None
+    try:
+        doc = json.loads(raw)
+    except ValueError:
+        return None
+    motivo = doc.get('motivo') if type(doc) is dict else None
+    if type(motivo) is not str or _CODIGO_RE.match(motivo) is None:
+        return None
+    return {
+        'motivo': motivo,
+        'sha256': hashlib.sha256(raw).hexdigest(),
+        'migravel': motivo in MOTIVOS_HALT_MIGRAVEIS,
+    }
+
+
+def _parada_do_dono(work: Path) -> bool:
+    return any((work / nome).exists() for nome in ('STOP', 'STOP_DONO'))
+
+
+def _grava_json_exclusivo(path: Path, doc: dict) -> None:
+    fd = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+        fh.write(json.dumps(doc, sort_keys=True))
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def arquivar_halt(work_root, *, motivo_esperado: str,
+                  sha256_esperado: str | None = None,
+                  provas=(), agora=None) -> dict | None:
+    """Move HALT migravel (+ medicao irma) para o arquivo de migracao.
+
+    Exige motivo migravel igual ao esperado, hash igual ao esperado
+    quando informado, provas em codigos fechados e nenhuma parada do
+    dono. O manifesto com hashes e gravado ANTES da mudanca; qualquer
+    falha deixa o HALT no lugar (a medicao volta se ja tiver saido).
+    Devolve {motivo, arquivo, sha256} ou None sem tocar em nada.
+    """
+    work = Path(work_root)
+    if motivo_esperado not in MOTIVOS_HALT_MIGRAVEIS:
+        return None
+    provas = tuple(provas or ())
+    if not provas or any(type(p) is not str or _PROVA_RE.match(p) is None
+                         for p in provas):
+        return None
+    if sha256_esperado is not None and (
+            type(sha256_esperado) is not str
+            or _SHA256_RE.match(sha256_esperado) is None):
+        return None
+    if _parada_do_dono(work):
+        return None
+    atual = ler_halt(work)
+    if atual is None or atual['motivo'] != motivo_esperado:
+        return None
+    if sha256_esperado is not None and atual['sha256'] != sha256_esperado:
+        return None
+    halt = work / 'HALT_SISTEMA'
+    medicao = work / 'HALT_SISTEMA.medicao.json'
+    medicao_raw = _arquivo_regular(medicao, _MAX_HALT_BYTES)
+    ts = int(time.time() if agora is None else agora)
+    base = work / _PASTA_ARQUIVO
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        if is_link(base):
+            return None
+        destino = None
+        for n in range(1, 100):
+            nome = 'halt-%s-%d-%s' % (motivo_esperado, ts,
+                                      atual['sha256'][:8])
+            if n > 1:
+                nome += '-%d' % n
+            candidato = base / nome
+            try:
+                candidato.mkdir()
+            except FileExistsError:
+                continue
+            destino = candidato
+            break
+        if destino is None:
+            return None
+        _grava_json_exclusivo(destino / 'manifesto-migracao.json', {
+            'tipo': 'halt_arquivado',
+            'motivo': motivo_esperado,
+            'sha256': atual['sha256'],
+            'medicao_sha256': (hashlib.sha256(medicao_raw).hexdigest()
+                               if medicao_raw is not None else None),
+            'provas': list(provas),
+            'arquivado_em': ts,
+            'modo': 'DEMO',
+        })
+    except OSError:
+        return None
+    # Reconfere o conteudo exato antes de mover: HALT trocado no meio
+    # do caminho (outro processo gravou um novo) nao e arquivado.
+    conferido = ler_halt(work)
+    if conferido is None or conferido['sha256'] != atual['sha256'] \
+            or _parada_do_dono(work):
+        return None
+    medicao_movida = False
+    try:
+        if medicao_raw is not None:
+            os.replace(medicao, destino / medicao.name)
+            medicao_movida = True
+        os.replace(halt, destino / halt.name)
+    except OSError:
+        if medicao_movida:
+            try:
+                os.replace(destino / medicao.name, medicao)
+            except OSError:
+                pass
+        return None
+    return {'motivo': motivo_esperado, 'arquivo': str(destino),
+            'sha256': atual['sha256']}
+
+
+def audit_estrito_limpo(db_path) -> bool:
+    """Audit da revisao manual: banco existente, tabelas presentes e
+    nenhum intent/ordem fora de estado terminal (unknown incluido).
+    Qualquer duvida = False. Somente leitura."""
+    if not db_path:
+        return False
+    p = Path(db_path)
+    if is_link(p) or not p.is_file():
+        return False
+    try:
+        with closing(sqlite3.connect(p.as_uri() + '?mode=ro', uri=True,
+                             timeout=1.0)) as c:
+            c.execute('PRAGMA query_only=ON')
+            tabelas = {r[0] for r in c.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'order_intents' not in tabelas or 'orders' not in tabelas:
+                return False
+            marks = ','.join('?' * len(_ESTADOS_TERMINAIS))
+            n = c.execute(
+                'SELECT count(*) FROM order_intents '
+                'WHERE state NOT IN (%s)' % marks,
+                _ESTADOS_TERMINAIS).fetchone()[0]
+            marks2 = ','.join('?' * len(_STATUS_TERMINAIS))
+            n2 = c.execute(
+                'SELECT count(*) FROM orders WHERE status NOT IN (%s)'
+                % marks2, _STATUS_TERMINAIS).fetchone()[0]
+        return n == 0 and n2 == 0
+    except (sqlite3.Error, ValueError, TypeError):
+        return False
+
+
+def arquivar_copia_evidencia(evidence_path, work_root, *,
+                             agora=None) -> dict | None:
+    """Copia manifesto (+ zip nomeado nele) da evidencia legada para
+    work/arquivo-migracao/evidencia-<hash12>/, sem apagar nem mover o
+    original. Idempotente: mesmo manifesto = mesmo destino, sem
+    recopiar. Devolve {arquivo, sha256, novo} ou None."""
+    origem = Path(evidence_path)
+    raw = _arquivo_regular(origem, _MAX_MANIFESTO_BYTES)
+    if raw is None:
+        return None
+    try:
+        man = json.loads(raw)
+    except ValueError:
+        return None
+    if type(man) is not dict:
+        return None
+    sha = hashlib.sha256(raw).hexdigest()
+    work = Path(work_root)
+    base = work / _PASTA_ARQUIVO
+    destino = base / ('evidencia-' + sha[:12])
+    if destino.is_dir() and not is_link(destino):
+        guardado = _arquivo_regular(destino / origem.name,
+                                    _MAX_MANIFESTO_BYTES)
+        if guardado is not None and hashlib.sha256(
+                guardado).hexdigest() == sha:
+            return {'arquivo': str(destino), 'sha256': sha, 'novo': False}
+        return None
+    zip_nome = man.get('zip_name')
+    zip_origem = None
+    if type(zip_nome) is str and zip_nome \
+            and Path(zip_nome).name == zip_nome:
+        candidato = origem.parent / zip_nome
+        if candidato.is_file() and not is_link(candidato):
+            zip_origem = candidato
+    ts = int(time.time() if agora is None else agora)
+    try:
+        base.mkdir(parents=True, exist_ok=True)
+        if is_link(base):
+            return None
+        destino.mkdir()
+        _grava_json_exclusivo(destino / 'manifesto-migracao.json', {
+            'tipo': 'evidencia_legada_copiada',
+            'sha256': sha,
+            'zip_name': zip_nome if zip_origem is not None else None,
+            'arquivado_em': ts,
+        })
+        shutil.copy2(origem, destino / origem.name)
+        if zip_origem is not None:
+            shutil.copy2(zip_origem, destino / zip_origem.name)
+    except OSError:
+        return None
+    return {'arquivo': str(destino), 'sha256': sha, 'novo': True}
+
+
+def _le_json_dict(path: Path) -> dict | None:
+    raw = _arquivo_regular(path, _MAX_MANIFESTO_BYTES)
+    if raw is None:
+        return None
+    try:
+        doc = json.loads(raw)
+    except ValueError:
+        return None
+    return doc if type(doc) is dict else None
+
+
+def migrar_setup_legado(work_root, *, token_demo_validado: bool,
+                        rotulo_ia_resolvido: bool, agora=None) -> dict:
+    """Marca setup de usuario antigo como concluido, com prova.
+
+    So migra com TODOS: config-local.json existente e legivel, uso
+    anterior provado (banco data/omni.db nao vazio ao lado do work,
+    termos aceitos nas preferencias ou etapa ja provada no
+    setup-state), token DEMO validado na corretora por quem chama e
+    rotulo de chave de IA resolvido. Preserva todas as chaves da
+    config (escrita atomica) e nao toca cofre, banco nem modo.
+    Usuario novo (sem config ou sem uso anterior) nao e migrado: o
+    assistente continua visivel. Devolve {migrado, motivo}.
+    """
+    work = Path(work_root)
+    if token_demo_validado is not True or rotulo_ia_resolvido is not True:
+        return {'migrado': False, 'motivo': 'sem_prova_demo_ou_ia'}
+    config_path = work / 'config-local.json'
+    prefs = _le_json_dict(config_path)
+    if prefs is None:
+        return {'migrado': False, 'motivo': 'sem_config_legada'}
+    if prefs.get('concluida') is True:
+        return {'migrado': False, 'motivo': 'ja_concluida'}
+    from engine.ops.setup_state import SetupState
+    estado = SetupState(work / 'setup-state.json')
+    etapas = estado.status()
+    banco = work.parent / 'data' / 'omni.db'
+    try:
+        uso_anterior = (
+            (banco.is_file() and not is_link(banco)
+             and banco.stat().st_size > 0)
+            or prefs.get('termos_cboe') is True
+            or any(e.get('status') == 'ok' for e in etapas.values()))
+    except OSError:
+        uso_anterior = False
+    if not uso_anterior:
+        return {'migrado': False, 'motivo': 'sem_uso_anterior_provado'}
+    ts = int(time.time() if agora is None else agora)
+    # Etapas com prova do objetivo disponivel na migracao. As demais
+    # ficam como estao (honesto): concluir o assistente nao inventa
+    # prova de backup nem de chave de IA.
+    if etapas['deriv_demo'].get('status') != 'ok':
+        estado.mark('deriv_demo', 'ok',
+                    proof='migracao_conta_demo_validada', now=ts)
+    if prefs.get('termos_cboe') is True \
+            and etapas['termos_cboe'].get('status') != 'ok':
+        estado.mark('termos_cboe', 'ok',
+                    proof='termos_aceitos_usuario', now=ts)
+    novas = dict(prefs)
+    novas['concluida'] = True
+    novas['migracao_setup'] = 'legado_v1'
+    try:
+        fd, tmp = tempfile.mkstemp(dir=str(work),
+                                   prefix='.config-local-',
+                                   suffix='.tmp')
+        try:
+            with os.fdopen(fd, 'w', encoding='utf-8') as fh:
+                json.dump(novas, fh, ensure_ascii=True, indent=1)
+                fh.flush()
+                os.fsync(fh.fileno())
+            os.replace(tmp, config_path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    except OSError:
+        return {'migrado': False, 'motivo': 'gravacao_falhou'}
+    return {'migrado': True, 'motivo': 'setup_legado_migrado'}

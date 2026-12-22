@@ -438,7 +438,19 @@ def _valida_decisao(d):
         if d.get('payout_abaixo_piso') == 'sim':
             motivo = ((motivo + ' ; ') if motivo else '') + \
                 'payout abaixo do piso (DEMO)'
-    return {'ts': ts, 'symbol': symbol, 'acao': acao, 'motivo': motivo}
+    # bug 9 (auditoria): a decisao do Diario ia sem quorum - o painel
+    # nao tinha como mostrar quantos agentes sustentaram a entrada.
+    # quorum_dir (votos direcionais) tem precedencia sobre o quorum
+    # legado (presencas); ausente/invalido = None, nunca estimado.
+    quorum = None
+    for chave in ('quorum_dir', 'quorum'):
+        q = d.get(chave)
+        if type(q) is int and not isinstance(q, bool) and 0 <= q <= 11:
+            quorum = q
+            break
+    return {'ts': ts, 'symbol': symbol, 'acao': acao, 'motivo': motivo,
+            'quorum': quorum,
+            'quorum_forcado': d.get('quorum_forcado') == 'sim'}
 
 
 _DESEMP_CACHE = {}
@@ -480,7 +492,32 @@ _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
                                 'limite_perda_sessao_usd_pendente',
                                 'real_ativo', 'rede', 'rede_desde', 'halt_details',
                                 'cerebro_versao', 'cerebro_prova',
-                                'cerebro_troca', 'licoes', 'warming_up')
+                                'cerebro_troca', 'licoes', 'warming_up',
+                                # bug 14 (auditoria): stop_dono estava no
+                                # contrato (odt_status_colunas.json) sem
+                                # migration que criasse a coluna; o
+                                # PGRST204 derrubava o ciclo inteiro do
+                                # relay (heartbeat + comandos) a cada 15 s.
+                                'stop_dono')
+# bug 14: alem da lista acima, QUALQUER chave do status nomeada num
+# PGRST204 (coluna ausente na base) e removida e o upsert refeito -
+# uma coluna faltante nunca mais congela o heartbeat. So id/ts_epoch
+# sao essenciais (sem eles nao ha upsert nem prova de heartbeat).
+_CHAVES_ESSENCIAIS_STATUS = frozenset(('id', 'ts_epoch'))
+
+
+def _coluna_pgrst204(detalhe, status):
+    """Nome da coluna ausente citado no PGRST204, se for chave removivel
+    do status. Formato PostgREST: Could not find the 'x' column of
+    'odt_status' in the schema cache. None = nao tratar aqui."""
+    m = re.search(r"Could not find the '([a-z][a-z0-9_]*)' column",
+                  detalhe or '')
+    if m is None:
+        return None
+    coluna = m.group(1)
+    if coluna in _CHAVES_ESSENCIAIS_STATUS or coluna not in status:
+        return None
+    return coluna
 
 
 def _exposicao_moeda(db_path):
@@ -790,7 +827,11 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # v22x23 (Driver 09:29): sem break precoce - a ultima linha de
     # dispatch nao carrega votes e zerava agentes={}. par vem da linha
     # mais nova com symbol; agentes da mais nova COM votos reais.
-    for ln in reversed(_ler_jsonl(root, 'cycle-log.jsonl', 20)):
+    # bug 9: 20 linhas nao bastavam com o motor operando (dispatch/
+    # recusa/resumo empurram a linha de votos para tras e agentes
+    # voltava {} = 11 indisponiveis com o motor vivo). 200 linhas da
+    # cauda cobrem varias bordas sem ler o arquivo alem do ja lido.
+    for ln in reversed(_ler_jsonl(root, 'cycle-log.jsonl', 200)):
         try:
             d = json.loads(ln)
         except ValueError:
@@ -801,8 +842,24 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             par = d.get('symbol')
         v = d.get('votes')
         if type(v) is dict and v:
-            agentes = {str(k): (vv.get('action') if type(vv) is dict
-                                else None) for k, vv in v.items()}
+            # bug 9 (auditoria): a confianca do voto era descartada aqui
+            # (so a action viajava) e a bolha do agente nunca mostrava o
+            # numero no caminho relay. Com confianca valida o valor vira
+            # {action, confidence} (o adapter do painel ja le os dois
+            # formatos); sem confianca segue a string legada.
+            agentes = {}
+            for k, vv in v.items():
+                acao = vv.get('action') if type(vv) is dict else None
+                if acao is None and type(vv) is dict:
+                    acao = vv.get('direction')
+                conf = vv.get('confidence') if type(vv) is dict else None
+                if (type(conf) in (int, float)
+                        and not isinstance(conf, bool)
+                        and 0 <= conf <= 1):
+                    agentes[str(k)] = {'action': acao,
+                                       'confidence': float(conf)}
+                else:
+                    agentes[str(k)] = acao
             # v22x36f (fila Driver item 3): motivo (reason_code) por
             # voto, chave ADITIVA - o mapa 'agentes' legado segue
             # byte-identico; so entram codigos curtos sanitizados
@@ -887,7 +944,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # v22x36d (decisão registrada): Diario ao vivo - ultimas 8 decisoes reais
     # (entradas CALL/PUT e recusas) com horario gravado na linha.
     decisoes = []
-    for ln in reversed(_ler_jsonl(root, 'cycle-log.jsonl', 40)):
+    for ln in reversed(_ler_jsonl(root, 'cycle-log.jsonl', 200)):
         try:
             d = json.loads(ln)
         except ValueError:
@@ -1172,7 +1229,11 @@ def _valida_saude_fontes(work_root):
     viva/caida. Nunca levanta."""
     try:
         from engine.data import saude_fontes as _sf
-        est = _sf.avalia(work_root, _sf.FONTES_PAINEL)
+        # bug 14: sem mercado_aberto o avalia assumia mercado aberto
+        # sempre e o fim de semana virava FALHA antiga no relay.
+        est = _sf.avalia(
+            work_root, _sf.FONTES_PAINEL,
+            mercado_aberto=_sf.mercado_aberto_agora(work_root=work_root))
         if type(est) is not dict or not est:
             return None
         ts_ok = _sf.ultimo_ok_de(work_root, _sf.FONTES_PAINEL)
@@ -1300,7 +1361,13 @@ def _valida_candles(valor, *, max_linhas=120, max_simbolos=8):
                    for v in (o, h, l, c)):
                 return None
             ok.append([e, o, h, l, c])
-        out[symbol] = ok
+        # bug 10: state.json antigo pode trazer serie descontinua
+        # (gap de horas/dias); publica so o ultimo trecho contiguo
+        # M15, nunca velas velhas misturadas as novas no grafico.
+        inicio = len(ok)
+        while inicio > 1 and ok[inicio - 1][0] - ok[inicio - 2][0] == 900:
+            inicio -= 1
+        out[symbol] = ok[inicio - 1:] if ok else []
     return out
 
 
@@ -1515,6 +1582,15 @@ def carregar_offsets(work_root):
                 out['trades_pendentes'] = {
                     str(k): v for k, v in d['trades_pendentes'].items()
                     if type(v) is dict}
+            # bug 14: a memoria de coluna ausente (*_sem_coluna) era
+            # gravada mas descartada na leitura - a cada restart o
+            # relay retentava a chave e tomava PGRST204 de novo.
+            for chave, valor in d.items():
+                if (type(chave) is str
+                        and chave.endswith('_sem_coluna')
+                        and type(valor) in (int, float)
+                        and not isinstance(valor, bool)):
+                    out[chave] = int(valor)
             return out
     except (OSError, ValueError, TypeError):
         pass
@@ -2030,8 +2106,18 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
                 # coluna profit). Passada ~1h
                 # (LATENCIA_SEM_COLUNA_RETRY_S) tenta de novo com a
                 # chave: volta sozinho apos a migration.
+                # bug 14: chaves ja recusadas antes (offsets) entram no
+                # mesmo regime mesmo fora da lista fixa - a memoria e
+                # por nome de coluna, nao por lista fechada.
+                _conhecidas = list(_CHAVES_ADITIVAS_SEM_COLUNA) + [
+                    k[:-len('_sem_coluna')] for k in offsets
+                    if k.endswith('_sem_coluna')
+                    and k[:-len('_sem_coluna')]
+                    not in _CHAVES_ADITIVAS_SEM_COLUNA
+                    and k[:-len('_sem_coluna')]
+                    not in _CHAVES_ESSENCIAIS_STATUS]
                 retentar = {}
-                for _chave in _CHAVES_ADITIVAS_SEM_COLUNA:
+                for _chave in _conhecidas:
                     _ts = offsets.get(_chave + '_sem_coluna') or 0
                     retentar[_chave] = (
                         not _ts or agora() - _ts
@@ -2039,8 +2125,7 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
                     if not retentar[_chave]:
                         status.pop(_chave, None)
                 _teve_pgrst204 = False
-                for _tentativa in range(
-                        len(_CHAVES_ADITIVAS_SEM_COLUNA) + 1):
+                for _tentativa in range(len(status) + 1):
                     try:
                         await _post_ok(base + TABELA_STATUS,
                                        dict(status, id=_STATUS_ID),
@@ -2050,12 +2135,8 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
                         _coluna = None
                         if (e.relay_status == 400
                                 and e.relay_codigo == 'PGRST204'):
-                            for _chave in _CHAVES_ADITIVAS_SEM_COLUNA:
-                                if (_chave in status
-                                        and "'%s'" % _chave
-                                        in e.relay_detalhe):
-                                    _coluna = _chave
-                                    break
+                            _coluna = _coluna_pgrst204(
+                                e.relay_detalhe, status)
                         if _coluna is None:
                             raise
                         _teve_pgrst204 = True
@@ -2063,11 +2144,11 @@ async def relay_loop(work_root, stop_flag, *, env=None, interval_s=15.0,
                         _conta_fallback(_coluna + '_sem_coluna', e)
                         status.pop(_coluna)
                 else:
-                    # Inatingivel: cada PGRST204 tira uma chave aditiva
-                    # do payload; sem elas nao ha PGRST204 a tratar.
+                    # Inatingivel: cada PGRST204 tira uma chave do
+                    # payload; sem chaves removiveis nao ha o que tratar.
                     raise RuntimeError('relay_upsert_sem_coluna')
                 if not _teve_pgrst204:
-                    for _chave in _CHAVES_ADITIVAS_SEM_COLUNA:
+                    for _chave in _conhecidas:
                         if (offsets.get(_chave + '_sem_coluna')
                                 and retentar[_chave]):
                             # migration aplicada: a chave voltou a entrar.

@@ -4,7 +4,7 @@ Gerado por `python scripts/inventario_modulos.py --out docs/INVENTARIO_MODULOS.m
 
 Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MODULOS.md sao decisao do dono; esta tabela e a evidencia.
 
-- modulos engine: 335; alcancaveis das raizes vivas: 257; alcancaveis so por ferramenta: 50; sem import alcancavel: 28.
+- modulos engine: 336; alcancaveis das raizes vivas: 258; alcancaveis so por ferramenta: 50; sem import alcancavel: 28.
 
 ## Modulos sem import alcancavel
 
@@ -55,5 +55,5 @@ Classe abaixo e MECANICA (heuristica, HIPOTESE). As classes A..E do docs/MAPA_MO
 
 ## Modulos alcancaveis (resumo)
 
-257 modulos tem caminho de import a partir das raizes vivas e 50 so a partir de ferramenta com entrada propria (lista completa: `scripts/checa_modulos.py`).
+258 modulos tem caminho de import a partir das raizes vivas e 50 so a partir de ferramenta com entrada propria (lista completa: `scripts/checa_modulos.py`).
 
