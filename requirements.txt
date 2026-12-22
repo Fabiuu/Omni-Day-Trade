@@ -15,7 +15,7 @@ pandas==3.1.2
 numba==0.61.2
 pandas-ta==0.4.71b0
 
-cryptography>=42.0  # B4: AES-GCM do backup (AEAD)
+cryptography>=51.0.1  # B4: AES-GCM do backup (AEAD)
 tzdata==2026.6  # v22x35.1: America/Sao_Paulo no Windows (sem base do SO)
 
 # Google Drive API (v22x36b-drive): upload do backup criptografado
