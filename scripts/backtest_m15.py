@@ -8,8 +8,10 @@
 reutilizando analysis/candles.py: WS PUBLICO do motor (read-only, sem
 token; o endpoint antigo devolve HTTP 520), paginacao pra tras,
 validacao estrita e gravacao atomica. Grava SO em --candles-dir (cache
-proprio do backtest, nunca em agents-memory). Falha de coleta (rede,
-erro da corretora ou validacao): imprime o marcador
+proprio do backtest, nunca em agents-memory). Par com lacuna de vela
+fora de fim de semana nao e preenchido nem inventado: fica marcado
+como incompleto no JSON e os demais pares rodam. Falha real de coleta
+(rede, erro da corretora ou outra validacao): imprime o marcador
 {"status":"sem_sinal","motivo":...,"mensagem":...} e sai com codigo 3
 (distinto de crash; NUNCA 0 - verde com falha seria silencioso).
 A "mensagem" e a 1a linha de str(exc), truncada e sanitizada (loginid
@@ -58,11 +60,29 @@ def _motivo_sem_sinal(exc):
 
 
 async def _coleta(symbols, destino, conectar=None):
-    """Coleta pelo candles.py (endpoint publico do motor, paginacao e
-    validacao estritas). Fail-closed: a primeira falha aborta tudo."""
+    """Coleta pelo candles.py, um par por vez.
+
+    Lacuna de vela fora de fim de semana isola somente aquele par:
+    ele volta em `pares_incompletos`, sem vela inventada, e os demais
+    seguem. Qualquer outra falha e coleta real quebrada e aborta
+    fail-closed. Retorna (pares_coletados, pares_incompletos)."""
     from analysis import candles as dl
-    await dl.baixa_pares([s for s in symbols if s], str(destino),
-                         dias=DIAS_COLETA, conectar=conectar)
+    coletados, incompletos = [], []
+    pares = [s for s in symbols if s]
+    for i, symbol in enumerate(pares):
+        if i:
+            await asyncio.sleep(dl.ESPACO_ENTRE_PARES_S)
+        try:
+            await dl.baixa_par(symbol, str(destino), dias=DIAS_COLETA,
+                               conectar=conectar)
+        except ValueError as exc:
+            if str(exc) != 'buraco_fora_de_fim_de_semana':
+                raise
+            incompletos.append({'motivo': 'buraco_fora_de_fim_de_semana',
+                                'par': symbol, 'status': 'incompleto'})
+        else:
+            coletados.append(symbol)
+    return coletados, incompletos
 
 
 def main(argv=None):
@@ -76,12 +96,23 @@ def main(argv=None):
                     help='lista de pares separados por virgula')
     ap.add_argument('--json', action='store_true')
     a = ap.parse_args(argv)
+    coletados = incompletos = None
     if a.coleta_publica:
         try:
-            asyncio.run(_coleta(a.coleta_publica.split(','), a.candles_dir))
+            resultado = asyncio.run(
+                _coleta(a.coleta_publica.split(','), a.candles_dir))
+            if resultado is not None:
+                coletados, incompletos = resultado
         except Exception as exc:
             print(json.dumps({'mensagem': _mensagem_sem_sinal(exc),
                               'motivo': _motivo_sem_sinal(exc),
+                              'status': 'sem_sinal'}, sort_keys=True))
+            return SEM_SINAL_RC
+        if coletados is not None and not coletados:
+            print(json.dumps({'mensagem': 'nenhum par completo coletado',
+                              'motivo': 'sem_pares_completos',
+                              'pares_incompletos': incompletos,
+                              'pares_rodados': 0,
                               'status': 'sem_sinal'}, sort_keys=True))
             return SEM_SINAL_RC
     payouts = None
@@ -90,9 +121,15 @@ def main(argv=None):
             payouts = json.loads(Path(a.payouts).read_text(encoding='utf-8'))
         except (OSError, ValueError):
             payouts = None
-    r = bt.roda(bt.carrega_dir(a.candles_dir), payouts=payouts,
+    candles = bt.carrega_dir(a.candles_dir)
+    if coletados is not None:
+        candles = {s: candles[s] for s in coletados if s in candles}
+    r = bt.roda(candles, payouts=payouts,
                 payout=a.payout, stake=a.stake,
                 grafico_ultimas=a.grafico_ultimas)
+    if coletados is not None:
+        r['pares_rodados'] = len(candles)
+        r['pares_incompletos'] = incompletos
     print(json.dumps(r, sort_keys=True) if a.json else bt.texto(r))
     return 0
 
