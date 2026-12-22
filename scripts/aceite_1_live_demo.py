@@ -706,6 +706,12 @@ def timeouts_por_agente(env=None):
 TIMEOUT_AGENTE_CURTO_S = 12.0
 ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 18, 'sintese': 12,
                              'favor_contra': 12}
+# Gate de inicio da fase = custo estimado conservador legado
+# (25/15/15, v22x36h): fase que nao cabia antes segue nao
+# comecando (agente nunca chamado = missing, sem presenca no
+# quorum); o teto DURO novo (18/12/12) so encurta quem comecou.
+GATE_FASES_VOTACAO_S = {'especialistas': 25, 'sintese': 15,
+                        'favor_contra': 15}
 TETO_COLETA_VOTACAO_S = 50.0
 
 
@@ -17044,7 +17050,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 anchor_mono + (entry_s - 5 - anchor_utc),
                                 coleta_t0 + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S)),
+                                ORCAMENTO_FASES_VOTACAO_S),
+                            phase_gate_s=dict(
+                                GATE_FASES_VOTACAO_S)),
                             stop_flag)
                         _llm_deadline_libera()
                         if _parou:
@@ -18413,7 +18421,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _anchor_mono_c
                                 + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S))
+                                ORCAMENTO_FASES_VOTACAO_S),
+                            phase_gate_s=dict(
+                                GATE_FASES_VOTACAO_S))
                         if _collected_c.get('block_new_entries'):
                             log_cycle(
                                 symbol=symbol, approved=False,

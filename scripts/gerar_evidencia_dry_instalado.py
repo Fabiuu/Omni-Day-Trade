@@ -17,12 +17,20 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import re
+import shutil
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+# Entrada direta (app/scripts/...py) nao tem a raiz no sys.path;
+# insere a partir do proprio arquivo, como o launcher continuo.
+_RAIZ = str(Path(__file__).resolve().parent.parent)
+if _RAIZ not in sys.path:
+    sys.path.insert(0, _RAIZ)
+
+from engine.ops.linkguard import is_link
 
 # Flags do perfil de producao que o controlador nao poe sozinho
 # (mesma linha do launcher continuo, sem o dispatch de compra).
@@ -82,7 +90,9 @@ def seed_base_study_fresco(install_dir, *, hoje=None):
     recalcula como antes; nunca aborta por semente velha, que o
     supervisor recusaria com --exige-hoje)."""
     base = Path(install_dir) / 'work' / 'base-study'
-    if not base.is_dir() or base.is_symlink():
+    # is_link ve symlink E junction (Windows); pasta redirecionada
+    # nunca semeia o trial (fail-closed, guarda da catraca).
+    if is_link(base.parent) or is_link(base) or not base.is_dir():
         return None
     dia = hoje or time.strftime('%Y-%m-%d', time.gmtime())
     arquivos = [q for q in sorted(base.iterdir())
@@ -91,7 +101,7 @@ def seed_base_study_fresco(install_dir, *, hoje=None):
         return None
     for q in arquivos:
         try:
-            if q.is_symlink() or q.stat().st_size > 4_000_000:
+            if is_link(q) or q.stat().st_size > 4_000_000:
                 return None
             doc = json.loads(q.read_text(encoding='utf-8'))
         except (OSError, ValueError):

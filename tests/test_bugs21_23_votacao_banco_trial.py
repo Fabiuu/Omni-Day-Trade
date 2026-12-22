@@ -89,19 +89,28 @@ def test_bug21_orcamento_fase_corta_agente_pendurado_com_abstain():
 
 
 def test_bug21_fase_vencida_abstain_sem_chamar_agente():
-    chamados = []
-    orch = _orch_pendurado(chamados)
-    t0 = time.monotonic()
-    col = _coleta(
-        orch, agent_timeout_s=5.0,
-        phase_deadline_mono=t0 - 1.0,
-        phase_budget_s={'especialistas': 18, 'sintese': 12,
-                        'favor_contra': 12})
-    assert time.monotonic() - t0 < 1.0
-    assert chamados == []
-    assert col['records']
-    assert all(r['reason_code'] == 'collect_timeout'
-               for r in col['records'].values())
+    # Deadline vencido OU janela menor que o custo estimado da
+    # fase (gate legado 25 > 20 restantes): nenhuma fase comeca,
+    # agente nunca chamado nao conta presenca no quorum
+    # ('missing', nao collect_timeout - presenca so de quem
+    # rodou e estourou).
+    for prazo in (-1.0, 20.0):
+        chamados = []
+        orch = _orch_pendurado(chamados)
+        t0 = time.monotonic()
+        col = _coleta(
+            orch, agent_timeout_s=5.0,
+            phase_deadline_mono=t0 + prazo,
+            phase_budget_s={'especialistas': 18, 'sintese': 12,
+                            'favor_contra': 12},
+            phase_gate_s={'especialistas': 25, 'sintese': 15,
+                          'favor_contra': 15})
+        assert time.monotonic() - t0 < 1.0
+        assert chamados == []
+        assert col['records'] == {}
+        assert all(e.status == 'unavailable'
+                   and e.reason_code == 'missing'
+                   for e in col['envelope'].agents)
 
 
 def test_bug21_constantes_decisao_abaixo_de_60s():
@@ -110,6 +119,9 @@ def test_bug21_constantes_decisao_abaixo_de_60s():
     assert runner.TETO_COLETA_VOTACAO_S == 50.0
     assert sum(runner.ORCAMENTO_FASES_VOTACAO_S.values()) \
         < runner.TETO_COLETA_VOTACAO_S < 60
+    # Gate de inicio segue o custo estimado legado (sem afrouxar).
+    assert runner.GATE_FASES_VOTACAO_S == {
+        'especialistas': 25, 'sintese': 15, 'favor_contra': 15}
     assert runner._mapa_timeout_coleta({}) == 12.0
 
 
