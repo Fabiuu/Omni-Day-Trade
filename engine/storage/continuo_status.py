@@ -62,6 +62,13 @@ def _tail_linhas(path):
 
 
 def _ts_epoch(obj):
+    # Parcial bug 9: a linha real tambem grava ts_epoch numerico; sem
+    # le-lo, a idade caia para o mtime do arquivo e voto de borda
+    # antiga parecia fresco a cada escrita nova de outro par.
+    ep = obj.get('ts_epoch')
+    if type(ep) in (int, float) and not isinstance(ep, bool) \
+            and ep > 0:
+        return float(ep)
     ts = obj.get('ts')
     if type(ts) is not str:
         return None
@@ -154,8 +161,9 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
         # linha do par pedido. Sem a marca, a base vazia (200) era
         # aceita pelo frontend estrito (v0.symbol===symbol) e escondia
         # o relay com os votos do par operado; a rota local do painel
-        # responde 404 e o painel cai para o relay (mesma fonte da
-        # Vercel). Nada de voto de outro par atribuido a este.
+        # devolve a base marcada com 200 (parcial bug 8: o 404 por
+        # desenho virava spam no polling) e o painel a descarta,
+        # caindo para o relay. Nada de voto de outro par atribuido.
         base['linha_simbolo'] = False
         return base
     base['linha_simbolo'] = True
@@ -200,7 +208,7 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
         # sao os da linha mais recente DO MESMO PAR que os carrega
         # (mesma regra do montar_status do relay); o gate_reason segue
         # o da linha mais nova. Sem nenhuma linha com votos, a marca
-        # volta a False e a rota cai para o relay (404 honesto).
+        # volta a False e o painel descarta a base, caindo p/ o relay.
         for obj in reversed(linhas):
             if obj.get('symbol') != symbol:
                 continue

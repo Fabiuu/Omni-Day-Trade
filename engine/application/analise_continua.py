@@ -70,7 +70,8 @@ class EscalonadorContinuo:
                  simbolos=None, intervalo_s=INTERVALO_PADRAO_S,
                  cache_ttl_s=CACHE_TTL_PADRAO_S,
                  retry_cota_s=RETRY_COTA_PADRAO_S, clock=None,
-                 chave_cota_override=None):
+                 chave_cota_override=None, chaves_cota=None,
+                 registrar_tokens_est=True):
         if simbolos is None:
             simbolos = sorted(FOREX_UNIVERSE_20261112)
         simbolos = list(simbolos)
@@ -88,8 +89,38 @@ class EscalonadorContinuo:
                        if type(chave_cota_override) is str
                        and chave_cota_override
                        else chave_cota(provedor, modelo))
-        if medidor is None or not medidor.conhece(self._chave):
+        # Bug 9: a cota do continuo NAO pode ficar presa num unico
+        # modelo. A votacao roda na cadeia inteira de provedores e
+        # o modelo de referencia e so o ultimo elo medido; com ele
+        # esgotado, toda rodada adiava em silencio e nenhum agente
+        # votava fora da borda, mesmo com as demais rotas livres.
+        # chaves_cota lista as chaves medidas em ordem de
+        # preferencia: reserva na primeira com cota; sem cota em
+        # nenhuma, adia (fail-closed, como antes). Chave sem limite
+        # conhecido na lista = erro de configuracao, nao cota
+        # infinita.
+        if chaves_cota is None:
+            chaves = [self._chave]
+        else:
+            chaves = list(chaves_cota)
+            if not chaves or len(set(chaves)) != len(chaves) \
+                    or any(type(c) is not str or not c
+                           for c in chaves):
+                raise ValueError('cota_nao_configurada')
+        if medidor is None or any(not medidor.conhece(c)
+                                  for c in chaves):
             raise ValueError('cota_nao_configurada')
+        self._chaves = chaves
+        self._res_chave = {}
+        # Bug 9: com medidor COMPARTILHADO, cada chamada real ja
+        # registra os tokens reais no ato da chamada; cobrar tambem
+        # a estimativa flat por analise contava em dobro e no
+        # provedor errado (a analise usa a cadeia inteira). Nesse
+        # modo confirmar so libera a reserva (tokens reportados
+        # pela analise, quando houver, seguem registrados). Com
+        # medidor proprio do scheduler, a estimativa e a unica
+        # contagem e continua cobrada (padrao).
+        self._registrar_est = bool(registrar_tokens_est)
         if type(tokens_est) is not int or tokens_est <= 0:
             raise ValueError('tokens_est_invalido')
         self._medidor = medidor
@@ -145,21 +176,35 @@ class EscalonadorContinuo:
         return entrada[1] if entrada is not None else None
 
     # ---- cota ----
+    @property
+    def chaves_cota(self):
+        return list(self._chaves)
+
     def reservar_cota(self):
-        """(rid, None) reservado; (None, motivo) sem cota agora."""
-        ok, motivo = self._medidor.pode_reserva(self._chave,
-                                                self._tokens_est)
-        if not ok:
-            return None, motivo or 'cota'
-        return self._medidor.reserva(self._chave, self._tokens_est), None
+        """(rid, None) reservado na primeira chave com cota;
+        (None, motivo) sem cota em nenhuma agora."""
+        motivo = None
+        for chave in self._chaves:
+            ok, mot = self._medidor.pode_reserva(chave,
+                                                 self._tokens_est)
+            if ok:
+                rid = self._medidor.reserva(chave, self._tokens_est)
+                self._res_chave[rid] = chave
+                return rid, None
+            if motivo is None:
+                motivo = mot
+        return None, motivo or 'cota'
 
     def confirmar_cota(self, rid, tokens=None):
+        chave = self._res_chave.pop(rid, self._chave)
         self._medidor.libera(rid)
-        self._medidor.registra(
-            self._chave,
-            self._tokens_est if tokens is None else max(0, int(tokens)))
+        if tokens is not None:
+            self._medidor.registra(chave, max(0, int(tokens)))
+        elif self._registrar_est:
+            self._medidor.registra(chave, self._tokens_est)
 
     def liberar_cota(self, rid):
+        self._res_chave.pop(rid, None)
         self._medidor.libera(rid)
 
     # ---- decisao ----

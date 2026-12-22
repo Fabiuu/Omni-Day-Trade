@@ -463,7 +463,15 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
   const ultimoBuy = isRecord(statusRow.ultimo_buy) && typeof statusRow.ultimo_buy.contract_id === 'number'
     ? statusRow.ultimo_buy : null;
   const trade = ultimoTradeComVotos(tradesRows, symbol);
-  const heartbeatVotes = isRecord(statusRow.agentes) && Object.keys(statusRow.agentes).length > 0 ? statusRow.agentes : null;
+  // Parcial bug 9: votos do heartbeat sao do par da linha de votos
+  // (agentes_par; 'par' acompanha os votos no relay atual). Voto de
+  // outro par nao e atribuido ao par exibido - cai para os votos do
+  // ultimo trade DESTE par. Linha legada sem os dois campos mantem o
+  // comportamento antigo.
+  const parVotos = typeof statusRow.agentes_par === 'string' ? statusRow.agentes_par
+    : typeof statusRow.par === 'string' ? statusRow.par : null;
+  const heartbeatVotes = isRecord(statusRow.agentes) && Object.keys(statusRow.agentes).length > 0
+    && (parVotos === null || parVotos === symbol) ? statusRow.agentes : null;
   const votos = heartbeatVotes || (trade ? votosDoTrade(trade) : null);
   // v22x36f (decisão registrada, aprovado 12:40): peso aprendido por agente
   // publicado pelo relay; ausente/invalido = null (a UI nao mostra).

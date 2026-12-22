@@ -10,8 +10,10 @@ votos reais - cascata do "painel vazio" com motor operando.
 
 Contrato preservado: par do universo sem linha propria segue
 'unavailable' honesto (teste pinado antigo intacto); a marca
-linha_simbolo=False faz a rota local responder 404 e o painel cair
-para o relay. Nenhum voto de um par e atribuido a outro.
+linha_simbolo=False marca a base unavailable; parcial bug 8: a rota
+local responde 200 marcado (o 404 por desenho virava spam no
+polling) e o painel descarta a base, caindo para o relay. Nenhum
+voto de um par e atribuido a outro.
 """
 import json
 import time
@@ -90,15 +92,19 @@ def test_universo25_sem_cycle_log_marca_ausente(tmp_path):
     assert out['linha_simbolo'] is False
 
 
-def test_rota_local_404_sem_linha_faz_painel_cair_para_o_relay(tmp_path):
-    # A rota local responde 404 (nao 200 vazio) quando o par pedido nao
-    # tem linha: o frontend estrito descarta e cai para o relay.
+def test_rota_local_sem_linha_responde_200_marcado_sem_spam(tmp_path):
+    # Parcial bug 8: sem linha do par, 200 com base unavailable marcada
+    # (linha_simbolo=False); o frontend descarta e cai para o relay,
+    # sem 404 repetido a cada polling.
     work = _work(tmp_path, [_linha('frxAUDCAD')])
     app = FastAPI()
     add_painel_estatico(app, static_dir=None, forex_root=str(work))
     cliente = TestClient(app)
     resp = cliente.get('/api/continuo/status?symbol=frxEURUSD')
-    assert resp.status_code == 404
+    assert resp.status_code == 200
+    corpo = resp.json()
+    assert corpo['status'] == 'unavailable'
+    assert corpo['linha_simbolo'] is False
     resp = cliente.get('/api/continuo/status?symbol=frxAUDCAD')
     assert resp.status_code == 200
     corpo = resp.json()

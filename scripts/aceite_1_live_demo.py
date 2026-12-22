@@ -12671,6 +12671,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'par_trocado_de', 'par_trocado_para',
             'par_trocado_votos_proprios', 'par_troca_recusada',
             'par_troca_recusa_motivo', 'executadas',
+            # Bug 9: desfecho completo da rodada continua (adiado
+            # por cota com motivo, erro por par, sem candidato);
+            # sem estes campos a rodada vazia nao dizia o porque.
+            'adiados_cota', 'erros_rodada', 'sem_candidato',
             'motivo_fim', 'aguardava_settle', 'segundos_desde_borda',
             'segundos_aguardando_settle',
             'par_hora_sombra_marcados',
@@ -18276,6 +18280,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         'ODT_ANALISE_CONTINUA_MODELO',
                         'qwen/qwen3.8-27b')
                     _chave_cont = None
+                    _registrar_est_cont = True
                     if _med_cont is None or not _med_cont.conhece(
                             _modelo_cont):
                         # Sem medidor compartilhado com limite
@@ -18288,6 +18293,20 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _chave_cont = 'groq/' + _modelo_cont
                     else:
                         _chave_cont = _modelo_cont
+                        # Bug 9: medidor compartilhado ja registra
+                        # os tokens reais de cada chamada; cobrar a
+                        # estimativa flat por analise contava em
+                        # dobro e esgotou o modelo de referencia,
+                        # matando o continuo em silencio.
+                        _registrar_est_cont = False
+                    # Bug 9: reserva na primeira chave medida com
+                    # cota (modelo de referencia primeiro, demais
+                    # modelos medidos depois); um modelo esgotado
+                    # nao pode parar os agentes fora da borda com
+                    # as outras rotas livres.
+                    _chaves_cont = [_chave_cont] + [
+                        _c for _c in _med_cont.chaves()
+                        if _c != _chave_cont]
                     _esc_cont = _EscalonadorCont(
                         medidor=_med_cont, provedor='groq',
                         modelo=_modelo_cont,
@@ -18296,7 +18315,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         simbolos=[_s for _s in symbols
                                   if _s in _forex_reserva] or None,
                         clock=utc_borda,
-                        chave_cota_override=_chave_cont)
+                        chave_cota_override=_chave_cont,
+                        chaves_cota=_chaves_cont,
+                        registrar_tokens_est=_registrar_est_cont)
 
                     async def _analisar_continuo(symbol):
                         if not broker_status(symbol):

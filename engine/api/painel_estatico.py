@@ -143,6 +143,16 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
         symbol = symbol or 'frxEURUSD'
         if symbol not in _SIMBOLOS:
             return _json({'detail': 'Ativo inválido'}, 422)
+        if forex_root is not None:
+            # Parcial bug 9 (campo build 603): no app instalado nao
+            # existe engine em api_base; proxar gerava 502/503 (ou
+            # pc:offline) a cada polling e o front registrava
+            # 'forex/status unavailable', oscilando os votos. A fonte
+            # local real e o cycle-log (mesma leitura do continuo);
+            # sem linha/votos do par, base 'unavailable' marcada
+            # (linha_simbolo=False) com 200 - o front descarta a base
+            # e preserva o ultimo dado, sem spam de erro.
+            return await continuo_status(request)
         async with await _cliente(api_base) as c:
             # #323: PC/relay inalcancavel -> 200 {pc:'offline'} em
             # vez de 503, igual ao route.ts; o painel nao registra
@@ -176,16 +186,13 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
             except (OSError, sqlite3.Error, TypeError, KeyError):
                 return _json({'detail': 'Status do contínuo indisponível'},
                              503)
-            if dados.get('linha_simbolo') is not True:
-                # update1 (decisão registrada via parent): sem linha do par
-                # pedido, a base 'unavailable' (200) era aceita pelo
-                # frontend estrito (v0.symbol===symbol) e ESCONDIA o
-                # relay, que tem os votos do par operado/mais recente.
-                # 404 honesto: o painel cai para o relay (mesma fonte
-                # da Vercel). Com linha do par, segue o 200 de sempre.
-                return _json({'detail': 'Sem ciclo deste par no work '
-                                        'local; o painel usa o relay'},
-                             404)
+            # Parcial bug 8 (campo build 603): sem linha do par, o 404
+            # por desenho virava spam continuo no polling (a cada
+            # ciclo do painel). A base 'unavailable' marcada
+            # (linha_simbolo=False, status='unavailable') volta com
+            # 200 e o front a descarta explicitamente
+            # (aceitaStatusLocal), caindo para o relay sem esconder
+            # os votos e sem erro de rede repetido.
             return _json(dados, 200, NO_STORE)
         async with await _cliente(api_base) as c:
             return await _busca_json(

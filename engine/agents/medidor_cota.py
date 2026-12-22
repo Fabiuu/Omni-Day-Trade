@@ -164,6 +164,11 @@ class MedidorCota:
         return (len(dq), sum(x[1] for x in dq),
                 sum(x[1] for x in dq if t - x[0] < JANELA_MIN_S))
 
+    def chaves(self):
+        """Chaves com limite configurado, ordenadas. So nomes de
+        modelo: nenhum valor de chave de API passa por aqui."""
+        return sorted(self._lim)
+
     def conhece(self, modelo):
         """True se ha limite configurado para a chave. pode() trata
         desconhecido como ok (nao trava o robo); quem agenda analise

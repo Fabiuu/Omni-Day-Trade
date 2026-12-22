@@ -265,3 +265,17 @@ test('status stale quando heartbeat esta no futuro alem do skew', () => {
   const skew = { ts_epoch: 1540, stop_dono: false };
   assert.equal(lib.adaptRelayStatus(skew, trades, 'frxEURUSD', 1510).status, 'observed');
 });
+
+// Parcial bug 9: voto do heartbeat de outro par nao e atribuido ao
+// par exibido; cai para os votos do ultimo trade deste par.
+test('agentes_par diferente do par exibido nao atribui voto alheio', () => {
+  const st = {ts_epoch: 1500, agentes_par: 'frxAUDCAD', par: 'frxAUDCAD',
+    agentes: {favor: {action: 'PUT', confidence: 0.9}}};
+  const s = lib.adaptRelayStatus(st, trades, 'frxEURUSD', 1510);
+  const byId = Object.fromEntries(s.agents.map(a => [a.id, a]));
+  // votos do trade frxEURUSD (favor CALL 0.8), nao o PUT do AUDCAD
+  assert.equal(byId.favor.direction, 'CALL');
+  assert.equal(byId.favor.confidence, 0.8);
+  const mesmo = lib.adaptRelayStatus({...st, agentes_par: 'frxEURUSD', par: 'frxEURUSD'}, trades, 'frxEURUSD', 1510);
+  assert.equal(Object.fromEntries(mesmo.agents.map(a => [a.id, a])).favor.direction, 'PUT');
+});
