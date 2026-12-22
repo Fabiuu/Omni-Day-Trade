@@ -36,10 +36,16 @@ def test_setup_por_cima_para_e_limpa_so_codigo():
     assert 'omni-parar-processos.ps1' in bloco
     assert r"DelTree(Raiz + '\app', True, True, True)" in bloco
     assert r"DelTree(Raiz + '\painel', True, True, True)" in bloco
-    # dados do usuario nunca entram na limpeza do setup
-    for proibido in (r"'\work'", r"'\data'", r"'\backups'",
-                     r"'\evidence'"):
+    # dados do usuario nunca entram na limpeza do setup: DelTree so
+    # em app/painel. A copia da evidencia anterior para
+    # work/arquivo-migracao (migracao segura) e leitura, nao limpeza.
+    for proibido in (r"DelTree(Raiz + '\work'", r"DelTree(Raiz + '\data'",
+                     r"DelTree(Raiz + '\backups'",
+                     r"DelTree(Raiz + '\evidence'"):
         assert proibido not in bloco
+    assert bloco.count('DelTree(') == 2
+    assert 'arquivo-migracao\\evidencia-' in bloco
+    assert 'Copy-Item -LiteralPath' in bloco
 
 
 def test_build_recusa_evidencia_invalida_sem_switch_de_teste():

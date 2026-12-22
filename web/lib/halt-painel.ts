@@ -41,6 +41,16 @@ export function validarHaltDetails(reason: unknown, raw: unknown): HaltDetails |
   const limite = n(d.limite) ? d.limite : undefined;
   return valor === undefined && limite === undefined ? null : { unidade, valor, limite };
 }
+// Revisao segura do HALT (bug 1): lista fechada espelhando
+// engine/ops/migracao_update.py. So estes motivos podem ser
+// arquivados pela interface local, e so com audit limpo provado no
+// servidor; qualquer outro HALT segue sem botao de limpar.
+const motivosMigraveis = new Set([
+  'terminal_sem_prova', 'gate_evidencia', 'intents_manual_review',
+]);
+export function haltMigravel(reason: unknown): boolean {
+  return typeof reason === 'string' && motivosMigraveis.has(reason);
+}
 export function haltMeasurement(reason: unknown, raw: unknown) {
   const d = validarHaltDetails(reason, raw);
   const unit = d ? labels.get(d.unidade) : null;

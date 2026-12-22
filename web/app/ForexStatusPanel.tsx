@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { haltView, haltMeasurement } from '../lib/halt-painel';
+import { haltView, haltMeasurement, haltMigravel } from '../lib/halt-painel';
 import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll, pillRobo } from '../lib/frescor-painel';
 import { pulaRotasLocais } from '../lib/fonte-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
@@ -297,6 +297,28 @@ export default function ForexStatusPanel() {
       }
     }catch{setStopMsg('Sem conexão com a rota de pausa.');}
     finally{setPauseBusy(false);}
+  }
+  // Revisao segura do HALT (bug 1): dois passos no banner. O servidor
+  // local reprova motivo nao migravel, HALT trocado (hash), audit nao
+  // limpo, parada do dono e REAL ativo; arquiva sem apagar. No relay
+  // remoto a rota local nao existe e a mensagem diz isso.
+  const [haltBusy,setHaltBusy]=useState(false);
+  const [haltConfirm,setHaltConfirm]=useState(false);
+  async function revisarHalt(){
+    if(!haltConfirm){setHaltConfirm(true);return;}
+    setHaltBusy(true);setStopMsg(null);
+    try{
+      const r0=await fetch('/config/halt/revisao',{cache:'no-store'});
+      const rev=await r0.json().catch(()=>null);
+      if(!r0.ok||!rev?.revisavel){
+        setStopMsg('Revisão do HALT indisponível: abra o painel local do PC e confira se não há operação pendente.');
+        return;
+      }
+      const r=await fetch('/config/halt/revisar',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmar:true,motivo:rev.motivo,sha256:rev.sha256})});
+      const j=await r.json().catch(()=>({}));
+      setStopMsg(r.ok&&j.ok?'HALT arquivado sem apagar. Reinicie o Omni para o motor retomar em DEMO.':('Revisão recusada: '+(j.motivo||r.status)));
+    }catch{setStopMsg('Revisão do HALT indisponível: abra o painel local do PC.');}
+    finally{setHaltBusy(false);setHaltConfirm(false);}
   }
   useEffect(()=>{
     let disposed=false; let active:AbortController|null=null;
@@ -596,7 +618,7 @@ export default function ForexStatusPanel() {
         </div>
         <div className="v7-plot">
           <div className="v7-globo" aria-hidden="true" />
-          {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b>{haltInfo.code&&!haltInfo.cause.includes(haltInfo.code)?<span>Motivo: {haltInfo.code}</span>:null}{haltInfo.hora?<span>Atualizado às {haltInfo.hora}</span>:null}<span>Próximo passo: {haltInfo.next}</span>{haltMeasurementInfo?<span>Valor no disparo: {haltMeasurementInfo.observed}{haltMeasurementInfo.limit?` · Limite: ${haltMeasurementInfo.limit}`:null}</span>:null}</div>
+          {haltInfo?<div className="v7-halt-minimal" role="alert"><b>HALT: {haltInfo.cause}</b>{haltInfo.code&&!haltInfo.cause.includes(haltInfo.code)?<span>Motivo: {haltInfo.code}</span>:null}{haltInfo.hora?<span>Atualizado às {haltInfo.hora}</span>:null}<span>Próximo passo: {haltInfo.next}</span>{haltMeasurementInfo?<span>Valor no disparo: {haltMeasurementInfo.observed}{haltMeasurementInfo.limit?` · Limite: ${haltMeasurementInfo.limit}`:null}</span>:null}{haltMigravel(haltInfo.code)&&!data?.real_somente_leitura&&data?.conta!=='REAL'?<button type="button" className="v7-pausa" disabled={haltBusy} onClick={revisarHalt} title="Arquiva este HALT sem apagar, só com nenhuma operação pendente provada no PC local. Não limpa outros HALTs nem a parada do dono.">{haltBusy?'Revisando…':haltConfirm?'Confirmar arquivamento do HALT':'Revisar HALT (arquivar sem apagar)'}</button>:null}</div>
           :data?.real_somente_leitura?<div className="v7-halt-minimal" role="status"><b>CONTA REAL · SOMENTE LEITURA</b><span>Liquidando contrato REAL aberto. Nenhuma compra nova na conta REAL sem clique. Volta sozinho para DEMO.</span></div>
           :mostraRede?<div className="v7-rede-minimal" role="alert"><b>Sem rede, tentando de novo</b><span>{redeTxt}</span></div>
           :offerResume?<div className="v7-halt-minimal" role="alert"><b>MOTOR PAUSADO</b><span>Retome no botão RETOMAR. Nenhuma operação nova é aberta.</span></div>:null}

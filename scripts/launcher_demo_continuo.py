@@ -2124,9 +2124,13 @@ def _state_writer_inicia(cfg, *, agora=time.time, dormir=time.sleep,
 
 def classifica_pendencias(db_path):
     """Leitura (uri ro) do que o audit recusou. 'reconciliavel' SO quando
-    todo intent nao terminal e bought_unrecorded COM contract_id e nao ha
+    todo intent nao terminal e bought_unrecorded COM contract_id ou
+    intent orfa SEM contract_id (crash/update no meio do slot; o
+    --reconcile-only decide pela leitura read-only da conta DEMO:
+    liquidada vira settled, nunca existiu vira resolved_no_buy, o
+    resto segue pendente e o audit pos-reconciliacao barra) e nao ha
     ordem nao terminal; qualquer outro caso = 'bloqueado' (unknown,
-    uncertain, reserved, sem contract_id, erro de leitura)."""
+    uncertain, reserved, bought, erro de leitura)."""
     import contextlib
     import sqlite3
     try:
@@ -2151,7 +2155,8 @@ def classifica_pendencias(db_path):
         return 'bloqueado'
     if not linhas:
         return 'limpo'
-    if all(st == 'bought_unrecorded' and cid is not None
+    if all((st == 'bought_unrecorded' and cid is not None)
+           or (st == 'intent' and cid is None)
            for st, cid in linhas):
         return 'reconciliavel'
     return 'bloqueado'
@@ -2163,8 +2168,14 @@ def reconcilia_no_boot(cfg, *, agora, spawn, status_final, audit_limpo,
     ODT_RECONCILIA_NO_BOOT=1. Em vez do halt manual, UM spawn do runner com
     --reconcile-only (settlement read-only na Deriv, sem ordem). Exige rc 0,
     status 'reconcile_only' do arquivo do episodio e audit limpo depois.
-    Devolve (ok, motivo)."""
-    env = os.environ if environ is None else environ
+    Devolve (ok, motivo). Sem environ explicito vale o perfil fixo do
+    instalador (a flag mora nele; ler so o ambiente do processo do
+    launcher deixava a reconciliacao desligada no app instalado)."""
+    if environ is None:
+        env = dict(os.environ)
+        env.update(_PERFIL_ENV_FIXA)
+    else:
+        env = environ
     if env.get('ODT_RECONCILIA_NO_BOOT') != '1':
         return False, 'reconcilia_desligado'
     classifica = classifica or classifica_pendencias
@@ -2181,6 +2192,65 @@ def reconcilia_no_boot(cfg, *, agora, spawn, status_final, audit_limpo,
     if not audit_limpo(cfg.db_path):
         return False, 'reconcilia_audit_sujo'
     return True, None
+
+
+def _migracao_halt_legado(cfg, *, agora, valida, audit_limpo, spawn,
+                          status_final):
+    """Migracao segura de update no boot (bugs 1 e 7): HALT legado de
+    motivo migravel so e arquivado (sem apagar) com prova atual --
+    evidencia DRY valida do commit atual E audit limpo, reconciliando
+    antes intent orfa/bought_unrecorded pela conta DEMO quando for o
+    caso. Sem prova, com parada do dono ou com motivo fora da lista,
+    nada muda: o loop para na sentinela como antes. Evidencia legada
+    reprovada e copiada para o arquivo de migracao (original intacto,
+    gate intacto). Nunca levanta."""
+    try:
+        from engine.ops import migracao_update as mig
+        work = Path(cfg.work_root)
+        if (work / 'STOP').exists() or (work / 'STOP_DONO').exists():
+            return
+        halt = mig.ler_halt(work)
+        if halt is None or not halt['migravel']:
+            return
+        status, motivos = valida(cfg)
+        if status != 'dry_evidence_ok':
+            copia = mig.arquivar_copia_evidencia(
+                cfg.evidence_path, work, agora=int(agora()))
+            _registra(cfg, {'evento': 'migracao_halt_bloqueada',
+                            'motivo': halt['motivo'],
+                            'causa': 'evidencia_nao_valida',
+                            'evidencia_arquivada': bool(
+                                copia and copia['novo'])})
+            return
+        provas = ['evidencia_dry_valida']
+        if not audit_limpo(cfg.db_path):
+            ok, _motivo = reconcilia_no_boot(
+                cfg, agora=agora, spawn=spawn,
+                status_final=status_final, audit_limpo=audit_limpo)
+            if not ok:
+                _registra(cfg, {'evento': 'migracao_halt_bloqueada',
+                                'motivo': halt['motivo'],
+                                'causa': 'pendencia_sem_prova_demo'})
+                return
+            provas.append('reconciliacao_boot_demo')
+        provas.append('audit_limpo')
+        arquivado = mig.arquivar_halt(
+            work, motivo_esperado=halt['motivo'],
+            sha256_esperado=halt['sha256'], provas=provas,
+            agora=int(agora()))
+        _registra(cfg, {'evento': ('migracao_halt_arquivado'
+                                   if arquivado else
+                                   'migracao_halt_bloqueada'),
+                        'motivo': halt['motivo'],
+                        'causa': None if arquivado else 'arquivar_falhou'})
+    except Exception:
+        # Migracao e best-effort fail-closed: o HALT fica e o loop
+        # para na sentinela; nunca derruba o launcher nem opera.
+        try:
+            _registra(cfg, {'evento': 'migracao_halt_bloqueada',
+                            'causa': 'falha_interna'})
+        except Exception:
+            pass
 
 
 def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
@@ -2258,6 +2328,13 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                                      manifesto=manifesto):
             _registra(cfg, {'evento': 'runner_commit_diverge'})
             return 'runner_commit_diverge', []
+        # Migracao segura de update: arquiva HALT legado migravel so
+        # com evidencia valida + audit limpo (reconciliando intent
+        # orfa na DEMO antes, quando houver). Sem prova, o HALT fica
+        # e o topo do loop para na sentinela, como antes.
+        _migracao_halt_legado(cfg, agora=agora, valida=valida,
+                              audit_limpo=audit_limpo, spawn=spawn,
+                              status_final=status_final)
         estado = _carrega_estado(cfg)
         corte = resolve_corte(agora(), cfg.janela_variante_min,
                               cfg.deadline_abs_epoch)
@@ -2299,6 +2376,15 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
             # Gate de evidencia A CADA EPISODIO (Driver 04:56 ponto 1).
             status, motivos = valida(cfg)
             if status != 'dry_evidence_ok':
+                # Evidencia legada preservada em copia antes do HALT
+                # (original intacto; o gate segue reprovando).
+                try:
+                    from engine.ops import migracao_update as _mig
+                    _mig.arquivar_copia_evidencia(
+                        cfg.evidence_path, cfg.work_root,
+                        agora=int(agora()))
+                except Exception:
+                    pass
                 return _halt(cfg, 'gate_evidencia', list(motivos))
             # Audit-empty COMPLETO A CADA EPISODIO (Driver 05:13 C; leitura
             # ro; intent ativo/pendente NUNCA relanca - reconciliacao
