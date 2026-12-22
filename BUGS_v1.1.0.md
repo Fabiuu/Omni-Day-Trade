@@ -49,3 +49,18 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Contorno imediato: Alt+seta esquerda volta ao painel; fechar e
   reabrir o app tambem volta. Para abrir configuracoes antes da
   correcao, usar o endereco terminando em `/config.html`.
+
+## 4. Menu Iniciar com logo antiga
+
+- Print: atalho no menu Iniciar mostra a logo antiga, nao a nova.
+- Causa provada: atalhos e desinstalador apontavam sempre para o mesmo
+  caminho `omni.ico`; o cache de icones do Windows e por caminho, entao
+  sobrescrever o arquivo no update nao invalida a imagem exibida. O
+  arquivo de icone do repositorio ja e a arte nova.
+- Correcao: instalador grava tambem `omni-<versao>.ico` e atalhos e
+  desinstalador apontam para o nome versionado, forcando leitura nova
+  a cada versao. A bandeja segue lendo `omni.ico`.
+- Status: corrigido nesta branch, aguardando CI e merge. Vale no
+  proximo instalador; na maquina atual, limpar o cache de icones do
+  Windows ou reinstalar por cima com o instalador novo resolve.
+- Commit: ver historico da branch fix/painel-config-404
