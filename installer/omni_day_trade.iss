@@ -54,7 +54,7 @@ WizardStyle=modern
 OutputDir=saida
 OutputBaseFilename=OmniDayTrade-Setup-{#MyAppVersion}+{#MyAppBuild}
 SetupIconFile=omni.ico
-UninstallDisplayIcon={app}\omni.ico
+UninstallDisplayIcon={app}\omni-{#MyAppVersion}.ico
 
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -64,6 +64,9 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 ; Python embeddable + updater + icones + VERSION).
 Source: "payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "omni.ico"; DestDir: "{app}"; Flags: ignoreversion
+; Icone com nome versionado: o cache de icones do Windows e por caminho;
+; sobrescrever omni.ico no update mantinha a logo antiga no menu Iniciar.
+Source: "omni.ico"; DestDir: "{app}"; DestName: "omni-{#MyAppVersion}.ico"; Flags: ignoreversion
 
 [Tasks]
 ; v22x35.1 (decisao registrada): "Iniciar o Omni com o Windows", marcada
@@ -99,10 +102,10 @@ Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Win
 ; v22x35.1 (Driver achado 2): atalhos abrem a BANDEJA escondida (ela
 ; sobe motor + relay + painel e so o painel aparece, no monitor da
 ; direita) - nao o .bat com PowerShell visivel. Mesma linha do HKCU Run.
-Name: "{group}\{#MyAppName}"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\app\ops\painel\omni-tray.ps1"" -InstallDir ""{app}"""; IconFilename: "{app}\omni.ico"; WorkingDir: "{app}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\app\ops\painel\omni-tray.ps1"" -InstallDir ""{app}"""; IconFilename: "{app}\omni.ico"; WorkingDir: "{app}"; Tasks: desktopicon
-Name: "{group}\Verificar atualizacoes"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\updater.py"" --install-dir ""{app}"" --modo zip"; IconFilename: "{app}\omni.ico"; WorkingDir: "{app}"
-Name: "{group}\Reinstalar setup (updater mudou)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\updater.py"" --install-dir ""{app}"" --modo setup"; IconFilename: "{app}\omni.ico"; WorkingDir: "{app}"
+Name: "{group}\{#MyAppName}"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\app\ops\painel\omni-tray.ps1"" -InstallDir ""{app}"""; IconFilename: "{app}\omni-{#MyAppVersion}.ico"; WorkingDir: "{app}"
+Name: "{autodesktop}\{#MyAppName}"; Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File ""{app}\app\ops\painel\omni-tray.ps1"" -InstallDir ""{app}"""; IconFilename: "{app}\omni-{#MyAppVersion}.ico"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{group}\Verificar atualizacoes"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\updater.py"" --install-dir ""{app}"" --modo zip"; IconFilename: "{app}\omni-{#MyAppVersion}.ico"; WorkingDir: "{app}"
+Name: "{group}\Reinstalar setup (updater mudou)"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\updater.py"" --install-dir ""{app}"" --modo setup"; IconFilename: "{app}\omni-{#MyAppVersion}.ico"; WorkingDir: "{app}"
 
 ; Desinstalacao (dica (b) do dono, 09/12): apaga so os arquivos do app
 ; (app\, python\, evidence\); work\ e data\ (banco, memorias, backups e

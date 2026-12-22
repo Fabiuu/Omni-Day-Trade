@@ -486,11 +486,22 @@ def add_rotas(app: FastAPI, host: str) -> None:
     def autorizar_drive() -> dict:
         from engine.application import drive_oauth
         try:
-            return drive_oauth.autorizar_drive()
+            out = drive_oauth.autorizar_drive()
         except Exception as exc:
             raise HTTPException(
                 503, 'drive_autorizacao_falhou:'
                 + type(exc).__name__) from None
+        if isinstance(out, dict) and out.get('ok') is True:
+            # Marcador nao-secreto que o rodape le (backup_status):
+            # sem ele o painel dizia Drive nao conectado para sempre,
+            # mesmo com o token gravado no cofre.
+            try:
+                marcador = _prefs_path().with_name('drive-conectado.json')
+                marcador.write_text('{"conectado": true}',
+                                    encoding='utf-8')
+            except (OSError, HTTPException):
+                out = dict(out, marcador_drive=False)
+        return out
 
     # -- exportar/importar configuracao (PC novo) --------------------
     # Preferencias podem ir sem senha; cofre SO com senha definida no

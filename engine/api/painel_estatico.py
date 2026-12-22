@@ -375,7 +375,29 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
         app.add_api_route('/api/recusas', recusas_local, methods=['GET'])
     if static_dir:
         from fastapi.staticfiles import StaticFiles
-        app.mount('/', StaticFiles(directory=static_dir, html=True),
+
+        class _EstaticoExport(StaticFiles):
+            # Next export sem trailingSlash gera config.html, mas os
+            # links do painel usam /config: StaticFiles(html=True) so
+            # resolve diretorio/index.html e devolve 404 em /config.
+            # Reescrita fechada: rota sem extensao so vira <rota>.html
+            # ou <rota>/index.html se o arquivo existir no export; o
+            # resto segue 404 honesto (nada de SPA fallback generico).
+            async def __call__(self, scope, receive, send):
+                if scope.get('type') == 'http':
+                    from pathlib import Path as _P
+                    limpo = str(scope.get('path') or '').strip('/')
+                    if limpo and '.' not in limpo.rsplit('/', 1)[-1]:
+                        raiz = _P(static_dir)
+                        for candidato in (limpo + '.html',
+                                          limpo + '/index.html'):
+                            if (raiz / candidato).is_file():
+                                scope = dict(scope)
+                                scope['path'] = '/' + candidato
+                                break
+                await super().__call__(scope, receive, send)
+
+        app.mount('/', _EstaticoExport(directory=static_dir, html=True),
                   name='painel-estatico')
     if static_dir and cache_estatico:
         # f9w (decisão registrada): assets do export com hash no nome sao
