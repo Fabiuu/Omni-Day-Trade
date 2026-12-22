@@ -1,0 +1,204 @@
+"""Bug 7: gera a evidencia DRY aceita NA instalacao (app instalado).
+
+A evidencia do gate e amarrada ao commit instalado E a conta DEMO do
+proprio usuario (account_ref derivado do pin): evidencia de outra
+maquina/conta/commit nao serve, e o instalador nao pode carregar uma
+valida para todo mundo. Este script roda o controlador DRY oficial
+(ops/host/controlador-ensaio1-live-demo.ps1 -Etapa Dry, universo forex
+completo, sem compra) com o codigo e o Python embeddable do proprio
+app instalado, derivando servico/usuario/pin/LLM do bootstrap (token
+so no Credential Manager; pin so em env do processo filho, nunca em
+argv, log ou arquivo). Com ENSAIO1_DRY_OK e a validacao do checker
+verde, instala manifesto+zip em evidence/ arquivando o legado sem
+apagar. Qualquer falha: evidence/ fica intocada e o rc e != 0.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+# Flags do perfil de producao que o controlador nao poe sozinho
+# (mesma linha do launcher continuo, sem o dispatch de compra).
+RUNNER_EXTRA_FLAGS = ('--feed-reconnect-infinito', '--feed-fallback-par',
+                      '--perfil-demo-96', '--readonly-keepalive-s', '75',
+                      '--telemetria-s', '10')
+ENV_PERFIL_EXTRA = {
+    'ODT_TETO_FALLBACK_E12': '1',
+    'ODT_SONDA_PAYOUT_ROD': '1',
+    'ODT_PAYOUT_DIRECAO': '1',
+    'ODT_SONDA_PAUSA_CURTA': '1',
+    'ODT_SONDA_GUARDA_SESSAO': '1',
+    'ODT_SONDA_SESSAO_PROPRIA': '1',
+    'ODT_PAR_TROCA_EXCLUI_OCUPADOS': '1',
+    'ODT_CANDLE_REVISAO_SEM_STOP': '1',
+    'ODT_SINTESE_RAPIDA_PRIMEIRO': '1',
+    'ODT_SINTESE_TIMEOUT_ROTA_S': '8',
+    'ODT_DEBATE_GROQ_PRIMEIRO': '1',
+    'ODT_PARCIAL_PRIMEIRA_MERCADO_ABERTO': '1',
+}
+
+
+def _arg_motor(motor, nome):
+    return motor[motor.index(nome) + 1]
+
+
+def montar_env(base_env, *, install_dir, out_dir, motor, pin,
+               perfil_fixa, perfil_pool):
+    """Env do controlador: perfil fixo do launcher + credenciais so
+    por env (pin nunca em argv/log)."""
+    env = dict(base_env)
+    env.update(perfil_fixa)
+    for chave, valor in perfil_pool.items():
+        env.setdefault(chave, valor)
+    env.update(ENV_PERFIL_EXTRA)
+    install_dir = Path(install_dir)
+    news = install_dir / 'work' / 'news-runtime' / 'news'
+    env['ODT_FOREX_NEWS_DB'] = str(news / 'news.sqlite')
+    env['ODT_FOREX_NEWS_STATUS'] = str(news / 'news_runtime_status.json')
+    env['ODT_FXNEWSBIAS_JSON'] = str(news / 'fxnewsbias.json')
+    env['ODT_GDELT_DOC_DB'] = str(news / 'gdelt_doc.sqlite')
+    env['ODT_WORK_ROOT'] = str(install_dir / 'work')
+    env['ODT_RPC_DIR'] = str(Path(out_dir) / 'firewall-rpc')
+    env['ODT_CFG_SERVICE'] = _arg_motor(motor, '--service')
+    env['ODT_CFG_USERNAME'] = _arg_motor(motor, '--username')
+    env['ODT_CFG_PIN'] = pin
+    env['ODT_CFG_LLM_SERVICE'] = _arg_motor(motor, '--llm-service')
+    env['ODT_CFG_LLM_USERNAME'] = _arg_motor(motor, '--llm-username')
+    return env
+
+
+def comando_controlador(install_dir, out_dir, commit):
+    """Comando PowerShell do controlador DRY no layout instalado.
+    Valores sao caminhos/commit locais sem aspas simples; pin nao
+    entra aqui (so env)."""
+    install_dir = Path(install_dir)
+    if "'" in str(install_dir) or "'" in str(out_dir) \
+            or "'" in str(commit):
+        raise ValueError('caminho_com_aspas')
+    controlador = (install_dir / 'app' / 'ops' / 'host'
+                   / 'controlador-ensaio1-live-demo.ps1')
+    flags = ','.join("'%s'" % f for f in RUNNER_EXTRA_FLAGS)
+    ps = ("& '%s' -RepoDir '%s' -RuntimeRoot '%s' -OutDir '%s' "
+          "-WorkRoot '%s' -CodeHash '%s' -Etapa Dry "
+          "-UniversoForexCompleto -MaxMinutes 30 "
+          "-DryDeadlineSeconds 7200 -DeadlineSeconds 7200 "
+          "-ProducaoDbPath '%s' -PythonExe '%s' -Pythonw '%s' "
+          "-RunnerExtraFlags @(%s) -UsarWatchdog") % (
+        controlador, install_dir / 'app', install_dir, out_dir,
+        install_dir / 'work', commit, install_dir / 'data' / 'omni.db',
+        install_dir / 'python' / 'python.exe',
+        install_dir / 'python' / 'pythonw.exe', flags)
+    return ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
+            '-Command', ps]
+
+
+def instala_evidencia(install_dir, manifesto_canonico, *, agora=None):
+    """Instala manifesto+zip validados em evidence/, arquivando o
+    legado (manifesto+zip atuais) em evidence/legado-<hash12>-<ts>/
+    sem apagar. Devolve o diretorio do arquivo legado ou None."""
+    install_dir = Path(install_dir)
+    manifesto_canonico = Path(manifesto_canonico)
+    man = json.loads(manifesto_canonico.read_text(encoding='utf-8'))
+    zip_nome = man.get('zip_name')
+    if type(zip_nome) is not str or Path(zip_nome).name != zip_nome:
+        raise ValueError('zip_name_invalido')
+    zip_origem = manifesto_canonico.parent / zip_nome
+    if not zip_origem.is_file():
+        raise ValueError('zip_ausente')
+    destino = install_dir / 'evidence'
+    destino.mkdir(parents=True, exist_ok=True)
+    legado = None
+    atual = destino / 'dry-evidence.json'
+    if atual.is_file():
+        try:
+            hash_atual = str(json.loads(
+                atual.read_text(encoding='utf-8')).get('code_hash') or '')
+        except (OSError, ValueError):
+            hash_atual = ''
+        ts = time.strftime(
+            '%Y%m%d-%H%M%S',
+            time.localtime(time.time() if agora is None else agora))
+        legado = destino / ('legado-%s-%s' % (hash_atual[:12] or 'semhash',
+                                              ts))
+        legado.mkdir(parents=True, exist_ok=False)
+        shutil.copy2(atual, legado / 'dry-evidence.json')
+        zip_atual = destino / zip_nome
+        if zip_atual.is_file():
+            shutil.copy2(zip_atual, legado / zip_nome)
+    shutil.copy2(zip_origem, destino / zip_nome)
+    shutil.copy2(manifesto_canonico, atual)
+    return legado
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(
+        description='Gera evidencia DRY aceita no app instalado (DEMO)')
+    p.add_argument('--install-dir', required=True)
+    args = p.parse_args(argv)
+    install_dir = Path(args.install_dir)
+    sys.path.insert(0, str(install_dir / 'app'))
+    from engine.application import omni_app_bootstrap as boot
+    from engine.application import windows_credential as cred
+    from engine.api.config_local import derivar_loginid_demo
+    from scripts.launcher_demo_continuo import (_PERFIL_ENV_FIXA,
+                                               _PERFIL_ENV_POOL_LLM,
+                                               caminho_evidencia)
+    from scripts.check_ensaio1_live_demo import valida_dry_evidence
+
+    token = cred.ler_credencial(boot.ALVO_TOKEN)
+    if not token:
+        print(json.dumps({'status': 'sem_token'}))
+        return 2
+    pin = derivar_loginid_demo(token)
+    token = None
+    plano = boot.montar_plano(install_dir)
+    commit = (install_dir / 'COMMIT').read_text(
+        encoding='utf-8').strip()
+    ts = time.strftime('%Y%m%d-%H%M%S')
+    out_dir = install_dir / 'work' / ('evidencia-dry-' + ts) / 'out'
+    out_dir.mkdir(parents=True, exist_ok=False)
+    env = montar_env(os.environ, install_dir=install_dir,
+                     out_dir=out_dir, motor=plano['motor'], pin=pin,
+                     perfil_fixa=_PERFIL_ENV_FIXA,
+                     perfil_pool=_PERFIL_ENV_POOL_LLM)
+    log_path = out_dir.parent / 'controller.all.txt'
+    with open(log_path, 'wb') as fo:
+        r = subprocess.run(comando_controlador(install_dir, out_dir,
+                                               commit),
+                           stdout=fo, stderr=subprocess.STDOUT, env=env,
+                           cwd=str(install_dir / 'app'))
+    resultado = None
+    for linha in reversed(log_path.read_text(
+            encoding='utf-8', errors='replace').splitlines()):
+        linha = linha.strip()
+        if linha.startswith('ENSAIO1_') or linha == 'SEM_SINAL_NA_JANELA':
+            resultado = linha
+            break
+    if r.returncode != 0 or resultado != 'ENSAIO1_DRY_OK':
+        print(json.dumps({'status': 'dry_nao_aceito',
+                          'resultado': resultado, 'rc': r.returncode}))
+        return 1
+    canonico = caminho_evidencia(install_dir / 'work', commit)
+    man = json.loads(canonico.read_text(encoding='utf-8'))
+    status, motivos = valida_dry_evidence(
+        str(canonico), pin=pin, code_hash=commit,
+        symbol=man.get('symbol') or 'R_100')
+    if status != 'dry_evidence_ok':
+        print(json.dumps({'status': 'evidencia_reprovada',
+                          'motivos': motivos}))
+        return 1
+    legado = instala_evidencia(install_dir, canonico)
+    print(json.dumps({'status': 'dry_evidence_instalada',
+                      'commit': commit, 'symbol': man.get('symbol'),
+                      'legado_arquivado': legado is not None}))
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())

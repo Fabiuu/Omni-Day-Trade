@@ -26,6 +26,7 @@ from engine.agents.directional_contract import AGENT_IDS
 from engine.storage.forex_operation_json import save_operation
 from scripts.check_ensaio1_live_demo import (DRY_EVIDENCE_SCHEMA,
                                              PAPEIS_VOTANTES,
+                                             _parse_cycle_id,
                                              account_ref_esperado,
                                              resolve_symbol,
                                              valida_dry_evidence,
@@ -706,6 +707,21 @@ def test_post_cycle_id_deslocado_na_grade_de_60s_reprova(tmp_path):
     work, db, out = _fixture_subida(tmp_path / 'real')
     status, motivos = verifica_post(work, db, out, pin=PIN)
     assert status == 'settled' and 'cycle_id_invalido' not in motivos
+
+
+def test_parse_cycle_id_ancora_forex_universo_completo():
+    # Bug 7: universo forex completo ancora a cycle_id em E-120
+    # (candle alvo de 120s); legado forex segue E-60. Outras ancoras
+    # e o sintetico em E-120 seguem rejeitados.
+    assert _parse_cycle_id('frxEURJPY:%d:%d' % (BORDA - 120, BORDA),
+                           'frxEURJPY') == (BORDA - 120, BORDA)
+    assert _parse_cycle_id('frxEURJPY:%d:%d' % (BORDA - 60, BORDA),
+                           'frxEURJPY') == (BORDA - 60, BORDA)
+    for ruim in (BORDA - 180, BORDA - 61, BORDA - 900, BORDA):
+        assert _parse_cycle_id('frxEURJPY:%d:%d' % (ruim, BORDA),
+                               'frxEURJPY') is None
+    assert _parse_cycle_id('R_100:%d:%d' % (BORDA - 120, BORDA),
+                           'R_100') is None
 
 
 def test_dry_verde(tmp_path):
@@ -1630,9 +1646,20 @@ def test_resolve_symbol_sem_dispatch_falha(tmp_path):
     assert status == 'failed' and motivos == ['dispatch_validated_ausente']
 
 
-def test_resolve_symbol_dispatch_multiplo_falha(tmp_path):
+def test_resolve_symbol_dispatch_multiplo_distinto_devolve_primeiro(tmp_path):
+    # Bug 7: universo forex completo despacha N pares distintos na
+    # mesma borda; o simbolo do manifesto e o do primeiro despacho e
+    # o post-dry audita todos os pares.
     work = _work_com_dispatch(tmp_path, [
-        _linha_dispatch('frxEURUSD'), _linha_dispatch('frxGBPUSD')])
+        _linha_dispatch('frxEURJPY'), _linha_dispatch('frxAUDUSD'),
+        _linha_dispatch('frxAUDCAD')])
+    status, det = resolve_symbol(str(work))
+    assert status == 'symbol_ok' and det == ['frxEURJPY']
+
+
+def test_resolve_symbol_dispatch_duplicado_no_mesmo_par_falha(tmp_path):
+    work = _work_com_dispatch(tmp_path, [
+        _linha_dispatch('frxEURUSD'), _linha_dispatch('frxEURUSD')])
     status, motivos = resolve_symbol(str(work))
     assert status == 'failed' and motivos == ['dispatch_validated_multiplo']
 

@@ -284,10 +284,11 @@ def _audita_vazio(banco, motivos):
 
 def _parse_cycle_id(cycle_id, symbol):
     """Valida a FORMA da cycle_id real (t1c): symbol:ancora:borda com a
-    borda na grade de 900s e a ancora na grade de 60s dentro do ultimo
-    minuto antes da borda (producao: fechamento do candle de 60s
-    confirmado em E-60). Ancoras deslocadas (E-900, E-120, fora da grade
-    de 60s) sao rejeitadas. Devolve (ancora, borda) ou None."""
+    borda na grade de 900s e a ancora na grade de 60s em um dos dois
+    fechamentos que a producao usa: E-60 (universo legado) ou E-120
+    (universo forex completo, candle alvo de 120s antes da borda).
+    Qualquer outra ancora (E-900, E-180, fora da grade de 60s) segue
+    rejeitada. Devolve (ancora, borda) ou None."""
     if type(cycle_id) is not str:
         return None
     partes = cycle_id.split(':')
@@ -300,7 +301,11 @@ def _parse_cycle_id(cycle_id, symbol):
         return None
     if ancora % 60 != 0 or borda % GRADE_S != 0 or borda <= 0:
         return None
-    if not (borda - 60 <= ancora < borda):
+    # E-120 e a ancora do universo forex completo; o legado (incl.
+    # sintetico) segue so E-60.
+    permitidas = (borda - 60,) if symbol == 'R_100' \
+        else (borda - 60, borda - 120)
+    if ancora not in permitidas:
         return None
     return ancora, borda
 
@@ -1093,10 +1098,14 @@ def valida_dry_evidence(evidence_path, *, pin, code_hash, symbol='R_100'):
 
 
 def resolve_symbol(work_root):
-    """v22x2 (Driver 00:28, commit 7): simbolo REALMENTE operado na
-    rodada, lido da UNICA linha dispatch_validated do cycle-log (nunca
-    hardcode nem inferencia). Zero/multiplas linhas, symbol ausente ou
-    desconhecido = failed (fail-closed)."""
+    """Simbolo REALMENTE operado na rodada, lido das linhas
+    dispatch_validated do cycle-log (nunca hardcode nem inferencia).
+    O universo forex completo despacha N pares DISTINTOS na mesma
+    borda (1 dispatch_validated por par, como o _verifica_dry ja
+    audita): o simbolo resolvido e o do PRIMEIRO despacho, e o
+    checker --post --dry segue auditando todos os pares, decisoes,
+    intents e votos. Duplicata no MESMO par, zero linhas, symbol
+    ausente ou desconhecido = failed (fail-closed)."""
     clog = _linhas_jsonl(Path(work_root) / 'cycle-log.jsonl')
     if clog is None:
         return 'failed', ['cycle_log_ilegivel']
@@ -1105,14 +1114,14 @@ def resolve_symbol(work_root):
             and l.get('gate_reason') == 'dispatch_validated']
     if not disp:
         return 'failed', ['dispatch_validated_ausente']
-    if len(disp) != 1:
-        return 'failed', ['dispatch_validated_multiplo']
-    symbol = disp[0].get('symbol')
-    if type(symbol) is not str or not symbol:
+    symbols = [l.get('symbol') for l in disp]
+    if any(type(s) is not str or not s for s in symbols):
         return 'failed', ['dispatch_sem_simbolo']
-    if symbol != 'R_100' and symbol not in _FOREX_CHECKER:
+    if any(s != 'R_100' and s not in _FOREX_CHECKER for s in symbols):
         return 'failed', ['dispatch_simbolo_desconhecido']
-    return 'symbol_ok', [symbol]
+    if len(set(symbols)) != len(symbols):
+        return 'failed', ['dispatch_validated_multiplo']
+    return 'symbol_ok', [symbols[0]]
 
 
 def main(argv=None):
