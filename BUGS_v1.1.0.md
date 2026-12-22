@@ -182,7 +182,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   saude/recusas com fonte relay.
 - Status: corrigido em codigo + testes; prova em campo no proximo
   instalador.
-- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+- Commit: eb47e5e (PR #600)
 
 ## 9. Agentes e consenso vazios com o motor operando
 
@@ -201,7 +201,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   carregam quorum/quorum_forcado e o Diario exibe.
 - Status: corrigido em codigo + testes; prova em campo no proximo
   instalador.
-- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+- Commit: eb47e5e (PR #600)
 
 ## 13. Sessoes NY/LDN/TKY sem estado nem horario
 
@@ -212,7 +212,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   o relogio do painel; tooltip com a hora atual em cada praca.
 - Status: corrigido em codigo + testes; prova em campo no proximo
   instalador.
-- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+- Commit: eb47e5e (PR #600)
 
 ## 14. Saude FALHA antiga e Supabase PGRST204 (coluna stop_dono)
 
@@ -231,7 +231,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   essenciais), com memoria persistida; migration cria stop_dono.
 - Status: corrigido em codigo + testes; migration pendente de
   aplicacao na base (o relay sobrevive sem ela).
-- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+- Commit: eb47e5e (PR #600)
 ## 10. Grafico mistura candles com gap de horas/dias
 
 - Print: serie M15 descontinua no grafico, velas de horas/dias atras
@@ -244,7 +244,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   velha nunca mistura com a nova. Nenhuma vela e sintetizada.
 - Status: corrigido na branch fix/bugs10-11, com testes; prova em
   campo no proximo instalador.
-- Commit: - (anotar apos squash)
+- Commit: eb47e5e (PR #600)
 
 ## 11. Backup Drive/onboarding inconsistentes
 
@@ -310,7 +310,7 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   leitura do .iss no checkout); build fail-closed exige HEAD ==
   -Commit e arvore rastreada limpa quando o RepoDir e checkout git.
 - Status: corrigido com testes; prova em campo no proximo instalador.
-- Commit: - (anotar apos squash)
+- Commit: eb47e5e (PR #600)
 
 ## 16. Saldo DEMO cai sem trade no dia (resultado 0, 0 trades)
 
@@ -329,4 +329,4 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   calculado).
 - Status: corrigido com testes; a queda ja vista e a correcao do
   saldo inflado para o saldo real da conta DEMO, nao perda nova.
-- Commit: - (anotar apos squash)
+- Commit: eb47e5e (PR #600)
