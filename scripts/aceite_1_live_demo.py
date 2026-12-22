@@ -11985,7 +11985,8 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                 profit=str(res.profit),
                 contract_id=res.contract_id)
             _saldo_json('aplica_settle', work_root,
-                        getattr(res, 'sell_price', None))
+                        getattr(res, 'sell_price', None),
+                        contract_id=getattr(res, 'contract_id', None))
             _terminal_observed_ms = now_ms()
             # Issue 241: a evidencia acabou de ser lida da sessao
             # verificada corrente; reconexao de outra task (adocao de
@@ -15693,7 +15694,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     profit=str(res.profit),
                                     contract_id=res.contract_id)
                                 _saldo_json('aplica_settle', work_root,
-                                            getattr(res, 'sell_price', None))
+                                            getattr(res, 'sell_price', None),
+                                            contract_id=getattr(
+                                                res, 'contract_id', None))
                                 _terminal_observed_ms = now_ms()
                                 # Issue 241: idem settle paralelo -
                                 # guard reamarrado a sessao verificada

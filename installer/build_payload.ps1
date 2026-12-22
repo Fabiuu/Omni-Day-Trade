@@ -54,6 +54,22 @@ $m=[regex]::Match($iss,'#define MyAppVersion "([^"]+)"')
 if(-not $m.Success){throw 'MyAppVersion nao encontrada no .iss'}
 $versao=$m.Groups[1].Value
 Write-Output "VERSAO $versao"
+# Bug 15: -Commit era aceito sem conferir o checkout; payload podia
+# sair com VERSION de uma versao e COMMIT/rodape de outro commit (ou
+# de arvore modificada), parecendo build antigo/errado no painel.
+# Fail-closed: checkout git exige HEAD == -Commit e arvore rastreada
+# limpa (payload/saida sao untracked e nao contam). Sem .git (export
+# de fonte) nao ha como conferir: avisa, sem inventar procedencia.
+if(Test-Path (Join-Path $RepoDir '.git')){
+ $head=''
+ try{ $head=(& git -C $RepoDir rev-parse HEAD 2>$null | Select-Object -First 1).Trim() }catch{ $head='' }
+ if($head -ne $Commit){ throw "Commit diverge do checkout: HEAD=$head -Commit=$Commit (build recusado, bug 15)" }
+ $sujo=@(& git -C $RepoDir status --porcelain --untracked-files=no 2>$null)
+ if($LASTEXITCODE -ne 0){ throw 'git status falhou no checkout (build recusado, bug 15)' }
+ if($sujo.Count -gt 0){ throw ('checkout com alteracoes nao commitadas: ' + ($sujo -join '; ') + ' (build recusado, bug 15)') }
+}else{
+ Write-Output 'AVISO_BUG15: RepoDir sem .git; -Commit nao conferido contra checkout'
+}
 
 if(Test-Path $payload){Remove-Item $payload -Recurse -Force}
 New-Item -ItemType Directory -Path $payload | Out-Null
@@ -167,6 +183,9 @@ try{
  # 'desconhecido'. Passa o commit via env para o rodape do painel
  # instalado mostrar o SHA real, igual a Vercel.
  $env:VERCEL_GIT_COMMIT_SHA=$Commit
+ # Bug 15: versao X.Y.Z (fonte unica do .iss) para o rodape mostrar
+ # vX.Y.Z + SHA; o export roda fora do repo, sem o .iss ao lado.
+ $env:OMNI_APP_VERSION=$versao
  Invoke-Native 'npm.cmd' @('ci')
  Invoke-Native 'npm.cmd' @('run','build')
  if(Test-Path '_api_node'){Rename-Item '_api_node' 'app\api' -ErrorAction SilentlyContinue}
@@ -176,6 +195,7 @@ try{
  Pop-Location
  Remove-Item Env:PAINEL_EXPORT -ErrorAction SilentlyContinue
  Remove-Item Env:VERCEL_GIT_COMMIT_SHA -ErrorAction SilentlyContinue
+ Remove-Item Env:OMNI_APP_VERSION -ErrorAction SilentlyContinue
  Remove-Item $webBuild -Recurse -Force -ErrorAction SilentlyContinue
 }
 

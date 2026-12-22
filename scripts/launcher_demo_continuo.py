@@ -1984,22 +1984,31 @@ def _montar_state_payload(cfg, *, agora=time.time):
     # ultimo buy (creditados na conta mas ausentes do recibo); sem isso
     # o painel ficava no saldo pos-BUY ate a proxima compra.
     saldo = None
+    compra_ts = None
+    credito_ts = None
     try:
         ultimo = _ultimo_buy(cfg.work_root) or {}
         v = ultimo.get('balance_after')
         if type(v) in (int, float) and not isinstance(v, bool):
-            saldo = float(v) + _creditos_pos_ultimo_buy(
-                cfg, ultimo.get('purchase_time'))
-            saldo = round(saldo, 2)
+            compra_ts = ultimo.get('purchase_time')
+            creditos, credito_ts = _creditos_pos_ultimo_buy(cfg, compra_ts)
+            saldo = round(float(v) + creditos, 2)
     except Exception:
         saldo = None
     saldo_ts = None
     if os.environ.get('ODT_SALDO_ULTIMO') == '1':
-        # pacote 7: ultimo saldo conhecido (saldo.json) com horario; so exibicao
+        # pacote 7: ultimo saldo conhecido (saldo.json) com horario; so
+        # exibicao. Bug 16: a precedencia e a MESMA do relay - saldo.json
+        # anterior ao ultimo buy NAO sobrescreve o saldo calculado do
+        # recibo + creditos pos-buy (antes sobrescrevia sempre, e o
+        # painel local divergia do relay e pulava sem trade no dia).
         try:
             from engine.ops.saldo_json import ultimo_saldo
             _u = ultimo_saldo(cfg.work_root)
-            if _u is not None:
+            _base_ts = max([x for x in (compra_ts, credito_ts)
+                            if type(x) is int], default=None)
+            if _u is not None and (saldo is None or _base_ts is None
+                                   or int(_u[1]) >= _base_ts):
                 saldo, saldo_ts = round(_u[0], 2), int(_u[1])
         except Exception:
             _FALHAS_SALDO_ULT['n'] += 1
@@ -2039,18 +2048,21 @@ def _montar_state_payload(cfg, *, agora=time.time):
 
 
 def _creditos_pos_ultimo_buy(cfg, purchase_time):
-    """Soma sell_price dos settles com settle_epoch > purchase_time do
-    ultimo buy (outbox terminal, leitura ro). Sem base = 0.0."""
+    """(soma sell_price, ultimo settle_epoch) dos settles com
+    settle_epoch > purchase_time do ultimo buy (outbox terminal,
+    leitura ro). Sem base = (0.0, None). Bug 16: o epoch entra na
+    precedencia contra o saldo.json."""
     if type(purchase_time) not in (int, float) or isinstance(
             purchase_time, bool):
-        return 0.0
+        return 0.0, None
     import sqlite3 as _sq
     total = 0.0
+    ultimo_epoch = None
     try:
         conn = _sq.connect('file:%s?mode=ro' % cfg.db_path, uri=True)
         try:
             rows = conn.execute(
-                "SELECT t.payload FROM order_intents o"
+                "SELECT t.payload, o.settle_epoch FROM order_intents o"
                 " JOIN forex_demo_terminal_outbox t"
                 " ON t.intent_key = o.idempotency_key"
                 " WHERE o.state = 'settled' AND o.settle_epoch > ?",
@@ -2058,15 +2070,18 @@ def _creditos_pos_ultimo_buy(cfg, purchase_time):
         finally:
             conn.close()
     except Exception:
-        return 0.0
+        return 0.0, None
     import json as _json
-    for (payload,) in rows:
+    for (payload, epoch) in rows:
         try:
             sp = _json.loads(payload)['settlement']['sell_price']
             total += float(sp)
         except Exception:
             continue
-    return total
+        if type(epoch) is int and (ultimo_epoch is None
+                                   or epoch > ultimo_epoch):
+            ultimo_epoch = epoch
+    return total, ultimo_epoch
 
 
 def _grava_state_json(work_root, payload):

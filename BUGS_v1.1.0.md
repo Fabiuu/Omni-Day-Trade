@@ -296,4 +296,37 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   preferido. Testes de regressao incluidos.
 - Status: corrigido em codigo; prova em campo no proximo instalador
   (reabrir apos encerrar a bandeja a forca e conferir uma pilha so).
+## 15. Rodape com build sem versao (parece versao errada/antiga)
+
+- Print: painel instalado v1.1.1 com rodape mostrando so um SHA
+  curto que nao consta na main, sem o X.Y.Z ao lado.
+- Causa provada no codigo: o rodape exibia so `VERSAO.curto` (SHA do
+  build); a versao do app nunca aparecia no painel. E o
+  `build_payload.ps1` aceitava `-Commit` sem conferir o checkout:
+  payload podia sair com VERSION de uma versao e COMMIT/rodape de
+  outro commit ou de arvore modificada, sem o build recusar.
+- Correcao: rodape e /config mostram `vX.Y.Z · SHA` (versao da fonte
+  unica do .iss, via OMNI_APP_VERSION no export do instalador ou
+  leitura do .iss no checkout); build fail-closed exige HEAD ==
+  -Commit e arvore rastreada limpa quando o RepoDir e checkout git.
+- Status: corrigido com testes; prova em campo no proximo instalador.
+- Commit: - (anotar apos squash)
+
+## 16. Saldo DEMO cai sem trade no dia (resultado 0, 0 trades)
+
+- Print: saldo DEMO cai 28.38 com resultado do dia 0 e 0 trades.
+- Causa provada no codigo: `aplica_settle` somava o sell_price sem
+  idempotencia - retry do poll ou reconciliacao pos-boot (saldo do
+  boot ja incluindo o credito) somava o mesmo credito de novo,
+  inflando o saldo.json; o boot seguinte gravava o saldo real e o
+  painel mostrava a queda sem trade no dia. Agravante: no launcher,
+  saldo.json velho sobrescrevia sempre o saldo calculado do recibo +
+  creditos pos-buy, divergindo da precedencia do relay.
+- Correcao: settle idempotente por contrato (chave = hash truncado,
+  sem id em claro no arquivo; chaves sobrevivem a boot/recibo) nos
+  dois caminhos de liquidacao; launcher usa a mesma precedencia do
+  relay (saldo.json anterior ao buy/credito nao sobrescreve o
+  calculado).
+- Status: corrigido com testes; a queda ja vista e a correcao do
+  saldo inflado para o saldo real da conta DEMO, nao perda nova.
 - Commit: - (anotar apos squash)
