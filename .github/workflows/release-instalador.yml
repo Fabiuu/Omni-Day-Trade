@@ -63,7 +63,8 @@ jobs:
             -EvidencePath "$env:GITHUB_WORKSPACE\evidencia\dry-evidence.json" `
             -Commit "$env:GITHUB_SHA" `
             -LlmService "${{ inputs.llm_service }}" `
-            -LlmUsername "${{ inputs.llm_username }}"
+            -LlmUsername "${{ inputs.llm_username }}" `
+            -PermitirEvidenciaTeste
 
       - name: instala Inno Setup e compila
         shell: pwsh

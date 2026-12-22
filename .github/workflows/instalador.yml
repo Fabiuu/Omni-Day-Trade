@@ -76,7 +76,8 @@ jobs:
             -EvidencePath "$env:GITHUB_WORKSPACE\evidencia\dry-evidence.json" `
             -Commit "$env:GITHUB_SHA" `
             -LlmService "OmniDayTrade.NVIDIA.FreePrototype" `
-            -LlmUsername "nemotron-3-ultra"
+            -LlmUsername "nemotron-3-ultra" `
+            -PermitirEvidenciaTeste
 
       - name: gate front-novo (painel do payload = front novo)
         shell: pwsh

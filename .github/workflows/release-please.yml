@@ -93,7 +93,8 @@ jobs:
             -EvidencePath "$env:GITHUB_WORKSPACE\evidencia\dry-evidence.json" `
             -Commit "$env:GITHUB_SHA" `
             -LlmService "OmniDayTrade.NVIDIA.FreePrototype" `
-            -LlmUsername "nemotron-3-ultra"
+            -LlmUsername "nemotron-3-ultra" `
+            -PermitirEvidenciaTeste
 
       - name: compile installer (Inno Setup)
         if: steps.rel.outputs.tag != ''

@@ -15,7 +15,7 @@ jobs:
       - name: payload (codigo da branch, evidencia dry congelada do pacote7)
         shell: pwsh
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_payload.ps1 -RepoDir "$PWD" -EvidencePath "$PWD\installer\_ev\ensaio1-dry-evidence.json" -Commit "$env:GITHUB_SHA" -LlmService "OmniDayTrade.NVIDIA.FreePrototype" -LlmUsername "nemotron-3-ultra"
+          powershell -NoProfile -ExecutionPolicy Bypass -File installer\build_payload.ps1 -RepoDir "$PWD" -EvidencePath "$PWD\installer\_ev\ensaio1-dry-evidence.json" -Commit "$env:GITHUB_SHA" -LlmService "OmniDayTrade.NVIDIA.FreePrototype" -LlmUsername "nemotron-3-ultra" -PermitirEvidenciaTeste
       - name: inno setup (gratis)
         shell: pwsh
         run: |

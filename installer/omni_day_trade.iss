@@ -117,6 +117,29 @@ Name: "{group}\Reinstalar setup (updater mudou)"; Filename: "{app}\python\python
 var
   RaizGlobal: String;
 
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  ResultCode: Integer;
+  Raiz: String;
+  Parar: String;
+begin
+  if CurStep = ssInstall then
+  begin
+    Raiz := ExpandConstant('{app}');
+    { Bug 7: update por cima precisa parar o app e limpar SO o codigo
+      (app\ e painel\, mesma lista do updater zip). Arquivo removido
+      entre versoes que fica para tras reprova o MANIFEST.sha256 de
+      conjunto exato e o motor nao sobe (runner_commit_diverge).
+      work\, data\, backups\ e evidence\ NUNCA sao tocados aqui. }
+    Parar := Raiz + '\app\ops\painel\omni-parar-processos.ps1';
+    if FileExists(Parar) then
+      Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + Parar + '" -InstallDir "' + Raiz + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    DelTree(Raiz + '\app', True, True, True);
+    DelTree(Raiz + '\painel', True, True, True);
+    Log('setup: app e painel limpos para o payload novo (dados preservados)');
+  end;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usPostUninstall then

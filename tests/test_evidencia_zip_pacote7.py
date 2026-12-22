@@ -14,7 +14,8 @@ def test_copia_zip_do_manifesto_ao_lado_da_evidencia():
     # sha256 conferido no build e zip copiado para payload\evidence
     assert "Get-FileHash $evZipOrigem -Algorithm SHA256" in bloco
     assert "Copy-Item $evZipOrigem (Join-Path $evDir $evZipNome)" in bloco
-    # zip citado e ausente = falha (fail-closed), placeholder segue sem zip
+    # zip citado e ausente = falha (fail-closed); placeholder so
+    # com -PermitirEvidenciaTeste explicito (bug 7)
     assert "zip da evidencia ausente" in bloco
     assert "EVIDENCIA_SEM_ZIP" in bloco
 
