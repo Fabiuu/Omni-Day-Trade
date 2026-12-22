@@ -62,7 +62,14 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 [Files]
 ; Payload montado pelo build_payload.ps1 (app + painel estatico +
 ; Python embeddable + updater + icones + VERSION).
-Source: "payload\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Bug 20: evidence\ fica fora da sobrescrita do payload. Evidencia
+; valida ja gerada nesta maquina (mesmo commit ou equivalente) e
+; reaproveitada no update/reinstall sem reprocessar o ensaio DRY;
+; instalacao nova recebe o placeholder do payload. Evidencia de
+; outro commit continua reprovando na pre-checagem e a migracao
+; automatica gera a nova (gate fail-closed intacto).
+Source: "payload\*"; DestDir: "{app}"; Excludes: "evidence\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "payload\evidence\*"; DestDir: "{app}\evidence"; Flags: onlyifdoesntexist ignoreversion recursesubdirs createallsubdirs
 Source: "omni.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; Icone com nome versionado: o cache de icones do Windows e por caminho;
 ; sobrescrever omni.ico no update mantinha a logo antiga no menu Iniciar.

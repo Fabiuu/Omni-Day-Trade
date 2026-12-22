@@ -396,6 +396,62 @@ def evidencia_precisa_migracao(evidence_path, commit, *,
     return motivos
 
 
+def restaurar_evidencia_arquivada(evidence_path, work_root, commit, *,
+                                  commit_equivalente=None) -> bool:
+    """Bug 20: reaproveita evidencia valida ja gerada nesta maquina.
+
+    O payload do instalador sobrescrevia evidence/ a cada install e
+    a copia arquivada em work/arquivo-migracao nunca voltava: mesmo
+    commit reinstalado reprocessava o ensaio DRY completo (borda +
+    liquidacao, dezenas de minutos com o painel vazio). Aqui, se a
+    evidencia instalada nao serve mas existe copia arquivada que
+    passa na MESMA pre-checagem para o commit instalado (ou o
+    equivalente versionado, motor/estrategia inalterados), ela e
+    restaurada (manifesto + zip, sem apagar o arquivo) e a
+    pre-checagem e refeita no destino. Qualquer duvida = False e
+    nada e tocado (fail-closed: gerar de novo segue o caminho).
+    O gate profundo do launcher (account_ref + reexecucao) nao muda.
+    Idempotente: evidencia ja valida nao e tocada.
+    """
+    destino = Path(evidence_path)
+    if not evidencia_precisa_migracao(
+            destino, commit, commit_equivalente=commit_equivalente):
+        return True
+    base = Path(work_root) / _PASTA_ARQUIVO
+    if is_link(base) or not base.is_dir():
+        return False
+    try:
+        candidatos = sorted(
+            (p for p in base.iterdir()
+             if p.is_dir() and not is_link(p)
+             and p.name.startswith('evidencia-')),
+            key=lambda p: p.name, reverse=True)
+    except OSError:
+        return False
+    for cand in candidatos:
+        manifesto = cand / destino.name
+        if evidencia_precisa_migracao(
+                manifesto, commit,
+                commit_equivalente=commit_equivalente):
+            continue
+        man = _le_json_dict(manifesto)
+        zip_nome = man.get('zip_name') if man else None
+        if type(zip_nome) is not str or not zip_nome \
+                or Path(zip_nome).name != zip_nome:
+            continue
+        try:
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            if is_link(destino.parent):
+                return False
+            shutil.copy2(cand / zip_nome, destino.parent / zip_nome)
+            shutil.copy2(manifesto, destino)
+        except OSError:
+            return False
+        return not evidencia_precisa_migracao(
+            destino, commit, commit_equivalente=commit_equivalente)
+    return False
+
+
 def _le_json_dict(path: Path) -> dict | None:
     raw = _arquivo_regular(path, _MAX_MANIFESTO_BYTES)
     if raw is None:
