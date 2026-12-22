@@ -499,8 +499,8 @@ def add_rotas(app: FastAPI, host: str) -> None:
                 marcador = _prefs_path().with_name('drive-conectado.json')
                 marcador.write_text('{"conectado": true}',
                                     encoding='utf-8')
-            except Exception:
-                pass
+            except (OSError, HTTPException):
+                out = dict(out, marcador_drive=False)
         return out
 
     # -- exportar/importar configuracao (PC novo) --------------------
