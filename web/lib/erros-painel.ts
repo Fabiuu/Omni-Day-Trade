@@ -68,5 +68,6 @@ export const AVISO_VAZIO_NAO_CONFIRMADO =
 export function classificaErros(ok: boolean, modo: string | null, linhas: unknown): EstadoErros {
   if (!ok || !Array.isArray(linhas)) return 'indisponivel';
   if (linhas.length > 0) return 'dados';
-  return modo === 'service' ? 'sem_erros' : 'vazio_nao_confirmado';
+  // bug 8: leitura local (arquivo do PC) vazia tambem confirma.
+  return modo === 'service' || modo === 'local' ? 'sem_erros' : 'vazio_nao_confirmado';
 }

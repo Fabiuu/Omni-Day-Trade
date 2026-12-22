@@ -30,7 +30,7 @@ export type RelayStatusAdaptado = {
   // v22x36d (decisão registrada item 3): Diario ao vivo - ultimas decisoes
   // (CALL/PUT/recusa) com horario real e motivo, publicadas pelo relay;
   // ausente = null (a UI mostra 'aguardando publicacao do motor').
-  decisoes: Array<{ ts: number; symbol: string; acao: string; motivo: string | null }> | null;
+  decisoes: Array<{ ts: number; symbol: string; acao: string; motivo: string | null; quorum: number | null; quorum_forcado: boolean }> | null;
   atlas: { status: string; adjustment: number | null; confidence: number | null; calibrated: boolean; ts_epoch: number | null };
   heartbeat_ts_epoch: number; ultimo_trade: Record<string, unknown> | null;
   // v22x29 (decisão registrada): saldo DEMO real (saldo.json ou
@@ -655,16 +655,20 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     decisoes: (() => {
       const ds = statusRow.decisoes;
       if (!Array.isArray(ds)) return null;
-      const out: Array<{ ts: number; symbol: string; acao: string; motivo: string | null }> = [];
+      const out: Array<{ ts: number; symbol: string; acao: string; motivo: string | null; quorum: number | null; quorum_forcado: boolean }> = [];
       for (const d of ds) {
         if (!isRecord(d)) continue;
         const ts = typeof d.ts === 'number' && Number.isFinite(d.ts) ? Math.floor(d.ts) : null;
         const acao = typeof d.acao === 'string' ? d.acao : null;
         if (ts === null || acao === null) continue;
+        // bug 9: quorum da decisao (votos direcionais) publicado pelo
+        // relay; ausente/invalido = null, nunca estimado.
         out.push({ ts,
                    symbol: typeof d.symbol === 'string' ? d.symbol : '',
                    acao,
-                   motivo: typeof d.motivo === 'string' ? d.motivo : null });
+                   motivo: typeof d.motivo === 'string' ? d.motivo : null,
+                   quorum: typeof d.quorum === 'number' && Number.isInteger(d.quorum) && d.quorum >= 0 && d.quorum <= 11 ? d.quorum : null,
+                   quorum_forcado: d.quorum_forcado === true });
       }
       return out;
     })(),

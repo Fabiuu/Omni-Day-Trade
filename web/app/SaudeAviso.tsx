@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { pulaRotasLocais } from '../lib/fonte-painel';
 
 // w75: linha discreta de Acesso ao host (watchdog de rede do PC), acima da
 // linha de backup. Le /api/saude (so leitura). Sem a rota ou com erro, nao
@@ -10,6 +11,8 @@ const POLL_SAUDE_MS = 2 * 60 * 1000;
 export default function SaudeAviso() {
   const [saude, setSaude] = useState<Saude | null>(null);
   useEffect(() => {
+    // bug 8: rota so do PC local; com fonte relay nao faz polling 404.
+    if (pulaRotasLocais(process.env.NEXT_PUBLIC_PAINEL_FONTE)) return;
     let vivo = true;
     const ler = async () => {
       try {

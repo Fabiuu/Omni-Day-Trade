@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { haltView, haltMeasurement, haltMigravel } from '../lib/halt-painel';
 import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll, pillRobo } from '../lib/frescor-painel';
 import { pulaRotasLocais } from '../lib/fonte-painel';
+import { sessoesPainel } from '../lib/sessoes-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
 // quando a API local nao existe (Vercel) - ultimo trade, votos,
 // heartbeat e resultado REAIS; a fiacao e a que a UI v7 reusa.
@@ -29,7 +30,7 @@ type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string
   contrato_aberto_informado?:boolean; estado_robo?:string|null; halt_reason?:string|null; halt_details?:unknown; conta_demo_autenticada?:boolean|null; contrato_aberto?:any; ultimo_buy?:any; saldo_demo?:number|null; saldo_demo_ts?:number|null;
   // Estado de rede do launcher (relay, chave ADITIVA); ausente = null (sem aviso).
   rede?:string|null; rede_desde?:number|null;
-  decisoes?:Array<{ts:number;symbol:string;acao:string;motivo:string|null}>|null;
+  decisoes?:Array<{ts:number;symbol:string;acao:string;motivo:string|null;quorum?:number|null;quorum_forcado?:boolean}>|null;
   stake_usd?:string; stake_usd_pendente?:string|null; real_somente_leitura?:boolean; stats_dia_real?:Record<string,number>|null; contrato_aberto_real?:Record<string,unknown>|null;
   // item 9: limites de perda manuais (ativo + pendente) e REAL ativo,
   // publicados pelo relay (ver adaptRelayStatus); ausente = null/false.
@@ -230,18 +231,21 @@ export default function ForexStatusPanel() {
   // Sem a rota (export local) ou falha: aviso honesto, nada inventado.
   const [erros,setErros]=useState<any[]|null>(null);
   useEffect(()=>{
-    let disposed=false;
+    let disposed=false;let t:ReturnType<typeof setInterval>|null=null;
     async function refreshErros(){
       try{
         const r=await fetch('/api/forex/relay/erros?limit=5',{cache:'no-store'});
+        // bug 8: 404 = rota inexistente neste painel; parar o polling
+        // em vez de martelar a cada ciclo (o rodape segue honesto).
+        if(r.status===404){if(t)clearInterval(t);if(!disposed)setErros(null);return;}
         if(!r.ok)throw new Error('unavailable');
         const rows=await r.json();
         if(!Array.isArray(rows))throw new Error('invalid');
         if(!disposed){setErros(rows);}
       }catch{if(!disposed)setErros(null);}
     }
-    refreshErros();const t=setInterval(refreshErros,intervaloPoll(temStatus,FX_POLL_MS));
-    return()=>{disposed=true;clearInterval(t);};
+    refreshErros();t=setInterval(refreshErros,intervaloPoll(temStatus,FX_POLL_MS));
+    return()=>{disposed=true;if(t)clearInterval(t);};
   },[temStatus]);
   const [data,setData]=useState<Status|null>(null);
   const [reconectando,setReconectando]=useState(false);
@@ -280,7 +284,7 @@ export default function ForexStatusPanel() {
   // retomar e imediato, sem rito de emergencia.
   const [pauseBusy,setPauseBusy]=useState(false);
   const [lastPause,setLastPause]=useState<{kind:string;ts:number;ack:boolean;ack_result:string|null}|null>(null);
-  useEffect(()=>{let active=true;async function read(){try{const r=await fetch('/api/forex/relay/command',{cache:'no-store'});if(!r.ok)return;const j=await r.json();const row=j.commands?.find((x:any)=>x.kind==='pause'||x.kind==='unpause');if(active)setLastPause(row??null);}catch{}}read();const t=setInterval(read,15000);return()=>{active=false;clearInterval(t);};},[]);
+  useEffect(()=>{let active=true;let t:ReturnType<typeof setInterval>|null=null;async function read(){try{const r=await fetch('/api/forex/relay/command',{cache:'no-store'});if(r.status===404){if(t)clearInterval(t);return;}if(!r.ok)return;const j=await r.json();const row=j.commands?.find((x:any)=>x.kind==='pause'||x.kind==='unpause');if(active)setLastPause(row??null);}catch{}}read();t=setInterval(read,15000);return()=>{active=false;if(t)clearInterval(t);};},[]);
   async function pausarRetomar(ehRelay:boolean,pausado:boolean){
     setPauseBusy(true);setStopMsg(null);
     const acao=pausado?'unpause':'pause';
@@ -604,8 +608,10 @@ export default function ForexStatusPanel() {
           {consensoConf!==null&&consensoDir?<div className="v7-consenso-barra" role="img" aria-label={`Consenso ${consensoTxt}`}><span className={consensoDir==='CALL'?'teal':'red'} style={{width:`${Math.round(consensoConf*100)}%`}}/><span className={consensoDir==='CALL'?'red':'teal'} style={{width:`${Math.round((1-consensoConf)*100)}%`}}/></div>:<div className="v7-consenso-barra vazia"><span style={{width:'100%'}}/></div>}
         </div>
         {/* ui/painel-novo (rodada 3, item 7): sessoes maiores e mais
-            apagadas, espacadas, como na referencia. */}
-        <div className="v7-ch-sessoes"><small>NY LDN TKY</small></div>
+            apagadas, espacadas, como na referencia. bug 13: estado e
+            horario reais por praca (fuso de cada centro), nao rotulo
+            estatico. */}
+        <div className="v7-ch-sessoes" title={sessoesPainel(nowMs).map(s=>`${s.id}: ${s.aberta?'aberta':'fechada'}, sessao ${s.horario} no horario da praca, agora ${s.horaLocal} la`).join(' · ')}><small>{sessoesPainel(nowMs).map(s=>`${s.id} ${s.aberta?'aberta':'fechada'} ${s.horario}`).join(' · ')}</small></div>
         <div className="v7-ch-bloco direita"><small>HOJE</small><b className={stats&&stats.resultado_dia!==null?(stats.resultado_dia<0?'v7-neg':undefined):'espera'}>{stats&&stats.resultado_dia!==null?moneyBR(stats.resultado_dia):'sem dado'}</b></div>
       </div>
 

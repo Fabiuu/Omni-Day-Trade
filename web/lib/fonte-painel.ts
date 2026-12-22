@@ -5,10 +5,14 @@
 // launcher no PC, backup/status nem existe no repo) e o relay já
 // entrega histórico/candles no heartbeat. Sem a env (painel local do
 // PC) o comportamento é o de sempre.
+// bug 8 (auditoria): /api/saude e /api/recusas tambem sao so do PC
+// local e os avisos faziam polling 404 continuo na Vercel.
 export const ROTAS_LOCAIS_PULADAS_COM_RELAY = [
   '/api/forex/history',
   '/api/forex/candles',
   '/api/backup/status',
+  '/api/saude',
+  '/api/recusas',
 ] as const;
 
 // True só com a fonte exatamente 'relay' (fail-closed: qualquer outro
