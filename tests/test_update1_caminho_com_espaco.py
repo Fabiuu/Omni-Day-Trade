@@ -38,8 +38,10 @@ def test_bootstrap_recebe_install_dir_pela_linha_convertida():
     assert alvo in TRAY
     # o padrao antigo (array cru) nao pode sobrar em nenhum Start-Process:
     # bootstrap (Get-OmniPlano) + updater (clique 'zip' e timer '--checar')
+    # + gerador de evidencia forcado pelo watchdog (bug 17, via
+    # Start-MigracaoEvidencia -> Start-OmniFilho, mesma linha convertida)
     assert '-ArgumentList @(' not in TRAY
-    assert TRAY.count("'--install-dir',$InstallDir") == 3
+    assert TRAY.count("'--install-dir',$InstallDir") == 4
     assert TRAY.count('-ArgumentList (ConvertTo-OmniArgLine @(') == 3
 
 

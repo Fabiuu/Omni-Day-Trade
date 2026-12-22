@@ -24,8 +24,8 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CANDLE_REVISAO_TOL_PIPS | - | engine/data/forex_public_feed.py | 0 | (sem nota) | (sem nota) |
 | ODT_CANDLE_TICKS | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_CFG_ | - | scripts/dry_env_efetivo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
-| ODT_CFG_LLM_SERVICE | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +3 | 9 | (sem nota) | (sem nota) |
-| ODT_CFG_LLM_USERNAME | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +2 | 9 | (sem nota) | (sem nota) |
+| ODT_CFG_LLM_SERVICE | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +3 | 10 | (sem nota) | (sem nota) |
+| ODT_CFG_LLM_USERNAME | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +2 | 10 | (sem nota) | (sem nota) |
 | ODT_CFG_PIN | - | scripts/dry_env_efetivo.py, scripts/gerar_evidencia_dry_instalado.py | 11 | (sem nota) | (sem nota) |
 | ODT_CFG_RELAY | - | engine/api/config_local.py, engine/application/forex_demo_relay.py +3 | 3 | (sem nota) | (sem nota) |
 | ODT_CFG_SERVICE | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py +1 | 6 | (sem nota) | (sem nota) |

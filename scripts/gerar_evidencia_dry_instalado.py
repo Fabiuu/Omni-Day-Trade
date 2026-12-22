@@ -144,6 +144,33 @@ def instala_evidencia(install_dir, manifesto_canonico, *, agora=None):
     return legado
 
 
+def _grava_status(install_dir, status, rc):
+    """Status da migracao automatica em work/migracao-evidencia.json
+    (codigos fechados, sem pin/token/segredo) para bandeja/painel
+    enxergarem rodando/ok/falhou. Best-effort: nunca derruba a
+    geracao."""
+    try:
+        work = Path(install_dir) / 'work'
+        work.mkdir(parents=True, exist_ok=True)
+        commit = ''
+        try:
+            bruto = (Path(install_dir) / 'COMMIT').read_text(
+                encoding='utf-8').strip()
+            if len(bruto) == 40 and all(
+                    c in '0123456789abcdef' for c in bruto):
+                commit = bruto
+        except OSError:
+            pass
+        doc = {'status': status, 'rc': rc, 'commit': commit,
+               'ts': int(time.time()), 'modo': 'DEMO'}
+        tmp = work / '.migracao-evidencia.tmp'
+        tmp.write_text(json.dumps(doc, sort_keys=True),
+                       encoding='utf-8')
+        os.replace(tmp, work / 'migracao-evidencia.json')
+    except OSError:
+        pass
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(
         description='Gera evidencia DRY aceita no app instalado (DEMO)')
@@ -151,15 +178,43 @@ def main(argv=None):
     args = p.parse_args(argv)
     install_dir = Path(args.install_dir)
     sys.path.insert(0, str(install_dir / 'app'))
+    # Bug 17: migracao automatica pode ser disparada pela bandeja e
+    # por uma rodada manual ao mesmo tempo; posse exclusiva do SO
+    # garante UM gerador por instalacao. Outro vivo = rc 3 sem tocar
+    # em evidence/ (a bandeja tenta de novo depois e a pre-checagem
+    # decide se ainda precisa).
+    from engine.ops.durable_json import OwnerLease, StatusOwnerBusy
+    lease = OwnerLease(install_dir / 'work' / 'migracao-evidencia.json')
+    try:
+        lease.acquire()
+    except StatusOwnerBusy:
+        print(json.dumps({'status': 'migracao_ja_rodando'}))
+        return 3
+    try:
+        _grava_status(install_dir, 'rodando', None)
+        rc = _main_gerador(install_dir)
+        _grava_status(install_dir, 'ok' if rc == 0 else 'falhou', rc)
+        return rc
+    except Exception as exc:
+        _grava_status(install_dir, 'falhou', 1)
+        print(json.dumps({'status': 'migracao_falhou',
+                          'erro': type(exc).__name__}))
+        return 1
+    finally:
+        lease.release()
+
+
+def _main_gerador(install_dir):
     from engine.application import omni_app_bootstrap as boot
-    from engine.application import windows_credential as cred
     from engine.api.config_local import derivar_loginid_demo
     from scripts.launcher_demo_continuo import (_PERFIL_ENV_FIXA,
                                                _PERFIL_ENV_POOL_LLM,
                                                caminho_evidencia)
     from scripts.check_ensaio1_live_demo import valida_dry_evidence
 
-    token = cred.ler_credencial(boot.ALVO_TOKEN)
+    # Mesmo alvo do bootstrap, incluindo o composto legado do
+    # keyring (bug 11): token so no composto tambem migra.
+    token = boot._ler_token(boot.ALVO_TOKEN)
     if not token:
         print(json.dumps({'status': 'sem_token'}))
         return 2

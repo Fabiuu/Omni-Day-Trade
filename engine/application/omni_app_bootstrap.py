@@ -240,9 +240,13 @@ def montar_plano(install_dir, *, ler=None, validar=None,
     """Plano de processos do app instalado (motor continuo + relay).
 
     Sem token -> SemToken (a bandeja abre a Configuracao Inicial).
-    Conta nao-DEMO -> _ContaNaoDemo (de config_local). Evidencia de
-    DRY ausente -> RuntimeError (o gate do launcher a exige; fail-
-    closed de proposito, decisão registrada: a evidencia atual serve).
+    Conta nao-DEMO -> _ContaNaoDemo (de config_local). Bug 17:
+    evidencia DRY ausente/legada (outro commit, placeholder sem
+    zip/sha) nao e mais erro terminal do plano: o plano sai com
+    evidencia_migracao.precisa=True e o comando do gerador, e a
+    bandeja gera a evidencia do commit/conta atuais sozinha antes
+    de subir o motor (o gate profundo do launcher segue intacto;
+    sem evidencia valida o motor nao opera).
     """
     _confere_modulos_payload(Path(install_dir))
     if ler is None:
@@ -260,8 +264,6 @@ def montar_plano(install_dir, *, ler=None, validar=None,
     work = raiz / 'work'
     data = raiz / 'data'
     evidence = raiz / 'evidence' / 'dry-evidence.json'
-    if not evidence.is_file():
-        raise RuntimeError('evidencia_dry_ausente_no_payload')
     if env is None:
         env = os.environ
     llm_service, llm_username = _labels_llm(env, raiz)
@@ -277,6 +279,31 @@ def montar_plano(install_dir, *, ler=None, validar=None,
     except Exception:
         pass
     pythonw = str(raiz / 'python' / 'pythonw.exe')
+    # Bug 17 (migracao de evidencia automatica): pre-checagem barata
+    # contra o commit instalado (equivalencia versionada incluida).
+    # Precisando, a copia legada e arquivada sem apagar e o plano
+    # carrega o comando do gerador para a bandeja rodar sozinha
+    # antes do motor; o gate profundo do launcher nao muda.
+    # Falha da pre-checagem = precisa migrar (fail-closed: gerar de
+    # novo e sempre seguro, operar com evidencia duvidosa nao).
+    try:
+        from engine.ops import migracao_update as _mig
+        motivos_evidencia = _mig.evidencia_precisa_migracao(
+            evidence, commit,
+            commit_equivalente=_mig.commit_equivalente_evidencia(
+                app_dir))
+        if motivos_evidencia:
+            _mig.arquivar_copia_evidencia(evidence, work)
+    except Exception:
+        motivos_evidencia = ['pre_checagem_falhou']
+    evidencia_migracao = {
+        'precisa': bool(motivos_evidencia),
+        'motivos': list(motivos_evidencia),
+        'comando': [pythonw,
+                    str(app_dir / 'scripts'
+                        / 'gerar_evidencia_dry_instalado.py'),
+                    '--install-dir', str(raiz)],
+    }
     motor = [pythonw,
              str(app_dir / 'scripts' / 'launcher_demo_continuo.py'),
              '--runner-root', str(app_dir),
@@ -302,6 +329,7 @@ def montar_plano(install_dir, *, ler=None, validar=None,
              str(app_dir / 'scripts' / 'relay_demo_continuo.py'),
              '--work-root', str(work)]
     return {'motor': motor, 'relay': relay,
+            'evidencia_migracao': evidencia_migracao,
             'painel_ps1': str(app_dir / 'ops' / 'painel'
                               / 'iniciar-painel.ps1'),
             'pin_mascarado': loginid[:4] + '***' + loginid[-2:]

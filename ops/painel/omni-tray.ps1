@@ -10,6 +10,13 @@
 #   * sem token no Credential Manager: sobe so o painel e abre a
 #     Configuracao Inicial (decisao registrada - com token a tela e pulada,
 #     abre direto no painel).
+# Bug 17: evidencia DRY legada (outro commit/placeholder) nao barra
+# mais o app ate alguem rodar o gerador na mao: o plano do bootstrap
+# sinaliza evidencia_migracao e a bandeja gera a evidencia do commit/
+# conta atuais sozinha, subindo o motor ao terminar.
+# Bug 18: a bandeja vigia motor/relay (timer) e RESPAWNA o que cair,
+# com backoff e respeito a STOP/STOP_DONO/HALT nao migravel; Retomar
+# tambem religa o motor morto (remover o STOP_DONO nao bastava).
 # SEM admin, so o usuario. NAO testado fora do Windows (sandbox nao
 # tem pwsh): o host valida .
 param(
@@ -121,6 +128,22 @@ if(-not $mutexAdquirido){
 }
 
 $script:filhos=@()
+# Bugs 17/18: estado do watchdog da bandeja (processos proprios,
+# backoff de respawn/migracao e trava de saida).
+$script:procMotor=$null
+$script:procRelay=$null
+$script:procMigracao=$null
+$script:motorInicio=[datetime]::MinValue
+$script:respawnTentativas=0
+$script:proximoRespawn=[datetime]::MinValue
+$script:migrandoEvidencia=$false
+$script:proximaMigracao=[datetime]::MinValue
+$script:semToken=$false
+$script:semConfigLLM=$false
+$script:saindo=$false
+$script:haltChave=''
+$script:haltTentativas=0
+$script:haltAvisado=''
 
 function ConvertTo-OmniArgLine([string[]]$Argumentos){
  # update1 (causa provada do ERR_CONNECTION_REFUSED no PC): o
@@ -164,10 +187,40 @@ function Get-OmniPlano {
  }
 }
 
+function Test-ProcVivo($Proc){
+ return ($null -ne $Proc -and -not $Proc.HasExited)
+}
+
+function Start-OmniRelay($Plano){
+ if(Test-ProcVivo $script:procRelay){return}
+ # decisao registrada: a versao instalada tem a integracao Vercel LIGADA.
+ # O relay e default OFF sem ODT_RELAY_ENABLED=1 (sem a env ele sai
+ # sem abrir socket); as credenciais vem do Credential Manager
+ # (servico ODT_CFG_RELAY) no proprio processo do relay.
+ $env:ODT_RELAY_ENABLED='1'
+ $script:procRelay=Start-OmniFilho $Plano.relay[0] ($Plano.relay[1..($Plano.relay.Count-1)]) (Join-Path $InstallDir 'app')
+}
+
+function Start-MigracaoEvidencia($Comando){
+ # Bug 17: UM gerador por vez (o proprio gerador tambem tem lock);
+ # falha nao vira loop apertado: quem chama agenda a proxima.
+ if(Test-ProcVivo $script:procMigracao){$script:migrandoEvidencia=$true;return $false}
+ if((Get-Date) -lt $script:proximaMigracao){return $false}
+ $cmd=@($Comando)
+ $script:procMigracao=Start-OmniFilho $cmd[0] ($cmd[1..($cmd.Count-1)]) (Join-Path $InstallDir 'app')
+ $script:migrandoEvidencia=$true
+ return $true
+}
+
 function Start-OmniMotor {
+ # Idempotente (bug 18): sobe so o que estiver morto. Evidencia
+ # legada (bug 17) dispara a migracao automatica e o motor so sobe
+ # quando ela terminar com prova nova (watchdog chama de novo).
+ $script:semToken=$false
+ $script:semConfigLLM=$false
  $plano=Get-OmniPlano
  if($null -eq $plano){return $false}
- if($plano.sem_token){return $false}
+ if($plano.sem_token){$script:semToken=$true;return $false}
  if($plano.sem_config_llm){
   # v22x35.1 (Driver 22:21): labels LLM da maquina ausentes
   # (ODT_CFG_LLM_SERVICE/ODT_CFG_LLM_USERNAME) - o motor NAO sobe
@@ -175,13 +228,17 @@ function Start-OmniMotor {
   $script:semConfigLLM=$true
   return $false
  }
- Start-OmniFilho $plano.motor[0] ($plano.motor[1..($plano.motor.Count-1)]) (Join-Path $InstallDir 'app') | Out-Null
- # decisao registrada: a versao instalada tem a integracao Vercel LIGADA.
- # O relay e default OFF sem ODT_RELAY_ENABLED=1 (sem a env ele sai
- # sem abrir socket); as credenciais vem do Credential Manager
- # (servico ODT_CFG_RELAY) no proprio processo do relay.
- $env:ODT_RELAY_ENABLED='1'
- Start-OmniFilho $plano.relay[0] ($plano.relay[1..($plano.relay.Count-1)]) (Join-Path $InstallDir 'app') | Out-Null
+ if(($plano.PSObject.Properties.Name -contains 'evidencia_migracao') -and $plano.evidencia_migracao.precisa){
+  Start-OmniRelay $plano
+  [void](Start-MigracaoEvidencia $plano.evidencia_migracao.comando)
+  return $false
+ }
+ $script:migrandoEvidencia=$false
+ if(-not (Test-ProcVivo $script:procMotor)){
+  $script:procMotor=Start-OmniFilho $plano.motor[0] ($plano.motor[1..($plano.motor.Count-1)]) (Join-Path $InstallDir 'app')
+  $script:motorInicio=Get-Date
+ }
+ Start-OmniRelay $plano
  return $true
 }
 
@@ -277,7 +334,18 @@ function Retomar {
  try{
   Invoke-WebRequest -Method POST -UseBasicParsing -TimeoutSec 5 `
    -Uri ('http://127.0.0.1:{0}/api/forex/resume' -f $ApiPorta) | Out-Null
-  $icone.BalloonTipText='Retomar enviado (STOP_DONO removido).'
+  # Bug 18: remover o STOP_DONO nao religa motor morto; retomar
+  # tambem respawna (sem backoff herdado da parada do dono).
+  $script:respawnTentativas=0
+  $script:proximoRespawn=[datetime]::MinValue
+  $script:haltTentativas=0
+  if(Start-OmniMotor){
+   $icone.BalloonTipText='Retomado: motor operando (DEMO).'
+  }elseif($script:migrandoEvidencia){
+   $icone.BalloonTipText='Retomado: gerando a prova DEMO da versao atual; o motor sobe sozinho.'
+  }else{
+   $icone.BalloonTipText='Retomar enviado (STOP_DONO removido).'
+  }
  }catch{
   $icone.BalloonTipText='Painel local nao respondeu.'
  }
@@ -387,6 +455,7 @@ $miRetomar.add_Click({ Retomar })
 $menu.Items.Add('-') | Out-Null
 $miSair=$menu.Items.Add('Sair')
 $miSair.add_Click({
+ $script:saindo=$true
  Parar-Filhos
  $icone.Visible=$false
  $icone.Dispose()
@@ -402,6 +471,12 @@ if($script:orfaoRestou){
  Abrir-Painel '/'
 }elseif($script:semConfigLLM){
  $icone.BalloonTipText='Config LLM da maquina ausente (ODT_CFG_LLM_*). Motor parado - fale com o Driver.'
+ $icone.ShowBalloonTip(8000)
+ Abrir-Painel '/'
+}elseif($script:migrandoEvidencia){
+ # Bug 17: migracao automatica em curso; painel abre ja e o
+ # watchdog sobe o motor quando a prova nova estiver instalada.
+ $icone.BalloonTipText='Atualizando a prova DEMO para esta versao (automatico). O motor sobe sozinho ao terminar.'
  $icone.ShowBalloonTip(8000)
  Abrir-Painel '/'
 }elseif($motorOk){
@@ -512,5 +587,99 @@ $timerAlerta.add_Tick({
  }catch{}
 })
 $timerAlerta.Start()
+
+# Watchdog do motor/relay (bugs 17 e 18): a cada 15 s confere os
+# filhos proprios. Motor/relay morto respawna com backoff (15 s
+# dobrando ate 5 min); STOP/STOP_DONO do dono nunca e contrariado;
+# HALT nao migravel nao vira loop (avisa 1x); HALT migravel tenta o
+# arquivamento no boot do launcher no maximo 2x por HALT e, sendo
+# gate_evidencia persistente (gate profundo reprovou o que a
+# pre-checagem aceitou), forca a geracao de evidencia nova.
+function Vigiar-Motor {
+ if($script:saindo){return}
+ if($null -ne $script:procMigracao -and $script:procMigracao.HasExited){
+  $rcMigracao=$script:procMigracao.ExitCode
+  $script:procMigracao=$null
+  $script:migrandoEvidencia=$false
+  if($rcMigracao -eq 0){
+   $script:respawnTentativas=0
+   $script:proximoRespawn=[datetime]::MinValue
+   if(Start-OmniMotor){
+    $icone.BalloonTipText='Prova DEMO atualizada. Motor operando (DEMO).'
+    $icone.ShowBalloonTip(6000)
+   }
+   return
+  }
+  if($rcMigracao -eq 3){
+   # outro gerador vivo (lock): confere de novo em 5 min
+   $script:proximaMigracao=(Get-Date).AddMinutes(5)
+  }else{
+   $script:proximaMigracao=(Get-Date).AddMinutes(30)
+   $icone.BalloonTipText='Nao consegui gerar a prova DEMO agora (mercado fechado/sem sinal?). Tento de novo em 30 min; o painel segue aberto.'
+   $icone.ShowBalloonTip(8000)
+  }
+ }
+ if(Test-ProcVivo $script:procMigracao){return}
+ if((Test-ProcVivo $script:procMotor) -and (Test-ProcVivo $script:procRelay)){
+  if(((Get-Date)-$script:motorInicio).TotalSeconds -ge 120){
+   $script:respawnTentativas=0
+   $script:haltTentativas=0
+   $script:haltChave=''
+  }
+  return
+ }
+ $workDir=Join-Path $InstallDir 'work'
+ if((Test-Path (Join-Path $workDir 'STOP_DONO')) -or (Test-Path (Join-Path $workDir 'STOP'))){return}
+ $haltPath=Join-Path $workDir 'HALT_SISTEMA'
+ if(Test-Path $haltPath){
+  $motivoHalt=''
+  try{$motivoHalt=[string]((Get-Content $haltPath -Raw | ConvertFrom-Json).motivo)}catch{}
+  if(@('terminal_sem_prova','gate_evidencia','intents_manual_review') -notcontains $motivoHalt){
+   if($script:haltAvisado -ne $motivoHalt){
+    $script:haltAvisado=$motivoHalt
+    $icone.BalloonTipText='Motor parado por HALT que exige revisao. Abra o painel para revisar; nao vou reiniciar em loop.'
+    $icone.ShowBalloonTip(8000)
+   }
+   return
+  }
+  $chaveHalt=($motivoHalt + ':' + (Get-Item $haltPath).Length)
+  if($chaveHalt -ne $script:haltChave){$script:haltChave=$chaveHalt;$script:haltTentativas=0}
+  if($script:haltTentativas -ge 2){
+   if($motivoHalt -eq 'gate_evidencia'){
+    $pw=Join-Path $InstallDir 'python\pythonw.exe'
+    $gerador=Join-Path $InstallDir 'app\scripts\gerar_evidencia_dry_instalado.py'
+    if(Start-MigracaoEvidencia @($pw,$gerador,'--install-dir',$InstallDir)){
+     $script:haltTentativas=0
+     $icone.BalloonTipText='A prova DEMO nao passou no gate. Gerando uma nova automaticamente.'
+     $icone.ShowBalloonTip(8000)
+    }
+   }
+   return
+  }
+ }
+ if((Get-Date) -lt $script:proximoRespawn){return}
+ $script:respawnTentativas++
+ if(Test-Path $haltPath){$script:haltTentativas++}
+ $espera=15
+ for($i=1;$i -lt $script:respawnTentativas;$i++){$espera=[Math]::Min(300,$espera*2)}
+ $script:proximoRespawn=(Get-Date).AddSeconds($espera)
+ try{
+  if(Start-OmniMotor){
+   if($script:respawnTentativas -le 1){
+    $icone.BalloonTipText='Motor reiniciado pela bandeja (DEMO).'
+    $icone.ShowBalloonTip(6000)
+   }
+  }elseif($script:migrandoEvidencia -and $script:respawnTentativas -le 1){
+   $icone.BalloonTipText='Gerando a prova DEMO da versao atual (automatico). O motor sobe sozinho.'
+   $icone.ShowBalloonTip(8000)
+  }
+ }catch{
+  Log-TrayErro 'Vigiar-Motor' $_
+ }
+}
+$timerMotor=New-Object System.Windows.Forms.Timer
+$timerMotor.Interval=15000
+$timerMotor.add_Tick({ try{Vigiar-Motor}catch{Log-TrayErro 'timerMotor' $_} })
+$timerMotor.Start()
 
 [System.Windows.Forms.Application]::Run()

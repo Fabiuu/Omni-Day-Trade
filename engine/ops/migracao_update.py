@@ -14,7 +14,11 @@ motor sem caminho de revisao (bugs 1, 2 e 7):
 - Evidencia DRY legada e copiada para o arquivo de migracao (o
   original fica onde esta; o gate continua reprovando ate existir
   evidencia valida do commit atual). Idempotente pelo hash do
-  manifesto.
+  manifesto. Bug 17: a copia sozinha nao migrava nada e o gerador
+  da evidencia nova nao tinha chamador automatico; a pre-checagem
+  daqui (evidencia_precisa_migracao) alimenta o plano do bootstrap
+  e a bandeja gera a evidencia do commit/conta atuais sozinha,
+  sem afrouxar o gate profundo do launcher.
 - Setup de usuario antigo: config local existente com uso anterior
   provado (banco de dados presente, termos aceitos ou etapa ja
   provada) + token DEMO validado na corretora + rotulo de chave de IA
@@ -54,6 +58,17 @@ _MAX_MANIFESTO_BYTES = 1024 * 1024
 _PASTA_ARQUIVO = 'arquivo-migracao'
 _ESTADOS_TERMINAIS = ('settled', 'resolved_no_buy', 'no_signal')
 _STATUS_TERMINAIS = ('won', 'lost', 'sold')
+# Mesmo schema fechado do checker (scripts/check_ensaio1_live_demo.py);
+# duplicado aqui para a pre-checagem nao importar o checker inteiro.
+_SCHEMA_EVIDENCIA = 'ensaio1-dry-evidence/v1'
+_COMMIT_RE = re.compile(r'^[0-9a-f]{40}$')
+# Equivalencia versionada de evidencia: lista FECHADA de arquivos que
+# podem mudar entre o commit da evidencia e o runner (feed/launcher/
+# testes; zero em binder/checker/runner de decisao/supervisor). Fonte
+# unica: o launcher delega para ca.
+_EQUIV_CATEGORIAS = ('tests/',)
+_EQUIV_ARQUIVOS = frozenset({'engine/data/forex_public_feed.py',
+                             'scripts/launcher_demo_continuo.py'})
 
 
 def _arquivo_regular(path: Path, max_bytes: int) -> bytes | None:
@@ -272,6 +287,111 @@ def arquivar_copia_evidencia(evidence_path, work_root, *,
     except OSError:
         return None
     return {'arquivo': str(destino), 'sha256': sha, 'novo': True}
+
+
+def equiv_arquivos_ok(arquivos) -> bool:
+    """Lista fechada da equivalencia de evidencia (ver _EQUIV_*)."""
+    if type(arquivos) is not list or not arquivos:
+        return False
+    for a in arquivos:
+        if type(a) is not str or a.startswith('/') or '..' in a:
+            return False
+        if a in _EQUIV_ARQUIVOS:
+            continue
+        if any(a.startswith(cat) for cat in _EQUIV_CATEGORIAS):
+            continue
+        return False
+    return True
+
+
+def commit_equivalente_evidencia(runner_root) -> str | None:
+    """Commit E equivalente aceito para o runner R, ou None. Le
+    ops/equivalencia-evidencia.json do proprio runner-root (coberto
+    pelo MANIFEST do payload): E em hex40 e arquivos na lista
+    fechada. Qualquer duvida = None (fail-closed)."""
+    arq = Path(runner_root) / 'ops' / 'equivalencia-evidencia.json'
+    raw = _arquivo_regular(arq, _MAX_MANIFESTO_BYTES)
+    if raw is None:
+        return None
+    try:
+        d = json.loads(raw)
+    except ValueError:
+        return None
+    if type(d) is not dict:
+        return None
+    e = d.get('evidencia_commit')
+    if type(e) is not str or _COMMIT_RE.match(e) is None:
+        return None
+    if not equiv_arquivos_ok(d.get('arquivos')):
+        return None
+    return e
+
+
+def evidencia_precisa_migracao(evidence_path, commit, *,
+                               commit_equivalente=None) -> list:
+    """Pre-checagem barata da evidencia DRY instalada (bug 17).
+
+    Devolve a lista de motivos fechados pelos quais a evidencia
+    atual NAO serve para o commit instalado e precisa ser gerada de
+    novo na propria instalacao (legado de outro commit, placeholder
+    sem zip/sha, zip ausente/adulterado, simbolo nao-forex, manifesto
+    ausente/ilegivel). Lista vazia = pre-checagem ok.
+
+    Isto NAO e o gate: a prova profunda (account_ref da conta DEMO,
+    reexecucao post-dry do zip) segue exclusiva do checker chamado
+    pelo launcher a cada episodio. Aqui so se decide se vale a pena
+    disparar a geracao automatica antes de o motor cair em HALT
+    gate_evidencia sem caminho de saida. Nunca levanta, nao le
+    segredo nem pin."""
+    origem = Path(evidence_path)
+    raw = _arquivo_regular(origem, _MAX_MANIFESTO_BYTES)
+    if raw is None:
+        return ['evidencia_ausente']
+    try:
+        man = json.loads(raw)
+    except ValueError:
+        return ['evidencia_ilegivel']
+    if type(man) is not dict:
+        return ['evidencia_ilegivel']
+    motivos = []
+    if man.get('schema') != _SCHEMA_EVIDENCIA:
+        motivos.append('evidencia_esquema')
+    if man.get('status') != 'dry_ok' or man.get('checker_rc') != 0:
+        motivos.append('dry_ok_falso')
+    aceitos = {c for c in (commit, commit_equivalente)
+               if type(c) is str and _COMMIT_RE.match(c)}
+    if man.get('code_hash') not in aceitos:
+        motivos.append('evidencia_de_outro_commit')
+    if type(man.get('trial_id')) is not str or not man.get('trial_id'):
+        motivos.append('evidencia_sem_trial')
+    simbolo = man.get('symbol')
+    if type(simbolo) is not str or not simbolo.startswith('frx'):
+        motivos.append('evidencia_sem_simbolo_forex')
+    zip_nome = man.get('zip_name')
+    if type(zip_nome) is not str or not zip_nome \
+            or Path(zip_nome).name != zip_nome:
+        motivos.append('evidencia_zip_nome')
+        zip_nome = None
+    esperado = man.get('zip_sha256')
+    if type(esperado) is not str or _SHA256_RE.match(esperado) is None:
+        motivos.append('evidencia_sem_sha')
+        esperado = None
+    if zip_nome is not None and esperado is not None:
+        zip_path = origem.parent / zip_nome
+        if is_link(zip_path) or not zip_path.is_file():
+            motivos.append('zip_ausente')
+        else:
+            h = hashlib.sha256()
+            try:
+                with zip_path.open('rb') as fh:
+                    for bloco in iter(lambda: fh.read(1024 * 1024), b''):
+                        h.update(bloco)
+            except OSError:
+                motivos.append('zip_ausente')
+            else:
+                if h.hexdigest() != esperado:
+                    motivos.append('evidencia_adulterada')
+    return motivos
 
 
 def _le_json_dict(path: Path) -> dict | None:

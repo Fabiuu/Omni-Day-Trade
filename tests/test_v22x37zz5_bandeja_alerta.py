@@ -19,8 +19,10 @@ def test_tray_le_o_arquivo_do_work_do_install_dir_sem_config():
     assert rd.ALERTA_ARQUIVO == 'alerta-queda.json'
     assert 'Interval=60000' in t and '$timerAlerta.Start()' in t
     # so aviso: nada de STOP/pausa/bloqueio no bloco do alerta
+    # (o bloco termina onde comeca o watchdog dos bugs 17/18, que
+    # legitimamente le STOP/STOP_DONO para nao respawnar contra o dono)
     bloco = t[t.index('$script:alertaAtivo=$false'):
-              t.index('[System.Windows.Forms.Application]::Run()')]
+              t.index('# Watchdog do motor/relay')]
     for proibido in ('STOP', 'PAUSA', 'Parar-', 'Remove-Item', 'Set-Content'):
         assert proibido not in bloco
 
