@@ -47,7 +47,7 @@ opentelemetry-api==1.46.1
 pandas==3.1.2
 pandas-ta==0.4.71b0
 proto-plus==1.29.0
-protobuf==7.37.0rc3
+protobuf==8.38.0rc1
 pyasn1==0.6.5
 pyasn1-modules==0.4.2
 pycparser==3.12
