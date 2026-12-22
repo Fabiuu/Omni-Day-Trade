@@ -131,7 +131,7 @@ def test_wiring_atras_da_flag_e_bordas_no_relogio_corrigido():
     assert 'else (entry_s - 40' in src
     assert 'else entry_s - 55))' in src
     assert 'if utc_borda() >= _limite_close:' in src
-    assert 'if utc_borda() > entry_s - 5:' in src
+    assert 'utc_borda() > entry_s - 5' in src
     assert 'await relogio.medir_se_vencido(' in src
     # offset inicial reusa o server_offset_s do handshake do feed
     assert "'server_offset_s'" in src and 'offset_inicial=_off0' in src

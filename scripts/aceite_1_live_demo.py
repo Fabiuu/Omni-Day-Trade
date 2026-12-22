@@ -696,14 +696,33 @@ def timeouts_por_agente(env=None):
 # mapa ficaria SEM wait_for, entao o mapa cobre TODOS com o default e a
 # env so sobrescreve (a env, por design do parser, aceita apenas os
 # agentes LLM de _LLM_AGENT_IDS).
-def _mapa_timeout_coleta(env=None, default_s=25.0):
+# Bug 21: votacao cabe na janela do candle com decisao < 60s. Timeout
+# CURTO por agente (12s; estouro = ABSTAIN collect_timeout, nunca trava)
+# + orcamento DURO por fase no orquestrador (18+12+12 = 42s de coleta
+# no pior caso, stagger incluido) + teto de coleta de 50s a partir do
+# inicio da votacao (selecao/dispatch ficam com a folga ate 60s e ate
+# o marco E-5s da borda, o que vier primeiro). Override por env segue
+# existindo, mas o restante da fase capa qualquer valor.
+TIMEOUT_AGENTE_CURTO_S = 12.0
+ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 18, 'sintese': 12,
+                             'favor_contra': 12}
+# Gate de inicio da fase = o proprio orcamento duro acima (18/12/12):
+# fase so comeca se o budget inteiro cabe ate o deadline, e quem
+# comecou e cortado no restante da fase. Gate estimado legado maior
+# que o budget (25/15/15) pulava fase viavel no meio da janela e
+# esvaziava a coleta (missing em tudo, sem coleta_span) sem apertar
+# o teto: decisao < 60s vem do budget cumulativo + teto de 50s.
+TETO_COLETA_VOTACAO_S = 50.0
+
+
+def _mapa_timeout_coleta(env=None, default_s=TIMEOUT_AGENTE_CURTO_S):
     """Mapa efetivo de timeout da coleta: {agente: segundos}.
 
-    Env ausente/vazia = o scalar legado (25.0) - devolvido como scalar
-    para o runner passar EXATAMENTE o mesmo valor de hoje (byte-identico).
-    Env valida = dict com o default (25.0) para TODOS os agentes
-    elegiveis da coleta + o override da env. Env INVALIDA = o ValueError
-    do parser SOBE (strict, nunca engolido aqui)."""
+    Env ausente/vazia = o scalar curto (12.0, bug 21). Env valida =
+    dict com o default para TODOS os agentes elegiveis da coleta + o
+    override da env (o orcamento de fase capa o override na coleta).
+    Env INVALIDA = o ValueError do parser SOBE (strict, nunca engolido
+    aqui)."""
     override = timeouts_por_agente(env)
     if not override:
         return default_s
@@ -14082,6 +14101,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 nonlocal orders_unknown, winner_conf, decisao_fim
                 nonlocal decisao_t0, coleta_t0, coleta_fim, anchor_mono
                 nonlocal _coletas_borda, _compras_borda, _sondas_borda
+                nonlocal _prazo_global_borda
                 nonlocal _divergencia_reconnect, _ja, _jc, _jd, _t, _
                 nonlocal _idx_borda, _fallback_este, _fallback_pendente
                 nonlocal _comprando, _conta_nq
@@ -15949,6 +15969,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                          _lote=False,
                                          _timing_prev=(None, None, None)):
                     nonlocal _coletas_borda, _sondas_borda
+                    nonlocal _prazo_global_borda
                     nonlocal _divergencia_reconnect, _idx_borda
                     nonlocal outcome, feed_down
                     # Snapshot do legado: fases/marca do par anterior
@@ -16003,8 +16024,18 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # tentou o proximo par ja atrasado). So dispara
                     # depois de ao menos 1 coleta: o 1o par passa pelos
                     # gates normais (diagnostico de recusa preservado).
+                    # Bug 21: apos prazo global nesta borda, restante
+                    # menor que o budget da 1a fase tambem nao comeca
+                    # par novo - coletaria vazio (tudo missing, span
+                    # 0) e esconderia o prazo em no_quorum. Sem prazo
+                    # global previo, a fila segue o caminho existente
+                    # (fallback/orcamento intactos).
                     if (not _lote and _coletas_borda >= 1
-                            and utc_borda() > entry_s - 5):
+                            and (utc_borda() > entry_s - 5
+                                 or (_prazo_global_borda
+                                     and utc_borda() > entry_s - 5
+                                     - ORCAMENTO_FASES_VOTACAO_S[
+                                         'especialistas']))):
                         refusals.record(
                             reason='collection_deadline_missed')
                         log_cycle(symbol=symbol, approved=False,
@@ -17017,34 +17048,21 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             tokei_factor=_tokei_fator_leitura(work_root, extra_syms),
                             extra_symbols=extra_syms,
                             phase_timing=_fases_par,
-                            # v22u (assistente item 1): timeout POR
-                            # AGENTE — estouro vira abstencao
-                            # (collect_timeout, conta presenca, motivo
-                            # no envelope/log), NUNCA trava a decisao.
-                            # 25s/agente: pior caso 3 fases = 75s, e o
-                            # prazo global E-5s (abaixo) segue guardando
-                            # a borda; 1 agente pendurado e absorvido.
-                            # i249 (issue #249 parte 2, ordem 10:45:13):
-                            # timeout POR PROVEDOR - env ODT_TIMEOUT_AGENTE
-                            # define o prazo por agente LLM; sem a env o
-                            # helper devolve o scalar 25.0 legado
-                            # (byte-identico).
+                            # Bug 21: timeout CURTO por agente (12s;
+                            # estouro = ABSTAIN collect_timeout) +
+                            # orcamento duro por fase (18+12+12=42s)
+                            # com teto de coleta de 50s e marco E-5s
+                            # da borda, o que vier primeiro: decisao
+                            # < 60s dentro da janela do candle, em
+                            # qualquer universo. Env ODT_TIMEOUT_AGENTE
+                            # segue como override por agente, capado
+                            # pelo restante da fase no orquestrador.
                             agent_timeout_s=_mapa_timeout_coleta(),
-                            # v22x36h (decisão registrada item 2 / 16:12):
-                            # orcamento por fase contra o marco E-5s (no
-                            # MESMO clock da coleta) - a fase que nao
-                            # cabe NAO comeca e a coleta segue com o
-                            # que ja tem. fase1 ~25s, sintese ~15s,
-                            # favor/contra ~15s (total <70s). ADITIVO:
-                            # so com --universo-forex-25 (sem a flag o
-                            # legado de 3 pares fica byte-identico).
-                            **({'phase_deadline_mono': anchor_mono
-                                   + (entry_s - 5 - anchor_utc),
-                                'phase_budget_s': {'especialistas': 25,
-                                                   'sintese': 15,
-                                                   'favor_contra': 15}}
-                               if getattr(args, 'universo_forex_25',
-                                          False) else {})),
+                            phase_deadline_mono=min(
+                                anchor_mono + (entry_s - 5 - anchor_utc),
+                                coleta_t0 + TETO_COLETA_VOTACAO_S),
+                            phase_budget_s=dict(
+                                ORCAMENTO_FASES_VOTACAO_S)),
                             stop_flag)
                         _llm_deadline_libera()
                         if _parou:
@@ -17108,7 +17126,25 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # com motivo explicito (o smoke v22e das 11:00
                         # caiu no cycle_candle_rolled da reserva com
                         # span 57s, escondendo a causa: coleta longa).
-                        if utc_borda() > entry_s - 5:
+                        # Bug 21: fase dependente pulada pelo gate de
+                        # deadline no meio da coleta (especialistas
+                        # rodaram, sintese/favor_contra nao cabem ate
+                        # E-5s no relogio da borda) e o mesmo prazo
+                        # global - a coleta nao fechou completa;
+                        # classificar no_quorum esconderia a causa.
+                        # Coleta que nem comecou (especialistas
+                        # pulados, sem records) e fase pulada longe
+                        # de E-5s seguem o caminho existente
+                        # (orcamento/no_quorum/fallback intactos).
+                        _fase_pulada = collected.get('phase_skipped')
+                        if (utc_borda() > entry_s - 5
+                                or (_fase_pulada
+                                    in ('sintese', 'favor_contra')
+                                    and collected.get('records')
+                                    and utc_borda() > entry_s - 5
+                                    - ORCAMENTO_FASES_VOTACAO_S[
+                                        _fase_pulada])):
+                            _prazo_global_borda = True
                             refusals.record(
                                 reason='collection_deadline_missed')
                             _depois = _candle_close_epoch(
@@ -18184,7 +18220,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         _s, (anchor_mono, coleta_t0,
                                              coleta_fim)),
                                     max_concorrencia=(
-                                        CONCORRENCIA_VOTACAO_BORDA))
+                                        CONCORRENCIA_VOTACAO_BORDA),
+                                    # Bug 21: teto por par da onda
+                                    # (prep+coleta) ate E-5s, max 55s;
+                                    # o orcamento de fase ja encerra a
+                                    # votacao em ~42s com ABSTAIN.
+                                    timeout_s=max(1.0, min(
+                                        55.0, entry_s - 5
+                                        - utc_borda())))
                             finally:
                                 _llm_deadline_reset_lote()
                             for _s_lote, (_st_lote, _val_lote) in (
@@ -18399,7 +18442,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             tokei_factor=_tokei_fator_leitura(
                                 work_root, extra_syms),
                             extra_symbols=extra_syms,
-                            agent_timeout_s=_mapa_timeout_coleta())
+                            # Bug 21: continuo com o mesmo teto da
+                            # borda (decisao < 60s, ABSTAIN no estouro).
+                            agent_timeout_s=_mapa_timeout_coleta(),
+                            phase_deadline_mono=(
+                                _anchor_mono_c
+                                + TETO_COLETA_VOTACAO_S),
+                            phase_budget_s=dict(
+                                ORCAMENTO_FASES_VOTACAO_S))
                         if _collected_c.get('block_new_entries'):
                             log_cycle(
                                 symbol=symbol, approved=False,
@@ -18821,6 +18871,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     continue
                 _coletas_borda = 0
                 _sondas_borda = 0
+                _prazo_global_borda = False
                 _role_inputs_borda = {}
                 _slots_borda = {}
                 if getattr(args, 'universo_forex_25', False):

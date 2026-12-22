@@ -498,3 +498,77 @@ instalador; 16 segue em observacao, sem correcao nova.
   instalador (reinstall do mesmo build sem migracao, painel com
   votos/candles de imediato).
 - Commit: branch fix/bug20-evidencia-reuso
+
+## 21. Votacao nao cabia na janela do candle (decisao acima de 60s)
+
+- Print: votos oscilando e decisao terminando depois da janela util
+  da borda; par seguinte sem orcamento.
+- Causa provada no codigo: timeout de 25s por agente nas 3 fases
+  sequenciais (especialistas, sintese, favor/contra) = pior caso de
+  75s. O orcamento por fase era so gate de inicio (fase que cabia no
+  papel rodava ate o timeout cheio do agente, mesmo com budget de
+  15s), so valia no universo completo, o continuo nao tinha teto e a
+  onda paralela de pares nao tinha timeout por par.
+- Correcao: timeout curto de 12s por agente (estouro = ABSTAIN
+  `collect_timeout`, presenca sem voto direcional, nunca trava);
+  orcamento duro cumulativo por fase no orquestrador
+  (especialistas 18s + sintese 12s + favor/contra 12s = 42s de
+  coleta no pior caso, stagger incluido), com o restante da fase
+  capando qualquer timeout/override de env e fase vencida registrando
+  ABSTAIN sem chamar o agente; teto de coleta de 50s e marco E-5s da
+  borda, o que vier primeiro (decisao < 60s); continuo com o mesmo
+  teto; onda paralela com timeout por par ate E-5s (max 55s).
+  Gate de inicio da fase = o proprio budget duro (18/12/12): gate
+  estimado legado maior (25/15/15) pulava fase viavel no meio da
+  janela e esvaziava a coleta (missing em tudo, sem coleta_span);
+  fase dependente pulada pelo deadline no meio da coleta e prazo
+  global explicito (collection_deadline_missed), nao no_quorum.
+- Status: corrigido em codigo + testes
+  (tests/test_bugs21_23_votacao_banco_trial.py); prova em campo no
+  proximo instalador (coleta <= 42s, decisao < 60s, ABSTAIN no log
+  quando agente estourar).
+- Commit: branch fix/votacao-cabe-janela-banco-sujo
+
+## 22. banco_sujo pos-trial nao limpava sozinho
+
+- Print: trial morre no gate de relancamento com `banco_sujo` e pede
+  revisao manual mesmo sem ordem nenhuma.
+- Causa provada no codigo: o audit-empty do checker contava QUALQUER
+  decisao aprovada como sujeira, inclusive aprovada DEMO recusada a
+  jusante (payout abaixo do piso, direcao oposta, gate de limite/
+  HALT) sem ordem e sem intent pendente. A tentativa sem sinal nao
+  relancava e o ensaio de evidencia parava.
+- Correcao: aprovada DEMO recusada sem ordem nao suja - conta DEMO,
+  nenhuma ordem ligada, intent ligado so `resolved_no_buy` sem
+  contrato. Conta REAL, ordem, intent pendente/desconhecido ou com
+  contrato seguem sujando (fail-closed, revisao manual). Nada e
+  apagado nem reescrito no banco: o audit reconhece o estado
+  terminal real e o relancamento segue sozinho.
+- Status: corrigido em codigo + testes
+  (tests/test_bugs21_23_votacao_banco_trial.py); prova em campo no
+  proximo instalador (trial relanca apos tentativa com aprovada
+  recusada sem ordem).
+- Commit: branch fix/votacao-cabe-janela-banco-sujo
+
+## 23. Trial de evidencia longo no update (commit novo)
+
+- Print: apos update com commit novo sem equivalencia, dezenas de
+  minutos ate o motor operar enquanto o ensaio DRY roda.
+- Causa provada no codigo: o gerador de evidencia nao semeava o
+  cache do estudo base M15 que a producao ja tinha calculado no dia;
+  o trial recalculava do zero dentro da janela da borda, somando ao
+  tempo de espera da proxima borda real e as tentativas sem sinal
+  (bugs 21 e 22 alongavam cada tentativa e matavam o relancamento).
+- Correcao: trial curto viavel sem dado sintetico - o gerador semeia
+  o `base-study` fresco da producao (todos os arquivos validos e da
+  data de hoje UTC) via `-SeedBaseStudyDir`; cache velho/misto/
+  ilegivel nao semeia e nao aborta (trial recalcula como antes).
+  Somado a votacao < 60s (bug 21) e ao relancamento sem banco_sujo
+  (bug 22), o ensaio tende a fechar na primeira borda. Piso honesto:
+  a espera ate a proxima borda M15 real nao encurta (nada sintetico);
+  equivalencia de evidencia do bug 20 segue valendo para mesmo
+  commit/equivalente.
+- Status: corrigido em codigo + testes
+  (tests/test_bugs21_23_votacao_banco_trial.py); prova em campo no
+  proximo instalador (tempo do trial em commit novo).
+- Commit: branch fix/votacao-cabe-janela-banco-sujo

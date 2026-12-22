@@ -347,13 +347,75 @@ class Orchestrator:
                        for v in phase_budget_s.values())):
             raise ValueError('invalid_phase_budget_s')
 
-        def _fase_cabe(fase):
-            if phase_deadline_mono is None or phase_budget_s is None:
+        # Bug 21: orcamento de fase e deadline DURO cumulativo, nao so
+        # gate de inicio. Antes a fase que cabia no papel rodava ate o
+        # timeout cheio do agente (25s) mesmo com budget de 15s, e a
+        # decisao passava de 60s (3 fases x 25s). Agora cada agente e
+        # cortado no restante da fase e vira ABSTAIN
+        # (collect_timeout). O teto cumulativo (especialistas ->
+        # sintese -> favor_contra) garante coleta <= soma dos budgets
+        # a partir do inicio da votacao, e fase que termina cedo
+        # devolve folga para a seguinte.
+        # Gate de inicio = o proprio budget duro: fase so comeca se
+        # o budget inteiro dela couber ate o deadline. Gate estimado
+        # MAIOR que o budget (legado 25/15/15 contra budget 18/12/12)
+        # pulava fase que cabia no teto duro e esvaziava a coleta
+        # (sem votos, sem coleta_span) sem ganhar seguranca: a fase
+        # nunca passa do budget. Agente nunca
+        # chamado = 'missing', sem presenca no quorum
+        # (collect_timeout conta presenca so de quem rodou e
+        # estourou). Fase pulada pula as dependentes.
+        _coleta_t0 = {'mono': None}
+        _fase_limite = {'mono': None}
+        _fase_decisao = {}
+        _fase_pulada = {'nome': None}
+        _ORDEM_FASES = ('especialistas', 'sintese', 'favor_contra')
+
+        def _deadline_fase(fase):
+            if phase_deadline_mono is None and phase_budget_s is None:
+                return None
+            limite = phase_deadline_mono
+            if phase_budget_s is not None:
+                acumulado = 0.0
+                for nome_fase in _ORDEM_FASES:
+                    b = phase_budget_s.get(nome_fase)
+                    if type(b) in (int, float):
+                        acumulado += float(b)
+                    if nome_fase == fase:
+                        break
+                if acumulado > 0 and _coleta_t0['mono'] is not None:
+                    teto = _coleta_t0['mono'] + acumulado
+                    limite = teto if limite is None else min(limite, teto)
+            return limite
+
+        def _abre_fase(fase):
+            # Caminho legado sem budget/deadline: nenhuma leitura
+            # extra de relogio (relogio escalonado de teste/campo
+            # mudaria os recebimentos) e nenhuma fase pulada.
+            if phase_deadline_mono is None and phase_budget_s is None:
+                _fase_limite['mono'] = None
                 return True
-            b = phase_budget_s.get(fase)
-            if type(b) not in (int, float):
-                return True
-            return clock() + b <= phase_deadline_mono
+            agora = None
+            if _coleta_t0['mono'] is None:
+                agora = clock()
+                _coleta_t0['mono'] = agora
+            _fase_limite['mono'] = _deadline_fase(fase)
+            if _fase_pulada['nome'] is not None:
+                return False
+            if fase in _fase_decisao:
+                return _fase_decisao[fase]
+            cabe = True
+            if phase_deadline_mono is not None \
+                    and phase_budget_s is not None:
+                custo = phase_budget_s.get(fase)
+                if type(custo) in (int, float):
+                    if agora is None:
+                        agora = clock()
+                    cabe = agora + float(custo) <= phase_deadline_mono
+            _fase_decisao[fase] = cabe
+            if not cabe:
+                _fase_pulada['nome'] = fase
+            return cabe
         """Isolated staged collection, never an execution or run_cycle hook.
 
         Caller owns source eligibility/TTL. Only six enabled LLM wrappers run;
@@ -458,6 +520,16 @@ class Orchestrator:
                 finally:
                     OPENROUTER_TRADE_CONTEXT.reset(token)
 
+            # Bug 21: fase vencida = ABSTAIN mesmo sem memoria ok
+            # (antes o ramo memory_ok=False escapava do deadline e
+            # registrava model_unavailable, nao abstencao por prazo).
+            if _fase_limite['mono'] is not None and \
+                    _fase_limite['mono'] - clock() <= 0:
+                records[name]=dict(scope=dict(trusted_scope),
+                    status='unavailable',action=None,confidence=None,
+                    reason_code='collect_timeout')
+                receipts[name]=clock()
+                return
             if memory_ok:
                 from engine.agents.prompts import memory_summary_audit
                 audit = memory_summary_audit(ctx)
@@ -474,6 +546,23 @@ class Orchestrator:
                         _prazo=agent_timeout_s[name]
                 elif agent_timeout_s is not None:
                     _prazo=agent_timeout_s
+                # Bug 21: o restante da fase capa o timeout do agente;
+                # sem restante, ABSTAIN registrado sem chamar o agente
+                # (nunca trava a decisao nem inventa voto).
+                if _fase_limite['mono'] is not None:
+                    _restante=_fase_limite['mono']-clock()
+                    if _restante <= 0:
+                        view=dict(status='unavailable',direction=None,
+                                  confidence=None,rationale='',
+                                  reason_code='collect_timeout')
+                        records[name]=dict(scope=dict(trusted_scope),
+                            status=view['status'],action=view['direction'],
+                            confidence=view['confidence'],
+                            reason_code=view['reason_code'])
+                        receipts[name]=clock()
+                        return
+                    _prazo=_restante if _prazo is None else min(
+                        float(_prazo), _restante)
                 if _prazo is not None:
                     try:
                         view=await asyncio.wait_for(
@@ -532,34 +621,39 @@ class Orchestrator:
                       if stagger_specialists_s else 0.0)
             async def _guarded(name, _idx=0):
                 if _stagger and _idx:
-                    await asyncio.sleep(_stagger*_idx)
+                    _sono=_stagger*_idx
+                    if _fase_limite['mono'] is not None:
+                        _sono=min(_sono, max(
+                            0.0, _fase_limite['mono']-clock()))
+                    if _sono > 0:
+                        await asyncio.sleep(_sono)
                 async with _sem:await _run_one(name)
             _fase_t0=clock() if phase_timing is not None else None
-            for name in _FOREX_SPECIALISTS:
-                if name not in _COLLECT_PARALLEL_IDS:await _run_one(name)
-            _par=[n for n in _FOREX_SPECIALISTS
-                  if n in _COLLECT_PARALLEL_IDS]
-            # frente 1: stagger so entre especialistas LLM (TPM);
-            # numericos (technical/volatility/entry/contexto/timemachine)
-            # arrancam ja e nao empurram o ultimo LLM pra fora da janela.
-            _llm_par={'analyst_news', 'multiround_debate', 'risk_debate'}
-            _idx_llm={}
-            for _n in _par:
-                if _n in _llm_par:
-                    _idx_llm[_n]=len(_idx_llm)
-            if _fase_cabe('especialistas'):
+            if _abre_fase('especialistas'):
+                for name in _FOREX_SPECIALISTS:
+                    if name not in _COLLECT_PARALLEL_IDS:await _run_one(name)
+                _par=[n for n in _FOREX_SPECIALISTS
+                      if n in _COLLECT_PARALLEL_IDS]
+                # frente 1: stagger so entre especialistas LLM (TPM);
+                # numericos (technical/volatility/entry/contexto/timemachine)
+                # arrancam ja e nao empurram o ultimo LLM pra fora da janela.
+                _llm_par={'analyst_news', 'multiround_debate', 'risk_debate'}
+                _idx_llm={}
+                for _n in _par:
+                    if _n in _llm_par:
+                        _idx_llm[_n]=len(_idx_llm)
                 await asyncio.gather(*(_guarded(n, _idx_llm.get(n, 0))
                                        for n in _par))
             if phase_timing is not None:phase_timing['especialistas_s']=phase_timing.get('especialistas_s',0.0)+(clock()-_fase_t0)
             _fase_t0=clock() if phase_timing is not None else None
-            if _fase_cabe('sintese'):
+            if _abre_fase('sintese'):
                 await _run_one('synthesis')
             if phase_timing is not None:phase_timing['sintese_s']=phase_timing.get('sintese_s',0.0)+(clock()-_fase_t0)
             # v22h (decisão registrada): favor e contra leem so a
             # sintese (ja gravada acima) — paralelo, sem somar
             # latencia. Fase anterior/posterior intacta.
             _fase_t0=clock() if phase_timing is not None else None
-            if _fase_cabe('favor_contra'):
+            if _abre_fase('favor_contra'):
                 if parallel_favor_contra:
                     await asyncio.gather(*(_run_one(n)
                                            for n in ('favor', 'contra')))
@@ -569,21 +663,29 @@ class Orchestrator:
         else:
             for name in (*_FOREX_SPECIALISTS, 'synthesis', 'favor', 'contra'):
                 _fase_t0=clock() if phase_timing is not None else None
-                await _run_one(name)
+                if _abre_fase('sintese' if name=='synthesis' else
+                              'favor_contra' if name in ('favor','contra')
+                              else 'especialistas'):
+                    await _run_one(name)
                 if phase_timing is not None:
                     _k=('sintese_s' if name=='synthesis' else
                         'favor_contra_s' if name in ('favor','contra') else
                         'especialistas_s')
                     phase_timing[_k]=phase_timing.get(_k,0.0)+(clock()-_fase_t0)
+        # Fase pulada pelo gate de deadline e fato da coleta, nao
+        # ausencia comum: o runner classifica o prazo global com
+        # motivo explicito em vez de esconder em no_quorum.
+        _pulada=({'phase_skipped': _fase_pulada['nome']}
+                 if _fase_pulada['nome'] else {})
         if role_view is not None:
             return dict(records=records,received_mono=receipts,rationales=rationales,envelope=envelope(),
                 role_readings=role_view['readings'],block_new_entries=False,
-                agent_errors=agent_errors,
+                agent_errors=agent_errors, **_pulada,
                 **({'memory_summaries': memory_summaries} if memory_summaries else {}))
         return dict(records=records,received_mono=receipts,rationales=rationales,envelope=envelope(),
             agent_errors=agent_errors,
             agent_error_fases=agent_error_fases,
-            agent_error_stacks=agent_error_stacks,
+            agent_error_stacks=agent_error_stacks, **_pulada,
             **({'memory_summaries': memory_summaries} if memory_summaries else {}))
 
     def select_forex_votes(self, collected, *, trusted_scope, eligible_symbols, now_mono, weight_would_be=None, extra_symbols=None, cycle_anchor_mono=None):
