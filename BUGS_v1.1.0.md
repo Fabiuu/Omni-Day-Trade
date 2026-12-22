@@ -18,9 +18,9 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   remove a parada do dono.
 - Status: HALT antigo provado e arquivado sem apagar (intent orfa
   reconciliada na conta DEMO como resolved_no_buy, audit limpo);
-  painel v1.1.1 abriu sem esse HALT. Candles novos seguem bloqueados
-  pelo bug 7 (motor nao sobe no instalador). Revisao segura do HALT
-  na interface segue aberta.
+  painel v1.1.1 abriu sem esse HALT. Candles novos provados com o
+  fechamento do bug 7 (motor DEMO operando no instalador). Revisao
+  segura do HALT na interface segue aberta.
 - Commit: - (reconciliacao em campo, sem commit)
 
 ## 2. Banner de primeira vez e conexoes apos update
@@ -117,15 +117,34 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   (`evidencia_de_outro_commit`, `evidencia_zip_nome`,
   `evidencia_sem_sha`). O build aceitava a evidencia placeholder
   calado.
-- Correcao nesta branch: setup para o app pelo script proprio e
+- Correcao setup/build: setup para o app pelo script proprio e
   limpa so `app\`/`painel\` antes do payload (dados preservados,
   mesma lista do updater zip); build recusa evidencia de outro
   commit/sem zip, excecao so com `-PermitirEvidenciaTeste` explicito
   (CI). Em campo, os arquivos extras foram movidos para quarentena
   em `work\` sem apagar e o manifesto passou a conferir.
-- Status: aberto parcial. Correcao de setup/build na PR #596 (CI
-  verde, JUnit 14.209 casos B=0). Falta gerar evidencia DRY aceita
-  do commit da release (mesmo commit e conta) e provar motor
-  operando com candles novos no instalador; sem isso o gate segue
-  barrando.
-- Commit: a592e0a (parcial)
+- Causa provada em campo, terceira camada: gerar a evidencia DRY
+  aceita no perfil de producao era impossivel. O universo forex
+  completo despacha N pares distintos na mesma borda e ancora a
+  `cycle_id` em E-120, mas o checker exigia exatamente 1
+  `dispatch_validated` e ancora E-60; o controlador ainda perdia o
+  `-WorkRoot` no dot-source do supervisor (copia canonica da
+  evidencia falhava apos DRY aceito) e so conhecia layout venv,
+  nao o Python embeddable do instalado.
+- Correcao: checker aceita N pares distintos (duplicata no mesmo
+  par segue reprovando, post-dry audita todos) e ancora E-120 so
+  para forex; controlador captura o work-root, aceita
+  `-PythonExe`/`-Pythonw` do embed e poe o marcador do wrapper
+  fora do app; `scripts/gerar_evidencia_dry_instalado.py` gera a
+  evidencia na propria instalacao (commit instalado + conta DEMO
+  do usuario), valida e instala em `evidence\` arquivando o
+  legado sem apagar.
+- Status: corrigido e provado em campo no instalador v1.1.1
+  (commit bfa3ab7): evidencia DRY genuina gerada na maquina
+  (dispatch validado sem compra, checker `dry_ok` e
+  `dry_evidence_ok` com reexecucao), legado arquivado, HALT
+  `gate_evidencia` arquivado apos a correcao, motor DEMO operando
+  com candles frescos no painel/relay e processo vivo. Correcao
+  de setup/build na PR #596; correcao do gerador/checker na
+  PR #599 (commit anotar apos squash).
+- Commit: a592e0a (setup/build) + PR #599 (gerador/checker)

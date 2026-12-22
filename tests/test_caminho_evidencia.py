@@ -65,7 +65,13 @@ def test_controlador_e_instalador_usam_a_funcao_do_launcher_sem_string_duplicada
     assert '--imprime-caminho-evidencia' in ctl and 'launcher_demo_continuo.py' in ctl
     assert "'evidence'" not in ctl and '\\evidence' not in ctl   # o padrao da pasta mora so no launcher
     assert '[Parameter(Mandatory=$true)][string]$WorkRoot' in ctl   # work-root explicito
-    assert '--work-root $WorkRoot' in ctl and '--work-root $RuntimeRoot' not in ctl
+    # Bug 7: o dot-source do supervisor sobrescreve $WorkRoot com o
+    # default vazio dele; o controlador captura $workRootCfg antes e
+    # usa a captura no caminho canonico (sem isso a copia da
+    # evidencia falhava e o DRY aceito era reprovado no finally).
+    assert '$workRootCfg=$WorkRoot' in ctl
+    assert '--work-root $workRootCfg' in ctl
+    assert '--work-root $RuntimeRoot' not in ctl
     assert 'Copy-Item -LiteralPath $zipPath' in ctl              # zip adjacente ao manifesto
     inst = (ROOT / 'scripts' / 'boot' / 'instala_tarefa_boot_v2.ps1').read_text(encoding='utf-8-sig')
     assert "[string]$Evidence = ''" in inst and 'evidence\\' not in inst

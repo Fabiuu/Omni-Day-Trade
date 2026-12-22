@@ -114,7 +114,12 @@ param(
  # Dry 3: pasta com o cache do estudo base M15 (frx*.json do dia) a ser
  # semeada em <trial>\work\base-study ANTES do runner (supervisor ->
  # scripts/seed_base_study.py). Vazio = nada muda.
- [string]$SeedBaseStudyDir=''
+ [string]$SeedBaseStudyDir='',
+ # Bug 7: app instalado nao tem venv, tem Python embeddable proprio.
+ # Overrides explicitos do interpretador; vazio = layout venv legado
+ # em RuntimeRoot (byte-identico).
+ [string]$PythonExe='',
+ [string]$Pythonw=''
 )
 $ErrorActionPreference='Stop'
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -126,6 +131,9 @@ foreach($v in @('ODT_CFG_SERVICE','ODT_CFG_USERNAME','ODT_CFG_PIN','ODT_CFG_LLM_
 }
 # Captura ANTES do dot-source: os defaults do supervisor sobrescrevem os
 # params de mesmo nome (emenda Driver 19:53 no controlador da queda).
+$workRootCfg=$WorkRoot
+$pythonExeCfg=$PythonExe
+$pythonwCfg=$Pythonw
 $maxMinCfg=$MaxMinutes
 $deadlineCfg=$DeadlineSeconds
 $dryDeadlineCfg=$DryDeadlineSeconds
@@ -137,9 +145,16 @@ $dryDeadlineCfg=$DryDeadlineSeconds
 $etapaSel=$Etapa
 $dummy=ConvertTo-SecureString 'UNUSED-DOT-SOURCE-ONLY' -AsPlainText -Force
 . (Join-Path $PSScriptRoot 'supervisor_producao.ps1') -Pin $dummy -Service unused -Username unused -LlmService unused -LlmUsername unused -OutDir $OutDir -RepoDir $RepoDir -CodeHash $CodeHash
+# Interpretador: override explicito (embed do instalado) ou venv legado.
+if([string]::IsNullOrEmpty($pythonExeCfg)){$pythonExeCfg=($RuntimeRoot+'\venv\Scripts\python.exe')}
+if([string]::IsNullOrEmpty($pythonwCfg)){$pythonwCfg=($RuntimeRoot+'\venv\Scripts\pythonw.exe')}
+foreach($pyCfg in @($pythonExeCfg,$pythonwCfg)){if(-not (Test-Path $pyCfg)){throw ('PYTHON_AUSENTE:'+$pyCfg)}}
+# Marcador do wrapper FORA do RepoDir: no app instalado, arquivo novo
+# dentro de app quebra o MANIFEST de conjunto exato do motor.
+if([string]::IsNullOrEmpty($env:ODT_RPC_DIR)){$env:ODT_RPC_DIR=(Join-Path $OutDir 'firewall-rpc')}
 # Runtime EXCLUSIVO do teste (a verificacao de ausencia nunca mira nada
-# fora deste venv).
-$programs=@(($RuntimeRoot+'\venv\Scripts\python.exe'),($RuntimeRoot+'\venv\Scripts\pythonw.exe'),($RuntimeRoot+'\cpython313\pythonw.exe'))
+# fora deste interpretador).
+$programs=@($pythonExeCfg,$pythonwCfg,($RuntimeRoot+'\venv\Scripts\python.exe'),($RuntimeRoot+'\venv\Scripts\pythonw.exe'),($RuntimeRoot+'\cpython313\pythonw.exe'))
 $script:RunClock=[Diagnostics.Stopwatch]::StartNew()
 $script:EtapaAtual=$etapaSel.ToLower()
 $script:DispatchVisto=$false
@@ -340,7 +355,7 @@ if($RunnerExtraFlags.Count -gt 0){
 # quorum da producao); o controlador propaga pelo proprio env ao runner filho.
 $env:ODT_FALLBACK_ANTECIPADO_E20='1'
 $env:ODT_QUORUM_5DE8='1'
-$cfg=@{Pythonw=($RuntimeRoot+'\venv\Scripts\pythonw.exe');PythonExe=($RuntimeRoot+'\venv\Scripts\python.exe');RepoDir=$RepoDir;StreamWrapper=(Join-Path $PSScriptRoot 'runner-wrapper-nonadmin.py');OutDir=$OutDir;MaxMinutes=$maxMinCfg;CleanPauseSeconds=5;BackoffSeconds=@(5,15,60);MaxAttempts=24;MaxRelaunchesGlobal=0;MaxRelaunchesPerWindow=0;RelaunchWindowSeconds=600;CodeHash=$CodeHash;Service=$env:ODT_CFG_SERVICE;Username=$env:ODT_CFG_USERNAME;PinPlain=$env:ODT_CFG_PIN;LlmService=$env:ODT_CFG_LLM_SERVICE;LlmUsername=$env:ODT_CFG_LLM_USERNAME;StopGraceSeconds=120;OnAttemptRunning={param($ctx)Running-Hook $ctx};OnAttemptEnd={param($ctx)End-Hook $ctx};OnBeforeRelaunch={param($ctx)Gate-AntesDeRelancar $ctx};RunnerExtraArgs=$extrasDry;ChildConfirmSeconds=2}
+$cfg=@{Pythonw=$pythonwCfg;PythonExe=$pythonExeCfg;RepoDir=$RepoDir;StreamWrapper=(Join-Path $PSScriptRoot 'runner-wrapper-nonadmin.py');OutDir=$OutDir;MaxMinutes=$maxMinCfg;CleanPauseSeconds=5;BackoffSeconds=@(5,15,60);MaxAttempts=24;MaxRelaunchesGlobal=0;MaxRelaunchesPerWindow=0;RelaunchWindowSeconds=600;CodeHash=$CodeHash;Service=$env:ODT_CFG_SERVICE;Username=$env:ODT_CFG_USERNAME;PinPlain=$env:ODT_CFG_PIN;LlmService=$env:ODT_CFG_LLM_SERVICE;LlmUsername=$env:ODT_CFG_LLM_USERNAME;StopGraceSeconds=120;OnAttemptRunning={param($ctx)Running-Hook $ctx};OnAttemptEnd={param($ctx)End-Hook $ctx};OnBeforeRelaunch={param($ctx)Gate-AntesDeRelancar $ctx};RunnerExtraArgs=$extrasDry;ChildConfirmSeconds=2}
 if ($StopServerPorta -ge 0) { $cfg['StopServerPorta'] = $StopServerPorta }
 # t2b (decisao registrada): forex exige SyntheticMode=$false + Symbols no
 # supervisor; R_100 segue o default sintetico (byte-identico).
@@ -570,7 +585,7 @@ try{
    # instalacao Python e OutDir e independente). Copia manifesto E o zip
    # adjacente (a validacao acha o zip ao lado do manifesto pelo zip_name).
    # Falha aqui REPROVA o DRY: evidencia fora do lugar = HALT gate_evidencia depois.
-   $evCanon=(& $cfg.PythonExe -X utf8 (Join-Path $RepoDir 'scripts\launcher_demo_continuo.py') --imprime-caminho-evidencia --work-root $WorkRoot --runner-commit $CodeHash 2>$null)
+   $evCanon=(& $cfg.PythonExe -X utf8 (Join-Path $RepoDir 'scripts\launcher_demo_continuo.py') --imprime-caminho-evidencia --work-root $workRootCfg --runner-commit $CodeHash 2>$null)
    if($LASTEXITCODE -ne 0 -or [string]::IsNullOrEmpty($evCanon)){throw 'caminho_evidencia_falhou'}
    $evCanon=([string]($evCanon | Select-Object -First 1)).Trim()
    $evDirCanon=(Split-Path -Parent $evCanon)
