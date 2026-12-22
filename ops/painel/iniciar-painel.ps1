@@ -119,9 +119,15 @@ if($ApiPorta -gt 0){
  $apiPronta=$false
  $limiteApi=(Get-Date).AddSeconds(60)
  while((Get-Date) -lt $limiteApi){
+  # Bug 12: HTTP 200 de painel ANTIGO na mesma porta nao e prontidao
+  # deste filho. Se a API propria saiu (bind ocupado/duplicado), falha
+  # alto em vez de adotar a pilha antiga como se fosse a nova.
+  if($api.HasExited){
+   throw 'API do painel saiu antes de responder (porta ocupada por painel antigo?)'
+  }
   try{
    $ra=Invoke-WebRequest -Uri ($ApiUrl + '/preview-meta') -UseBasicParsing -TimeoutSec 2
-   if($ra.StatusCode -eq 200){$apiPronta=$true;break}
+   if($ra.StatusCode -eq 200 -and -not $api.HasExited){$apiPronta=$true;break}
   }catch{Start-Sleep -Milliseconds 500}
  }
  if(-not $apiPronta){throw "API do ensaio nao respondeu em 60s em $ApiUrl"}
@@ -140,9 +146,17 @@ try{
  $pronto=$false
  $limite=(Get-Date).AddSeconds(60)
  while((Get-Date) -lt $limite){
+  if($null -ne $api -and $api.HasExited){
+   throw 'API do painel saiu antes de responder (porta ocupada por painel antigo?)'
+  }
+  if($null -ne $node -and $node.HasExited){
+   throw 'node do painel saiu antes de responder (porta ocupada por painel antigo?)'
+  }
   try{
    $r=Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 2
-   if($r.StatusCode -lt 500){$pronto=$true;break}
+   if($r.StatusCode -lt 500 -and
+      ($null -eq $api -or -not $api.HasExited) -and
+      ($null -eq $node -or -not $node.HasExited)){$pronto=$true;break}
   }catch{Start-Sleep -Milliseconds 500}
  }
  if(-not $pronto){throw "painel nao respondeu em 60s em $url"}

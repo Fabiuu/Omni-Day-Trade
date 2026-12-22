@@ -28,6 +28,20 @@ if(-not (Test-Path $pyExe)){throw "python do payload ausente em $pyExe"}
 # filhos herdam esta env. Prova no ensaio (g): hash da arvore app\ igual.
 $env:PYTHONDONTWRITEBYTECODE='1'
 
+# Bug 12: bandeja identificavel. Versao vem do VERSION do payload
+# (fonte unica do instalador); tooltip, baloes e cabecalho do menu
+# mostram nome + versao + modo, nunca um icone generico sem dono.
+$script:versaoOmni=''
+try{
+ $v=(Get-Content (Join-Path $InstallDir 'VERSION') -Raw).Trim()
+ if($v -match '^\d+\.\d+\.\d+$'){$script:versaoOmni=$v}
+}catch{}
+$script:rotuloBandeja='Omni Day Trade (DEMO)'
+if($script:versaoOmni -ne ''){
+ $script:rotuloBandeja=('Omni Day Trade v{0} (DEMO)' -f $script:versaoOmni)
+}
+$script:orfaoRestou=$false
+
 Add-Type -AssemblyName System.Windows.Forms,System.Drawing
 
 # Bug 6: janela do painel e unica. Reabrir (atalho, bandeja ou segunda
@@ -44,6 +58,11 @@ public static class OmniJanela {
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int cmd);
+  [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
+  // Bug 12 (completa o bug 6): janela unica de verdade. Focar mantem a
+  // primeira janela do painel e FECHA as duplicadas de mesmo titulo;
+  // FecharTodas encerra as janelas da pilha anterior na subida de uma
+  // bandeja nova, para a janela aberta ser sempre a da versao atual.
   public static bool Focar(string titulo) {
     bool achou = false;
     EnumWindows((h, l) => {
@@ -51,14 +70,31 @@ public static class OmniJanela {
       var sb = new StringBuilder(256);
       GetWindowText(h, sb, sb.Capacity);
       if (sb.ToString() == titulo) {
-        ShowWindow(h, 9);
-        SetForegroundWindow(h);
-        achou = true;
-        return false;
+        if (!achou) {
+          ShowWindow(h, 9);
+          SetForegroundWindow(h);
+          achou = true;
+        } else {
+          PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+        }
       }
       return true;
     }, IntPtr.Zero);
     return achou;
+  }
+  public static int FecharTodas(string titulo) {
+    int n = 0;
+    EnumWindows((h, l) => {
+      if (!IsWindowVisible(h)) return true;
+      var sb = new StringBuilder(256);
+      GetWindowText(h, sb, sb.Capacity);
+      if (sb.ToString() == titulo) {
+        PostMessage(h, 0x0010, IntPtr.Zero, IntPtr.Zero);
+        n++;
+      }
+      return true;
+    }, IntPtr.Zero);
+    return n;
   }
 }
 "@
@@ -69,8 +105,15 @@ function Focar-PainelExistente {
 
 # Instancia unica: segunda execucao so foca o painel existente e sai
 # (bug 6: nunca uma segunda janela; sem janela, abre uma).
+# Bug 12: bandeja anterior encerrada a forca (setup/Sair) deixa o mutex
+# ABANDONADO e WaitOne lanca AbandonedMutexException - a posse e nossa
+# mesmo assim; sem tratar, a bandeja nova morria e o backend orfao da
+# pilha antiga seguia vivo ao lado do launcher/motor novos.
 $mutex=New-Object System.Threading.Mutex($false,'OmniDayTradeTray')
-if(-not $mutex.WaitOne(0)){
+$mutexAdquirido=$false
+try{$mutexAdquirido=$mutex.WaitOne(0)}
+catch [System.Threading.AbandonedMutexException]{$mutexAdquirido=$true}
+if(-not $mutexAdquirido){
  if(-not (Focar-PainelExistente)){
   Start-Process ('http://127.0.0.1:{0}/' -f $ApiPorta)
  }
@@ -257,19 +300,84 @@ function Parar-Filhos {
  }
 }
 
+function Get-BackendOrfao {
+ # Bug 12: relay/painel desta instalacao ainda vivos quando ESTA
+ # bandeja sobe sao orfaos da pilha anterior (o mutex prova que nao ha
+ # bandeja viva dona deles). Identificacao estreita: mesma sessao,
+ # linha de comando dentro desta pasta e papel conhecido. Motor e
+ # runner NUNCA entram: o launcher tem lock proprio e matar o motor
+ # pode interromper settlement; backup/updater tambem ficam fora.
+ $prefixo=$InstallDir.TrimEnd('\')+'\'
+ $cmp=[System.StringComparison]::OrdinalIgnoreCase
+ $sessao=(Get-Process -Id $PID).SessionId
+ $papeis=@('relay_demo_continuo.py','iniciar-painel.ps1',
+  'engine.api.painel_readonly_main','server.js')
+ $achados=@()
+ foreach($pr in @(Get-CimInstance Win32_Process -ErrorAction SilentlyContinue)){
+  if($pr.ProcessId -eq $PID -or $pr.SessionId -ne $sessao){continue}
+  if(@('powershell.exe','pythonw.exe','python.exe','node.exe') -notcontains $pr.Name){continue}
+  $cmd=[string]$pr.CommandLine
+  $exe=[string]$pr.ExecutablePath
+  if($cmd.IndexOf($prefixo,$cmp) -lt 0 -and
+     -not $exe.StartsWith($prefixo,$cmp)){continue}
+  foreach($papel in $papeis){
+   if($cmd.IndexOf($papel,$cmp) -ge 0){$achados+=$pr;break}
+  }
+ }
+ return $achados
+}
+
+function Parar-BackendOrfao {
+ # Encerra o relay/painel orfao e CONFIRMA a saida (re-varredura) antes
+ # de subir a pilha nova: sem isso o painel novo morria no bind da
+ # porta e o relay duplicava. Se algo restar, avisa na bandeja.
+ try{
+  for($tentativa=0;$tentativa -lt 6;$tentativa++){
+   $orfaos=@(Get-BackendOrfao)
+   if($orfaos.Count -eq 0){return}
+   foreach($o in $orfaos){
+    Stop-Process -Id $o.ProcessId -Force -ErrorAction SilentlyContinue
+   }
+   Start-Sleep -Milliseconds 500
+  }
+  if(@(Get-BackendOrfao).Count -gt 0){
+   $script:orfaoRestou=$true
+   try{throw 'backend_orfao_restou'}catch{Log-TrayErro 'Parar-BackendOrfao' $_}
+  }
+ }catch{
+  $script:orfaoRestou=$true
+  Log-TrayErro 'Parar-BackendOrfao' $_
+ }
+}
+
 # --- sobe os filhos ---
+# Bug 12: janela e backend da pilha anterior saem ANTES da pilha nova;
+# a janela que Abrir-Painel abrir em seguida e da versao atual.
+try{[void][OmniJanela]::FecharTodas('Omni Day Trade')}catch{}
+Parar-BackendOrfao
 $motorOk=Start-OmniMotor
 Start-OmniPainel
 
 # --- icone da bandeja ---
 $icoPath=Join-Path $InstallDir 'omni.ico'
+if($script:versaoOmni -ne ''){
+ # icone versionado (bug 4): o cache do Windows e por caminho; a
+ # bandeja com omni.ico podia mostrar a logo antiga/sem identidade.
+ $icoVersionado=Join-Path $InstallDir ('omni-{0}.ico' -f $script:versaoOmni)
+ if(Test-Path $icoVersionado){$icoPath=$icoVersionado}
+}
 $icone=New-Object System.Windows.Forms.NotifyIcon
 if(Test-Path $icoPath){$icone.Icon=New-Object System.Drawing.Icon($icoPath)}
 else{$icone.Icon=[System.Drawing.SystemIcons]::Application}
-$icone.Text='Omni Day Trade (DEMO)'
+$icone.Text=$script:rotuloBandeja
+$icone.BalloonTipTitle=$script:rotuloBandeja
+$icone.BalloonTipIcon=[System.Windows.Forms.ToolTipIcon]::Info
 $icone.Visible=$true
 
 $menu=New-Object System.Windows.Forms.ContextMenuStrip
+$miCabecalho=$menu.Items.Add($script:rotuloBandeja)
+$miCabecalho.Enabled=$false
+$menu.Items.Add('-') | Out-Null
 $miAbrir=$menu.Items.Add('Abrir painel')
 $miAbrir.add_Click({ Abrir-Painel '/' })
 $miParar=$menu.Items.Add('PARAR TUDO')
@@ -281,12 +389,18 @@ $miSair=$menu.Items.Add('Sair')
 $miSair.add_Click({
  Parar-Filhos
  $icone.Visible=$false
+ $icone.Dispose()
+ try{$mutex.ReleaseMutex()}catch{}
  [System.Windows.Forms.Application]::Exit()
 })
 $icone.ContextMenuStrip=$menu
 $icone.add_DoubleClick({ Abrir-Painel '/' })
 
-if($script:semConfigLLM){
+if($script:orfaoRestou){
+ $icone.BalloonTipText='ATENCAO: relay/painel da versao anterior nao encerrou. Feche o Omni antigo e reabra.'
+ $icone.ShowBalloonTip(8000)
+ Abrir-Painel '/'
+}elseif($script:semConfigLLM){
  $icone.BalloonTipText='Config LLM da maquina ausente (ODT_CFG_LLM_*). Motor parado - fale com o Driver.'
  $icone.ShowBalloonTip(8000)
  Abrir-Painel '/'
@@ -323,8 +437,9 @@ try{
 # sozinho. A cada 10 min a bandeja le o arquivo e mostra UM balao por
 # versao + muda o item do menu. Instalar = clique do usuario no menu.
 $script:updAvisada=''
-$menu.Items.Insert(3,(New-Object System.Windows.Forms.ToolStripMenuItem('Verificar atualizacoes')))
-$miUpd=$menu.Items[3]
+$idxUpd=$menu.Items.IndexOf($miSair)-1
+$menu.Items.Insert($idxUpd,(New-Object System.Windows.Forms.ToolStripMenuItem('Verificar atualizacoes')))
+$miUpd=$menu.Items[$idxUpd]
 $miUpd.add_Click({
  try{
   $pw=Join-Path $InstallDir 'python\pythonw.exe'
@@ -391,7 +506,7 @@ $timerAlerta.add_Tick({
    }
    $script:alertaAtivo=$true
   }elseif($script:alertaAtivo){
-   $icone.Text='Omni Day Trade (DEMO)'
+   $icone.Text=$script:rotuloBandeja
    $script:alertaAtivo=$false
   }
  }catch{}
