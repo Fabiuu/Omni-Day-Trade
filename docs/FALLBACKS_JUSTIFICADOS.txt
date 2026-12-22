@@ -67,3 +67,5 @@ engine/application/forex_cure_session.py:_close_once:1 | fechar a sessao da cura
 engine/application/forex_cure_session.py:_connect:1 | fechar o candidato que falhou ao conectar e best-effort; o erro da conexao ja foi tratado com backoff e log invalid_settlement_cura_sessao
 engine/application/forex_cure_session.py:aclose:1 | encerramento da sessao da cura e best-effort; shutdown nunca pode travar nem levantar
 engine/data/deriv_demo_readonly.py:_registra_envio:1 | contador de envios nunca levanta nem bloqueia o send (requisito 3 do dono 13:50:56); se falhar, so deixa de contar
+engine/api/painel_readonly_main.py:main:1 | print do aviso de instancia duplicada (bug 12) sob pythonw sem stderr; o rc 3 e o sinal ao launcher e o processo sai em seguida, sem descarrega do contador
+engine/application/omni_app_bootstrap.py:montar_plano:1 | migracao do setup legado e best-effort no bootstrap curto: falha mantem o aviso de onboarding e nao bloqueia o motor; sem descarrega do contador nesse processo

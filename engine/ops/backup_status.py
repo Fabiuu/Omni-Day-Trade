@@ -99,6 +99,7 @@ def drive_estado(work_root):
         from engine.application import drive_oauth
         if drive_oauth.tem_token():
             return 'conectado'
-    except Exception:
-        pass
+    except Exception as exc:
+        from engine.data.saude_fontes import fallback
+        fallback('backup_status.drive_estado', exc)
     return 'nao_conectado'

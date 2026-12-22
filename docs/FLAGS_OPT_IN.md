@@ -24,8 +24,8 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_CANDLE_REVISAO_TOL_PIPS | - | engine/data/forex_public_feed.py | 0 | (sem nota) | (sem nota) |
 | ODT_CANDLE_TICKS | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_CFG_ | - | scripts/dry_env_efetivo.py, scripts/launcher_demo_continuo.py | 3 | (sem nota) | (sem nota) |
-| ODT_CFG_LLM_SERVICE | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +3 | 8 | (sem nota) | (sem nota) |
-| ODT_CFG_LLM_USERNAME | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +2 | 8 | (sem nota) | (sem nota) |
+| ODT_CFG_LLM_SERVICE | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +3 | 9 | (sem nota) | (sem nota) |
+| ODT_CFG_LLM_USERNAME | - | engine/application/omni_app_bootstrap.py, scripts/checa_credenciais_dry.py +2 | 9 | (sem nota) | (sem nota) |
 | ODT_CFG_PIN | - | scripts/dry_env_efetivo.py, scripts/gerar_evidencia_dry_instalado.py | 11 | (sem nota) | (sem nota) |
 | ODT_CFG_RELAY | - | engine/api/config_local.py, engine/application/forex_demo_relay.py +3 | 3 | (sem nota) | (sem nota) |
 | ODT_CFG_SERVICE | - | scripts/checa_credenciais_dry.py, scripts/dry_env_efetivo.py +1 | 6 | (sem nota) | (sem nota) |
@@ -118,10 +118,10 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_PRE_TREINO | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py +1 | 2 | (sem nota) | (sem nota) |
 | ODT_QUORUM_5DE8 | - | engine/agents/directional_selection.py, scripts/aceite_1_live_demo.py +2 | 5 | (sem nota) | (sem nota) |
 | ODT_RAM_AVISO_PCT | - | scripts/aceite_5_monitor.py | 2 | (sem nota) | (sem nota) |
-| ODT_RECONCILIA_NO_BOOT | `1` | scripts/launcher_demo_continuo.py | 2 | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia |
+| ODT_RECONCILIA_NO_BOOT | `1` | scripts/launcher_demo_continuo.py | 3 | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia |
 | ODT_RECONCILIA_UNKNOWN | - | engine/application/forex_demo_dispatch_ledger.py, engine/data/deriv_demo_reconciliation.py +1 | 7 | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence) |
-| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 8 | (sem nota) | (sem nota) |
-| ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 7 | (sem nota) | (sem nota) |
+| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 9 | (sem nota) | (sem nota) |
+| ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 8 | (sem nota) | (sem nota) |
 | ODT_RESERVA_FALLBACK_PCT | - | scripts/aceite_1_live_demo.py | 2 | Reserva de prazo para o fallback (Ultra no maximo pct% do restante, 10 a 90; Groq antes do Gemini sem ModelPolicy) | Remover a flag |
 | ODT_RESUMO_FINAL | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_RETENCAO_APAGA | - | scripts/run_backup_daily.py | 2 | (sem nota) | (sem nota) |
@@ -129,7 +129,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_RPC_DIR | - | scripts/gerar_evidencia_dry_instalado.py | 3 | (sem nota) | (sem nota) |
 | ODT_RUN_ID | - | scripts/aceite_1_live_demo.py, scripts/dry_3b.py +2 | 5 | (sem nota) | (sem nota) |
 | ODT_SALDO_JSON | `1` | engine/application/forex_demo_relay.py, engine/ops/saldo_json.py +2 | 3 | (sem nota) | (sem nota) |
-| ODT_SALDO_ULTIMO | `1` | engine/application/forex_demo_relay.py, engine/ops/saldo_json.py +1 | 2 | (sem nota) | (sem nota) |
+| ODT_SALDO_ULTIMO | `1` | engine/application/forex_demo_relay.py, engine/ops/saldo_json.py +1 | 3 | (sem nota) | (sem nota) |
 | ODT_SAUDE_LINHAS | `1` | engine/data/saude_linhas_fontes.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_SAUDE_POR_AGENTE | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | agente_<nome> no /saude (ligado no perfil) | Tirar do perfil |
 | ODT_SAUDE_RUNNER | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |

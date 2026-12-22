@@ -273,19 +273,24 @@ def avalia(work_root, fontes, *, agora=None, mercado_aberto=True):
             # bug 14: erro SEM ultimo_ok so e FALHA enquanto recente
             # (dentro do limiar da fonte). Erro antigo de fonte que
             # nunca mais rodou nao prova falha atual - volta a
-            # SEM_REGISTRO (o texto do erro segue para diagnostico).
+            # SEM_REGISTRO sem o texto do erro grudado. Excecao:
+            # 'limitado' (429/backoff) recente segue visivel em
+            # SEM_REGISTRO - e o estado esperado da fonte, nao falha.
             erro_t = (it or {}).get('ultimo_erro')
+            recente = (type(erro_t) in (int, float)
+                       and 0 <= t - erro_t <= LIMIAR_S.get(f, 10800.0))
             if (it and it.get('erro')
                     and not str(it['erro']).startswith('limitado')
-                    and type(erro_t) in (int, float)
-                    and 0 <= t - erro_t <= LIMIAR_S.get(f, 10800.0)):
+                    and recente):
                 est = 'FALHA'
             if (f in DEPENDENTES_MERCADO or f == 'coletor') \
                     and not mercado_aberto:
                 est = 'OK'
-            out[f] = {'estado': est, 'idade_s': None,
-                      'erro': (it or {}).get('erro')
-                      if est == 'FALHA' else None}
+            erro = (it or {}).get('erro')
+            if est != 'FALHA' and not (
+                    recente and str(erro or '').startswith('limitado')):
+                erro = None
+            out[f] = {'estado': est, 'idade_s': None, 'erro': erro}
             continue
         idade = t - it['ultimo_ok']
         if f in DIARIAS:

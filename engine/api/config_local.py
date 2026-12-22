@@ -57,8 +57,9 @@ def _marcar_etapa(etapa: str, prova: str) -> None:
         from engine.ops.setup_state import SetupState
         SetupState(Path(raiz) / 'setup-state.json').mark(
             etapa, 'ok', proof=prova, now=int(time.time()))
-    except Exception:
-        pass
+    except Exception as exc:
+        from engine.data.saude_fontes import fallback
+        fallback('config_local.marcar_etapa', exc)
 
 
 _TIMEOUT_S = 12

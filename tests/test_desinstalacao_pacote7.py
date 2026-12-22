@@ -20,8 +20,12 @@ def test_desinstalacao_apaga_app_python_e_so_poupa_dados_se_escolhido():
     # do usuario — /KEEPDATA=1 virou no-op de compatibilidade.
     assert 'usPostUninstall' in c
     for pasta in ('app', 'python', 'evidence'):
-        linha = [x for x in c.splitlines() if "'\\%s'" % pasta in x][0]
-        assert linha.strip().startswith('DelTree(Raiz')
+        # a copia de migracao (setup) cita '\evidence' antes do
+        # DelTree da desinstalacao: ancora na linha do DelTree.
+        linhas = [x.strip() for x in c.splitlines()
+                  if x.strip().startswith('DelTree(Raiz')
+                  and "'\\%s'" % pasta in x]
+        assert linhas, pasta
     assert "DelTree(RaizGlobal + '\\work'" not in c
     assert "DelTree(RaizGlobal + '\\data'" not in c
     assert 'ManterDados' not in c
