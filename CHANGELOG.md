@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.1](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.0...v1.1.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* isola par com lacuna no nightly ([#593](https://github.com/Fabiuu/Omni-Day-Trade/issues/593)) ([3146d32](https://github.com/Fabiuu/Omni-Day-Trade/commit/3146d32ba184301912347810ff7e527ef6b07723))
+* serve /config do export e marca Drive conectado ([#595](https://github.com/Fabiuu/Omni-Day-Trade/issues/595)) ([16e43df](https://github.com/Fabiuu/Omni-Day-Trade/commit/16e43dfdff38179117edb2af4200769153fe69f8))
+
 ## 1.1.0 (2026-12-21)
 
 
