@@ -38,10 +38,10 @@ jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
 keyring==25.7.0
 lazy-importer==0.1.0
-llvmlite==0.50.0
+llvmlite==0.44.0
 more-itertools==11.2.1
-numba==0.68.1
-numpy==2.5.5
+numba==0.61.2
+numpy==2.2.6
 oauthlib==4.0.1
 opentelemetry-api==1.46.2
 pandas==3.1.2
