@@ -131,6 +131,7 @@ foreach($v in @('ODT_CFG_SERVICE','ODT_CFG_USERNAME','ODT_CFG_PIN','ODT_CFG_LLM_
 }
 # Captura ANTES do dot-source: os defaults do supervisor sobrescrevem os
 # params de mesmo nome (emenda Driver 19:53 no controlador da queda).
+$workRootCfg=$WorkRoot
 $pythonExeCfg=$PythonExe
 $pythonwCfg=$Pythonw
 $maxMinCfg=$MaxMinutes
@@ -584,7 +585,7 @@ try{
    # instalacao Python e OutDir e independente). Copia manifesto E o zip
    # adjacente (a validacao acha o zip ao lado do manifesto pelo zip_name).
    # Falha aqui REPROVA o DRY: evidencia fora do lugar = HALT gate_evidencia depois.
-   $evCanon=(& $cfg.PythonExe -X utf8 (Join-Path $RepoDir 'scripts\launcher_demo_continuo.py') --imprime-caminho-evidencia --work-root $WorkRoot --runner-commit $CodeHash 2>$null)
+   $evCanon=(& $cfg.PythonExe -X utf8 (Join-Path $RepoDir 'scripts\launcher_demo_continuo.py') --imprime-caminho-evidencia --work-root $workRootCfg --runner-commit $CodeHash 2>$null)
    if($LASTEXITCODE -ne 0 -or [string]::IsNullOrEmpty($evCanon)){throw 'caminho_evidencia_falhou'}
    $evCanon=([string]($evCanon | Select-Object -First 1)).Trim()
    $evDirCanon=(Split-Path -Parent $evCanon)
