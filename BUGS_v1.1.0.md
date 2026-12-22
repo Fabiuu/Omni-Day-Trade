@@ -148,3 +148,75 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   de setup/build na PR #596; correcao do gerador/checker na
   PR #599 (commit anotar apos squash).
 - Commit: a592e0a (setup/build) + PR #599 (gerador/checker)
+
+## 8. Endpoints do front inexistentes no painel local (404 em polling)
+
+- Print: rodape "fonte de erros indisponivel" permanente e rede do
+  painel com 404 repetidos.
+- Causa provada no codigo: `/api/forex/relay/erros`,
+  `/api/forex/relay/command`, `/api/forex/relay/log-test`,
+  `/api/forex/candles`, `/api/forex/pause`, `/api/forex/stake`,
+  `/api/forex/limite` e `/api/forex/market` so existiam no Next
+  (Vercel); o servidor local do app instalado nao os servia. O front
+  fazia polling de erros a cada ciclo e de command a cada 15 s, e
+  PARAR/PAUSAR no local (source relay) postavam em command 404. Na
+  Vercel, os avisos de saude/recusas faziam polling 404 das rotas
+  so-locais `/api/saude` e `/api/recusas`.
+- Correcao: rotas locais nascem no servidor estatico a partir dos
+  arquivos do PC (erros do canal local, command executa direto com
+  as mesmas validacoes de shape, candles do state.json, pause/stake/
+  limite pelo mesmo executor de comandos, market honesto
+  indisponivel); front para o polling ao receber 404 e nao chama
+  saude/recusas com fonte relay.
+- Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador.
+- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+
+## 9. Agentes e consenso vazios com o motor operando
+
+- Print: 11 agentes indisponiveis, quorum 0/8 e consenso
+  "aguardando" com o motor operando.
+- Causa provada no codigo, quatro camadas: (a) a linha mais nova do
+  par no cycle-log (dispatch/recusa/resumo) nao carrega votes e o
+  continuo devolvia a base vazia aceita pelo front, sem cair para o
+  relay; (b) o relay descartava a confianca do voto (so a action
+  viajava); (c) o atlas do continuo saia sempre com confidence nula;
+  (d) as decisoes do Diario do relay nao carregavam o quorum.
+- Correcao: continuo usa os votos reais mais recentes do mesmo par
+  (gate da linha mais nova preservado) e sem voto nenhum cai para o
+  relay; relay preserva {action, confidence} e busca votos em 200
+  linhas da cauda; atlas publica adjusted_confidence; decisoes
+  carregam quorum/quorum_forcado e o Diario exibe.
+- Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador.
+- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+
+## 13. Sessoes NY/LDN/TKY sem estado nem horario
+
+- Print: rotulo estatico "NY LDN TKY" no cabecalho do grafico.
+- Causa provada: texto fixo no componente, sem relogio nem fuso.
+- Correcao: estado aberta/fechada e horario da sessao calculados no
+  fuso de cada praca (com horario de verao local), atualizando com
+  o relogio do painel; tooltip com a hora atual em cada praca.
+- Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador.
+- Commit: branch fix/bugs8-9-13-14 (hash no PR)
+
+## 14. Saude FALHA antiga e Supabase PGRST204 (coluna stop_dono)
+
+- Print: fontes em FALHA antiga grudada e erro PGRST204 do relay.
+- Causa provada no codigo: (a) erro sem ultimo OK virava FALHA para
+  sempre, sem idade; erro apos o ultimo OK sustentava ATENCAO sem
+  prazo; o relay avaliava saude como se o mercado estivesse sempre
+  aberto. (b) `stop_dono` constava no contrato de colunas mas
+  nenhuma migration criava a coluna; o PGRST204 derrubava o ciclo
+  inteiro do relay (heartbeat e comandos) e a memoria de coluna
+  ausente era descartada ao reler os offsets.
+- Correcao: FALHA/ATENCAO por erro so enquanto o erro e recente;
+  mercado fechado perdoa a idade das fontes dependentes de mercado;
+  relay avalia com o mercado real; qualquer coluna nomeada num
+  PGRST204 e removida e o upsert refeito (so id/ts_epoch sao
+  essenciais), com memoria persistida; migration cria stop_dono.
+- Status: corrigido em codigo + testes; migration pendente de
+  aplicacao na base (o relay sobrevive sem ela).
+- Commit: branch fix/bugs8-9-13-14 (hash no PR)

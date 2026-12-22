@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { pulaRotasLocais } from '../lib/fonte-painel';
 
 // Recusas DEMO (por que o robo nao entrou). Le /api/recusas (so leitura).
 // Sem a rota, com erro ou sem recusas, nao renderiza nada.
@@ -9,6 +10,8 @@ const POLL_RECUSAS_MS = 60 * 1000;
 export default function RecusasAviso() {
   const [rec, setRec] = useState<Recusas | null>(null);
   useEffect(() => {
+    // bug 8: rota so do PC local; com fonte relay nao faz polling 404.
+    if (pulaRotasLocais(process.env.NEXT_PUBLIC_PAINEL_FONTE)) return;
     let vivo = true;
     const ler = async () => {
       try {

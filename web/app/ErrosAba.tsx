@@ -29,9 +29,12 @@ export default function ErrosAba() {
   useEffect(() => {
     if (!aberto) return;
     let morto = false;
+    let t: ReturnType<typeof setInterval> | null = null;
     async function carrega() {
       try {
         const r = await fetch('/api/forex/relay/erros?limit=200', { cache: 'no-store' });
+        // bug 8: 404 = rota inexistente neste painel; para o polling.
+        if (r.status === 404) { if (t) clearInterval(t); if (!morto) { setEstado('indisponivel'); setLista(null); } return; }
         if (!r.ok) throw new Error('unavailable');
         const rows = await r.json();setParcial(r.headers.get('X-Erros-Modo')==='local-parcial');
         const est = classificaErros(true, r.headers.get('X-Erros-Modo'), rows);
@@ -41,8 +44,8 @@ export default function ErrosAba() {
       }
     }
     carrega();
-    const t = setInterval(carrega, 30000);
-    return () => { morto = true; clearInterval(t); };
+    t = setInterval(carrega, 30000);
+    return () => { morto = true; if (t) clearInterval(t); };
   }, [aberto]);
   return (
     <div className="v7-erros-aba">
