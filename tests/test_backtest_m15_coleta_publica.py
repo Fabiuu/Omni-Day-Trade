@@ -331,3 +331,43 @@ async def test_429_espera_respeita_fallback_e_piso(tmp_path, monkeypatch,
                                dormir=dormir)
     assert out == {'frxEURUSD': 299}
     assert dormidas == [espera_esperada]
+
+
+def test_par_com_lacuna_fica_incompleto_e_outro_roda(tmp_path, capsys,
+                                                     monkeypatch):
+    async def coleta(symbols, destino):
+        dl.salva_candles(destino, 'frxEURUSD',
+                         [[r['epoch'], r['open'], r['high'], r['low'],
+                           r['close']] for r in _pagina(BASE, 300)][:-1])
+        return ['frxEURUSD'], [{'motivo': 'buraco_fora_de_fim_de_semana',
+                                'par': 'frxAUDCHF',
+                                'status': 'incompleto'}]
+    monkeypatch.setattr(bt15, '_coleta', coleta)
+    rc = bt15.main(['--candles-dir', str(tmp_path), '--coleta-publica',
+                    'frxEURUSD,frxAUDCHF', '--json'])
+    assert rc == 0
+    saida = json.loads(capsys.readouterr().out)
+    assert saida['pares_rodados'] == 1
+    assert saida['pares_incompletos'] == [{
+        'motivo': 'buraco_fora_de_fim_de_semana', 'par': 'frxAUDCHF',
+        'status': 'incompleto'}]
+    assert not (tmp_path / 'frxAUDCHF.json').exists()
+
+
+@pytest.mark.asyncio
+async def test_coleta_isola_so_lacuna_e_falha_real_aborta(tmp_path,
+                                                          monkeypatch):
+    async def baixa(symbol, destino, **kw):
+        if symbol == 'frxAUDCHF':
+            raise ValueError('buraco_fora_de_fim_de_semana')
+        if symbol == 'frxGBPUSD':
+            raise OSError('sem rota')
+        return []
+    monkeypatch.setattr(dl, 'baixa_par', baixa)
+    monkeypatch.setattr(dl, 'ESPACO_ENTRE_PARES_S', 0)
+    coletados, incompletos = await bt15._coleta(
+        ['frxEURUSD', 'frxAUDCHF'], str(tmp_path))
+    assert coletados == ['frxEURUSD']
+    assert incompletos[0]['par'] == 'frxAUDCHF'
+    with pytest.raises(OSError, match='sem rota'):
+        await bt15._coleta(['frxGBPUSD'], str(tmp_path))
