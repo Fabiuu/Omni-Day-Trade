@@ -100,9 +100,9 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
 - Correcao: bandeja foca a janela existente do painel (titulo exato)
   ao reabrir e na segunda execucao; so abre janela nova se nenhuma
   existir. Fechar a janela duplicada nao para bandeja nem motor.
-- Status: corrigido nesta branch, aguardando CI e merge; prova em
-  campo no proximo instalador.
-- Commit: - (correcao nesta branch)
+- Status: corrigido na PR #596 (CI verde, JUnit 14.209 casos B=0);
+  prova em campo no proximo instalador.
+- Commit: a592e0a
 
 ## 7. Motor nao sobe no instalador (sem candles novos)
 
@@ -123,7 +123,9 @@ sem dados sensiveis. Atualizar status e commit a cada correcao.
   commit/sem zip, excecao so com `-PermitirEvidenciaTeste` explicito
   (CI). Em campo, os arquivos extras foram movidos para quarentena
   em `work\` sem apagar e o manifesto passou a conferir.
-- Status: aberto parcial. Falta gerar evidencia DRY aceita do commit
-  da release (mesmo commit e conta) e provar motor operando com
-  candles novos no instalador; sem isso o gate segue barrando.
-- Commit: - (correcao nesta branch)
+- Status: aberto parcial. Correcao de setup/build na PR #596 (CI
+  verde, JUnit 14.209 casos B=0). Falta gerar evidencia DRY aceita
+  do commit da release (mesmo commit e conta) e provar motor
+  operando com candles novos no instalador; sem isso o gate segue
+  barrando.
+- Commit: a592e0a (parcial)
