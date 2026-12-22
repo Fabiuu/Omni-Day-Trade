@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.1.2](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.1...v1.1.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* gera evidencia dry do universo completo no app instalado (bug 7) ([#599](https://github.com/Fabiuu/Omni-Day-Trade/issues/599)) ([8d179b1](https://github.com/Fabiuu/Omni-Day-Trade/commit/8d179b1c7281fedf50d4382702d307c417033d48))
+* janela unica do painel e setup limpa codigo no update (bugs 6 e 7) ([#596](https://github.com/Fabiuu/Omni-Day-Trade/issues/596)) ([a592e0a](https://github.com/Fabiuu/Omni-Day-Trade/commit/a592e0a990e8496bde510e4b2134ad3d801880e2))
+* migracao segura e bugs 8 a 16 da auditoria ([#600](https://github.com/Fabiuu/Omni-Day-Trade/issues/600)) ([eb47e5e](https://github.com/Fabiuu/Omni-Day-Trade/commit/eb47e5e4f0edf10f80f0942a27d5c51c4c172bf2))
+
 ## [1.1.1](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.0...v1.1.1) (2026-12-22)
 
 
