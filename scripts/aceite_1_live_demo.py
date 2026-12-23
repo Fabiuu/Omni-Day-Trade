@@ -6287,14 +6287,21 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                     return s, _hist, _sinal
                 historico = {}
                 sinais = {}
-                from concurrent.futures import ThreadPoolExecutor
-                with ThreadPoolExecutor(
-                        max_workers=min(8, len(elegiveis))) as _pool:
-                    for s, _hist, _sinal in _pool.map(
-                            _rank_par, elegiveis):
-                        historico[s] = _hist
-                        if _sinal is not None:
-                            sinais[s] = _sinal
+                from engine.ops.flags_update1 import (
+                    ligada as _ligada_rank)
+                if _ligada_rank('ODT_MULTI_PAR'):
+                    from concurrent.futures import ThreadPoolExecutor
+                    with ThreadPoolExecutor(
+                            max_workers=min(8, len(elegiveis))) as _pool:
+                        _rank_res = list(_pool.map(
+                            _rank_par, elegiveis))
+                else:
+                    # Rollback serial: ordem e chamadas legadas.
+                    _rank_res = [_rank_par(c) for c in elegiveis]
+                for s, _hist, _sinal in _rank_res:
+                    historico[s] = _hist
+                    if _sinal is not None:
+                        sinais[s] = _sinal
                 # v22x36f calibracao de vol no ranking (decisão registrada,
                 # fila 13:48): fator REDUTOR pela vol realizada da
                 # janela longa M1 (cache do Azathoth longo), so sob
@@ -14122,17 +14129,27 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                      and getattr(args, 'max_minutes_ensaio', None) is not None
                      else args.max_minutes)
         deadline = monotonic() + _teto_min * 60
-        # Bug 29 (borda-40): com a flag do universo 25 a janela da
-        # borda abre em E-40s (antes E-90s) e o candle de referencia
-        # e o fechado de E-60 (alvo E-70 tolera lag do feed); ranking
-        # + pre-coleta + onda dos 25 sob deadline ancorado no inicio
-        # do episodio (coleta ate T+28s) e dispatch IMEDIATO na
-        # decisao (entry continuo, sem esperar a grade): meta ciclo
-        # total <=40s. Sem a flag: janela E-60 legada, byte-identica.
-        _janela_entrada = (40 if getattr(args, 'universo_forex_25', False)
-                           else ENTRY_WINDOW_S)
-        _candle_alvo_s = (70 if getattr(args, 'universo_forex_25', False)
-                          else 60)
+        # Bug 29 (borda-40): SO multi-par + universo 25 (producao):
+        # janela abre em E-40s (antes E-90s), candle de referencia
+        # fechado de E-60 (alvo E-70 tolera lag), ranking+pre-coleta
+        # +onda dos 25 sob deadline ancorado no inicio do episodio
+        # (coleta ate T+28s) e dispatch IMEDIATO na decisao (entry
+        # continuo, sem esperar a grade): meta ciclo total <=40s.
+        # Rollback serial (multi OFF) e sem universo: legado
+        # byte-identico (janela E-90/E-60, candle E-120/E-60), o
+        # golden OFF prova.
+        from engine.ops.flags_update1 import ligada as _ligada_b40
+        _borda40_ativo = bool(
+            getattr(args, 'universo_forex_25', False)
+            and _ligada_b40('ODT_MULTI_PAR'))
+        _janela_entrada = (
+            40 if _borda40_ativo
+            else 90 if getattr(args, 'universo_forex_25', False)
+            else ENTRY_WINDOW_S)
+        _candle_alvo_s = (
+            70 if _borda40_ativo
+            else 120 if getattr(args, 'universo_forex_25', False)
+            else 60)
         if getattr(args, 'v20_smoke', False):
             # v22c (decisão registrada, substitui 08:26:59; registro:52):
             # o smoke e iniciado ~70s ANTES da janela de coleta (60s
@@ -18382,7 +18399,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _staged_3b.append(symbol)
                         return ('continue', None)
                     _r_tail_3b = await _tail_compra_borda(
-                        entry_borda_s=_entry_imediato_s(utc_borda()))
+                        entry_borda_s=(
+                            _entry_imediato_s(utc_borda())
+                            if _borda40_ativo else entry_s))
                     if _r_tail_3b == 'retry_borda':
                         return ('continue', None)
                     return ('break', None)
@@ -18493,9 +18512,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                 anchor_mono, coleta_t0,
                                                 coleta_fim)),
                                         timeout_s=max(1.0, min(
-                                            ciclo_t0
-                                            + DEADLINE_COLETA_BORDA_S
-                                            - monotonic(),
+                                            (ciclo_t0
+                                             + DEADLINE_COLETA_BORDA_S
+                                             - monotonic()
+                                             if _borda40_ativo
+                                             else DEADLINE_CICLO_S),
                                             entry_s - 5
                                             - utc_borda())),
                                         clock=monotonic))
@@ -18974,11 +18995,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _seg_borda_no_prazo = max(
                                 0, int(monotonic() - _ultima_borda_mono))
                     break
-                # Bug 29: ciclo comeca na abertura da janela (E-40),
-                # nao no inicio da espera - t_ciclo_s e o deadline
-                # global medem o episodio inteiro (ranking a dispatch).
-                ciclo_t0 = monotonic()
-                _loop_close_t0 = ciclo_t0
+                if _borda40_ativo:
+                    # Bug 29: ciclo comeca na abertura da janela
+                    # (E-40), nao no inicio da espera - t_ciclo_s e
+                    # o deadline medem o episodio (ranking a
+                    # dispatch). Legado intocado (golden OFF).
+                    ciclo_t0 = monotonic()
+                    _loop_close_t0 = ciclo_t0
                 _feed_pub(phase='window_open', entry_s=entry_s)
                 if os.environ.get('ODT_RESUMO_FINAL') == '1':
                     _resumo_recupera(work_root, log_cycle)
@@ -19195,13 +19218,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # perto do marco (fatia ~0 = timeout de
                         # todos os pares, contexto neutro).
                         _prof_borda = ProfilerEtapas(
-                            deadline_mono=ciclo_t0
-                            + DEADLINE_COLETA_BORDA_S,
+                            deadline_mono=(
+                                ciclo_t0 + DEADLINE_COLETA_BORDA_S
+                                if _borda40_ativo
+                                else monotonic() + DEADLINE_CICLO_S),
                             clock=monotonic, utc=utc)
                         _prof_borda.abre('pre_coleta')
                         _teto_atlas = max(0.25, min(
-                            ciclo_t0 + DEADLINE_COLETA_BORDA_S
-                            - monotonic(),
+                            (ciclo_t0 + DEADLINE_COLETA_BORDA_S
+                             - monotonic() if _borda40_ativo
+                             else DEADLINE_CICLO_S),
                             entry_s - 8 - utc_borda()))
                         async def _atlas_par():
                             try:
@@ -19276,8 +19302,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # global (40s) ou E-8s, o que vier antes;
                             # cancelamento duro abandona o par.
                             _teto = max(0.25, min(
-                                ciclo_t0 + DEADLINE_COLETA_BORDA_S
-                                - monotonic(),
+                                (ciclo_t0 + DEADLINE_COLETA_BORDA_S
+                                 - monotonic() if _borda40_ativo
+                                 else DEADLINE_CICLO_S),
                                 entry_s - 8 - utc_borda()))
                             try:
                                 _res_coleta = (
@@ -19309,9 +19336,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _role_inputs_borda = await coletar_top_n(
                             _pre_syms, _coleta_com_teto_u25,
                             ocupados=(),
-                            max_concorrencia=CONCORRENCIA_COLETA_BORDA,
+                            max_concorrencia=(
+                                CONCORRENCIA_COLETA_BORDA
+                                if _borda40_ativo else 8),
                             deadline_mono=_prof_borda.deadline_mono,
-                            rate_intervalo_s=RATE_ARRANQUE_COLETA_S,
+                            rate_intervalo_s=(
+                                RATE_ARRANQUE_COLETA_S
+                                if _borda40_ativo else 0.15),
                             profiler=_prof_borda,
                             etapa='pre_coleta_onda',
                             clock=monotonic, sleep=sleep)

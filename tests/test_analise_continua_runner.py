@@ -289,11 +289,16 @@ async def test_loop_plano_provider_relido_por_rodada():
 def test_tail_desamarrado_da_borda_na_fonte():
     fonte = (ROOT / 'scripts' / 'aceite_1_live_demo.py').read_text(
         encoding='utf-8')
-    # Entry continuo local + isolamento do estado da borda; entry da
-    # borda explicito nos dois chamadores (sem leitura da closure).
+    # Entry continuo local + isolamento do estado da borda; entry
+    # explicito nos dois chamadores (sem leitura da closure no tail):
+    # borda-40 despacha imediato (entry decisao+3s), legado serial
+    # segue no entry da grade, 3B usa o entry imediato calculado.
     assert 'entry_s = _entry_continuo_s(utc_borda())' in fonte
     assert "_puladas = set() if continuo else _entries_puladas" in fonte
-    assert 'entry_borda_s=entry_s' in fonte
+    assert 'entry_borda_s=(' in fonte
+    assert '_entry_imediato_s(utc_borda())' in fonte
+    assert 'if _borda40_ativo else entry_s' in fonte
+    assert 'entry_borda_s=_entry_imediato' in fonte
     assert "raise ValueError('entry_borda_obrigatorio')" in fonte
     # Dentro do tail nao resta add direto no set da borda.
     inicio = fonte.index('async def _tail_compra_borda')

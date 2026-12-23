@@ -43,9 +43,8 @@ def test_entry_imediato_lead_curto():
 
 
 def test_janela_e_deadline_ancorado_no_episodio():
-    assert "_janela_entrada = (40 if" in SRC
-    assert "_candle_alvo_s = (70 if" in SRC
-    assert "deadline_mono=ciclo_t0" in SRC
+    assert "40 if _borda40_ativo" in SRC
+    assert "70 if _borda40_ativo" in SRC
     assert "ciclo_t0 + DEADLINE_COLETA_BORDA_S" in SRC
     # ranking paralelo dos 25, ordem preservada pelo map
     assert "ThreadPoolExecutor" in SRC
@@ -53,7 +52,8 @@ def test_janela_e_deadline_ancorado_no_episodio():
 
 
 def test_dispatch_imediato_sem_esperar_grade():
-    assert "entry_borda_s=_entry_imediato_s(utc_borda())" in SRC
+    assert "_entry_imediato_s(utc_borda())" in SRC
+    assert "if _borda40_ativo else entry_s" in SRC
     assert "_entry_imediato = _entry_imediato_s(utc_borda())" in SRC
     assert "entry_s=_entry_imediato" in SRC
 

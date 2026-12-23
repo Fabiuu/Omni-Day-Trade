@@ -35,10 +35,15 @@ def test_as_duas_guardas_do_loop_dependem_da_flag_e_marcam_a_borda():
 
 
 def test_legado_do_teto_025_continua_igual():
-    # Bug 25: teto da pre-coleta e o menor entre o deadline global
-    # de 40s e E-8s (piso 0,25 preservado).
+    # Bug 25+29: teto da pre-coleta e o menor entre o deadline de
+    # coleta e E-8s (piso 0,25 preservado). Borda-40 (multi+universo):
+    # deadline ancorado no inicio do episodio (T+28s); legado
+    # (rollback serial): DEADLINE_CICLO_S como antes.
     assert len(re.findall(
-        r"_teto = max\(0\.25, min\(\s+DEADLINE_CICLO_S,\s+"
+        r"_teto = max\(0\.25, min\(\s+"
+        r"\(ciclo_t0 \+ DEADLINE_COLETA_BORDA_S\s+"
+        r"- monotonic\(\) if _borda40_ativo\s+"
+        r"else DEADLINE_CICLO_S\),\s+"
         r"entry_s - 8 - utc_borda\(\)\)\)", SRC)) == 1
 
 
