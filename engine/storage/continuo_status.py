@@ -429,6 +429,15 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
             # filtro/gate/modificador com registro disponivel idem.
             item.update(status='observed', direction=acao,
                         confidence=conf if conf_ok else None)
+        elif acao == 'ESPERAR' or rec.get('reason_code') == 'esperar':
+            # bug 9 (reaberto em campo): ESPERAR e voto deliberado
+            # com dados (status unavailable + reason_code 'esperar'
+            # no motor, presenca no quorum, nunca direcional). Sem
+            # este ramo o agente caia 'Indisponivel' no painel mesmo
+            # tendo votado - em mercado lateral eram 10 de 11. So o
+            # codigo canonico entra; outra ausencia segue indisponivel.
+            item.update(status='observed', direction='ESPERAR',
+                        confidence=conf if conf_ok else None)
         elif rec.get('status') == 'available' and item['role'] != 'vote':
             item.update(status='observed',
                         confidence=conf if conf_ok else None)
