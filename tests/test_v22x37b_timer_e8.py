@@ -438,9 +438,9 @@ async def test_fila_esgotada_fallback_imediato_sem_esperar_e8(
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     # Bug 32: fila esgotada sem voto nao despacha fallback.
     assert out.get('orders_sent', 0) == 0, out
+    linhas = _le_ciclo_log(tmp_path)
     assert estado['compras'] == 0 and not buys, linhas
     assert chamadas and all(s == 'frxEURUSD' for s in chamadas)
-    linhas = _le_ciclo_log(tmp_path)
     assert (1.0, 1.1) in lados
     assert not any(l.get('gate_reason') == 'FALLBACK_FORCADO'
                    and l.get('approved') for l in linhas), linhas
