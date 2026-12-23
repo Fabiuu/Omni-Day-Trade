@@ -19464,11 +19464,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # do E-8; confere a cada 0,25s.
                     # `sleep_e8` (injetavel) troca a espera; o padrao e real.
                     while True:
-                        _teto_timer = (2.0 if (_borda40_ativo
-                                               and _borda40_fase[
-                                                   'consumo'])
-                                       else _teto_fallback_s())
-                        _resta = _borda - _teto_timer - utc_borda()
+                        _resta = _borda - _teto_fallback_s() - utc_borda()
+                        if _borda40_ativo and _borda40_fase['consumo']:
+                            _resta = _borda - 2.0 - utc_borda()
                         # Issue #268 (decisão registrada 09/12, frente a):
                         # com candidato do forcado pronto (voto da borda),
                         # cancela a pipeline em E-20 para a reserva do
