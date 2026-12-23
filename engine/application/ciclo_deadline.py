@@ -29,7 +29,9 @@ import time
 
 from engine.data import saude_fontes
 
-DEADLINE_CICLO_S = 40.0
+# Bug 33: corte do ciclo em 35s (janela E-35, coleta T+23,
+# consumo/dispatch 12s ate a borda).
+DEADLINE_CICLO_S = 35.0
 GRACA_CANCELAMENTO_S = 0.25
 
 # Marca de contexto das tasks filhas do deadline/onda: quem injeta

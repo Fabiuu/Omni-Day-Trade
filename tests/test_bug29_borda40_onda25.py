@@ -23,11 +23,11 @@ SRC = pathlib.Path(runner.__file__).read_text(encoding='utf-8')
 
 
 def test_orcamento_borda40_fecha_40():
-    assert runner.DEADLINE_CICLO_S == 40.0
+    assert runner.DEADLINE_CICLO_S == 35.0
     assert runner.DEADLINE_COLETA_BORDA_S == 28.0
-    assert runner.RESERVA_CONSUMO_DISPATCH_S == 12.0
+    assert runner.RESERVA_CONSUMO_DISPATCH_S == 7.0
     assert (runner.DEADLINE_COLETA_BORDA_S
-            + runner.RESERVA_CONSUMO_DISPATCH_S) == 40.0
+            + runner.RESERVA_CONSUMO_DISPATCH_S) == 35.0
 
 
 def test_onda25_concorrencia_e_rate():
@@ -43,7 +43,7 @@ def test_dispatch_alinhado_na_grade_sem_entry_imediato():
 
 
 def test_janela_e_deadline_ancorado_no_episodio():
-    assert "40 if _borda40_ativo" in SRC
+    assert "35 if _borda40_ativo" in SRC
     assert "90 if _borda40_ativo" in SRC
     assert "ciclo_t0 + DEADLINE_COLETA_BORDA_S" in SRC
     # ranking paralelo dos 25, ordem preservada pelo map

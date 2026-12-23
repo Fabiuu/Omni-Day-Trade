@@ -65,10 +65,10 @@ def _coleta(orch, **kw):
 
 
 def test_ciclo40s_constantes_fecham_40():
-    assert runner.DEADLINE_CICLO_S == 40.0
+    assert runner.DEADLINE_CICLO_S == 35.0
     assert runner.TIMEOUT_AGENTE_CURTO_S == 8.0
     assert sum(runner.ORCAMENTO_FASES_VOTACAO_S.values()) == 32
-    assert runner.TETO_COLETA_VOTACAO_S == 32.0
+    assert runner.TETO_COLETA_VOTACAO_S == 27.0
     assert runner.TETO_COLETA_VOTACAO_S + runner.RESERVA_DECISAO_S \
         == runner.DEADLINE_CICLO_S
     assert runner._mapa_timeout_coleta({}) == 8.0

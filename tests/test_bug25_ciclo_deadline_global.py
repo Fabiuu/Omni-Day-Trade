@@ -291,7 +291,7 @@ def test_runner_fiacao_bug25():
     assert 'a0_paralelo=True' in src
     assert 'evidencia_timeout_s=EVIDENCIA_TIMEOUT_S' in src
     assert 'profiling_etapas' in src
-    assert runner.DEADLINE_CICLO_S == 40.0
+    assert runner.DEADLINE_CICLO_S == 35.0
 
 
 @pytest.mark.asyncio

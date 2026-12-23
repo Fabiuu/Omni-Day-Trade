@@ -26,7 +26,7 @@ def test_teto_timer_borda40_e2_com_voto_coletado():
     # cancela o consumo. Sem voto, teto original cancela o
     # pipeline lento (fallback intacto).
     assert runner.DEADLINE_COLETA_BORDA_S == 28.0
-    assert 40.0 - runner.DEADLINE_COLETA_BORDA_S == 12.0
+    assert 35.0 - runner.DEADLINE_COLETA_BORDA_S == 7.0
     assert runner._teto_timer_borda_s(True, True, 12) == 2.0
     assert runner._teto_timer_borda_s(True, True, 8) == 2.0
     assert runner._teto_timer_borda_s(True, False, 12) == 12.0

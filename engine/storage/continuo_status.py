@@ -285,6 +285,16 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
                     not isinstance(obj.get('t_ciclo_s'), bool) and \
                     math.isfinite(obj['t_ciclo_s']):
                 base['ultimo_t_ciclo_s'] = float(obj['t_ciclo_s'])
+            # Bug 33: painel mostra corte do ciclo, quorum minimo
+            # direcional e offset do relogio Deriv da MESMA linha
+            # (so numeros finitos; ausente = nao inventa).
+            for _k in ('corte_ciclo_s', 'quorum_limiar_dir',
+                       'quorum_dir', 'relogio_deriv_offset_s'):
+                _v = obj.get(_k)
+                if type(_v) in (int, float) \
+                        and not isinstance(_v, bool) \
+                        and math.isfinite(_v):
+                    base[_k] = float(_v)
             break
     if 'timing_etapas_s' not in base:
         for obj in reversed(linhas):

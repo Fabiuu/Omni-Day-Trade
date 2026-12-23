@@ -143,8 +143,14 @@ T0 = float(BORDA - 960)
 # 'legado' -> 'quorum5_direcional' (quorum_dir 9, decisao, ordem e
 # desfecho identicos, settled com 1 ordem). Digest
 # b701d1c2... -> 0ab5d69c....
-DIGEST_ESPERADO = ('0ab5d69c14052352d8d8a40983b049811222a7425a4a3f4426de2b'
-                   '09dd91e63b')
+# Re-pin bug 33: corte de 35s. Diff completo via _digest_run:
+# UNICA divergencia = cycle-log deadline_global_s/deadline_s
+# 40.0 -> 35.0 e campos aditivos corte_ciclo_s=35.0 e
+# relogio_deriv_offset_s=null (sem --clock-sync no golden);
+# decisao, ordem e desfecho identicos. Digest
+# 0ab5d69c... -> c88dc925....
+DIGEST_ESPERADO = ('c88dc925a267f865f73d7b8d9295ea41b957ee58245fcdccfb863'
+                   'da9c9f77501')
 
 
 class FeedFixture:
