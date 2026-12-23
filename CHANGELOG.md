@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.1.3](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.2...v1.1.3) (2026-12-23)
+
+
+### Bug Fixes
+
+* borda-40 onda dos 25 e dispatch imediato (bug 29) ([#611](https://github.com/Fabiuu/Omni-Day-Trade/issues/611)) ([0a630d3](https://github.com/Fabiuu/Omni-Day-Trade/commit/0a630d3be1cafc9b19d7f8ffb7f8ef68edeafbf8))
+* corte de 35s relogio Deriv e settle background com limite (bug 33) ([#615](https://github.com/Fabiuu/Omni-Day-Trade/issues/615)) ([fc93ab9](https://github.com/Fabiuu/Omni-Day-Trade/commit/fc93ab920878c0cf43098b2521a2708671b1cfb1))
+* deadline duro de 40s no ciclo do candle (bug 24) ([#607](https://github.com/Fabiuu/Omni-Day-Trade/issues/607)) ([8481d4e](https://github.com/Fabiuu/Omni-Day-Trade/commit/8481d4e53b4c47c04613c20f07fa86351720f552))
+* deadline global 40s onda unica e profiling do ciclo (bug 25) ([#608](https://github.com/Fabiuu/Omni-Day-Trade/issues/608)) ([2e9352e](https://github.com/Fabiuu/Omni-Day-Trade/commit/2e9352eac43f1ace9075b7bc0652a91e8f40b2f2))
+* distribui agentes por provedor saudavel e tokei calendario vira aviso em DEMO (bugs 26 e 27) ([#609](https://github.com/Fabiuu/Omni-Day-Trade/issues/609)) ([a5f57ce](https://github.com/Fabiuu/Omni-Day-Trade/commit/a5f57cee49bbd256f01e1ccb9bb6712c15a56c94))
+* grava voto da onda no banco via fila writer (bug 31) ([#613](https://github.com/Fabiuu/Omni-Day-Trade/issues/613)) ([c0d89f4](https://github.com/Fabiuu/Omni-Day-Trade/commit/c0d89f47082edaec5b30c430cbf5bf3677c4bb89))
+* grava voto late e coleta na borda-40 (bug 35) ([#617](https://github.com/Fabiuu/Omni-Day-Trade/issues/617)) ([6a7beb9](https://github.com/Fabiuu/Omni-Day-Trade/commit/6a7beb938bcd62bdbb277077023caa9d3d6bf3ce))
+* instalador relanca o app e espera o painel (bug 34) ([#616](https://github.com/Fabiuu/Omni-Day-Trade/issues/616)) ([6ed95c1](https://github.com/Fabiuu/Omni-Day-Trade/commit/6ed95c13b26735d3d93cd8518bdc381fa044b693))
+* migracao automatica de evidencia e watchdog da bandeja (bugs 17 e 18) ([#603](https://github.com/Fabiuu/Omni-Day-Trade/issues/603)) ([457e305](https://github.com/Fabiuu/Omni-Day-Trade/commit/457e30555b1baefbed86ef4cea5bcea6c39bbba6))
+* painel mostra ultimo ciclo real e tempos de coleta/deadline (bug 28) ([#610](https://github.com/Fabiuu/Omni-Day-Trade/issues/610)) ([5bff028](https://github.com/Fabiuu/Omni-Day-Trade/commit/5bff028d4cddcfcb9d0d8d339c6413dbcba9e713))
+* parciais 8-14, bug 9 cota do continuo e bug 19 setup ([#604](https://github.com/Fabiuu/Omni-Day-Trade/issues/604)) ([77537be](https://github.com/Fabiuu/Omni-Day-Trade/commit/77537be9a572e7fe145dd64553d79e3c6710e427))
+* quorum de 5 direcionais e fallback sem ordem (bug 32) ([#614](https://github.com/Fabiuu/Omni-Day-Trade/issues/614)) ([dcb562e](https://github.com/Fabiuu/Omni-Day-Trade/commit/dcb562e3e3d49aefcd023ca094b05a5864c5f1b9))
+* reaproveita evidencia valida no update (bug 20) ([#605](https://github.com/Fabiuu/Omni-Day-Trade/issues/605)) ([ae5d58f](https://github.com/Fabiuu/Omni-Day-Trade/commit/ae5d58f48b57c5a55e9e9e5f56ee2ec2a755c06e))
+* timer da borda-40 nao cancela consumo e painel mostra migracao (bug 30) ([#612](https://github.com/Fabiuu/Omni-Day-Trade/issues/612)) ([76ccd97](https://github.com/Fabiuu/Omni-Day-Trade/commit/76ccd97b97f0989817563e1629a7e25885370645))
+* versao 1.1.2 no instalador ([#601](https://github.com/Fabiuu/Omni-Day-Trade/issues/601)) ([c9f14ae](https://github.com/Fabiuu/Omni-Day-Trade/commit/c9f14ae13b1deb8c85dd1a2c95a6da282800decf))
+* versao 1.1.3 no instalador ([#618](https://github.com/Fabiuu/Omni-Day-Trade/issues/618)) ([7574c3c](https://github.com/Fabiuu/Omni-Day-Trade/commit/7574c3cac47555ef82d66cb31a433fcb31eb2a7c))
+* votacao cabe na janela, banco_sujo e trial curto (bugs 21 a 23) ([#606](https://github.com/Fabiuu/Omni-Day-Trade/issues/606)) ([4756ad1](https://github.com/Fabiuu/Omni-Day-Trade/commit/4756ad17928b72ca600b0e0c3e4895eaaf51a743))
+
 ## [1.1.2](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.1...v1.1.2) (2026-12-22)
 
 
