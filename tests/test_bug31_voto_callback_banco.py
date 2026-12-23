@@ -125,3 +125,10 @@ def test_callback_da_onda_grava_e_consumo_tambem():
     assert "_gravador_votos['fila'].grava(" in SRC
     assert 'asyncio.shield(futuro)' in SRC
     assert "reason='voto_persist_falhou'" in SRC
+
+
+def test_rollback_serial_nao_grava_golden_off():
+    # ODT_MULTI_PAR=0: caminho sequencial legado byte-identico;
+    # a gravacao nova so entra no multi-par/onda.
+    assert "if _multi_par_ativo and type(_estado_par) is dict:" in SRC
+    assert 'await _fila_votos.fechar()' in SRC

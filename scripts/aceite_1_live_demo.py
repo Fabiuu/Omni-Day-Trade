@@ -18762,8 +18762,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # Bug 31: caminho sequencial (e par da onda
                     # preenchido sem callback) grava os votos
                     # antes do consumo, mesma fila writer;
-                    # idempotente com o callback da onda.
-                    if type(_estado_par) is dict:
+                    # idempotente com o callback da onda. So no
+                    # multi-par: rollback serial (ODT_MULTI_PAR=0)
+                    # segue byte-identico ao legado (golden OFF).
+                    if _multi_par_ativo and type(_estado_par) is dict:
                         try:
                             if _gravador_votos['fila'] is None:
                                 _gravador_votos['fila'] = (
@@ -20477,6 +20479,18 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 await session.close()
             except Exception:
                 pass
+            # Bug 31: drena e fecha o writer de votos antes de
+            # fechar a conexao (nenhum item enfileirado se perde
+            # no shutdown limpo; task nao fica pendente).
+            try:
+                _fila_votos = _gravador_votos['fila']
+            except Exception:
+                _fila_votos = None
+            if _fila_votos is not None:
+                try:
+                    await _fila_votos.fechar()
+                except Exception:
+                    pass
             conn.close()
             if conn_real_leitura is not None:
                 try:
