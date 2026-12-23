@@ -26,7 +26,7 @@ from engine.application.ciclo_deadline import onda_unica
 # com 3-5 de 25 pares votando. No multi a pre-coleta cobre o universo
 # inteiro da fila e a onda vota em paralelo com esta concorrencia;
 # quorum/confianca/gates de entrada intactos a jusante.
-CONCORRENCIA_COLETA_BORDA = 25
+CONCORRENCIA_COLETA_BORDA = 8
 # Bug 25: onda UNICA de votacao (fila inteira de uma vez, sem ondas
 # em serie somando tetos); o deadline global cancela a cauda e a
 # decisao sai com os pares do topo do ranking que fecharam.
@@ -34,10 +34,11 @@ CONCORRENCIA_COLETA_BORDA = 25
 # cabem em 28s (reserva 12s consumo+dispatch, meta janela->dispatch
 # <=40s). Onda dos 25 com a concorrencia provada de 6 e rate curto,
 # salvando/consumindo votos conforme chegam (corte nao descarta quem
-# fechou); pre-coleta dos 25 de uma vez. Concorrencia e teto de
+# fechou); pre-coleta dos 25 na concorrencia provada de 8 (25 de uma
+# vez inflaciona relogio injetado e provedores). Concorrencia e teto de
 # simultaneidade/rate, nunca de posicoes.
 CONCORRENCIA_VOTACAO_BORDA = 6
-RATE_ARRANQUE_COLETA_S = 0.0
+RATE_ARRANQUE_COLETA_S = 0.15
 RATE_ARRANQUE_VOTACAO_S = 0.1
 PRE_COLETA_LEGADO = 3
 

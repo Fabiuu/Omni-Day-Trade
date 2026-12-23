@@ -31,9 +31,9 @@ def test_orcamento_borda40_fecha_40():
 
 
 def test_onda25_concorrencia_e_rate():
-    assert CONCORRENCIA_COLETA_BORDA == 25
+    assert CONCORRENCIA_COLETA_BORDA == 8
     assert CONCORRENCIA_VOTACAO_BORDA == 6
-    assert RATE_ARRANQUE_COLETA_S == 0.0
+    assert RATE_ARRANQUE_COLETA_S == 0.15
     assert RATE_ARRANQUE_VOTACAO_S == 0.1
 
 

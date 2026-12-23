@@ -18401,14 +18401,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     return ('break', None)
 
                 _votos_lote_borda = {}
-                _lock_consumo_onda = asyncio.Lock()
 
                 async def _salva_voto_onda(_s_onda, _st_onda,
                                            _val_onda):
-                    # Bug 29: voto salvo/consumido conforme chega na
-                    # onda dos 25 - o corte do deadline (T+28s) e o
-                    # timer E-8 nao descartam quem ja fechou; consumo
-                    # serializado por lock, staging/guardas iguais.
+                    # Bug 29: voto SALVO conforme chega na onda dos
+                    # 25 - o corte do deadline (T+28s) nao descarta
+                    # quem ja fechou. Consumo segue serial na ordem
+                    # do ranking pos-onda (staging/guardas iguais,
+                    # sem estado compartilhado concorrente).
                     if _st_onda != 'ok':
                         refusals.record(
                             reason='vote_collection_failed')
@@ -18420,14 +18420,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 else TimeoutError()))
                         _votos_lote_borda[_s_onda] = ('continue', None)
                         return
-                    _acao_onda, _estado_onda = _val_onda
-                    if _acao_onda != 'ok':
-                        _votos_lote_borda[_s_onda] = _val_onda
-                        return
-                    async with _lock_consumo_onda:
-                        _marca_ctx.set(None)
-                        _votos_lote_borda[_s_onda] = (
-                            await _consome_par(_estado_onda))
+                    _votos_lote_borda[_s_onda] = _val_onda
                 while True:
                     # v22x37b (decisão registrada): o gatilho sequencial do fallback
                     # saiu daqui: o pipeline roda sob asyncio.wait ate E-8;
@@ -18497,9 +18490,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         _prof_onda.estourou()))
                             finally:
                                 _llm_deadline_reset_lote()
+                            _borda40_fase['consumo'] = True
                             for _s_lote, (_st_lote, _val_lote) in (
                                     _res_lote.items()):
-                                # Quem fechou ja foi salvo/consumido
+                                # Quem fechou ja foi salvo
                                 # pelo callback; aqui so preenche o
                                 # que nao chegou (sem log duplicado).
                                 if _s_lote not in _votos_lote_borda:
@@ -19449,6 +19443,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # externo pelo flag _e8. Relogio injetado (sleep 1s
                 # nao avanca clock fake). Compra em voo NUNCA cancela.
                 _e8 = {'cancelou': False, 'despacho_sem_compra': False}
+                # Bug 29: fase de consumo/dispatch da borda-40 (onda
+                # salva) nao e cancelada no E-8 - teto vira E-2, o
+                # dispatch alinhado na grade segue com guardas.
+                _borda40_fase = {'consumo': False}
                 # Issue #268: marca se o cancelamento ANTECIPADO E-20
                 # (frente a) disparou nesta borda - alimenta o rotulo
                 # 'timer_e20' das linhas FALLBACK (gatilho real auditavel).
@@ -19466,7 +19464,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # do E-8; confere a cada 0,25s.
                     # `sleep_e8` (injetavel) troca a espera; o padrao e real.
                     while True:
-                        _resta = _borda - _teto_fallback_s() - utc_borda()
+                        _teto_timer = (2.0 if (_borda40_ativo
+                                               and _borda40_fase[
+                                                   'consumo'])
+                                       else _teto_fallback_s())
+                        _resta = _borda - _teto_timer - utc_borda()
                         # Issue #268 (decisão registrada 09/12, frente a):
                         # com candidato do forcado pronto (voto da borda),
                         # cancela a pipeline em E-20 para a reserva do
@@ -19481,7 +19483,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 comprando=_comprando,
                                 despacho_pronto=_despacho['pronto'],
                                 traded=traded,
-                                tem_candidato=bool(_aprovados_borda)
+                                # Bug 29: candidato staged com
+                                # voto (pk_3b) despacha alinhado
+                                # na grade - antecipado so pro
+                                # forcado sem voto/quorum.
+                                tem_candidato=any(
+                                    'pk_3b' not in _ap_fb
+                                    for _ap_fb in
+                                    _aprovados_borda.values())
                                 ) == 'cancela':
                             _fb_antecipado['disparou'] = True
                             _e8['cancelou'] = True
