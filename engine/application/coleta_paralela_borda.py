@@ -28,13 +28,18 @@ from engine.application.ciclo_deadline import onda_unica
 # quorum/confianca/gates de entrada intactos a jusante.
 CONCORRENCIA_COLETA_BORDA = 8
 # Bug 25: onda UNICA de votacao (fila inteira de uma vez, sem ondas
-# em serie somando tetos) com concorrencia 6 + rate de arranque por
-# par: o deadline global de 40s cancela a cauda e a decisao sai com
-# os pares do topo do ranking que fecharam. Concorrencia e teto de
+# em serie somando tetos); o deadline global cancela a cauda e a
+# decisao sai com os pares do topo do ranking que fecharam.
+# Bug 29 (borda-40): janela abre em E-40 e ranking+pre-coleta+onda
+# cabem em 28s (reserva 12s consumo+dispatch, meta janela->dispatch
+# <=40s). Onda dos 25 com a concorrencia provada de 6 e rate curto,
+# salvando/consumindo votos conforme chegam (corte nao descarta quem
+# fechou); pre-coleta dos 25 na concorrencia provada de 8 (25 de uma
+# vez inflaciona relogio injetado e provedores). Concorrencia e teto de
 # simultaneidade/rate, nunca de posicoes.
 CONCORRENCIA_VOTACAO_BORDA = 6
 RATE_ARRANQUE_COLETA_S = 0.15
-RATE_ARRANQUE_VOTACAO_S = 0.5
+RATE_ARRANQUE_VOTACAO_S = 0.1
 PRE_COLETA_LEGADO = 3
 
 
@@ -52,7 +57,7 @@ async def coletar_top_n(simbolos, coletar, *, ocupados=(),
                         max_concorrencia=4, limite=None,
                         deadline_mono=None, rate_intervalo_s=0.0,
                         profiler=None, etapa=None, clock=None,
-                        sleep=None):
+                        sleep=None, ao_concluir=None):
     """Coleta `coletar(symbol)` em ONDA UNICA paralela para os top-N.
 
     Retorna dict {symbol: (status, valor)} na ordem do ranking, com
@@ -79,4 +84,5 @@ async def coletar_top_n(simbolos, coletar, *, ocupados=(),
     return await onda_unica(
         fila, coletar, concorrencia=max(1, int(max_concorrencia)),
         rate_intervalo_s=rate_intervalo_s, deadline_mono=deadline_mono,
-        profiler=profiler, etapa=etapa, clock=clock, sleep=sleep)
+        profiler=profiler, etapa=etapa, clock=clock, sleep=sleep,
+        ao_concluir=ao_concluir)

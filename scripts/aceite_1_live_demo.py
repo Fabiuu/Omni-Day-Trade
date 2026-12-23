@@ -730,6 +730,12 @@ TETO_COLETA_VOTACAO_S = DEADLINE_CICLO_S - RESERVA_DECISAO_S
 # pendentes e DECIDE com quem fechou (quorum disponivel/fallback).
 QUOTE_TIMEOUT_RESERVA_S = 2.5
 EVIDENCIA_TIMEOUT_S = 2.0
+# Bug 29 (borda-40): coleta da borda (ranking+pre-coleta+onda dos 25)
+# ate T+28s do episodio; os 12s restantes sao consumo serial das
+# decisoes + dispatch imediato. Meta: ciclo total <=40s em campo.
+RESERVA_CONSUMO_DISPATCH_S = 12.0
+DEADLINE_COLETA_BORDA_S = DEADLINE_CICLO_S - RESERVA_CONSUMO_DISPATCH_S
+
 
 
 def _mapa_timeout_coleta(env=None, default_s=TIMEOUT_AGENTE_CURTO_S):
@@ -6244,16 +6250,20 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                 except Exception:
                     pass
             if elegiveis:
-                historico = {}
-                sinais = {}
-                for c in elegiveis:
+                # Bug 29 (borda-40): historico+sinais dos 25 em
+                # paralelo (threads, ordem/resultados identicos ao
+                # serial; erro isolado por par como antes). O ranking
+                # serial comia ~14s dos 40s do episodio em campo.
+                def _rank_par(c):
                     s = c['symbol']
+                    _hist = None
+                    _sinal = None
                     try:
-                        historico[s] = historico_com_amostra_minima(
+                        _hist = historico_com_amostra_minima(
                             pair_stats(
                                 str(Path(work_root) / 'pair-memory'), s))
                     except Exception:
-                        historico[s] = None
+                        _hist = None
                     try:
                         feed = (feeds or {}).get(s)
                         view = (feed.snapshot(utc(), monotonic())
@@ -6263,11 +6273,29 @@ def _ordem_pares_com_fallback(symbols, feeds, *, utc, monotonic,
                                   and view.get('candle_batch') else [])
                         if len(closed) >= 50:
                             full = compute_indicators(closed)
-                            sinais[s] = max(0, min(3, max(
+                            _sinal = max(0, min(3, max(
                                 _score_side(Direction.CALL, full),
                                 _score_side(Direction.PUT, full))))
                     except Exception:
-                        pass
+                        _sinal = None
+                    return s, _hist, _sinal
+                historico = {}
+                sinais = {}
+                from engine.ops.flags_update1 import (
+                    ligada as _ligada_rank)
+                if _ligada_rank('ODT_MULTI_PAR'):
+                    from concurrent.futures import ThreadPoolExecutor
+                    with ThreadPoolExecutor(
+                            max_workers=min(8, len(elegiveis))) as _pool:
+                        _rank_res = list(_pool.map(
+                            _rank_par, elegiveis))
+                else:
+                    # Rollback serial: ordem e chamadas legadas.
+                    _rank_res = [_rank_par(c) for c in elegiveis]
+                for s, _hist, _sinal in _rank_res:
+                    historico[s] = _hist
+                    if _sinal is not None:
+                        sinais[s] = _sinal
                 # v22x36f calibracao de vol no ranking (decisão registrada,
                 # fila 13:48): fator REDUTOR pela vol realizada da
                 # janela longa M1 (cache do Azathoth longo), so sob
@@ -14095,15 +14123,29 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                      and getattr(args, 'max_minutes_ensaio', None) is not None
                      else args.max_minutes)
         deadline = monotonic() + _teto_min * 60
-        # v22x36h (decisão registrada): ancora T-90s com a flag do
-        # universo 25 - a janela da borda abre em T-90s e o candle de
-        # referencia do voto passa a ser o de T-120 (o gate de preco
-        # E-5s segue intacto). Sem a flag: janela E-60 legada,
-        # byte-identica.
-        _janela_entrada = (90 if getattr(args, 'universo_forex_25', False)
-                           else ENTRY_WINDOW_S)
-        _candle_alvo_s = (120 if getattr(args, 'universo_forex_25', False)
-                          else 60)
+        # Bug 29 (borda-40): SO multi-par + universo 25 (producao):
+        # janela abre em E-40s (antes E-90s), candle de referencia
+        # fechado de E-60 (alvo E-90: tolerancia de 1 candle, nunca
+        # ancora antes do fechamento provado), ranking+pre-coleta
+        # +onda dos 25 sob deadline ancorado no inicio do episodio
+        # (coleta ate T+28s, consumo ate E-8) e dispatch ALINHADO
+        # na grade (fases A0/A1/B em E-3,2/E-0,35/E, guardas de
+        # proposal/intent intactas): meta janela->dispatch <=40s.
+        # Rollback serial (multi OFF) e sem universo: legado
+        # byte-identico (janela E-90/E-60, candle E-120/E-60), o
+        # golden OFF prova.
+        from engine.ops.flags_update1 import ligada as _ligada_b40
+        _borda40_ativo = bool(
+            getattr(args, 'universo_forex_25', False)
+            and _ligada_b40('ODT_MULTI_PAR'))
+        _janela_entrada = (
+            40 if _borda40_ativo
+            else 90 if getattr(args, 'universo_forex_25', False)
+            else ENTRY_WINDOW_S)
+        _candle_alvo_s = (
+            90 if _borda40_ativo
+            else 120 if getattr(args, 'universo_forex_25', False)
+            else 60)
         if getattr(args, 'v20_smoke', False):
             # v22c (decisão registrada, substitui 08:26:59; registro:52):
             # o smoke e iniciado ~70s ANTES da janela de coleta (60s
@@ -18359,6 +18401,26 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     return ('break', None)
 
                 _votos_lote_borda = {}
+
+                async def _salva_voto_onda(_s_onda, _st_onda,
+                                           _val_onda):
+                    # Bug 29: voto SALVO conforme chega na onda dos
+                    # 25 - o corte do deadline (T+28s) nao descarta
+                    # quem ja fechou. Consumo segue serial na ordem
+                    # do ranking pos-onda (staging/guardas iguais,
+                    # sem estado compartilhado concorrente).
+                    if _st_onda != 'ok':
+                        refusals.record(
+                            reason='vote_collection_failed')
+                        log_cycle(
+                            symbol=_s_onda, approved=False,
+                            gate_reason='vote_collection_failed',
+                            error=_vote_collection_diag(
+                                _val_onda if _st_onda == 'erro'
+                                else TimeoutError()))
+                        _votos_lote_borda[_s_onda] = ('continue', None)
+                        return
+                    _votos_lote_borda[_s_onda] = _val_onda
                 while True:
                     # v22x37b (decisão registrada): o gatilho sequencial do fallback
                     # saiu daqui: o pipeline roda sob asyncio.wait ate E-8;
@@ -18387,12 +18449,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     cycle_id='borda3b:%d' % entry_s,
                                     onda_n=len(_onda_borda),
                                     onda_pares=list(_onda_borda))
+                                # Relogio injetado unico: deadline
+                                # no monotonic do episodio (T+28s),
+                                # sem misturar utc da grade.
                                 _prof_onda = ProfilerEtapas(
-                                    deadline_mono=monotonic() + max(
-                                        1.0, min(
-                                            DEADLINE_CICLO_S,
-                                            entry_s - 5
-                                            - utc_borda())),
+                                    deadline_mono=max(
+                                        monotonic() + 1.0,
+                                        ciclo_t0
+                                        + DEADLINE_COLETA_BORDA_S),
                                     clock=monotonic, utc=utc)
                                 _res_lote = await votar_top_n(
                                     _onda_borda,
@@ -18411,7 +18475,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         RATE_ARRANQUE_VOTACAO_S),
                                     profiler=_prof_onda,
                                     etapa='onda_votacao',
-                                    clock=monotonic, sleep=sleep)
+                                    clock=monotonic, sleep=sleep,
+                                    ao_concluir=_salva_voto_onda)
                                 log_cycle(
                                     symbol=None, approved=False,
                                     gate_reason='onda_votacao_fim',
@@ -18425,27 +18490,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         _prof_onda.estourou()))
                             finally:
                                 _llm_deadline_reset_lote()
+                            _borda40_fase['consumo'] = True
                             for _s_lote, (_st_lote, _val_lote) in (
                                     _res_lote.items()):
-                                if _st_lote == 'ok':
+                                # Quem fechou ja foi salvo
+                                # pelo callback; aqui so preenche o
+                                # que nao chegou (sem log duplicado).
+                                if _s_lote not in _votos_lote_borda:
                                     _votos_lote_borda[_s_lote] = (
-                                        _val_lote)
-                                else:
-                                    # Erro/timeout isolado por par:
-                                    # mesmo diagnostico da coleta
-                                    # sequencial, demais pares seguem.
-                                    refusals.record(
-                                        reason='vote_collection_failed')
-                                    log_cycle(
-                                        symbol=_s_lote, approved=False,
-                                        gate_reason=(
-                                            'vote_collection_failed'),
-                                        error=_vote_collection_diag(
-                                            _val_lote
-                                            if _st_lote == 'erro'
-                                            else TimeoutError()))
-                                    _votos_lote_borda[_s_lote] = (
-                                        'continue', None)
+                                        _val_lote if _st_lote == 'ok'
+                                        else ('continue', None))
                             _acao_par, _estado_par = (
                                 _votos_lote_borda.pop(symbol))
                         else:
@@ -18462,7 +18516,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                                 anchor_mono, coleta_t0,
                                                 coleta_fim)),
                                         timeout_s=max(1.0, min(
-                                            DEADLINE_CICLO_S,
+                                            (ciclo_t0
+                                             + DEADLINE_COLETA_BORDA_S
+                                             - monotonic()
+                                             if _borda40_ativo
+                                             else DEADLINE_CICLO_S),
                                             entry_s - 5
                                             - utc_borda())),
                                         clock=monotonic))
@@ -18941,6 +18999,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _seg_borda_no_prazo = max(
                                 0, int(monotonic() - _ultima_borda_mono))
                     break
+                if _borda40_ativo:
+                    # Bug 29: ciclo comeca na abertura da janela
+                    # (E-40), nao no inicio da espera - t_ciclo_s e
+                    # o deadline medem o episodio (ranking a
+                    # dispatch). Legado intocado (golden OFF).
+                    ciclo_t0 = monotonic()
+                    _loop_close_t0 = ciclo_t0
                 _feed_pub(phase='window_open', entry_s=entry_s)
                 if os.environ.get('ODT_RESUMO_FINAL') == '1':
                     _resumo_recupera(work_root, log_cycle)
@@ -19157,8 +19222,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # perto do marco (fatia ~0 = timeout de
                         # todos os pares, contexto neutro).
                         _prof_borda = ProfilerEtapas(
-                            deadline_mono=monotonic()
-                            + DEADLINE_CICLO_S,
+                            deadline_mono=(
+                                ciclo_t0 + DEADLINE_COLETA_BORDA_S
+                                if _borda40_ativo
+                                else monotonic() + DEADLINE_CICLO_S),
                             clock=monotonic, utc=utc)
                         _prof_borda.abre('pre_coleta')
                         _teto_atlas = max(0.25, min(
@@ -19269,9 +19336,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _role_inputs_borda = await coletar_top_n(
                             _pre_syms, _coleta_com_teto_u25,
                             ocupados=(),
-                            max_concorrencia=CONCORRENCIA_COLETA_BORDA,
+                            max_concorrencia=(
+                                CONCORRENCIA_COLETA_BORDA
+                                if _borda40_ativo else 8),
                             deadline_mono=_prof_borda.deadline_mono,
-                            rate_intervalo_s=RATE_ARRANQUE_COLETA_S,
+                            rate_intervalo_s=(
+                                RATE_ARRANQUE_COLETA_S
+                                if _borda40_ativo else 0.15),
                             profiler=_prof_borda,
                             etapa='pre_coleta_onda',
                             clock=monotonic, sleep=sleep)
@@ -19372,6 +19443,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # externo pelo flag _e8. Relogio injetado (sleep 1s
                 # nao avanca clock fake). Compra em voo NUNCA cancela.
                 _e8 = {'cancelou': False, 'despacho_sem_compra': False}
+                # Bug 29: fase de consumo/dispatch da borda-40 (onda
+                # salva) nao e cancelada no E-8 - teto vira E-2, o
+                # dispatch alinhado na grade segue com guardas.
+                _borda40_fase = {'consumo': False}
                 # Issue #268: marca se o cancelamento ANTECIPADO E-20
                 # (frente a) disparou nesta borda - alimenta o rotulo
                 # 'timer_e20' das linhas FALLBACK (gatilho real auditavel).
@@ -19390,6 +19465,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # `sleep_e8` (injetavel) troca a espera; o padrao e real.
                     while True:
                         _resta = _borda - _teto_fallback_s() - utc_borda()
+                        if _borda40_ativo and _borda40_fase['consumo']:
+                            _resta = _borda - 2.0 - utc_borda()
                         # Issue #268 (decisão registrada 09/12, frente a):
                         # com candidato do forcado pronto (voto da borda),
                         # cancela a pipeline em E-20 para a reserva do
@@ -19404,7 +19481,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 comprando=_comprando,
                                 despacho_pronto=_despacho['pronto'],
                                 traded=traded,
-                                tem_candidato=bool(_aprovados_borda)
+                                # Bug 29: candidato staged com
+                                # voto (pk_3b) despacha alinhado
+                                # na grade - antecipado so pro
+                                # forcado sem voto/quorum.
+                                tem_candidato=any(
+                                    'pk_3b' not in _ap_fb
+                                    for _ap_fb in
+                                    _aprovados_borda.values())
                                 ) == 'cancela':
                             _fb_antecipado['disparou'] = True
                             _e8['cancelou'] = True

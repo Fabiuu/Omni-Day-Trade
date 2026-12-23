@@ -36,7 +36,7 @@ async def votar_top_n(simbolos, votar, *, ocupados=(),
                       max_concorrencia=3, limite=None, timeout_s=None,
                       deadline_mono=None, rate_intervalo_s=0.0,
                       profiler=None, etapa=None, clock=None,
-                      sleep=None):
+                      sleep=None, ao_concluir=None):
     """Vota `votar(symbol)` em paralelo para os top-N de `simbolos`.
 
     Retorna dict {symbol: (status, valor)} na ordem do ranking, com
@@ -61,4 +61,5 @@ async def votar_top_n(simbolos, votar, *, ocupados=(),
         simbolos, votar, ocupados=ocupados,
         max_concorrencia=max_concorrencia, limite=limite,
         deadline_mono=deadline, rate_intervalo_s=rate_intervalo_s,
-        profiler=profiler, etapa=etapa, clock=clock, sleep=sleep)
+        profiler=profiler, etapa=etapa, clock=clock, sleep=sleep,
+        ao_concluir=ao_concluir)
