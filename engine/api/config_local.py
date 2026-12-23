@@ -134,7 +134,7 @@ _PREFS_PADRAO = {
     'termos_cboe': False,
     'concluida': False,
     'callmebot_phone': '',
-    'demo96_sem_entradas_forcadas': False,
+    'demo96_sem_entradas_forcadas': True,
     'demo96_vol_extrema_sombra': False,
     'kelly_gate_ativo': False,
     'regra20_sombra_confianca_fraca': False,

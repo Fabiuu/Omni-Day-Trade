@@ -1,4 +1,4 @@
-"""v22x37zz28k: quorum 5 de 8 votantes direcionais (opt-in)."""
+"""Bug 32: quorum 5 direcionais como regra unica, sem opt-in."""
 import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -19,8 +19,10 @@ def _caso(n_call, n_put=0):
 
 
 def test_padrao_regra_anterior_5_votos_nao_basta(monkeypatch):
+    # Bug 32: sem flag, 5 direcionais bastam e 4 nao bastam.
     monkeypatch.delenv('ODT_QUORUM_5DE8', raising=False)
-    assert _caso(5).result == 'NO_TRADE_QUORUM'
+    assert _caso(5).result == 'CALL'
+    assert _caso(4).result == 'NO_TRADE_QUORUM'
 
 
 def test_5_votos_direcionais_bastam_com_flag(monkeypatch):

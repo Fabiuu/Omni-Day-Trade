@@ -780,3 +780,27 @@ instalador; 16 segue em observacao, sem correcao nova.
   banco contados sem IDs, tempos, quorum, ordem e painel,
   antes de qualquer release.
 - Commit: branch fix/voto-callback-banco
+
+## 32. Ordem abaixo do quorum de 5 direcionais via fallback forcado
+
+- Campo DEMO (main do bug 31): borda com 4 direcionais
+  (CALL4/ESPERAR6) despachou ordem DEMO pela entrada forcada e
+  borda com 1 direcional aprovou FALLBACK_FORCADO. ESPERAR e
+  presenca, nunca direcao; o toggle sem_entradas_forcadas estava
+  desligado de fabrica e gravado desligado no config do campo.
+- Mitigacao imediata no campo: toggle ligado no config-local
+  (backup local preservado, sem restart; runner rele a cada
+  ciclo), DEMO sempre, sem HALT.
+- Correcao (PR 1, so quorum): selecao forex exige 5 votos
+  direcionais (CALL/PUT disponiveis com conf>0) como regra
+  unica, sem opt-in por env; padrao de fabrica do toggle ligado;
+  runner forca sem_entradas_forcadas no ciclo e no fallback,
+  toggle antigo gravado nao religa ordem. Abaixo de 5:
+  NO_TRADE_QUORUM/sombra medida, zero ordens. Corte de ciclo
+  fica para PR separada.
+- Status: corrigido em codigo + testes
+  (tests/test_bug32_quorum5_sem_fallback.py, 0 ordens abaixo
+  de 5 e piso exato em 5); prova em campo = instalar limpa e
+  por cima e 3 bordas DEMO com votos/quorum/ordem contados sem
+  IDs antes de qualquer release.
+- Commit: branch fix/quorum5-sem-fallback

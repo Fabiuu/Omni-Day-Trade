@@ -441,7 +441,9 @@ def test_quorum_r100_exato_7_e_forex_8_limiar_intocado():
     # 23:27:03): 6 votos + SÓ a abstencao do Raiden (A=6 B=1, A+B=7)
     # REPROVA - o Raiden sozinho nunca completa o quorum (caso 2 da
     # tabela aprovada). Com 2 abstencoes registradas (A+B=8) decidiria.
-    assert sel6.result == 'NO_TRADE_QUORUM'
+    # Bug 32: 6 direcionais >= quorum 5 decidem (abstencao nao
+    # conta direcao; abaixo de 5 segue NO_TRADE_QUORUM).
+    assert sel6.result == 'CALL'
 
     # R_100 (sintetico, news abstem com motivo): teto EXATO 7.
     client2, team2 = _team()

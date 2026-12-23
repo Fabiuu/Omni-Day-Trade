@@ -36,14 +36,15 @@ def _log(tmp_path, ciclos):
 
 
 def test_5de8_deixa_passar_o_que_o_legado_barra(tmp_path):
-    # A=5 (3 ausentes): legado = NO_TRADE_QUORUM, 5de8 = CALL (4x1).
+    # Bug 32: regra unica quorum5; A=5 (3 ausentes) = CALL (4x1)
+    # nas duas colunas (legado/5de8 viraram a mesma regra).
     ciclo = _votes(['CALL'] * 4 + ['PUT', None, None, None])
     out = io.StringIO()
     cq.main([_log(tmp_path, [ciclo])], out)
     linhas = out.getvalue().strip().split('\n')
     assert linhas[0].split(',') == list(cq.COLUNAS)
     c = linhas[1].split(',')
-    assert c[3:] == ['5', '4', '1', '3', 'NO_TRADE_QUORUM', 'CALL', 'CALL']
+    assert c[3:] == ['5', '4', '1', '3', 'CALL', 'CALL', 'CALL']
 
 
 def test_a_igual_a_4_barra_nas_duas_regras(tmp_path):
@@ -134,7 +135,7 @@ def test_modo_par_formato_real_3_colunas_vela_e_rodape(tmp_path):
     linhas = [x for x in txt.split('\n') if x and not x.startswith('#')]
     assert linhas[0].split(',')[4:7] == ['regra_7de8', 'regra_5de8', 'vela']
     c = linhas[1].split(',')
-    assert c[4:] == ['NO_TRADE_QUORUM', 'CALL', 'CALL', 'sim']
+    assert c[4:] == ['CALL', 'CALL', 'CALL', 'sim']
     assert 'nao prova nada estatisticamente' in txt
     assert 'SENTINELA' not in txt and 'ciclos=1' in txt
     assert 'oportunidades=1' in txt and 'op_acertou=1' in txt

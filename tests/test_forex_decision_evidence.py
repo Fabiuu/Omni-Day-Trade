@@ -62,7 +62,8 @@ def test_binding_refuses_bad_or_stale_evidence_without_writes(bad):
         args['scope']['environment']='real'
     elif bad=='wrong_direction':con.execute("UPDATE decisions SET direction='PUT' WHERE id=1")
     elif bad=='quorum':
-        args['records']={k:v for k,v in list(args['records'].items())[:6]}
+        # Bug 32: 4 direcionais < quorum5 recusa o binding.
+        args['records']={k:v for k,v in list(args['records'].items())[:4]}
         args['received_mono']={k:100 for k in args['records']}
         args['source_stamps']=tuple(s for s in args['source_stamps'] if s.role in args['records'])
     elif bad=='receipt_stale':args['now_mono']=131

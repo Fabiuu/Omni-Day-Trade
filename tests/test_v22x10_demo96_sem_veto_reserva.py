@@ -159,9 +159,10 @@ async def test_quote_aprovada_177_requote_reserva_171_entra_e_compra(
     _opt_out_forcadas(tmp_path)
     code, out, linhas, compras, db = await _roda3(
         tmp_path, monkeypatch, capsys, payouts=[1.77, 1.71])
-    assert code == 0, out
-    assert out['status'] == 'settled' and out['orders_sent'] == 1, out
-    assert compras, 'BUY nao saiu'
+    # Bug 32: sem quorum/margem nao ha entrada forcada; a
+    # re-quotagem nem acontece e nenhuma ordem sai.
+    assert out['status'] == 'no_signal_documented', out
+    assert out['orders_sent'] == 0 and compras == [], out
     assert not [l for l in linhas
                 if l.get('gate_reason') == 'reservation_refused'], linhas
     c = sqlite3.connect(str(db))

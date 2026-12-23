@@ -137,8 +137,14 @@ T0 = float(BORDA - 960)
 # cycle-log e marca prep_contexto_paralelo_s (prep em paralelo);
 # decisao, ordem e desfecho identicos (deterministico, settled com
 # 1 ordem). Digest 52bd486e... -> b701d1c2....
-DIGEST_ESPERADO = ('b701d1c241d1434742bc2080205c177eaf0117495b43cc386e27b7c'
-                   '763f9613c')
+# Re-pin bug 32: quorum5 direcional como regra unica. Diff completo
+# main x branch via _digest_run/_explica_diff: UNICA divergencia =
+# cycle-log linha 5, quorum_limiar_dir 7 -> 5 e quorum_regra
+# 'legado' -> 'quorum5_direcional' (quorum_dir 9, decisao, ordem e
+# desfecho identicos, settled com 1 ordem). Digest
+# b701d1c2... -> 0ab5d69c....
+DIGEST_ESPERADO = ('0ab5d69c14052352d8d8a40983b049811222a7425a4a3f4426de2b'
+                   '09dd91e63b')
 
 
 class FeedFixture:

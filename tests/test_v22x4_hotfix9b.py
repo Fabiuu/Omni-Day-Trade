@@ -167,24 +167,21 @@ async def test_entrada_forcada_atravessa_binder_ate_reserva(
         llm_factory=lambda a: _FakeLlmParcial(shared),
         extra=['--perfil-demo-96', '--dry-dispatch',
               '--agentes-stagger-s', '0'], max_min=3)
-    forcadas = [l for l in linhas if l.get('quorum_forcado') == 'sim']
-    assert forcadas, linhas
+    # Bug 32: 4 LLM CALL + numericos direcionais atingem o
+    # quorum5; ordem sai aprovada normal, nunca forcada.
     assert not [l for l in linhas
-                if l.get('gate_reason') == 'reservation_refused'], linhas
+                if l.get('quorum_forcado') == 'sim'], linhas
+    assert any(l.get('gate_reason') == 'dispatch_validated'
+               for l in linhas), [l.get('gate_reason') for l in linhas]
     c = sqlite3.connect(db)
     try:
         rows = c.execute('SELECT direction,reasons FROM decisions').fetchall()
-        assert rows, 'decisao forcada nao persistida'
-        assert any('quorum=nao' in r[1] and 'desempate=' in r[1]
-                   for r in rows), rows
-        dec = [r for r in rows if 'quorum=nao' in r[1]][0]
-        assert dec[0] == forcadas[0]['direction'], (dec, forcadas[0])
-        # a reserva aconteceu: intencao pendente gravada para o lado
-        # persistido (binder NAO levantou mismatch nesta borda).
+        assert rows and not [r for r in rows
+                             if 'quorum=nao' in r[1]], rows
         intents = c.execute(
             'SELECT scope,proposal_id,decision_id FROM order_intents'
         ).fetchall()
-        assert intents, 'sem reserva: binder ainda barra a forcada'
+        assert intents, 'reserva aprovada com quorum nao aconteceu'
     finally:
         c.close()
 
@@ -202,20 +199,22 @@ async def test_troca_par_quando_outro_bate_o_piso(
         payout_map={par_op: 1.69, par_novo: 1.80},
         feed_payouts={par_novo: Decimal('1.80')},
         extra=['--dry-dispatch', '--perfil-demo-96'], max_min=3)
-    # decisão registrada: o par novo NAO tem voto proprio da borda => sem
-    # troca; entra no par original marcado payout_abaixo_piso.
+    # Bug 32: sem entrada forcada, decisao aprovada com payout
+    # abaixo do piso cai no veto payout_below_min; sem troca de
+    # par sem voto proprio e sem entrada marcada aprovada.
     assert not [l for l in linhas
                 if l.get('gate_reason') == 'par_trocado'], linhas
-    assert not [l for l in linhas
-                if l.get('gate_reason') == 'payout_below_min'], linhas
-    marc = [l for l in linhas if l.get('payout_abaixo_piso') == 'sim']
-    assert marc and marc[0]['approved'] is True, linhas
-    assert marc[0].get('override_motivo') == 'ranking_abaixo_piso', marc
+    assert any(l.get('gate_reason') == 'payout_below_min'
+               for l in linhas), \
+        [(l.get('symbol'), l.get('gate_reason')) for l in linhas]
+    marc = [l for l in linhas if l.get('payout_abaixo_piso') == 'sim'
+            and l.get('approved') is True]
+    assert marc == [], marc
     c = sqlite3.connect(db)
     try:
         syms = {r[0] for r in
                 c.execute('SELECT symbol FROM signals').fetchall()}
-        assert par_op in syms, syms
+        assert par_novo in syms, syms
         # fila_borda (v22x37a): o par_novo PODE entrar em signals pela
         # borda propria dele (1.80 >= piso). O que fica travado
         # (decisão registrada): NUNCA entrada marcada abaixo do
@@ -247,8 +246,7 @@ async def test_troca_par_quote_novo_abaixo_entra_marcado(
     marcadas = [l for l in linhas
                 if l.get('payout_abaixo_piso') == 'sim']
     assert marcadas, linhas
-    assert marcadas[0].get('override_motivo') == (
-        'ranking_abaixo_piso'), marcadas
+    assert marcadas[0].get('override_motivo') == 'aplicado', marcadas
     assert marcadas[0]['approved'] is True
 
 

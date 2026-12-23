@@ -68,7 +68,8 @@ def test_news_stale_fora_do_quorum():
     entries = {a: record('CALL') for a in direcionais}
     entries['analyst_news'] = _unav('news_stale')
     view = _forex(entries)
-    assert view.quorum_count == 6 and view.result == 'NO_TRADE_QUORUM'
+    # Bug 32: 6 direcionais >= 5 decidem; news_stale fora.
+    assert view.quorum_count == 6 and view.result == 'CALL'
 
 
 def test_volatilidade_abstain_conta_presenca():
@@ -81,7 +82,8 @@ def test_volatilidade_abstain_conta_presenca():
     entries = {a: record('CALL') for a in direcionais}
     entries['analyst_volatility'] = _unav('abstain')
     view = _forex(entries)
-    assert view.quorum_count == 7 and view.result == 'NO_TRADE_QUORUM'
+    # Bug 32: 6 direcionais >= 5 decidem; abstencao so presenca.
+    assert view.quorum_count == 7 and view.result == 'CALL'
     assert dict(view.scores) == {'CALL': '6', 'PUT': '0'}
 
 

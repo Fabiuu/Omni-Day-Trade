@@ -23,7 +23,7 @@ from pathlib import Path
 CHAVES = ('demo96_sem_entradas_forcadas', 'demo96_vol_extrema_sombra',
           'regra20_sombra_confianca_fraca', 'kelly_gate_ativo')
 # Padrao de fabrica por chave: todos DESLIGADOS (opt-in na engrenagem).
-PADRAO = {'demo96_sem_entradas_forcadas': False,
+PADRAO = {'demo96_sem_entradas_forcadas': True,
           'demo96_vol_extrema_sombra': False,
           'regra20_sombra_confianca_fraca': False,
           'kelly_gate_ativo': False}
