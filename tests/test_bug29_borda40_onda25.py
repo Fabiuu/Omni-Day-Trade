@@ -43,7 +43,7 @@ def test_dispatch_alinhado_na_grade_sem_entry_imediato():
 
 
 def test_janela_e_deadline_ancorado_no_episodio():
-    assert "35 if _borda40_ativo" in SRC
+    assert "JANELA_BORDA_S if _borda40_ativo" in SRC
     assert "90 if _borda40_ativo" in SRC
     assert "ciclo_t0 + DEADLINE_COLETA_BORDA_S" in SRC
     # ranking paralelo dos 25, ordem preservada pelo map

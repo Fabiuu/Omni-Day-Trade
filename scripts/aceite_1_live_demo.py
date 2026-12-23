@@ -738,6 +738,12 @@ EVIDENCIA_TIMEOUT_S = 2.0
 # Bug 29 (borda-40): coleta da borda (ranking+pre-coleta+onda dos 25)
 # ate T+28s do episodio; os 12s restantes sao consumo serial das
 # decisoes + dispatch imediato. Meta: ciclo total <=40s em campo.
+# Bug 35: a janela abre em E-40 (relogio Deriv); coleta T+28
+# (E-12) + consumo/decisao 7s fecha a decisao em E-5, ou seja
+# 35s do inicio, e os 5s finais sao o alinhamento do dispatch
+# na grade. Abrir em E-35 empurrava a ancora ~5s e a coleta
+# perdia o prazo (collection_deadline_missed, banco zerado).
+JANELA_BORDA_S = 40.0
 RESERVA_CONSUMO_DISPATCH_S = 7.0
 DEADLINE_COLETA_BORDA_S = DEADLINE_CICLO_S - RESERVA_CONSUMO_DISPATCH_S
 
@@ -10674,10 +10680,11 @@ def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection,
 
 
 _MARCA_VOTOS_ONDA = '{"votos_onda":1}'
+_MARCA_VOTOS_LATE = '{"votos_onda":1,"late":1}'
 
 
 def _persist_votos_coletados(conn, *, symbol, epoch, collected,
-                             regime=None, conta='DEMO'):
+                             regime=None, conta='DEMO', late=False):
     """Bug 31: grava signal+votos da coleta da onda, SEM decision.
 
     Campo DEMO: a onda coletava os votos, mas eles so iam ao banco
@@ -10692,7 +10699,11 @@ def _persist_votos_coletados(conn, *, symbol, epoch, collected,
     mesma borda nao duplica. approve=1 somente voto direcional
     CALL/PUT (mesma semantica do painel); abstencao marcada,
     nunca inventada. Commit na transacao (_tx, BEGIN IMMEDIATE).
-    Retorna o signal_id novo ou None (ja gravado/sem records)."""
+    Retorna o signal_id novo ou None (ja gravado/sem records).
+    Bug 35: late=True grava voto que perdeu o prazo da borda com
+    late=1, approve=0 e abstain_reason='late' (direcao preservada
+    no rationale): fica no banco para auditoria, nunca conta para
+    quorum/decisao/scoreboard."""
     if conta not in ('DEMO', 'REAL'):
         raise ValueError('conta_invalida')
     records = collected.get('records') if type(collected) is dict else None
@@ -10704,8 +10715,9 @@ def _persist_votos_coletados(conn, *, symbol, epoch, collected,
     with _tx(conn):
         ja = conn.execute(
             'SELECT id FROM signals WHERE symbol=? AND epoch=?'
-            ' AND indicators=? AND conta=? LIMIT 1',
-            (symbol, epoch, _MARCA_VOTOS_ONDA, conta)).fetchone()
+            ' AND indicators IN (?,?) AND conta=? LIMIT 1',
+            (symbol, epoch, _MARCA_VOTOS_ONDA, _MARCA_VOTOS_LATE,
+             conta)).fetchone()
         if ja is not None:
             return None
         cur = conn.execute(
@@ -10714,10 +10726,12 @@ def _persist_votos_coletados(conn, *, symbol, epoch, collected,
             (symbol, epoch,
              regime if regime in ('trend', 'sideways', 'volatile',
                                   'unknown') else 'live',
-             _MARCA_VOTOS_ONDA, conta))
+             _MARCA_VOTOS_LATE if late else _MARCA_VOTOS_ONDA, conta))
         sid = cur.lastrowid
         rationales = collected.get('rationales')
         tem_abstain = _votes_tem_abstain(conn)
+        cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
+        tem_late = 'late' in cols
         for papel in sorted(records):
             rec = records[papel]
             if type(rec) is not dict:
@@ -10729,33 +10743,48 @@ def _persist_votos_coletados(conn, *, symbol, epoch, collected,
             acao = rec.get('action')
             if acao is None:
                 acao = rec.get('direction')
+            if late and acao in ('CALL', 'PUT'):
+                razao = ('late:%s %s' % (acao, razao))[:200]
             conf = rec.get('confidence')
             conf = (float(conf) if type(conf) in (int, float)
                     and not isinstance(conf, bool) else 0.0)
-            if tem_abstain:
-                # Nao direcional = abstencao marcada com o motivo
-                # real (collect_timeout, missing, esperar), mesma
-                # semantica de _insere_votos_decisao.
-                _rc = rec.get('reason_code')
-                _abstem = acao not in ('CALL', 'PUT')
+            _rc = rec.get('reason_code')
+            _abstem = late or acao not in ('CALL', 'PUT')
+            _motivo = ('late' if late else
+                       (str(_rc) if type(_rc) is str and _rc
+                        else 'sem_voto_direcional')
+                       if _abstem else None)
+            _approve = (0 if late else
+                        1 if acao in ('CALL', 'PUT') else 0)
+            if tem_abstain and tem_late:
+                conn.execute(
+                    'INSERT INTO votes(signal_id,agent_name,approve,'
+                    'confidence,rationale,conta,abstain,'
+                    'abstain_reason,late) VALUES(?,?,?,?,?,?,?,?,?)',
+                    (sid, str(papel), _approve, conf, razao, conta,
+                     1 if _abstem else None, _motivo,
+                     1 if late else None))
+            elif tem_abstain:
+                # Banco pre-v5: abstain_reason='late' preserva a
+                # marca ate a migracao rodar.
                 conn.execute(
                     'INSERT INTO votes(signal_id,agent_name,approve,'
                     'confidence,rationale,conta,abstain,'
                     'abstain_reason) VALUES(?,?,?,?,?,?,?,?)',
-                    (sid, str(papel),
-                     1 if acao in ('CALL', 'PUT') else 0,
-                     conf, razao, conta,
-                     1 if _abstem else None,
-                     (str(_rc) if type(_rc) is str and _rc
-                      else 'sem_voto_direcional')
-                     if _abstem else None))
+                    (sid, str(papel), _approve, conf, razao, conta,
+                     1 if _abstem else None, _motivo))
+            elif tem_late:
+                conn.execute(
+                    'INSERT INTO votes(signal_id,agent_name,approve,'
+                    'confidence,rationale,conta,late) '
+                    'VALUES(?,?,?,?,?,?,?)',
+                    (sid, str(papel), _approve, conf, razao, conta,
+                     1 if late else None))
             else:
                 conn.execute(
                     'INSERT INTO votes(signal_id,agent_name,approve,'
                     'confidence,rationale,conta) VALUES(?,?,?,?,?,?)',
-                    (sid, str(papel),
-                     1 if acao in ('CALL', 'PUT') else 0,
-                     conf, razao, conta))
+                    (sid, str(papel), _approve, conf, razao, conta))
     return sid
 
 
@@ -10801,12 +10830,13 @@ class _FilaGravacaoVotos:
             finally:
                 self._fila.task_done()
 
-    async def grava(self, *, symbol, epoch, collected, regime=None):
+    async def grava(self, *, symbol, epoch, collected, regime=None,
+                    late=False):
         self._garante_writer()
         futuro = asyncio.get_running_loop().create_future()
         self._fila.put_nowait((futuro, dict(
             symbol=symbol, epoch=epoch, collected=collected,
-            regime=regime)))
+            regime=regime, late=late)))
         # Shield: cancelar quem aguarda (pipe/timer) nao cancela o
         # writer nem o commit do item enfileirado.
         return await asyncio.shield(futuro)
@@ -14335,7 +14365,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             getattr(args, 'universo_forex_25', False)
             and _ligada_b40('ODT_MULTI_PAR'))
         _janela_entrada = (
-            35 if _borda40_ativo
+            JANELA_BORDA_S if _borda40_ativo
             else 90 if getattr(args, 'universo_forex_25', False)
             else ENTRY_WINDOW_S)
         _candle_alvo_s = (
@@ -17560,6 +17590,38 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     - ORCAMENTO_FASES_VOTACAO_S[
                                         _fase_pulada])):
                             _prazo_global_borda = True
+                            # Bug 35: voto que chegou e perdeu o
+                            # prazo grava SEMPRE como late (fila
+                            # writer shielded, commit por item),
+                            # sem contar para quorum/decisao.
+                            if _multi_par_ativo:
+                                try:
+                                    if _gravador_votos['fila'] is None:
+                                        _gravador_votos['fila'] = (
+                                            _FilaGravacaoVotos(
+                                                conn,
+                                                conta=_conta_args(
+                                                    args)))
+                                    await _gravador_votos[
+                                        'fila'].grava(
+                                            symbol=symbol,
+                                            epoch=anchor_candle,
+                                            collected=collected,
+                                            regime=_regime_do_ciclo(
+                                                contexts),
+                                            late=True)
+                                except asyncio.CancelledError:
+                                    raise
+                                except Exception as _exc_late:
+                                    refusals.record(
+                                        reason='voto_persist_falhou')
+                                    log_cycle(
+                                        symbol=symbol,
+                                        approved=False,
+                                        gate_reason=(
+                                            'voto_persist_falhou'),
+                                        gate_erro=type(
+                                            _exc_late).__name__)
                             refusals.record(
                                 reason='collection_deadline_missed')
                             _depois = _candle_close_epoch(

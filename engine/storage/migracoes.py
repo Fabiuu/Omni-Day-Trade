@@ -79,11 +79,21 @@ def _v4_medidor_origem(conn: sqlite3.Connection) -> None:
             " NOT NULL DEFAULT 'real'")
 
 
+def _v5_voto_late(conn: sqlite3.Connection) -> None:
+    """Bug 35: voto que perdeu o prazo da borda fica gravado como
+    late=1 (auditoria), sem contar para quorum/decisao. Coluna
+    aditiva opcional; NULL = voto no prazo/legado."""
+    cols = {r[1] for r in conn.execute('PRAGMA table_info(votes)')}
+    if cols and 'late' not in cols:
+        conn.execute('ALTER TABLE votes ADD COLUMN late INTEGER')
+
+
 MIGRACOES: List[Tuple[int, Callable[[sqlite3.Connection], None]]] = [
     (1, _v1_baseline),
     (2, _v2_episodio_flags),
     (3, _v3_abstain_votes),
     (4, _v4_medidor_origem),
+    (5, _v5_voto_late),
 ]
 
 

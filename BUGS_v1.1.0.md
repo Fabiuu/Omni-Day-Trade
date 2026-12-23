@@ -845,3 +845,23 @@ instalador; 16 segue em observacao, sem correcao nova.
   instalar limpa e por cima com painel respondendo ao fim do
   setup, antes de qualquer release.
 - Commit: branch fix/installer-relaunch
+
+## 35. Voto que perde o prazo nao gravava e janela E-35 deslocava a coleta
+
+- Campo DEMO: borda com votos no log e banco do trial zerado;
+  pares com voto cairam em collection_deadline_missed antes do
+  callback da onda gravar. A janela em E-35 empurrava a ancora
+  da coleta e o prazo estourava.
+- Correcao: janela volta a abrir em E-40 no relogio Deriv
+  (coleta T+28=E-12, consumo/decisao 7s ate E-5 = corte de
+  35s do inicio, dispatch alinhado na grade). Voto que chegou
+  e perdeu o prazo grava sempre via fila writer shielded como
+  late=1, approve=0, abstain_reason='late' (direcao no
+  rationale), sem decision: nunca conta quorum/ordem.
+  Migracao v5 adiciona votes.late.
+- Status: corrigido em codigo + testes
+  (tests/test_bug35_voto_late_borda40.py, borda simulada com
+  decisao em 35s e late gravado mesmo com pipe cancelado);
+  prova em campo = instalar por cima e medir borda DEMO com
+  votos no banco, tempos e quorum contados sem IDs.
+- Commit: branch fix/voto-late-borda40
