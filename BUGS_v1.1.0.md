@@ -933,3 +933,23 @@ instalador; 16 segue em observacao, sem correcao nova.
   instalar por cima e conferir alerta/endpoint e volta do continuo
   live, so DEMO.
 - Commit: branch fix/supervisor-continuo-alerta
+
+## 39. Update por cima reinicia migracao de evidencia em andamento
+
+- Campo DEMO: atualizar o app durante a migracao de evidencia
+  matava o gerador/controlador e o boot seguinte comecava outra
+  janela cheia de ensaio, mesmo com bordas e votos ja coletados;
+  updates em sequencia seguravam a producao por horas. Afeta o
+  usuario final da mesma forma.
+- Correcao: checkpoint duravel em work/migracao-evidencia.json
+  (inicio, prazo e pasta do ensaio). Update/restart retoma com o
+  tempo decorrido creditado, reusando a pasta do ensaio e rodando
+  so o restante ate a proxima borda valida no codigo novo; voto
+  de commit antigo nao vira evidencia do novo. Checkpoint velho,
+  ilegivel ou encerrado nao encurta a prova. Painel mantem
+  idade/prazo do inicio original.
+- Status: corrigido em codigo + testes
+  (tests/test_bug39_migracao_retoma_update.py); prova em campo =
+  update por cima durante a migracao, retomada conferida e
+  continuo live com amostra nova, so DEMO.
+- Commit: branch fix/migracao-retoma-update
