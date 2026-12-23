@@ -266,7 +266,10 @@ async def test_timer_e8_cancela_pipeline_lento_e_fallback_despacha(
     mono = {'t': 1000.0}
 
     def fake_monotonic():
-        mono['t'] += 0.5
+        # Borda-40: o deadline da onda e ciclo_t0+28s; avancar 0,5s
+        # por leitura fazia o preparo fake consumir a onda inteira
+        # antes do primeiro voto. 0,1s mantem o cenario do timer.
+        mono['t'] += 0.1
         return mono['t']
 
     kw = _kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,

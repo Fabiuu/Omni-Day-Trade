@@ -17442,23 +17442,26 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         anchor_mono + TETO_COLETA_VOTACAO_S)
                     _orcamento_fases = dict(
                         ORCAMENTO_FASES_VOTACAO_S)
-                    if _borda40_ativo:
+                    if _borda40_ativo and entry_s - utc() <= JANELA_BORDA_S + 1:
+                        _restante_coleta_s = max(
+                            0.3, entry_s - RESERVA_CONSUMO_DISPATCH_S
+                            - 5 - utc())
                         _deadline_fases_mono = min(
                             _deadline_fases_mono,
-                            ciclo_t0 + DEADLINE_COLETA_BORDA_S)
+                            coleta_t0 + _restante_coleta_s)
                         _orcamento_fases = _orcamento_fases_borda(
-                            _deadline_fases_mono - coleta_t0)
+                            _restante_coleta_s)
                     # v22x37f P2 (decisão registrada): prazo de LLM = candle que vira
                     # (fechamento do proximo candle + margem), so no
                     # universo 25 (legado byte-identico).
                     if getattr(args, 'universo_forex_25', False) and \
                             hasattr(llm, 'set_deadline') and \
                             type(anchor_candle) in (int, float):
-                        _llm_deadline_adquire(monotonic() + min(
+                        _llm_deadline_adquire(coleta_t0 + min(
                             _prazo_llm_s(anchor_candle, entry_s, utc()),
                             TETO_COLETA_VOTACAO_S,
                             max(0.0, _deadline_fases_mono
-                                - monotonic())))
+                                - coleta_t0)))
                     try:
                         # v22x36zk (decisão registrada): coleta
                         # pos-candle sob cooperacao do stop_flag -
