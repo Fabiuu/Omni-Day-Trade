@@ -196,7 +196,11 @@ def test_linha_gdelt_limitado_antigo_expira():
 def test_sessoes_css_compacto_sem_word_spacing_gigante():
     css = (RAIZ / 'web' / 'app' / 'v7.css').read_text(encoding='utf-8')
     assert 'word-spacing:42px' not in css
-    assert '.v7-ch-sessoes small{font-size:11px' in css
+    assert '.v7-ch-sessoes small{display:block;font-size:11px' in css
+    # Consenso em coluna propria: absoluto sobrepunha o rotulo das
+    # sessoes no cabecalho (prova visual de campo).
+    assert 'grid-template-columns:auto minmax(120px,1fr) auto auto' in css
+    assert '.v7-ch-consenso{position:static;transform:none' in css
     painel = (RAIZ / 'web' / 'app' / 'ForexStatusPanel.tsx').read_text(
         encoding='utf-8')
     assert 'rotuloSessoes(nowMs)' in painel
