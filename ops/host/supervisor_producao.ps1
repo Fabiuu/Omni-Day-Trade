@@ -454,6 +454,7 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
   # quando este arquivo e exercitado em teste fora do Windows).
   $runner = $Cfg.RepoDir.TrimEnd('\') + '\scripts\aceite_1_live_demo.py'
   $fails = 0        # falhas fatais CONSECUTIVAS (saida limpa zera)
+  $janelasLimpas = 0  # bug 37: saidas limpas (0/8) da sessao
   $attempt = 0
   $totalRelaunches = 0   # relancamentos TOTAIS da sessao (limpa NAO zera)
   $relaunchTimes = @()   # epoch (Now-Seconds) de cada relancamento (janela)
@@ -723,6 +724,17 @@ function Invoke-SupervisorProducao([hashtable]$Cfg) {
     $cleanExit = ($null -ne $p.ExitCode -and ($p.ExitCode -eq 0 -or $p.ExitCode -eq 8))
     if ($cleanExit) {
       $fails = 0   # saida limpa zera APENAS as consecutivas (ver gates)
+      $janelasLimpas++
+      # Bug 37: migracao de evidencia pede UMA janela: rc 8
+      # (no_signal_documentado) e desfecho terminal auditado, nao
+      # convite para abrir outra janela ate o deadline de 7200s.
+      # MaxJanelasLimpas ausente/0 = legado sem teto (producao).
+      if ($null -ne $Cfg.MaxJanelasLimpas -and
+          [int]$Cfg.MaxJanelasLimpas -gt 0 -and
+          $janelasLimpas -ge [int]$Cfg.MaxJanelasLimpas) {
+        Log ("teto de janelas limpas ({0}) atingido (exit={1}): fim limpo SEM retentar" -f $Cfg.MaxJanelasLimpas, $p.ExitCode)
+        return 0
+      }
     } else {
       $fails++
       Log ("falha fatal tentativa {0} (consecutivas={1}): exit={2}" -f

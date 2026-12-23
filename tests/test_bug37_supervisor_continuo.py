@@ -50,3 +50,24 @@ def test_bandeja_alerta_amostra_parada_sem_matar_motor():
     assert 'Stop-Process' not in bloco
     # alerta tambem durante a migracao, nao so com motor vivo
     assert 'Avisar-AmostraParada;return' in TRAY
+
+
+def test_migracao_uma_janela_limpa_no_signal_terminal():
+    # Causa provada em campo: rc 8 era saida limpa e o supervisor
+    # abria outra janela (attempt_002...) ate o deadline de 7200s,
+    # sem entregar SEM_SINAL_NA_JANELA ao gerador; producao nao voltava.
+    sup = (RAIZ / 'ops' / 'host' / 'supervisor_producao.ps1').read_text(
+        encoding='utf-8-sig')
+    assert '$janelasLimpas++' in sup
+    assert 'MaxJanelasLimpas' in sup
+    assert 'teto de janelas limpas' in sup
+    ctl = (RAIZ / 'ops' / 'host'
+           / 'controlador-ensaio1-live-demo.ps1').read_text(
+               encoding='utf-8-sig')
+    assert '[int]$MaxJanelasLimpas=0' in ctl
+    assert 'MaxJanelasLimpas=$maxJanelasCfg' in ctl
+    ger = (RAIZ / 'scripts'
+           / 'gerar_evidencia_dry_instalado.py').read_text()
+    assert '-MaxJanelasLimpas 1' in ger
+    assert '-DryDeadlineSeconds 2100' in ger
+    assert 'DeadlineSeconds 7200' not in ger
