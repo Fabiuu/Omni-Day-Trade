@@ -106,6 +106,27 @@ def test_ciclo40s_gate_disponivel_comeca_com_fatia_menor_que_budget():
     assert len(disponiveis) >= 5
 
 
+def test_bug25_quorum_disponiveis_ligado_nos_callers():
+    # Bug 25: o gate existia no orquestrador e no teste, mas nenhum
+    # caller de producao passava phase_gate_disponivel=True - o gate
+    # legado exigia o budget inteiro da fase caber ate o deadline e,
+    # em ciclo lento/onda (prep comendo a janela), sintese e
+    # favor/contra nem comecavam (missing, sem presenca no quorum).
+    fonte = open(runner.__file__, encoding='utf-8').read()
+    assert fonte.count('phase_gate_disponivel=True') == 2
+    # Funcional: com a fatia restante menor que o budget, as fases
+    # dependentes registram presenca (voto ou ABSTAIN), nunca missing.
+    orch = _orch('pendurado')
+    t0 = time.monotonic()
+    col = _coleta(
+        orch, agent_timeout_s=5.0, phase_deadline_mono=t0 + 0.32,
+        phase_budget_s={'especialistas': 0.14, 'sintese': 0.09,
+                        'favor_contra': 0.09},
+        phase_gate_disponivel=True)
+    for nome in ('synthesis', 'favor', 'contra'):
+        assert col['records'][nome]['reason_code'] == 'collect_timeout'
+
+
 def test_ciclo40s_gate_disponivel_invalido_falha_fechado():
     orch = _orch('rapido')
     with pytest.raises(ValueError):

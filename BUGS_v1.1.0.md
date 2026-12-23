@@ -597,3 +597,44 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_ciclo40s_deadline.py); prova em campo = replay do
   cycle-log DEMO antes do instalador (p95 <= 40s, zero acima).
 - Commit: branch fix/ciclo-40s-deadline
+
+## 25. Decisoes sem ordem: quorum dos disponiveis nao ligado no caller
+
+- Sintoma de campo: decisoes registradas e nenhuma ordem DEMO.
+- Causa provada no codigo: o bug 24 criou `phase_gate_disponivel`
+  no orquestrador (fase comeca com qualquer fatia restante ate o
+  limite cumulativo; estouro = ABSTAIN `collect_timeout`, presenca
+  no quorum), mas nenhum caller de producao passava o flag - so o
+  teste. Sem ele vale o gate legado: a fase so comeca se o budget
+  INTEIRO couber ate o deadline (ancora+32s). Em ciclo lento ou na
+  onda multi-par (prep comendo a janela antes da coleta),
+  especialistas consomem a fatia e sintese/favor-contra nem comecam:
+  `missing` (sem presenca, nao ABSTAIN), dependentes puladas, quorum
+  direcional esvaziado mesmo com agentes disponiveis.
+- Correcao: `phase_gate_disponivel=True` nos dois callers com
+  budget de fase (borda/onda e analise continua). Nenhum gate de
+  envio afrouxado: quorum, confianca, reserva e dispatch intactos.
+- Diagnostico das demais causas possiveis de decisao sem ordem
+  (conferir pelo `gate_reason` no cycle-log de campo; decisao
+  persistida = tail chegou a E-3,7/E-1,5):
+  trial/evidencia reprovada nao gera decisao (HALT `gate_evidencia`
+  antes do episodio; dry para em 1 `dry_dispatch_validated`);
+  confianca: `payout_conf_insuficiente` (item 6, conf bruta <
+  1/payout, so DEMO), sombra regra 20/plano 3B (recusado vira
+  sombra, sem reserva); reserva: `reservation_refused` (inclui
+  `final_timing_invalid` do binder - reserva fora de (E-60,E) ou
+  candle_asof > 60s -, payout abaixo do piso, stake divergente,
+  selecao nao reproduz no binder), `cycle_candle_rolled`,
+  `broker_snapshot_stale`, `exposicao_moeda`,
+  `episodio_sem_margem_envio`; dispatch: `dispatch_window_missed`
+  (fora de E..E+5s), `proposal_velho`/`intent_velha` (fases),
+  `dispatch_tokei_blocked`, `dispatch_tardio_frescor`,
+  `dispatch_refused` (inclui `final_timing_invalid` no guard final
+  E..E+5s), `buy_recusado_api`, `market_closed`, pausa/HALT/limite
+  diario no gate pre-dispatch. Sem o log de campo nao se afirma
+  qual gate barrou cada decisao: nada sintetico.
+- Status: corrigido em codigo + testes
+  (tests/test_ciclo40s_deadline.py); prova em campo = cycle-log
+  sem `missing` em sintese/favor/contra por gate de fase e
+  gate_reason das decisoes sem ordem conferido item a item.
+- Commit: branch diag/20decisoes-0ordens

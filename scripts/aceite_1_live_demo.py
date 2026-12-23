@@ -17071,7 +17071,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 anchor_mono + (entry_s - 5 - anchor_utc),
                                 anchor_mono + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S)),
+                                ORCAMENTO_FASES_VOTACAO_S),
+                            # Bug 25: quorum dos disponiveis LIGADO no
+                            # caller (o #607 criou o gate no
+                            # orquestrador mas nenhum caller passava):
+                            # sem isto, fase cuja fatia restante e
+                            # menor que o budget inteiro nem comeca
+                            # (missing, sem presenca) e as dependentes
+                            # idem - em ciclo lento/onda, sintese e
+                            # favor/contra somem da coleta.
+                            phase_gate_disponivel=True),
                             stop_flag)
                         _llm_deadline_libera()
                         if _parou:
@@ -18459,7 +18468,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _anchor_mono_c
                                 + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S))
+                                ORCAMENTO_FASES_VOTACAO_S),
+                            # Bug 25: mesmo wiring da borda - quorum
+                            # dos disponiveis no continuo tambem.
+                            phase_gate_disponivel=True)
                         if _collected_c.get('block_new_entries'):
                             log_cycle(
                                 symbol=symbol, approved=False,
