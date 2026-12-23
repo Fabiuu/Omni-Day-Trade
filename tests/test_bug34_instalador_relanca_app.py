@@ -17,6 +17,11 @@ def test_helper_sobe_bandeja_e_espera_health_60s():
     assert '[int]$TimeoutSec=60' in HELPER
     assert 'omni-tray.ps1' in HELPER
     assert 'Start-Process' in HELPER
+    # destacado de verdade: redirect corta a heranca de handles do
+    # setup/CI (sem isso o step espera EOF do pipe da bandeja viva)
+    assert '-RedirectStandardOutput $saida' in HELPER
+    assert '-RedirectStandardError $erro' in HELPER
+    assert 'reabrir-tray.out.log' in HELPER
     assert "'http://127.0.0.1:{0}/health'" in HELPER
     assert '$resp.StatusCode -eq 200' in HELPER
     assert 'RELAUNCH_OK' in HELPER
@@ -45,3 +50,14 @@ def test_windows_dry_confere_relancamento_do_instalador():
     assert 'omni-parar-processos.ps1' in bloco
     assert bloco.index('INSTALL_RELAUNCH_OK') < bloco.index(
         'omni-parar-processos.ps1')
+
+
+def test_windows_dry_timeout_duro():
+    # job e step com teto curto: step travado falha rapido, nao em 60min
+    assert 'timeout-minutes: 20' in DRY
+    assert 'timeout-minutes: 60' not in DRY
+    i = DRY.index('install into path WITH SPACES')
+    bloco = DRY[i:DRY.index('tray argv proof', i)]
+    assert 'timeout-minutes: 6' in bloco
+    assert 'WaitForExit(240000)' in bloco
+    assert 'install timeout duro 240s' in bloco

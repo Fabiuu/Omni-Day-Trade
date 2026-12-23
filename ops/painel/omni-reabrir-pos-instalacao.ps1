@@ -16,7 +16,16 @@ if(-not (Test-Path -LiteralPath $tray)){throw "bandeja instalada ausente: $tray"
 
 $inicio=Get-Date
 $argumentos=('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}" -InstallDir "{1}" -ApiPorta {2}' -f $tray,$InstallDir,$ApiPorta)
-Start-Process -FilePath 'powershell.exe' -ArgumentList $argumentos -WindowStyle Hidden | Out-Null
+# Destacado de verdade: sem redirecionar, a bandeja (processo de vida
+# longa) herda os handles de stdout/stderr do setup/CI e o step fica
+# preso esperando o EOF do pipe mesmo com setup e helper encerrados
+# (windows dry travou ~28min no step de install). Redirect para arquivo
+# em work/ corta a heranca; o helper segue limitado pelo TimeoutSec.
+$work=Join-Path $InstallDir 'work'
+New-Item -ItemType Directory -Force $work | Out-Null
+$saida=Join-Path $work 'reabrir-tray.out.log'
+$erro=Join-Path $work 'reabrir-tray.err.log'
+Start-Process -FilePath 'powershell.exe' -ArgumentList $argumentos -WindowStyle Hidden -RedirectStandardOutput $saida -RedirectStandardError $erro | Out-Null
 
 $limite=$inicio.AddSeconds($TimeoutSec)
 $url=('http://127.0.0.1:{0}/health' -f $ApiPorta)

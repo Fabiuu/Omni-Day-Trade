@@ -23,7 +23,8 @@ jobs:
   installer-dry:
     name: windows dry (install/boot/panel/uninstall)
     runs-on: windows-latest
-    timeout-minutes: 60
+    # Timeout duro: dry saudavel fecha em ~11min; 60 so escondia step travado.
+    timeout-minutes: 20
     if: github.actor != 'dependabot[bot]'
     steps:
       - uses: actions/checkout@v7
@@ -112,6 +113,8 @@ jobs:
           exit 0
 
       - name: install into path WITH SPACES AND ACCENTS + file checks
+        # Timeout duro do step: setup (~90s) + relancamento (<=60s) + parada (<=30s).
+        timeout-minutes: 6
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
@@ -119,7 +122,9 @@ jobs:
           function L($m){ $m | Tee-Object -FilePath $log -Append }
           $d='C:\Omni Teste Com Espaço AcentoÇÃO'
           $exe=(Get-ChildItem installer\saida\*.exe)[0].FullName
-          $p=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$d`"",'/TASKS=backupdiario,desktopicon') -Wait -PassThru
+          $p=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$d`"",'/TASKS=backupdiario,desktopicon') -PassThru
+          if(-not $p.WaitForExit(240000)){ try{ $p.Kill() }catch{}; throw 'install timeout duro 240s (setup nao encerrou)' }
+          $p.WaitForExit()
           L ("install rc=" + $p.ExitCode)
           if($p.ExitCode -ne 0){ throw "install failed rc=$($p.ExitCode)" }
           foreach($f in 'app\ops\painel\omni-tray.ps1','app\ops\painel\omni-reabrir-pos-instalacao.ps1','python\python.exe','evidence\dry-evidence.json'){
@@ -277,12 +282,15 @@ jobs:
           L 'ITEM34_OK: update A->B byte a byte + rollback'
 
       - name: uninstall clean
+        timeout-minutes: 4
         shell: pwsh
         run: |
           $ErrorActionPreference='Stop'
           $d='C:\Omni Teste Com Espaço AcentoÇÃO'
           $u=Join-Path $d 'unins000.exe'
-          $v=Start-Process -FilePath $u -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          $v=Start-Process -FilePath $u -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -PassThru
+          if(-not $v.WaitForExit(180000)){ try{ $v.Kill() }catch{}; throw 'uninstall timeout duro 180s' }
+          $v.WaitForExit()
           if($v.ExitCode -ne 0){ throw "uninstall failed rc=$($v.ExitCode)" }
           Write-Output 'UNINSTALL_OK'
 
