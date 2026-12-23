@@ -696,29 +696,35 @@ def timeouts_por_agente(env=None):
 # mapa ficaria SEM wait_for, entao o mapa cobre TODOS com o default e a
 # env so sobrescreve (a env, por design do parser, aceita apenas os
 # agentes LLM de _LLM_AGENT_IDS).
-# Bug 21: votacao cabe na janela do candle com decisao < 60s. Timeout
-# CURTO por agente (12s; estouro = ABSTAIN collect_timeout, nunca trava)
-# + orcamento DURO por fase no orquestrador (18+12+12 = 42s de coleta
-# no pior caso, stagger incluido) + teto de coleta de 50s a partir do
-# inicio da votacao (selecao/dispatch ficam com a folga ate 60s e ate
-# o marco E-5s da borda, o que vier primeiro). Override por env segue
-# existindo, mas o restante da fase capa qualquer valor.
-TIMEOUT_AGENTE_CURTO_S = 12.0
-ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 18, 'sintese': 12,
-                             'favor_contra': 12}
-# Gate de inicio da fase = o proprio orcamento duro acima (18/12/12):
-# fase so comeca se o budget inteiro cabe ate o deadline, e quem
-# comecou e cortado no restante da fase. Gate estimado legado maior
-# que o budget (25/15/15) pulava fase viavel no meio da janela e
-# esvaziava a coleta (missing em tudo, sem coleta_span) sem apertar
-# o teto: decisao < 60s vem do budget cumulativo + teto de 50s.
-TETO_COLETA_VOTACAO_S = 50.0
+# Bug 21 + ciclo 40s: deadline DURO de 40s do fechamento confirmado
+# do candle (ancora) ate a decisao pronta. Timeout CURTO por agente
+# (8s; estouro = ABSTAIN collect_timeout, nunca trava) + orcamento
+# DURO por fase no orquestrador (14+9+9 = 32s de coleta no pior caso,
+# stagger incluido, agentes em paralelo) + reserva de 8s para
+# selecao/dispatch = 40s. Quorum dos disponiveis: 5 direcionais
+# (perfil) + ABSTAIN conta presenca, nunca voto; fase que nao cabe
+# nao comeca e o fallback sem_voto segue como rede. Marco E-5s da
+# borda segue valendo, o que
+# vier primeiro. Override por env segue existindo, mas o restante
+# da fase capa qualquer valor.
+DEADLINE_CICLO_S = 40.0
+RESERVA_DECISAO_S = 8.0
+TIMEOUT_AGENTE_CURTO_S = 8.0
+ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 14, 'sintese': 9,
+                             'favor_contra': 9}
+# Teto de coleta = deadline do ciclo menos a reserva de decisao
+# (40-8 = 32s, igual a soma dos budgets de fase). O runner ancora o
+# deadline na ancora do candle confirmado, nao no inicio tardio da
+# coleta: prep que come a janela encurta as fatias, nunca estica o
+# ciclo. Agente nunca chamado = 'missing', sem presenca no quorum
+# (collect_timeout conta presenca so de quem rodou e estourou).
+TETO_COLETA_VOTACAO_S = DEADLINE_CICLO_S - RESERVA_DECISAO_S
 
 
 def _mapa_timeout_coleta(env=None, default_s=TIMEOUT_AGENTE_CURTO_S):
     """Mapa efetivo de timeout da coleta: {agente: segundos}.
 
-    Env ausente/vazia = o scalar curto (12.0, bug 21). Env valida =
+    Env ausente/vazia = o scalar curto (8.0, ciclo 40s). Env valida =
     dict com o default para TODOS os agentes elegiveis da coleta + o
     override da env (o orcamento de fase capa o override na coleta).
     Env INVALIDA = o ValueError do parser SOBE (strict, nunca engolido
@@ -16986,8 +16992,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     if getattr(args, 'universo_forex_25', False) and \
                             hasattr(llm, 'set_deadline') and \
                             type(anchor_candle) in (int, float):
-                        _llm_deadline_adquire(monotonic() + _prazo_llm_s(
-                            anchor_candle, entry_s, utc()))
+                        _llm_deadline_adquire(monotonic() + min(
+                            _prazo_llm_s(anchor_candle, entry_s, utc()),
+                            TETO_COLETA_VOTACAO_S))
                     try:
                         # v22x36zk (decisão registrada): coleta
                         # pos-candle sob cooperacao do stop_flag -
@@ -17048,19 +17055,21 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             tokei_factor=_tokei_fator_leitura(work_root, extra_syms),
                             extra_symbols=extra_syms,
                             phase_timing=_fases_par,
-                            # Bug 21: timeout CURTO por agente (12s;
-                            # estouro = ABSTAIN collect_timeout) +
-                            # orcamento duro por fase (18+12+12=42s)
-                            # com teto de coleta de 50s e marco E-5s
-                            # da borda, o que vier primeiro: decisao
-                            # < 60s dentro da janela do candle, em
-                            # qualquer universo. Env ODT_TIMEOUT_AGENTE
-                            # segue como override por agente, capado
-                            # pelo restante da fase no orquestrador.
+                            # Ciclo 40s: timeout CURTO por agente
+                            # (8s; estouro = ABSTAIN collect_timeout)
+                            # + orcamento duro por fase (14+9+9=32s)
+                            # ancorado no fechamento confirmado do
+                            # candle (anchor_mono+32, reserva de 8s
+                            # p/ decisao) e marco E-5s da borda, o
+                            # que vier primeiro. Quorum com quem
+                            # chegou (ABSTAIN = presenca). Env
+                            # ODT_TIMEOUT_AGENTE segue como override
+                            # por agente, capado pelo restante da
+                            # fase no orquestrador.
                             agent_timeout_s=_mapa_timeout_coleta(),
                             phase_deadline_mono=min(
                                 anchor_mono + (entry_s - 5 - anchor_utc),
-                                coleta_t0 + TETO_COLETA_VOTACAO_S),
+                                anchor_mono + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
                                 ORCAMENTO_FASES_VOTACAO_S)),
                             stop_flag)
@@ -18221,12 +18230,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                              coleta_fim)),
                                     max_concorrencia=(
                                         CONCORRENCIA_VOTACAO_BORDA),
-                                    # Bug 21: teto por par da onda
-                                    # (prep+coleta) ate E-5s, max 55s;
+                                    # Ciclo 40s: teto por par da onda
+                                    # (prep+coleta) ate E-5s, max 40s;
                                     # o orcamento de fase ja encerra a
-                                    # votacao em ~42s com ABSTAIN.
+                                    # votacao em 32s com ABSTAIN.
                                     timeout_s=max(1.0, min(
-                                        55.0, entry_s - 5
+                                        DEADLINE_CICLO_S, entry_s - 5
                                         - utc_borda())))
                             finally:
                                 _llm_deadline_reset_lote()
@@ -18442,8 +18451,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             tokei_factor=_tokei_fator_leitura(
                                 work_root, extra_syms),
                             extra_symbols=extra_syms,
-                            # Bug 21: continuo com o mesmo teto da
-                            # borda (decisao < 60s, ABSTAIN no estouro).
+                            # Ciclo 40s: continuo com o mesmo teto
+                            # da borda (coleta <= 32s da ancora,
+                            # ABSTAIN no estouro, quorum disponivel).
                             agent_timeout_s=_mapa_timeout_coleta(),
                             phase_deadline_mono=(
                                 _anchor_mono_c
@@ -20245,7 +20255,7 @@ def _real_llm_factory(args):
                 provider=prov,
                 api_key=kr.get_password(args.llm_service, u),
                 base_url=base_url,
-                request_timeout_s=12.0,
+                request_timeout_s=TIMEOUT_AGENTE_CURTO_S,
                 cache_enabled=False,
                 max_tokens=(1024 if prov == 'groq' else 512),
                 **extra))

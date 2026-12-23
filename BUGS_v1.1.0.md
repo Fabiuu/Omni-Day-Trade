@@ -572,3 +572,28 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_bugs21_23_votacao_banco_trial.py); prova em campo no
   proximo instalador (tempo do trial em commit novo).
 - Commit: branch fix/votacao-cabe-janela-banco-sujo
+
+## 24. Ciclo acima de 40s do fechamento do candle
+
+- Causa provada no codigo: apos o bug 21 a coleta ainda podia levar
+  42s (18+12+12) com teto de 50s e timeout de agente/HTTP de 12s;
+  decisao < 60s, mas ciclo > 40s.
+- Correcao: deadline duro de 40s da ancora do candle confirmado ate
+  a decisao: coleta <= 32s (especialistas 14 + sintese 9 +
+  favor/contra 9, agentes em paralelo, stagger incluido) + reserva
+  de 8s para selecao/dispatch; timeout de agente e HTTP de 8s
+  (estouro = ABSTAIN collect_timeout, presenca sem voto); deadline
+  ancorado no candle, nao no inicio tardio da coleta; onda paralela
+  com teto de 40s por par; continuo com o mesmo teto; quorum dos
+  disponiveis (5 direcionais no perfil + ABSTAIN presenca);
+  analyst_news na cadeia free rapida existente (gpt-oss-20b ->
+  120b -> flash-lite -> lightning, chaves existentes, sem chave
+  nova). Gate de fase do bug 21 e fallback sem_voto intactos.
+- Replay pre-instalador: scripts/replay_ciclo40s.py le o cycle-log
+  real e reporta n/p50/p95/max e ciclos acima de 40s (rc 3 =
+  estourou, nao instalar; rc 2 = sem dado mensuravel). Sem log real
+  nao ha numero: nada sintetico.
+- Status: corrigido em codigo + testes
+  (tests/test_ciclo40s_deadline.py); prova em campo = replay do
+  cycle-log DEMO antes do instalador (p95 <= 40s, zero acima).
+- Commit: branch fix/ciclo-40s-deadline
