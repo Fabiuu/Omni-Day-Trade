@@ -35,15 +35,15 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   const deny = await requireOwner(request);
   if (deny) return deny;
-  const symbol = request.nextUrl.searchParams.get('symbol') || 'frxEURUSD';
-  if (!FOREX_PARES.includes(symbol)) {
+  const symbol = request.nextUrl.searchParams.get('symbol');
+  if (symbol && !FOREX_PARES.includes(symbol)) {
     return NextResponse.json({detail:'Ativo inválido'}, {status:422});
   }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3000);
   try {
     const base = process.env.OMNIDAYT_API_URL || 'http://127.0.0.1:8000';
-    const response = await fetch(`${base}/continuo/status?symbol=${encodeURIComponent(symbol)}`, {
+    const response = await fetch(`${base}/continuo/status${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''}`, {
       cache:'no-store', signal:controller.signal,
     });
     if (!response.ok) throw new Error('unavailable');

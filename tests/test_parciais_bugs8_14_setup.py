@@ -57,6 +57,43 @@ def test_continuo_e_forex_status_sem_linha_200_marcado(tmp_path):
     assert resp.json()['linha_simbolo'] is True
 
 
+def test_continuo_sem_symbol_ancora_ultimo_ciclo_com_votos(tmp_path):
+    # Bug 40: o endpoint padrao forcava frxEURUSD; sem linha desse
+    # par na cauda, respondia unavailable mesmo com ciclo novo e
+    # votos de outro par. Sem symbol, ancora no ultimo ciclo com
+    # votos; symbol explicito continua honesto e nao e trocado.
+    agora = time.time()
+    linhas_log = [
+        {'symbol': 'frxAUDCAD', 'ts_epoch': int(agora - 60),
+         'gate_reason': 'sem_quorum_sombra', 'quorum_dir': 3,
+         'votes': {'favor': {'status': 'unavailable',
+                             'action': 'ESPERAR',
+                             'reason_code': 'esperar'}}},
+        {'symbol': 'frxAUDJPY', 'ts_epoch': int(agora - 10),
+         'gate_reason': 'vote_collection_failed'},
+    ]
+    (tmp_path / 'cycle-log.jsonl').write_text(
+        '\n'.join(json.dumps(x) for x in linhas_log) + '\n',
+        encoding='utf-8')
+    out = read_continuo_status(tmp_path, now_epoch=agora)
+    assert out['symbol'] == 'frxAUDCAD'
+    assert out['symbol_padrao_ultimo_ciclo'] is True
+    assert out['status'] == 'observed' and out['live'] is True
+    assert out['linha_simbolo'] is True
+    assert out['quorum_dir'] == 3.0
+    explicito = read_continuo_status(
+        tmp_path, symbol='frxEURUSD', now_epoch=agora)
+    assert explicito['symbol'] == 'frxEURUSD'
+    assert explicito['symbol_padrao_ultimo_ciclo'] is False
+    assert explicito['status'] == 'unavailable'
+    assert explicito['linha_simbolo'] is False
+    cli = _cliente(tmp_path)
+    resp = cli.get('/api/continuo/status')
+    assert resp.status_code == 200
+    assert resp.json()['symbol'] == 'frxAUDCAD'
+    assert resp.json()['live'] is True
+
+
 def test_continuo_idade_vem_do_ts_epoch_da_linha_de_votos(tmp_path):
     agora = time.time()
     linhas_log = [

@@ -235,15 +235,47 @@ def _migracao_evidencia(work_root, now_epoch):
     return out
 
 
-def read_continuo_status(work_root, *, symbol, now_epoch):
+def _simbolo_padrao(linhas, work_root):
+    """Bug 40: sem symbol explicito, o endpoint ancora no ultimo
+    ciclo com votos reais (cycle-log ou export da mesma borda), nao
+    num par fixo que pode nao ter linha na cauda. Sem ciclo com
+    votos, usa o ultimo simbolo valido; sem log, o padrao historico.
+    Simbolo explicito nunca e trocado."""
+    exportados = None
+    for obj in reversed(linhas):
+        simbolo = obj.get('symbol')
+        if simbolo not in _SYMBOLS:
+            continue
+        votos = obj.get('votes')
+        if type(votos) is dict and votos:
+            return simbolo
+        ciclo = obj.get('cycle_id')
+        if ciclo is not None:
+            if exportados is None:
+                exportados = _export_votos(work_root)
+            if ciclo in exportados:
+                return simbolo
+    for obj in reversed(linhas):
+        if obj.get('symbol') in _SYMBOLS:
+            return obj['symbol']
+    return 'frxEURUSD'
+
+
+def read_continuo_status(work_root, *, symbol=None, now_epoch):
     """Ultimo ciclo REAL do continuo para o simbolo, na mesma forma de
-    exibicao de read_forex_status (mesma fileira de 11 do painel)."""
-    if symbol not in _SYMBOLS:
+    exibicao de read_forex_status (mesma fileira de 11 do painel).
+    symbol=None ancora no ultimo ciclo com votos (bug 40)."""
+    if symbol is not None and symbol not in _SYMBOLS:
         raise ValueError('invalid_symbol')
     if type(now_epoch) not in (int, float) or not math.isfinite(now_epoch) \
             or now_epoch <= 0:
         raise ValueError('invalid_now')
+    linhas = _tail_linhas(Path(work_root) / 'cycle-log.jsonl')
+    symbol_padrao = symbol is None
+    if symbol_padrao:
+        symbol = _simbolo_padrao(linhas, work_root)
     base = _base(symbol)
+    base['symbol_padrao_ultimo_ciclo'] = symbol_padrao
     if (Path(work_root) / 'HALT_SISTEMA').exists():
         from engine.storage.halt_status import halt_diagnostics
         code, detail = halt_diagnostics(work_root)
@@ -263,7 +295,6 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
                 if migracao.get('parada_maior_5min')
                 else 'migrando_evidencia')
 
-    linhas = _tail_linhas(Path(work_root) / 'cycle-log.jsonl')
     escolhida = None
     for obj in reversed(linhas):
         if obj.get('symbol') == symbol:
@@ -419,6 +450,17 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
             and not isinstance(v, bool) and math.isfinite(v) and v >= 0}
     if type(escolhida.get('deadline_estourado')) is bool:
         base['deadline_estourado'] = escolhida['deadline_estourado']
+    # Bug 40: corte/quorum/offset publicados sao da MESMA linha dos
+    # votos exibidos; valor de outra linha (ultimo ciclo geral) nao
+    # pode acompanhar agente/consenso de um par diferente.
+    for _k in ('corte_ciclo_s', 'quorum_limiar_dir',
+               'quorum_dir', 'relogio_deriv_offset_s'):
+        _v = escolhida.get(_k)
+        if type(_v) in (int, float) and not isinstance(_v, bool) \
+                and math.isfinite(_v):
+            base[_k] = float(_v)
+        else:
+            base.pop(_k, None)
     # Item 8: live e frescor real da linha observada, nao constante.
     # Duas bordas M15 sem renovacao (idade > 1800s), HALT, pausa ou
     # migracao em curso nao sao producao viva, mesmo com voto antigo.
