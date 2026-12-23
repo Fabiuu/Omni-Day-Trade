@@ -17501,10 +17501,6 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     nonlocal _override_piso, _quorum_forcado_lado
                     nonlocal _quote_s, direction, mem_used, ratio
                     nonlocal selection
-                    # Bug 30: voto coletado entrando no consumo
-                    # (sequencial ou pos-onda); timer nao cancela
-                    # o consumo em E-12.
-                    _borda40_fase['consumo'] = True
                     symbol = _estado['symbol']
                     _fallback_este = _estado['_fallback_este']
                     _pw = _estado['_pw']
@@ -18444,10 +18440,6 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _votos_lote_borda[_s_onda] = ('continue', None)
                         return
                     _votos_lote_borda[_s_onda] = _val_onda
-                    if _val_onda and _val_onda[0] == 'ok':
-                        # Bug 30: voto coletado salvo = consumo
-                        # pendente; timer nao cancela em E-12.
-                        _borda40_fase['consumo'] = True
                 while True:
                     # v22x37b (decisão registrada): o gatilho sequencial do fallback
                     # saiu daqui: o pipeline roda sob asyncio.wait ate E-8;
@@ -18466,6 +18458,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     else:
                         _onda_borda = _lote_votacao_borda()
                         if _onda_borda:
+                            # Bug 30: onda dos 25 aberta = consumo
+                            # pos-onda pendente; deadline interno
+                            # T+28 limita a coleta e o timer nao
+                            # cancela o consumo em E-12. Pipeline
+                            # sequencial/lento sem onda segue no
+                            # teto E-12/E-8 (fallback intacto).
+                            _borda40_fase['consumo'] = True
                             # Item 1 (#500): votacao LLM da onda em
                             # paralelo; consumo abaixo segue na ordem
                             # do ranking, um par por vez.
@@ -19469,12 +19468,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # externo pelo flag _e8. Relogio injetado (sleep 1s
                 # nao avanca clock fake). Compra em voo NUNCA cancela.
                 _e8 = {'cancelou': False, 'despacho_sem_compra': False}
-                # Bug 30: fase de consumo da borda-40 liga no
-                # PRIMEIRO voto coletado (onda ou sequencial),
-                # nao depois da onda voltar: deadline de coleta
-                # T+28 = E-12 e o timer nao pode cancelar o
-                # consumo dos votos ja salvos nesse instante.
-                # Sem voto coletado, teto E-12/E-8 intacto.
+                # Bug 30: fase de consumo da borda-40 liga na
+                # abertura da onda dos 25, nao depois da onda
+                # voltar: deadline de coleta T+28 = E-12 e o
+                # timer nao pode cancelar o consumo dos votos
+                # salvos nesse instante. Sem onda, teto
+                # E-12/E-8 intacto (pipeline lento/fallback).
                 _borda40_fase = {'consumo': False}
                 # Issue #268: marca se o cancelamento ANTECIPADO E-20
                 # (frente a) disparou nesta borda - alimenta o rotulo

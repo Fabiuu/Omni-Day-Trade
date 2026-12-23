@@ -735,10 +735,10 @@ instalador; 16 segue em observacao, sem correcao nova.
   onda e o consumo/dispatch dos votos ja coletados nunca
   comecava. A flag de fase de consumo so ligava depois da
   onda voltar, tarde demais.
-- Correcao: fase de consumo liga no primeiro voto coletado
-  (onda ou sequencial) e ai o teto do timer na borda-40 vira
+- Correcao: fase de consumo liga na abertura da onda dos 25
+  e ai o teto do timer na borda-40 vira
   E-2 (consumo/dispatch pelas guardas da grade); sem voto
-  coletado, teto E-12/E-8 segue cancelando pipeline lento e
+  onda, teto E-12/E-8 segue cancelando pipeline lento e
   o fallback fica intacto. Legado serial intacto. Painel continuo publica
   migracao_evidencia (status/rc/idade, etapa do trial,
   bordas tentadas, teto/falta da tentativa, proxima borda e

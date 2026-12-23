@@ -38,7 +38,7 @@ def test_teto_timer_legado_intacto():
     assert runner._teto_timer_borda_s(False, False, 8) == 8.0
 
 
-def test_fase_consumo_liga_no_primeiro_voto_salvo():
+def test_fase_consumo_liga_na_abertura_da_onda():
     assert "_borda40_fase['consumo'] = True" in SRC
     assert '_borda - _teto_fallback_s() - utc_borda()' in SRC
 
