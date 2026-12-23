@@ -90,6 +90,7 @@ def read_forex_status(db_path, *, symbol, now_epoch):
                         and type(guard.get('block_new_entries')) is bool
                         and guard.get('reason_code') in ('clear','market_closed','broker_unknown','calendar_unknown','high_impact_news','inconclusive','official_calendar','official_calendar_invalid','calendars_unavailable')):
                     base['tokei']=dict(status='observed',block_new_entries=guard['block_new_entries'],reason_code=guard['reason_code'])
+                    if guard.get('aviso_calendario') is True:base['tokei']['aviso_calendario']=True
             if kind=='forex_directional_hold' and base['atlas']['status']=='unavailable':
                 adjustment=data.get('atlas_adjustment');confidence=data.get('consolidated_confidence')
                 if (type(adjustment) in (int,float) and math.isfinite(adjustment) and -.05<=adjustment<=.05

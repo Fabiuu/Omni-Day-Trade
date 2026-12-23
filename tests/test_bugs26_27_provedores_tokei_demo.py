@@ -141,3 +141,17 @@ def test_binder_calendario_stale_demo_liga_real_recusa():
     with pytest.raises(EvidenceBindingError):
         bind_decision_evidence(**args)
     args['conn'].close()
+
+
+def test_painel_mostra_aviso_calendario_sem_bloqueio():
+    from engine.application.forex_demo_relay import _valida_tokei
+    out = _valida_tokei({'block_new_entries': False,
+                         'reason_code': 'calendar_unknown',
+                         'enabled': True, 'aviso_calendario': True})
+    assert out['aviso_calendario'] is True
+    assert out['block_new_entries'] is False
+    # Sem aviso real, nenhum campo inventado.
+    out2 = _valida_tokei({'block_new_entries': True,
+                          'reason_code': 'high_impact_news',
+                          'enabled': True})
+    assert 'aviso_calendario' not in out2

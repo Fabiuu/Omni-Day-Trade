@@ -1130,6 +1130,18 @@ class _FailoverLlmClient:
         falhos = {p for p, ate in
                   getattr(self, '_provedor_falha_ate', {}).items()
                   if ate > agora}
+        # Cooldown de rota vencido devolve a rota E o provedor: saude
+        # nao segura provedor cuja(s) rota(s) esgotada(s) ja venceram
+        # (sem afrouxar: rota ainda em cooldown mantem o rebaixamento).
+        for prov in list(falhos):
+            esgotadas = [k for k in self._exhausted
+                         if self._nome_provedor(k[0]) == prov]
+            if esgotadas and all(
+                    self._cooldown_ate.get(k) is not None
+                    and self._cooldown_ate[k] <= agora
+                    for k in esgotadas):
+                falhos.discard(prov)
+                self._provedor_falha_ate.pop(prov, None)
         if not falhos:
             return ordem
         return ([k for k in ordem if self._nome_provedor(k) not in falhos]
