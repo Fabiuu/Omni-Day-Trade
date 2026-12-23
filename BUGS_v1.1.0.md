@@ -912,3 +912,24 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_bug7_evidencia_dry_instalado.py); prova em campo =
   instalar por cima e migracao fechar apos uma tentativa, so DEMO.
 - Commit: branch fix/migracao-uma-tentativa
+
+## 38. Continuo sem amostra por horas sem alerta do supervisor
+
+- Campo DEMO: producao parou na instalacao/migracao e nunca voltou:
+  rc 8 (no_signal_documented) era saida limpa e o supervisor abria
+  outra janela ate o deadline de 7200s, sem entregar
+  SEM_SINAL_NA_JANELA ao gerador; cada instalacao reiniciava o ciclo.
+  Endpoint com amostra antiga por horas, sem alerta explicito.
+- Correcao: migracao pede UMA janela limpa (MaxJanelasLimpas=1,
+  deadline 2100s): no_signal com votos e terminal e a evidencia
+  fecha na primeira janela. Endpoint publica
+  amostra_parada_maior_5min; bandeja avisa
+  (balao + log, no maximo 1x/30 min, respeitando STOP do dono) com
+  motor vivo ou migracao em curso, sem matar o motor; retry de
+  migracao com backoff exponencial de 1 a 30 min e timeout de 35 min
+  encerrando so a arvore DRY travada antes do retry.
+- Status: corrigido em codigo + testes
+  (tests/test_bug37_supervisor_continuo.py); prova em campo =
+  instalar por cima e conferir alerta/endpoint e volta do continuo
+  live, so DEMO.
+- Commit: branch fix/supervisor-continuo-alerta

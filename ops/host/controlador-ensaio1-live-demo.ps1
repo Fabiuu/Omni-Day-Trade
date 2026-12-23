@@ -103,6 +103,9 @@ param(
  # sem sinal com votos gravados ja e evidencia aceita (bug 36),
  # relancar so segura a producao por horas.
  [int]$MaxAttempts=24,
+ # Bug 38: teto de janelas limpas (0/8) da etapa; 0 = legado sem
+ # teto. Migracao de evidencia passa 1: no_signal e terminal.
+ [int]$MaxJanelasLimpas=0,
  # v22w2 (Driver 00:06 item 1): flags NOVAS do runner entram por
  # parametro versionado (ex.: -RunnerExtraFlags
  # '--feed-reconnect-infinito','--feed-fallback-par','frxGBPUSD'),
@@ -143,6 +146,7 @@ $maxMinCfg=$MaxMinutes
 $deadlineCfg=$DeadlineSeconds
 $dryDeadlineCfg=$DryDeadlineSeconds
 $maxAttemptsCfg=$MaxAttempts
+$maxJanelasCfg=$MaxJanelasLimpas
 # t1e (Driver 03:15): a variavel de estado da etapa colidia com o
 # param $Etapa (mesmo namespace no PS, sem distincao de escopo/caso);
 # a inicializacao do estado sobrescrevia a selecao e -Etapa Buy caia
@@ -361,7 +365,7 @@ if($RunnerExtraFlags.Count -gt 0){
 # quorum da producao); o controlador propaga pelo proprio env ao runner filho.
 $env:ODT_FALLBACK_ANTECIPADO_E20='1'
 $env:ODT_QUORUM_5DE8='1'
-$cfg=@{Pythonw=$pythonwCfg;PythonExe=$pythonExeCfg;RepoDir=$RepoDir;StreamWrapper=(Join-Path $PSScriptRoot 'runner-wrapper-nonadmin.py');OutDir=$OutDir;MaxMinutes=$maxMinCfg;CleanPauseSeconds=5;BackoffSeconds=@(5,15,60);MaxAttempts=$maxAttemptsCfg;MaxRelaunchesGlobal=0;MaxRelaunchesPerWindow=0;RelaunchWindowSeconds=600;CodeHash=$CodeHash;Service=$env:ODT_CFG_SERVICE;Username=$env:ODT_CFG_USERNAME;PinPlain=$env:ODT_CFG_PIN;LlmService=$env:ODT_CFG_LLM_SERVICE;LlmUsername=$env:ODT_CFG_LLM_USERNAME;StopGraceSeconds=120;OnAttemptRunning={param($ctx)Running-Hook $ctx};OnAttemptEnd={param($ctx)End-Hook $ctx};OnBeforeRelaunch={param($ctx)Gate-AntesDeRelancar $ctx};RunnerExtraArgs=$extrasDry;ChildConfirmSeconds=2}
+$cfg=@{Pythonw=$pythonwCfg;PythonExe=$pythonExeCfg;RepoDir=$RepoDir;StreamWrapper=(Join-Path $PSScriptRoot 'runner-wrapper-nonadmin.py');OutDir=$OutDir;MaxMinutes=$maxMinCfg;CleanPauseSeconds=5;BackoffSeconds=@(5,15,60);MaxAttempts=$maxAttemptsCfg;MaxJanelasLimpas=$maxJanelasCfg;MaxRelaunchesGlobal=0;MaxRelaunchesPerWindow=0;RelaunchWindowSeconds=600;CodeHash=$CodeHash;Service=$env:ODT_CFG_SERVICE;Username=$env:ODT_CFG_USERNAME;PinPlain=$env:ODT_CFG_PIN;LlmService=$env:ODT_CFG_LLM_SERVICE;LlmUsername=$env:ODT_CFG_LLM_USERNAME;StopGraceSeconds=120;OnAttemptRunning={param($ctx)Running-Hook $ctx};OnAttemptEnd={param($ctx)End-Hook $ctx};OnBeforeRelaunch={param($ctx)Gate-AntesDeRelancar $ctx};RunnerExtraArgs=$extrasDry;ChildConfirmSeconds=2}
 if ($StopServerPorta -ge 0) { $cfg['StopServerPorta'] = $StopServerPorta }
 # t2b (decisao registrada): forex exige SyntheticMode=$false + Symbols no
 # supervisor; R_100 segue o default sintetico (byte-identico).
