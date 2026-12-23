@@ -116,7 +116,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_POOL_COMPUTE_ | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_WORKERS | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_PRE_TREINO | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py +1 | 2 | (sem nota) | (sem nota) |
-| ODT_QUORUM_5DE8 | - | engine/agents/directional_selection.py, scripts/aceite_1_live_demo.py +2 | 5 | (sem nota) | (sem nota) |
+| ODT_QUORUM_5DE8 | - | scripts/contrafactual_quorum.py, scripts/launcher_demo_continuo.py | 6 | (sem nota) | (sem nota) |
 | ODT_RAM_AVISO_PCT | - | scripts/aceite_5_monitor.py | 2 | (sem nota) | (sem nota) |
 | ODT_RECONCILIA_NO_BOOT | `1` | scripts/launcher_demo_continuo.py | 3 | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia |
 | ODT_RECONCILIA_UNKNOWN | - | engine/application/forex_demo_dispatch_ledger.py, engine/data/deriv_demo_reconciliation.py +1 | 7 | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence) |

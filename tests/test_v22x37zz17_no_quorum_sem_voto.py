@@ -30,29 +30,22 @@ async def test_no_quorum_zero_votos_nao_compra_fluxo_real(
         tmp_path, monkeypatch, capsys):
     _, out, linhas = await tmr._run_cenario_saida(
         tmp_path, monkeypatch, capsys, 'orcamento')
-    sem_voto = [l for l in linhas if l.get('gate_reason') == 'no_quorum_sem_voto']
-    assert sem_voto and sem_voto[0]['votes'], linhas
-    for voto in sem_voto[0]['votes'].values():
-        assert voto['status'] != 'available' or voto['action'] not in ('CALL', 'PUT')
+    # Bug 32: zero votos = sombra registrada, zero ordens; nenhuma
+    # decisao forcada sem_voto aprovada.
+    razoes = [l.get('gate_reason') for l in linhas]
+    assert 'sem_quorum_sombra' in razoes, razoes
+    assert 'dispatch_validated' not in razoes, razoes
     decisao = [l for l in linhas if l.get('approved') and l.get('signal')
                and l.get('desempate') == 'sem_voto']
-    assert len(decisao) == 1 and out.get('orders_sent') == 1, linhas
-    assert decisao[0]['quorum_forcado'] == 'sim'
-    # Corte 40s sem fatia pro budget: fase nao abre, quorum e
-    # quorum direcional zerados (voto faltando nunca e completo).
-    assert decisao[0]['quorum'] == 0
-    assert decisao[0]['quorum_dir'] == 0
-    assert decisao[0]['direction'] == 'CALL'
-    assert decisao[0]['symbol'] == 'frxEURUSD'
+    assert decisao == [] and out.get('orders_sent') == 0, linhas
+    sem_quorum = [l for l in linhas
+                  if l.get('gate_reason') == 'no_quorum']
+    assert sem_quorum and sem_quorum[0]['quorum_dir'] == 0, linhas
     with closing(sqlite3.connect((tmp_path / 'a.sqlite').as_uri() + '?mode=ro',
                                  uri=True)) as conn:
         rows = conn.execute(
-            'SELECT reasons, stake, conta FROM decisions WHERE signal_id=?',
-            (decisao[0]['signal']['id'],)).fetchall()
-    assert len(rows) == 1
-    reasons, stake, conta = rows[0]
-    assert {'quorum=nao', 'desempate=sem_voto'} <= set(json.loads(reasons))
-    assert stake == 1 and conta == 'DEMO'
+            'SELECT reasons, stake, conta FROM decisions').fetchall()
+    assert all(r[1] == 0 for r in rows), rows
 
 
 @pytest.mark.asyncio
@@ -62,10 +55,11 @@ async def test_controle_positivo_com_voto_o_mesmo_cenario_compra(
                         lambda records: 1)
     code, out, linhas = await tmr._run_cenario_saida(
         tmp_path, monkeypatch, capsys, 'orcamento')
+    # Bug 32: 1 voto < quorum5 tambem nao compra.
     razoes = [l.get('gate_reason') for l in linhas]
     assert 'no_quorum_sem_voto' not in razoes, razoes
-    assert out.get('orders_sent') == 1, out
-    assert 'dispatch_validated' in razoes, razoes
+    assert out.get('orders_sent') == 0, out
+    assert 'dispatch_validated' not in razoes, razoes
 
 
 def _lado(auth, *, symbol='frxAUDJPY', ranking=('frxAUDJPY', 'frxEURUSD'),
@@ -112,8 +106,8 @@ async def test_sem_voto_sem_ranking_e_eurusd_inelegivel_registra_sem_ordem(
     _, out, linhas = await tmr._run_cenario_saida(
         tmp_path, monkeypatch, capsys, 'no_quorum', par_validado='frxGBPUSD')
     razoes = {l.get('gate_reason') for l in linhas}
-    assert 'no_quorum_sem_voto' in razoes, linhas
-    assert 'sem_voto_eurusd_inelegivel' in razoes, linhas
+    # Bug 32: sem voto vira sombra; sem ordem nem lado forcado.
+    assert 'sem_quorum_sombra' in razoes, linhas
     assert not {'dispatch_validated', 'pipeline_excecao'} & razoes, linhas
     assert out.get('orders_sent', 0) == 0, out
 
