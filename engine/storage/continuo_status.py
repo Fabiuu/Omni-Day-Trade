@@ -156,6 +156,16 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
         if obj.get('symbol') == symbol:
             escolhida = obj
             break
+    # Painel divergente do ciclo: par sem linha na cauda nao pode
+    # parecer motor parado. Publica o ultimo ciclo real (simbolo e
+    # idade) sem atribuir voto de outro par ao pedido.
+    for obj in reversed(linhas):
+        if type(obj.get('symbol')) is str:
+            ep = _ts_epoch(obj)
+            base['ultimo_simbolo'] = obj['symbol']
+            base['ultimo_ciclo_age_s'] = (
+                max(0.0, now_epoch - ep) if ep is not None else None)
+            break
     if escolhida is None:
         # update1 (decisão registrada via parent): marca honesta de que NAO ha
         # linha do par pedido. Sem a marca, a base vazia (200) era
@@ -235,6 +245,17 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
     if age is not None and age < 0:
         return base
     base['age_fonte'] = age_fonte
+    # Tempos do ciclo/deadline da MESMA linha escolhida (so numeros
+    # finitos nao-negativos): painel confere coleta/etapas contra o
+    # cycle-log sem divergir nem inventar tempo.
+    _timing = escolhida.get('timing_etapas_s')
+    if type(_timing) is dict:
+        base['timing_etapas_s'] = {
+            k: float(v) for k, v in _timing.items()
+            if type(k) is str and type(v) in (int, float)
+            and not isinstance(v, bool) and math.isfinite(v) and v >= 0}
+    if type(escolhida.get('deadline_estourado')) is bool:
+        base['deadline_estourado'] = escolhida['deadline_estourado']
     base.update(conta='DEMO', status='observed', age_s=age,
                 run_id=escolhida.get('run_id'),
                 cycle_id=escolhida.get('cycle_id'),
