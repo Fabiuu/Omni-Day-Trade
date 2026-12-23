@@ -69,7 +69,7 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, relogio, *, feeds, rx_sche
         while not stop_flag['stop']:
             ws = ws_holder.get('ws')
             if ws is None:
-                await asyncio.sleep(.005)
+                await asyncio.sleep(0)
                 continue
             if ws is not state.get('ws_vivo'):
                 state['ws_vivo'] = ws
@@ -133,9 +133,16 @@ async def _run_opcao_c(tmp_path, monkeypatch, capsys, relogio, *, feeds, rx_sche
                 _aplicar_instantes()
                 await asyncio.sleep(0)
             finally: principal['dormindo']=False
-        elif principal['dormindo'] and d != 1:
-            clock['t'] += max(d,.001); _aplicar_instantes(); await asyncio.sleep(0)
-        else: await asyncio.sleep(0)
+        else:
+            # Task secundaria (settlement paralelo, sentinela) NUNCA
+            # avanca o relogio: com a onda unica/A0 paralelo (bug 25)
+            # cada settlement aberto somava a fatia dele ao clock
+            # enquanto a principal dormia, e o A1 da borda seguinte
+            # caia ora antes ora depois da borda conforme o
+            # escalonamento real (final_timing_invalid intermitente,
+            # buy extra de empilhamento). Quem avanca e so a
+            # principal/filha do deadline, como no _run_opcao_b.
+            await asyncio.sleep(0)
     async def fake_sleep_e8(d):
         alvo = clock['t'] + d
         while clock['t'] < alvo:

@@ -54,6 +54,13 @@ class BordaFases:
         self._a0_tempos = {}
         self._clock = clock
         self._fim = {'a0': set(), 'a1': set(), 'b': set()}
+        # Eventos por (estagio, idx), criados sob demanda no loop:
+        # a barreira/turno espera o evento, sem poll de passo_s.
+        # Poll concorrente (bug 25, A0 paralelo) fazia cada espera
+        # avancar o relogio injetado de cenario a cada iteracao
+        # enquanto a cotacao aguardava a rede, e o A1 caia ora antes
+        # ora depois da borda (final_timing_invalid intermitente).
+        self._eventos = {}
         self._reservas = {}
         self._despachadas = set()
         self.abortada = None
@@ -62,9 +69,24 @@ class BordaFases:
         while self.utc() < alvo_s:
             await self.sleep(self.passo_s)
 
+    def _evento(self, estagio, idx):
+        ev = self._eventos.get((estagio, idx))
+        if ev is None:
+            ev = asyncio.Event()
+            if idx in self._fim[estagio]:
+                ev.set()
+            self._eventos[(estagio, idx)] = ev
+        return ev
+
+    def _marca_fim(self, estagio, idx):
+        self._fim[estagio].add(idx)
+        ev = self._eventos.get((estagio, idx))
+        if ev is not None:
+            ev.set()
+
     async def _espera_turno(self, estagio, idx):
-        while any(j not in self._fim[estagio] for j in range(idx)):
-            await self.sleep(self.passo_s)
+        for j in range(idx):
+            await self._evento(estagio, j).wait()
 
     async def a0(self, idx, fn):
         """Turno A0: espera E - a0_antes_s; legado espera a vez (serie
@@ -88,7 +110,7 @@ class BordaFases:
             if _t0 is not None and self._clock is not None:
                 self._a0_tempos[idx] = round(
                     self._clock() - _t0, 3)
-            self._fim['a0'].add(idx)
+            self._marca_fim('a0', idx)
 
     def a0_tempos(self):
         return dict(self._a0_tempos)
@@ -96,28 +118,28 @@ class BordaFases:
     async def a1_inicio(self, idx):
         """Barreira A1: todas as A0 terminadas, relogio >= E - a1_antes_s e a
         vez deste indice. O chamador roda a reserva (sincrona) e chama a1_fim."""
-        while len(self._fim['a0']) < self.n:
-            await self.sleep(self.passo_s)
+        for j in range(self.n):
+            await self._evento('a0', j).wait()
         await self._espera_relogio(self.entry_s - self.a1_antes_s)
         await self._espera_turno('a1', idx)
 
     def a1_fim(self, idx):
-        self._fim['a1'].add(idx)
+        self._marca_fim('a1', idx)
 
     async def b_inicio(self, idx):
         """Turno B: so depois que todos os A1 terminaram e os B anteriores
         acabaram (dispatch+recibo ou saida)."""
-        while len(self._fim['a1']) < self.n:
-            await self.sleep(self.passo_s)
+        for j in range(self.n):
+            await self._evento('a1', j).wait()
         await self._espera_turno('b', idx)
 
     def b_fim(self, idx):
-        self._fim['b'].add(idx)
+        self._marca_fim('b', idx)
 
     def fim(self, idx):
         """Saida de qualquer ponto: libera todos os turnos deste indice."""
         for estagio in ('a0', 'a1', 'b'):
-            self._fim[estagio].add(idx)
+            self._marca_fim(estagio, idx)
 
     def registra(self, idx, **info):
         self._reservas.setdefault(idx, {}).update(info)

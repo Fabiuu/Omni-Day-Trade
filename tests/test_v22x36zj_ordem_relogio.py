@@ -94,4 +94,11 @@ async def test_opcao_c_feed_nunca_atrasado_com_broker_atrasado(
                     '--universo-forex-25', '--excluir-symbols', excl),
         stop_at_clock=E2 + 120)
     assert violacoes == [], violacoes[:5]
-    assert len(buy_at) == 2, buy_at
+    # Onda unica/A0 paralelo (bug 25): os 2 pares sem moeda
+    # compartilhada compram nas 2 bordas (empilha mesma direcao).
+    # Antes o settlement paralelo avancava o relogio fake em dobro e
+    # o A1 da borda 2 escorregava pra depois de E2 de forma
+    # intermitente (2 ou 3 compras conforme o host).
+    assert len(buy_at) == 4, buy_at
+    assert all(E <= t < E + 2 for t in buy_at[:2]), buy_at
+    assert all(E2 <= t < E2 + 2 for t in buy_at[2:]), buy_at
