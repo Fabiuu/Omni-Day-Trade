@@ -18763,7 +18763,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # preenchido sem callback) grava os votos
                     # antes do consumo, mesma fila writer;
                     # idempotente com o callback da onda. So no
-                    # multi-par: rollback serial (ODT_MULTI_PAR=0)
+                    # multi-par: rollback serial (multi-par desligado)
                     # segue byte-identico ao legado (golden OFF).
                     if _multi_par_ativo and type(_estado_par) is dict:
                         try:
