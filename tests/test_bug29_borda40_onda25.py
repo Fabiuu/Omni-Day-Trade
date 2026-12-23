@@ -101,3 +101,24 @@ def test_onda_salva_conforme_chega_antes_do_corte():
     assert salvos[:2] == [(0, 'ok'), (1, 'ok')]
     assert out[0] == ('ok', 0) and out[1] == ('ok', 1)
     assert all(out[i][0] == 'timeout' for i in (2, 3, 4))
+
+
+def test_fases_escalam_para_restante_da_onda():
+    # Item 8: depois de ranking/pre-coleta restam ~21s dos 28s de
+    # coleta; as tres fases precisam caber juntas nesse restante.
+    orcamento = runner._orcamento_fases_borda(21.0)
+    assert abs(sum(orcamento.values()) - 21.0) < 1e-9
+    assert orcamento['especialistas'] > orcamento['sintese']
+    assert orcamento['sintese'] == orcamento['favor_contra']
+    assert runner._orcamento_fases_borda(60.0) == {
+        nome: float(valor)
+        for nome, valor in runner.ORCAMENTO_FASES_VOTACAO_S.items()}
+    assert '_deadline_fases_mono' in SRC
+    assert 'phase_budget_s=_orcamento_fases' in SRC
+
+
+def test_sonda_dedicada_nao_espera_aquecimento_inicial():
+    # Item 8: sessao propria comeca a sondar ja; a espera legada so
+    # protege a sessao principal quando nao ha fabrica dedicada.
+    assert 'espera_inicial_s=(0.0 if _sonda_fab is not None' in SRC
+    assert 'else 120.0)' in SRC

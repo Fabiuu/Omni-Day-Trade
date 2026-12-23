@@ -324,3 +324,26 @@ def test_replay_evidencia_real_continuo_0645(tmp_path):
     assert agentes['contra']['direction'] == 'PUT'
     assert out['tokei']['block_new_entries'] is False
     assert out['age_fonte'] == 'ts_linha'
+
+
+def test_live_exige_linha_fresca_e_sem_migracao(tmp_path):
+    # Item 8: live nao e constante; linha atual sem bloqueio e viva,
+    # linha velha ou migracao em curso nao fingem producao.
+    agora = 1_800_000_000.0
+    linha = _linha(ts=None, ts_epoch=agora - 60)
+    work = _work(tmp_path, [linha])
+    out = read_continuo_status(work, symbol='frxEURUSD',
+                               now_epoch=agora)
+    assert out['live'] is True and out['age_s'] == 60
+
+    out = read_continuo_status(work, symbol='frxEURUSD',
+                               now_epoch=agora + 1801)
+    assert out['live'] is False and out['status'] == 'observed'
+
+    (tmp_path / 'migracao-evidencia.json').write_text(
+        json.dumps({'status': 'rodando', 'rc': None, 'ts': agora}),
+        encoding='utf-8')
+    out = read_continuo_status(work, symbol='frxEURUSD',
+                               now_epoch=agora)
+    assert out['live'] is False
+    assert out['estado_robo'] == 'migrando_evidencia'

@@ -34,8 +34,9 @@ from engine.ops.linkguard import is_link
 
 # Flags do perfil de producao que o controlador nao poe sozinho
 # (mesma linha do launcher continuo, sem o dispatch de compra).
-RUNNER_EXTRA_FLAGS = ('--feed-reconnect-infinito', '--feed-fallback-par',
-                      '--perfil-demo-96', '--readonly-keepalive-s', '75',
+RUNNER_EXTRA_FLAGS = ('--clock-sync', '--feed-reconnect-infinito',
+                      '--feed-fallback-par', '--perfil-demo-96',
+                      '--readonly-keepalive-s', '75',
                       '--telemetria-s', '10')
 ENV_PERFIL_EXTRA = {
     'ODT_TETO_FALLBACK_E12': '1',
@@ -49,6 +50,10 @@ ENV_PERFIL_EXTRA = {
     'ODT_SINTESE_RAPIDA_PRIMEIRO': '1',
     'ODT_SINTESE_TIMEOUT_ROTA_S': '8',
     'ODT_DEBATE_GROQ_PRIMEIRO': '1',
+    # Item 8: mesmo perfil da producao; sem isto analyst_news cai na
+    # rota lenta que a producao ja nao usa e a migracao nao prova o
+    # caminho real.
+    'ODT_NEWS_CADEIA': '1',
     'ODT_PARCIAL_PRIMEIRA_MERCADO_ABERTO': '1',
 }
 

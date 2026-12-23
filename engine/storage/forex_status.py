@@ -65,7 +65,7 @@ def read_forex_status(db_path, *, symbol, now_epoch):
         age=now_epoch-ts/1000
         if age<0:return base
         fresh=age<=30
-        base.update(conta='DEMO',status='observed' if fresh else 'stale',age_s=age)
+        base.update(conta='DEMO',status='observed' if fresh else 'stale',age_s=age,live=fresh)
         votes=decision.get('votes',[])
         if type(votes) is not list:raise ValueError('invalid_votes')
         lookup={}

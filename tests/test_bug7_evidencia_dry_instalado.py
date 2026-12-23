@@ -26,6 +26,7 @@ def test_env_pin_so_por_env_e_perfil_do_launcher(tmp_path):
     assert env['ODT_CFG_LLM_USERNAME'] == 'user-llm'
     assert env['ODT_X'] == '1' and env['AI_Y'] == '2'
     assert env['ODT_RPC_DIR'].endswith('firewall-rpc')
+    assert env['ODT_NEWS_CADEIA'] == '1'
 
 
 def test_comando_controlador_layout_instalado_sem_pin(tmp_path):
@@ -35,6 +36,7 @@ def test_comando_controlador_layout_instalado_sem_pin(tmp_path):
     assert "-PythonExe '" in ps and 'python.exe' in ps
     assert "-Pythonw '" in ps and 'pythonw.exe' in ps
     assert COMMIT in ps
+    assert "'--clock-sync'" in ps
     assert 'PIN' not in ps
 
 

@@ -748,6 +748,30 @@ RESERVA_CONSUMO_DISPATCH_S = 7.0
 DEADLINE_COLETA_BORDA_S = DEADLINE_CICLO_S - RESERVA_CONSUMO_DISPATCH_S
 
 
+def _orcamento_fases_borda(restante_s):
+    """Fatias das fases que cabem no restante REAL da onda.
+
+    A soma legada (14+9+9=32s) nao cabe depois de ranking/pre-coleta
+    dentro do corte de coleta de 28s: a fase inicial consumia a fatia
+    inteira e as dependentes eram puladas, ou o deadline externo da
+    onda cancelava o par antes de qualquer voto ser salvo. Escala as
+    tres fatias proporcionalmente ao restante, sem mudar quorum,
+    ordem das fases nem o corte de 35s. Restante invalido/zerado
+    devolve fatias positivas minimas; o deadline duro continua
+    mandando e quem nao responder vira ABSTAIN.
+    """
+    total = float(sum(ORCAMENTO_FASES_VOTACAO_S.values()))
+    try:
+        restante = float(restante_s)
+    except (TypeError, ValueError):
+        restante = total
+    if not math.isfinite(restante) or restante <= 0:
+        restante = 0.3
+    fator = min(1.0, restante / total)
+    return {nome: max(0.1, float(valor) * fator)
+            for nome, valor in ORCAMENTO_FASES_VOTACAO_S.items()}
+
+
 
 def _mapa_timeout_coleta(env=None, default_s=TIMEOUT_AGENTE_CURTO_S):
     """Mapa efetivo de timeout da coleta: {agente: segundos}.
@@ -14164,6 +14188,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 monotonic=monotonic, sleep=sleep,
                 comprando=lambda: _comprando, work_root=work_root,
                 log_cycle=log_cycle, sonda_factory=_sonda_fab,
+                # Item 8: com sessao dedicada a espera inicial nao
+                # protege a sessao principal; ela so fazia a primeira
+                # borda de um processo curto nascer sem payout. Sem
+                # fabrica, mantem a espera legada na sessao principal.
+                espera_inicial_s=(0.0 if _sonda_fab is not None
+                                  else 120.0),
                 contrato_aberto=(
                     (lambda: _conta_contratos_abertos(conn) > 0)
                     if os.environ.get('ODT_SONDA_PAUSA_CONTRATO') == '1'
@@ -17401,6 +17431,23 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _ss.tick(cycle_id, symbol)  # sombra: nunca espera; par atual p/ concordancia
                     coleta_t0 = monotonic()
                     coleta_fim = None
+                    # Item 8: na borda-40 o deadline das fases e o
+                    # MESMO corte externo da onda (ciclo_t0+28s). O
+                    # teto ancorado no par podia passar desse corte e
+                    # o cancelamento externo apagava a coleta inteira
+                    # antes de salvar voto. As fatias escalam para o
+                    # restante real; fora da borda-40, legado intacto.
+                    _deadline_fases_mono = min(
+                        anchor_mono + (entry_s - 5 - anchor_utc),
+                        anchor_mono + TETO_COLETA_VOTACAO_S)
+                    _orcamento_fases = dict(
+                        ORCAMENTO_FASES_VOTACAO_S)
+                    if _borda40_ativo:
+                        _deadline_fases_mono = min(
+                            _deadline_fases_mono,
+                            ciclo_t0 + DEADLINE_COLETA_BORDA_S)
+                        _orcamento_fases = _orcamento_fases_borda(
+                            _deadline_fases_mono - coleta_t0)
                     # v22x37f P2 (decisão registrada): prazo de LLM = candle que vira
                     # (fechamento do proximo candle + margem), so no
                     # universo 25 (legado byte-identico).
@@ -17409,7 +17456,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             type(anchor_candle) in (int, float):
                         _llm_deadline_adquire(monotonic() + min(
                             _prazo_llm_s(anchor_candle, entry_s, utc()),
-                            TETO_COLETA_VOTACAO_S))
+                            TETO_COLETA_VOTACAO_S,
+                            max(0.0, _deadline_fases_mono
+                                - monotonic())))
                     try:
                         # v22x36zk (decisão registrada): coleta
                         # pos-candle sob cooperacao do stop_flag -
@@ -17482,11 +17531,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             # por agente, capado pelo restante da
                             # fase no orquestrador.
                             agent_timeout_s=_mapa_timeout_coleta(),
-                            phase_deadline_mono=min(
-                                anchor_mono + (entry_s - 5 - anchor_utc),
-                                anchor_mono + TETO_COLETA_VOTACAO_S),
-                            phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S)),
+                            phase_deadline_mono=_deadline_fases_mono,
+                            phase_budget_s=_orcamento_fases),
                             # Sem fatia pro budget da fase ela NAO
                             # abre (corte 40s): registra sem quorum
                             # e o fallback sem_voto segue como rede.
