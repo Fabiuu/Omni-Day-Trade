@@ -33,9 +33,10 @@ def test_resultado_numerico_identico_antes_e_depois_do_prewarm():
     assert antes == depois and len(antes) == 11
 
 
-def test_prewarm_sync_inclui_jit_quando_pandas_ta_carrega():
+def test_prewarm_sync_usa_indicadores_puros_sem_pandas():
     ok = runner._preaquece_imports_sync()
-    assert 'pandas_ta' in ok and 'jit_indicadores' in ok
+    assert 'indicadores_puros' in ok
+    assert 'pandas' not in ok and 'pandas_ta' not in ok
 
 
 def test_cache_frio_1o_ciclo_sem_lag_acima_de_2s(tmp_path):
@@ -62,12 +63,12 @@ def test_cache_frio_1o_ciclo_sem_lag_acima_de_2s(tmp_path):
             primeiro = time.perf_counter() - t0
             parar = True
             await tarefa
-            print(json.dumps(dict(ok='jit_indicadores' in ok,
+            print(json.dumps(dict(ok='indicadores_puros' in ok,
                                   maxlag=max(lags), primeiro=primeiro)))
         asyncio.run(main())
     ''' % str(ROOT))
     env = dict(**__import__('os').environ)
-    env['NUMBA_CACHE_DIR'] = str(tmp_path / 'nbcache')  # cache FRIO
+    # sem JIT: nenhum cache de compilacao envolvido
     env['PYTHONPATH'] = str(ROOT / 'tests') + ':' + str(ROOT)
     out = subprocess.run([sys.executable, '-c', script], env=env,
                          capture_output=True, text=True, timeout=120,

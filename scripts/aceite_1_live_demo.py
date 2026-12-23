@@ -11211,18 +11211,14 @@ _PREAQUECE_FUSOS = ('UTC', 'America/New_York', 'America/Sao_Paulo',
 
 
 def _preaquece_imports_sync():
-    """v22x37j: carga de pandas/pandas_ta/dateutil/fusos FORA do loop
-    (thread, no boot). Antes o 1o compute_indicators importava tudo
-    dentro do loop (lag de 7 a 11 s no 1o ciclo). Fail-closed: erro de
-    um import nao derruba o boot nem esconde nada (so nao aquece).
-    Retorna a lista dos itens carregados (nomes fixos, sem str(exc))."""
+    """Item 31: aquece fusos e indicadores puros fora do loop, sem
+    importar pandas/pandas_ta/numba no processo do motor."""
     ok = []
-    for nome in ('pandas', 'pandas_ta', 'dateutil.tz'):
-        try:
-            __import__(nome)
-            ok.append(nome)
-        except Exception:
-            pass
+    try:
+        __import__('dateutil.tz')
+        ok.append('dateutil.tz')
+    except Exception:
+        pass
     try:
         from zoneinfo import ZoneInfo
         for fuso in _PREAQUECE_FUSOS:
@@ -11233,26 +11229,21 @@ def _preaquece_imports_sync():
                 pass
     except Exception:
         pass
-    if 'pandas_ta' in ok:
-        try:
-            _preaquece_jit_indicadores()
-            ok.append('jit_indicadores')
-        except Exception:
-            pass
+    try:
+        _preaquece_jit_indicadores()
+        ok.append('indicadores_puros')
+    except Exception:
+        pass
     return ok
 
 
 def _preaquece_jit_indicadores():
-    """v22x37k: compila o JIT numba dos indicadores (pandas_ta) no boot,
-    em thread, com candles sinteticos DETERMINISTICOS descartados. Sem
-    isto a 1a compilacao (~2,4 s no dry adabd0a2) rodava no loop no 1o
-    ciclo. Mesmas funcoes e parametros do runner (indicators.py,
-    base_study, chart_study); o resultado numerico nao muda: so o custo
-    da 1a chamada sai do loop. O cache em disco ja vem do proprio
-    pandas_ta (njit cache=True)."""
+    """Compatibilidade de nome: aquece os indicadores em Python puro
+    com candles sinteticos deterministicos descartados. Nenhum JIT e
+    nenhum modulo pesado entra no motor."""
     import math
-    import pandas as pd
     from engine.models import Candle
+    from engine.signals.chart_study import compute_chart_study
     from engine.signals.indicators import compute_indicators
     candles = []
     preco = 1.1
@@ -11262,16 +11253,7 @@ def _preaquece_jit_indicadores():
                               preco + 0.0003, preco - 0.0003,
                               preco + 0.0001))
     compute_indicators(candles)
-    frame = pd.DataFrame(
-        {'open': [c.open for c in candles], 'high': [c.high for c in candles],
-         'low': [c.low for c in candles], 'close': [c.close for c in candles]},
-        index=[c.epoch for c in candles])
-    frame.ta.rsi(length=14, append=True)
-    frame.ta.adx(length=14, append=True)
-    frame.ta.bbands(length=20, std=2, append=True)
-    frame.ta.atr(length=14, append=True)
-    frame.ta.stoch(length=14, append=True)
-
+    compute_chart_study(candles)
 
 def _fixa_numba_cache_dir(env=None, *, plataforma=None):
     """v22x37n: cache em disco do numba num diretorio ESTAVEL e gravavel
@@ -11306,7 +11288,7 @@ async def _preaquece_imports(work_root, *, utc=time.time):
     """Roda _preaquece_imports_sync em thread e grava uma linha
     PREAQUECE_IMPORTS (duracao e itens) em telemetria.jsonl."""
     t0 = time.monotonic()
-    cache_dir = _fixa_numba_cache_dir()
+    cache_dir = None
     try:
         ok = await asyncio.to_thread(_preaquece_imports_sync)
     except Exception:

@@ -12,22 +12,14 @@ from __future__ import annotations
 import math
 
 from engine.models import Candle
+from engine.signals.indicators import (_adx_series, _atr_series,
+                                       _bbands_series, _stoch_k_series)
 
 CHART_SIGNAL_NAMES = (
     'plus_di_cross', 'stoch_extreme', 'bollinger_touch', 'candle_pattern',
     'pivot_sr', 'fibonacci_zone', 'mtf_trend',
 )
 
-
-def _frame(candles):
-    import pandas as pd
-    ordered = sorted(candles, key=lambda c: c.epoch)
-    return pd.DataFrame(
-        {'open': [c.open for c in ordered],
-         'high': [c.high for c in ordered],
-         'low': [c.low for c in ordered],
-         'close': [c.close for c in ordered]},
-        index=[c.epoch for c in ordered])
 
 
 def _sinal(valor):
@@ -162,21 +154,19 @@ def compute_chart_study(candles: list[Candle], *,
         raise ValueError('poucos candles')
     ordered = sorted(candles, key=lambda c: c.epoch)
 
-    import pandas_ta as ta  # noqa: F401 - mesmo custo tardio dos indicadores
-    frame = _frame(ordered)
-    frame.ta.adx(length=14, append=True)
-    frame.ta.stoch(length=14, append=True)
-    frame.ta.bbands(length=20, std=2, append=True)
-    frame.ta.atr(length=14, append=True)
-    ultima = frame.iloc[-1]
-    atr = float(ultima['ATRr_14'])
-
-    plus_di = float(ultima['DMP_14'])
-    minus_di = float(ultima['DMN_14'])
-    stoch_k = float(ultima['STOCHk_14_3_3'])
-    fecho = float(ultima['close'])
-    bb_sup = float(ultima['BBU_20_2.0_2.0'])
-    bb_inf = float(ultima['BBL_20_2.0_2.0'])
+    highs = [c.high for c in ordered]
+    lows = [c.low for c in ordered]
+    closes = [c.close for c in ordered]
+    _adx, dmp, dmn = _adx_series(highs, lows, closes)
+    stoch = _stoch_k_series(highs, lows, closes)
+    bb_upper, _bb_mid, bb_lower = _bbands_series(closes)
+    atr = _atr_series(highs, lows, closes)[-1]
+    plus_di = dmp[-1]
+    minus_di = dmn[-1]
+    stoch_k = stoch[-1]
+    fecho = closes[-1]
+    bb_sup = bb_upper[-1]
+    bb_inf = bb_lower[-1]
     valores = (plus_di, minus_di, stoch_k, bb_sup, bb_inf, atr)
     if not all(math.isfinite(v) for v in valores):
         raise ValueError('estudo indisponivel')

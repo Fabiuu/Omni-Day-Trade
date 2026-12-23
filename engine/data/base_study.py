@@ -22,6 +22,8 @@ M15 fechados em ordem crescente.
 from __future__ import annotations
 
 from engine.data.agent_learning import PRIOR_OPS
+from engine.signals.indicators import (_adx_series, _bbands_series,
+                                       _rsi_series)
 
 MIN_N_TREINO = 30
 MIN_N_VALID = 10
@@ -31,40 +33,21 @@ SINAIS_ESTUDO = ('rsi_extreme', 'adx_trend', 'bollinger_touch',
 
 
 def _sinais_frame(candles):
-    """Sinais por candle via pandas_ta UMA vez no frame completo.
+    """Sinais por candle em Python puro (item 31: sem pandas no motor).
     Retorna lista de dicts {nome: -1/0/+1} (alinhada aos candles) e
     mascara de validade por indice."""
     import math
     ordered = sorted(candles, key=lambda c: c.epoch)
-    import pandas as pd
-    import pandas_ta as ta  # noqa: F401 - registra o acessor .ta
-    frame = pd.DataFrame(
-        {'open': [c.open for c in ordered],
-         'high': [c.high for c in ordered],
-         'low': [c.low for c in ordered],
-         'close': [c.close for c in ordered]},
-        index=[c.epoch for c in ordered])
-    frame.ta.rsi(length=14, append=True)
-    frame.ta.adx(length=14, append=True)
-    frame.ta.bbands(length=20, std=2, append=True)
+    highs = [c.high for c in ordered]
+    lows = [c.low for c in ordered]
+    closes = [c.close for c in ordered]
+    rsi_s = _rsi_series(closes)
+    adx_s, dmp_s, dmn_s = _adx_series(highs, lows, closes)
+    bbu_s, _bbm_s, bbl_s = _bbands_series(closes)
     saida = []
-    # leveza (assistente): colunas como arrays float64 (mesmos valores
-    # que frame.iloc[i][c]) em vez de uma Series por linha.
-    _cols = ('RSI_14', 'ADX_14', 'DMP_14', 'DMN_14',
-             'BBU_20_2.0_2.0', 'BBL_20_2.0_2.0', 'close')
-    try:
-        _arr = [frame[c].to_numpy(dtype='float64') for c in _cols]
-    except (TypeError, ValueError, KeyError):
-        _arr = None
     for i in range(len(ordered)):
-        if _arr is None:
-            saida.append(None)
-            continue
-        try:
-            vals = tuple(float(a[i]) for a in _arr)
-        except (TypeError, ValueError, KeyError):
-            saida.append(None)
-            continue
+        vals = (rsi_s[i], adx_s[i], dmp_s[i], dmn_s[i],
+                bbu_s[i], bbl_s[i], closes[i])
         if any(not math.isfinite(v) for v in vals):
             saida.append(None)
             continue
@@ -76,7 +59,6 @@ def _sinais_frame(candles):
                                 else (-1 if fecho >= bbu else 0)),
             'plus_di_cross': 1 if pdi > mdi else (-1 if pdi < mdi else 0),
         }
-        # padrao de candle da propria vela (engolfo/martelo/estrela)
         sig['candle_pattern'] = 0
         if i >= 1:
             a, b = ordered[i - 1], ordered[i]
@@ -99,7 +81,6 @@ def _sinais_frame(candles):
                       and b.open >= a.close and b.close <= a.open):
                     sig['candle_pattern'] = -1
         saida.append(sig)
-    del frame, _arr
     return ordered, saida
 
 
