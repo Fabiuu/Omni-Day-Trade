@@ -69,5 +69,7 @@ def test_migracao_uma_janela_limpa_no_signal_terminal():
     ger = (RAIZ / 'scripts'
            / 'gerar_evidencia_dry_instalado.py').read_text()
     assert '-MaxJanelasLimpas 1' in ger
-    assert '-DryDeadlineSeconds 2100' in ger
+    # Issue 625: deadline = janela (cheia ou restante) + folga.
+    assert '-DryDeadlineSeconds %d' in ger
+    assert 'deadline_s = janela_s + 300' in ger
     assert 'DeadlineSeconds 7200' not in ger

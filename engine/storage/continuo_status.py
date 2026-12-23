@@ -168,9 +168,20 @@ def _migracao_evidencia(work_root, now_epoch):
     # tentativa e as bordas sao de 15 min; sem isso o painel
     # nao mostrava em que etapa estava, quanto faltava nem
     # quando a proxima borda dependente chegava.
-    out['teto_s'] = 1800.0
-    out['falta_s'] = (max(0.0, 1800.0 - idade)
-                      if idade is not None else None)
+    # Issue 625: retomada apos update carrega prazo_ts do
+    # checkpoint; idade/falta seguem do inicio original, sem
+    # zerar a contagem a cada instalacao.
+    prazo = doc.get('prazo_ts')
+    if type(prazo) in (int, float) and not isinstance(prazo, bool) \
+            and math.isfinite(prazo) and prazo > 0 \
+            and idade is not None:
+        out['teto_s'] = max(1800.0, float(prazo) - float(ts))
+        out['falta_s'] = max(0.0, float(prazo) - float(now_epoch))
+        out['retomada'] = doc.get('retomada') is True
+    else:
+        out['teto_s'] = 1800.0
+        out['falta_s'] = (max(0.0, 1800.0 - idade)
+                          if idade is not None else None)
     out['proxima_borda_em_s'] = 900.0 - (float(now_epoch) % 900.0)
     out['etapa'] = 'gerando_prova'
     out['bordas_tentadas'] = None

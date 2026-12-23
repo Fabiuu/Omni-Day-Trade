@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import shutil
@@ -118,7 +119,68 @@ def seed_base_study_fresco(install_dir, *, hoje=None):
     return Path(install_dir) / 'work'
 
 
-def comando_controlador(install_dir, out_dir, commit, *, seed_dir=None):
+# Issue 625: janela da migracao e checkpoint de retomada. Update por
+# cima durante o ensaio nao zera a contagem: o tempo decorrido e
+# creditado e so roda o restante ate a proxima borda valida no
+# codigo novo (voto de commit antigo nao vira evidencia do novo).
+JANELA_MIGRACAO_S = 1800
+RETOMADA_MAX_IDADE_S = 2700
+
+
+def janela_retomada_s(inicio_ts, agora):
+    """Segundos de janela que faltam numa retomada (issue 625).
+
+    Credita o tempo ja decorrido desde o inicio original; o minimo
+    e alcancar a proxima borda (grade de 900s, pulando a que abre
+    em menos de 60s) com folga de dispatch/checker, para a borda
+    que fecha a evidencia rodar no codigo instalado."""
+    decorrido = max(0.0, float(agora) - float(inicio_ts))
+    restante = JANELA_MIGRACAO_S - decorrido
+    ate_borda = 900.0 - (float(agora) % 900.0)
+    if ate_borda < 60.0:
+        ate_borda += 900.0
+    return int(math.ceil(max(restante, ate_borda + 180.0)))
+
+
+def ler_checkpoint(install_dir, *, agora=None):
+    """Checkpoint de migracao interrompida (issue 625) ou None.
+
+    So retoma status 'rodando' recente (idade ate o teto fechado),
+    com inicio numerico e pasta de ensaio dentro de work/ sem link.
+    Qualquer duvida = None e a janela cheia roda como antes
+    (fail-closed: checkpoint velho/ilegivel nao encurta a prova)."""
+    agora = time.time() if agora is None else float(agora)
+    work = Path(install_dir) / 'work'
+    p = work / 'migracao-evidencia.json'
+    if is_link(work) or is_link(p) or not p.is_file():
+        return None
+    try:
+        doc = json.loads(p.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if type(doc) is not dict or doc.get('status') != 'rodando':
+        return None
+    inicio = doc.get('inicio_ts', doc.get('ts'))
+    if type(inicio) not in (int, float) or isinstance(inicio, bool) \
+            or not math.isfinite(inicio) or inicio <= 0:
+        return None
+    idade = agora - float(inicio)
+    if idade < 0 or idade > RETOMADA_MAX_IDADE_S:
+        return None
+    out_dir = None
+    nome = doc.get('out_dir')
+    if type(nome) is str and re.fullmatch(
+            r'evidencia-dry-[0-9A-Za-z_-]+/out', nome):
+        cand = work / Path(nome)
+        if cand.is_dir() and not is_link(cand) \
+                and not is_link(cand.parent):
+            out_dir = cand
+    return {'inicio_ts': float(inicio), 'out_dir': out_dir,
+            'janela_s': janela_retomada_s(inicio, agora)}
+
+
+def comando_controlador(install_dir, out_dir, commit, *, seed_dir=None,
+                        janela_s=JANELA_MIGRACAO_S):
     """Comando PowerShell do controlador DRY no layout instalado.
     Valores sao caminhos/commit locais sem aspas simples; pin nao
     entra aqui (so env). seed_dir (bug 23) semeia o base-study fresco
@@ -131,18 +193,23 @@ def comando_controlador(install_dir, out_dir, commit, *, seed_dir=None):
                    / 'controlador-ensaio1-live-demo.ps1')
     flags = ','.join("'%s'" % f for f in RUNNER_EXTRA_FLAGS)
     seed = (" -SeedBaseStudyDir '%s'" % seed_dir) if seed_dir else ''
+    janela_s = max(180, int(janela_s))
+    max_minutes = int(math.ceil(janela_s / 60.0))
+    deadline_s = janela_s + 300
     ps = ("& '%s' -RepoDir '%s' -RuntimeRoot '%s' -OutDir '%s' "
           "-WorkRoot '%s' -CodeHash '%s' -Etapa Dry "
-          "-UniversoForexCompleto -MaxMinutes 30 "
+          "-UniversoForexCompleto -MaxMinutes %d "
           # Bugs 37/38: UMA tentativa/janela limpa; no_signal com
           # votos e terminal (SEM_SINAL_NA_JANELA), nao retenta ate
           # 7200s segurando a producao. Deadline = janela + folga.
+          # Issue 625: na retomada a janela e so o restante.
           "-MaxAttempts 1 -MaxJanelasLimpas 1 "
-          "-DryDeadlineSeconds 2100 -DeadlineSeconds 2100 "
+          "-DryDeadlineSeconds %d -DeadlineSeconds %d "
           "-ProducaoDbPath '%s' -PythonExe '%s' -Pythonw '%s' "
           "-RunnerExtraFlags @(%s) -UsarWatchdog%s") % (
         controlador, install_dir / 'app', install_dir, out_dir,
-        install_dir / 'work', commit, install_dir / 'data' / 'omni.db',
+        install_dir / 'work', commit, max_minutes, deadline_s,
+        deadline_s, install_dir / 'data' / 'omni.db',
         install_dir / 'python' / 'python.exe',
         install_dir / 'python' / 'pythonw.exe', flags, seed)
     return ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass',
@@ -195,11 +262,14 @@ def instala_evidencia(install_dir, manifesto_canonico, *, agora=None):
     return legado
 
 
-def _grava_status(install_dir, status, rc):
+def _grava_status(install_dir, status, rc, *, inicio_ts=None,
+                  prazo_ts=None, retomada=False, out_dir=None):
     """Status da migracao automatica em work/migracao-evidencia.json
     (codigos fechados, sem pin/token/segredo) para bandeja/painel
-    enxergarem rodando/ok/falhou. Best-effort: nunca derruba a
-    geracao."""
+    enxergarem rodando/ok/falhou. Issue 625: rodando carrega o
+    checkpoint de retomada (inicio/prazo/pasta do ensaio); ts fica
+    no inicio original para a idade do painel nao zerar no update.
+    Best-effort: nunca derruba a geracao."""
     try:
         work = Path(install_dir) / 'work'
         work.mkdir(parents=True, exist_ok=True)
@@ -212,8 +282,17 @@ def _grava_status(install_dir, status, rc):
                 commit = bruto
         except OSError:
             pass
+        agora = int(time.time())
         doc = {'status': status, 'rc': rc, 'commit': commit,
-               'ts': int(time.time()), 'modo': 'DEMO'}
+               'ts': agora, 'modo': 'DEMO'}
+        if status == 'rodando' and inicio_ts:
+            doc['ts'] = int(inicio_ts)
+            doc['inicio_ts'] = int(inicio_ts)
+            doc['retomada'] = bool(retomada)
+            if prazo_ts:
+                doc['prazo_ts'] = int(prazo_ts)
+            if out_dir:
+                doc['out_dir'] = str(out_dir).replace('\\', '/')
         tmp = work / '.migracao-evidencia.tmp'
         tmp.write_text(json.dumps(doc, sort_keys=True),
                        encoding='utf-8')
@@ -242,8 +321,26 @@ def main(argv=None):
         print(json.dumps({'status': 'migracao_ja_rodando'}))
         return 3
     try:
-        _grava_status(install_dir, 'rodando', None)
-        rc = _main_gerador(install_dir)
+        # Issue 625: checkpoint lido sob a posse exclusiva; update
+        # por cima no meio do ensaio retoma com o tempo creditado
+        # em vez de comecar outra janela cheia.
+        checkpoint = ler_checkpoint(install_dir)
+        agora = time.time()
+        inicio_ts = checkpoint['inicio_ts'] if checkpoint else agora
+        janela_s = checkpoint['janela_s'] if checkpoint \
+            else JANELA_MIGRACAO_S
+        out_dir = checkpoint['out_dir'] if checkpoint else None
+        if out_dir is None:
+            ts_nome = time.strftime('%Y%m%d-%H%M%S')
+            out_dir = (install_dir / 'work'
+                       / ('evidencia-dry-' + ts_nome) / 'out')
+            out_dir.mkdir(parents=True, exist_ok=False)
+        _grava_status(install_dir, 'rodando', None,
+                      inicio_ts=inicio_ts, prazo_ts=agora + janela_s,
+                      retomada=checkpoint is not None,
+                      out_dir='%s/out' % out_dir.parent.name)
+        rc = _main_gerador(install_dir, janela_s=janela_s,
+                           out_dir=out_dir)
         _grava_status(install_dir, 'ok' if rc == 0 else 'falhou', rc)
         return rc
     except Exception as exc:
@@ -255,7 +352,8 @@ def main(argv=None):
         lease.release()
 
 
-def _main_gerador(install_dir):
+def _main_gerador(install_dir, *, janela_s=JANELA_MIGRACAO_S,
+                  out_dir=None):
     from engine.application import omni_app_bootstrap as boot
     from engine.api.config_local import derivar_loginid_demo
     from scripts.launcher_demo_continuo import (_PERFIL_ENV_FIXA,
@@ -274,23 +372,32 @@ def _main_gerador(install_dir):
     plano = boot.montar_plano(install_dir)
     commit = (install_dir / 'COMMIT').read_text(
         encoding='utf-8').strip()
-    ts = time.strftime('%Y%m%d-%H%M%S')
-    out_dir = install_dir / 'work' / ('evidencia-dry-' + ts) / 'out'
-    out_dir.mkdir(parents=True, exist_ok=False)
+    if out_dir is None:
+        ts = time.strftime('%Y%m%d-%H%M%S')
+        out_dir = install_dir / 'work' / ('evidencia-dry-' + ts) / 'out'
+    # Issue 625: retomada reusa a pasta do ensaio interrompido
+    # (trials anteriores preservados); janela e so o restante.
+    out_dir.mkdir(parents=True, exist_ok=True)
     env = montar_env(os.environ, install_dir=install_dir,
                      out_dir=out_dir, motor=plano['motor'], pin=pin,
                      perfil_fixa=_PERFIL_ENV_FIXA,
                      perfil_pool=_PERFIL_ENV_POOL_LLM)
     log_path = out_dir.parent / 'controller.all.txt'
-    with open(log_path, 'wb') as fo:
+    # Retomada anexa no mesmo log sem apagar o ensaio anterior; o
+    # resultado lido e so o desta rodada (offset), nunca linha velha.
+    log_offset = log_path.stat().st_size if log_path.is_file() else 0
+    with open(log_path, 'ab') as fo:
         r = subprocess.run(comando_controlador(
             install_dir, out_dir, commit,
-            seed_dir=seed_base_study_fresco(install_dir)),
+            seed_dir=seed_base_study_fresco(install_dir),
+            janela_s=janela_s),
                            stdout=fo, stderr=subprocess.STDOUT, env=env,
                            cwd=str(install_dir / 'app'))
     resultado = None
-    for linha in reversed(log_path.read_text(
-            encoding='utf-8', errors='replace').splitlines()):
+    with open(log_path, 'rb') as fh:
+        fh.seek(log_offset)
+        trecho = fh.read().decode('utf-8', errors='replace')
+    for linha in reversed(trecho.splitlines()):
         linha = linha.strip()
         if linha.startswith('ENSAIO1_') or linha == 'SEM_SINAL_NA_JANELA':
             resultado = linha
