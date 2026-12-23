@@ -23,6 +23,7 @@ Este modulo e a primitiva unica:
   Nao compra, nao reserva, nao despacha.
 """
 import asyncio
+import contextvars
 import math
 import time
 
@@ -30,6 +31,26 @@ from engine.data import saude_fontes
 
 DEADLINE_CICLO_S = 40.0
 GRACA_CANCELAMENTO_S = 0.25
+
+# Marca de contexto das tasks filhas do deadline/onda: quem injeta
+# relogio/sleep de cenario usa isto para saber que o sleep da filha
+# e espera do ciclo (avanca o relogio do cenario), nao loop de fundo.
+# Sem a marca, a filha dormindo no relogio injetado nunca acorda
+# enquanto o chamador espera o teto em segundos reais.
+_CTX_FILHA_DEADLINE = contextvars.ContextVar(
+    'odt_filha_deadline', default=False)
+
+
+def filha_deadline_ativa():
+    return _CTX_FILHA_DEADLINE.get()
+
+
+async def _com_marca(coro):
+    token = _CTX_FILHA_DEADLINE.set(True)
+    try:
+        return await coro
+    finally:
+        _CTX_FILHA_DEADLINE.reset(token)
 
 
 def _num(v):
@@ -161,7 +182,7 @@ async def aguardar_com_deadline_duro(coro_ou_task, *, timeout_s=None,
         restante = deadline_mono - clock()
         teto = restante if teto is None else min(teto, restante)
     task = coro_ou_task if isinstance(coro_ou_task, asyncio.Task) \
-        else asyncio.ensure_future(coro_ou_task)
+        else asyncio.ensure_future(_com_marca(coro_ou_task))
     if teto is None:
         return await task
     try:
@@ -280,7 +301,8 @@ async def onda_unica(itens, fn, *, concorrencia=8,
     if profiler is not None and etapa:
         profiler.abre(etapa)
     try:
-        resultados = await asyncio.gather(*(_um(i) for i in fila))
+        resultados = await asyncio.gather(
+            *(_com_marca(_um(i)) for i in fila))
     finally:
         if profiler is not None and etapa:
             profiler.fecha(etapa)

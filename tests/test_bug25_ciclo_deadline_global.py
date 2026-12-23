@@ -292,3 +292,24 @@ def test_runner_fiacao_bug25():
     assert 'evidencia_timeout_s=EVIDENCIA_TIMEOUT_S' in src
     assert 'profiling_etapas' in src
     assert runner.DEADLINE_CICLO_S == 40.0
+
+
+@pytest.mark.asyncio
+async def test_filha_deadline_marcada_para_relogio_injetavel():
+    # Harness com relogio de cenario: o sleep da filha do deadline/
+    # onda e espera do ciclo e precisa avancar o relogio injetado;
+    # sem marca o cenario trava ate o teto em segundos reais.
+    from engine.application.ciclo_deadline import filha_deadline_ativa
+    assert filha_deadline_ativa() is False
+    vistos = []
+
+    async def filha():
+        vistos.append(filha_deadline_ativa())
+        return 1
+
+    assert await aguardar_com_deadline_duro(
+        filha(), timeout_s=5) == 1
+    out = await onda_unica(['a'], lambda _i: filha(), concorrencia=1)
+    assert out['a'] == ('ok', 1)
+    assert vistos == [True, True]
+    assert filha_deadline_ativa() is False

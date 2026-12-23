@@ -16,6 +16,7 @@ from types import SimpleNamespace
 import pytest
 
 import scripts.aceite_1_live_demo as runner
+from engine.application.ciclo_deadline import filha_deadline_ativa
 from engine.data.forex_public_feed import ForexPublicFeed
 from scripts import win_env_check
 
@@ -3014,9 +3015,12 @@ async def _run_opcao_b(tmp_path, monkeypatch, capsys, *, feeds, rx_schedule=(),
             concluido.set_result(None)
 
     async def fake_sleep(d):
-        if asyncio.current_task() is _principal:
+        if asyncio.current_task() is _principal or filha_deadline_ativa():
             # O runner pede uma etapa do roteiro e espera a permissão
-            # do condutor; o sleep nao escreve no relogio.
+            # do condutor; o sleep nao escreve no relogio. Filha do
+            # deadline/onda (bug 25) idem: o prep roda em task
+            # separada sob teto real e o sleep dela e a espera do
+            # ciclo - sem avancar, o cenario trava ate o teto real.
             concluido = asyncio.get_running_loop().create_future()
             pedidos_de_avanco.put_nowait((max(d, 0.001), concluido))
             await concluido

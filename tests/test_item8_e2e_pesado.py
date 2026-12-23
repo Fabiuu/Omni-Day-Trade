@@ -12,6 +12,7 @@ from tests.relogio_fixture_290 import (  # noqa: F401
 )
 
 import scripts.aceite_1_live_demo as runner
+from engine.application.ciclo_deadline import filha_deadline_ativa
 
 _FD = Path(__file__).with_name('test_aceite1_fixes_driver.py')
 _spec = importlib.util.spec_from_file_location('aceite1_fixes_harness', _FD)
@@ -132,7 +133,7 @@ async def _run_multi(tmp_path, monkeypatch, capsys, relogio, *, feeds, rx_schedu
     async def fake_sleep(d):
         t=asyncio.current_task()
         if principal['task'] is None and d != 1: principal['task']=t
-        if t is principal['task']:
+        if t is principal['task'] or filha_deadline_ativa():
             principal['dormindo']=True
             try:
                 # #300 (fix, mesmo do _run_opcao_c): a task principal avanca
