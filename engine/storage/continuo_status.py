@@ -161,7 +161,67 @@ def _migracao_evidencia(work_root, now_epoch):
     if type(ts) in (int, float) and not isinstance(ts, bool) \
             and math.isfinite(ts) and ts > 0:
         idade = max(0.0, float(now_epoch) - float(ts))
-    return dict(status=status, rc=rc, idade_s=idade)
+    out = dict(status=status, rc=rc, idade_s=idade)
+    if status != 'rodando':
+        return out
+    # Etapa/tempo/falta: o ensaio DRY tem teto de 30 min por
+    # tentativa e as bordas sao de 15 min; sem isso o painel
+    # nao mostrava em que etapa estava, quanto faltava nem
+    # quando a proxima borda dependente chegava.
+    out['teto_s'] = 1800.0
+    out['falta_s'] = (max(0.0, 1800.0 - idade)
+                      if idade is not None else None)
+    out['proxima_borda_em_s'] = 900.0 - (float(now_epoch) % 900.0)
+    out['etapa'] = 'gerando_prova'
+    out['bordas_tentadas'] = None
+    out['ultimo_sinal_idade_s'] = None
+    out['parada_maior_5min'] = False
+    # Trial mais recente do gerador: etapa pelo ultimo gate do
+    # cycle-log dele e sinal de vida pelo mtime mais novo dos
+    # arquivos que ele escreve (telemetria/feed/ciclo). Parada
+    # maior que 5 min sem nenhum sinal vira estado proprio.
+    try:
+        trials = sorted(
+            Path(work_root).glob(
+                'evidencia-dry-*/out/trial_*/work/cycle-log.jsonl'),
+            key=lambda q: q.stat().st_mtime)
+    except OSError:
+        trials = []
+    if trials:
+        ciclo = trials[-1]
+        if not any(is_link(q) for q in (ciclo, *ciclo.parents)):
+            linhas = _tail_linhas(ciclo)
+            gates = [o.get('gate_reason') for o in linhas
+                     if type(o.get('gate_reason')) is str]
+            if gates:
+                out['bordas_tentadas'] = gates.count('resumo_ciclo')
+                ultimo = gates[-1]
+                if ultimo in ('resumo_ciclo', 'e8_sem_sinal',
+                              'cobertura_janela',
+                              'fallback_sem_orcamento'):
+                    out['etapa'] = 'aguardando_proxima_borda'
+                elif ultimo in ('collect_window', 'pre_coleta_paralela',
+                                'fila_borda', 'onda_votacao_paralela'):
+                    out['etapa'] = 'coletando_borda'
+                elif ultimo in ('dispatch_validated',
+                                'dry_dispatch_validated'):
+                    out['etapa'] = 'dispatch_validado'
+                elif ultimo.startswith('sonda_'):
+                    out['etapa'] = 'aguardando_borda'
+            sinais = []
+            for nome in ('telemetria.jsonl', 'feed-ticks.jsonl',
+                         'cycle-log.jsonl'):
+                q = ciclo.parent / nome
+                try:
+                    if q.is_file() and not is_link(q):
+                        sinais.append(q.stat().st_mtime)
+                except OSError:
+                    pass
+            if sinais:
+                sinal_idade = max(0.0, float(now_epoch) - max(sinais))
+                out['ultimo_sinal_idade_s'] = sinal_idade
+                out['parada_maior_5min'] = sinal_idade > 300.0
+    return out
 
 
 def read_continuo_status(work_root, *, symbol, now_epoch):
@@ -183,10 +243,14 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
     if migracao is not None:
         base['migracao_evidencia'] = migracao
         # HALT/pausa mandam no estado; migracao rodando explica
-        # o unavailable (motor sobe so com a prova nova).
+        # o unavailable (motor sobe so com a prova nova) e
+        # parada maior que 5 min sem sinal vira estado proprio.
         if migracao['status'] == 'rodando' \
                 and 'estado_robo' not in base:
-            base['estado_robo'] = 'migrando_evidencia'
+            base['estado_robo'] = (
+                'migracao_parada'
+                if migracao.get('parada_maior_5min')
+                else 'migrando_evidencia')
 
     linhas = _tail_linhas(Path(work_root) / 'cycle-log.jsonl')
     escolhida = None

@@ -62,8 +62,13 @@ def test_painel_migracao_rodando_explica_unavailable(tmp_path):
     assert out['status'] == 'unavailable'
     assert out['linha_simbolo'] is False
     assert out['estado_robo'] == 'migrando_evidencia'
-    assert out['migracao_evidencia'] == {
-        'status': 'rodando', 'rc': None, 'idade_s': 120.0}
+    mig = out['migracao_evidencia']
+    assert mig['status'] == 'rodando' and mig['rc'] is None
+    assert mig['idade_s'] == 120.0
+    assert mig['teto_s'] == 1800.0 and mig['falta_s'] == 1680.0
+    assert mig['proxima_borda_em_s'] == 900.0 - (1020.0 % 900.0)
+    assert mig['etapa'] == 'gerando_prova'
+    assert mig['parada_maior_5min'] is False
     # Ultimo ciclo real segue publicado, sem voto inventado.
     assert out['ultimo_simbolo'] == 'frxEURJPY'
     assert out['ultimo_ciclo_age_s'] == 20.0
@@ -97,3 +102,45 @@ def test_painel_sem_migracao_sem_campo_novo(tmp_path):
                                now_epoch=1020.0)
     assert 'migracao_evidencia' not in out
     assert 'estado_robo' not in out
+
+
+def _trial(tmp_path, gates, sinal_epoch):
+    import os
+    tw = (tmp_path / 'evidencia-dry-1' / 'out' / 'trial_1' / 'work')
+    tw.mkdir(parents=True)
+    (tw / 'cycle-log.jsonl').write_text(
+        '\n'.join(json.dumps({'gate_reason': g}) for g in gates) + '\n',
+        encoding='utf-8')
+    (tw / 'telemetria.jsonl').write_text('{}\n', encoding='utf-8')
+    for nome in ('cycle-log.jsonl', 'telemetria.jsonl'):
+        os.utime(tw / nome, (sinal_epoch, sinal_epoch))
+    return tw
+
+
+def test_painel_migracao_etapa_bordas_e_sinal(tmp_path):
+    work = _work(tmp_path, {'status': 'rodando', 'rc': None,
+                            'ts': 900})
+    _trial(tmp_path,
+           ['collect_window', 'resumo_ciclo', 'e8_sem_sinal'],
+           sinal_epoch=1010.0)
+    out = read_continuo_status(work, symbol='frxEURUSD',
+                               now_epoch=1020.0)
+    mig = out['migracao_evidencia']
+    assert mig['etapa'] == 'aguardando_proxima_borda'
+    assert mig['bordas_tentadas'] == 1
+    assert mig['ultimo_sinal_idade_s'] == 10.0
+    assert mig['parada_maior_5min'] is False
+    assert out['estado_robo'] == 'migrando_evidencia'
+
+
+def test_painel_migracao_parada_maior_5min(tmp_path):
+    work = _work(tmp_path, {'status': 'rodando', 'rc': None,
+                            'ts': 100})
+    _trial(tmp_path, ['collect_window'], sinal_epoch=600.0)
+    out = read_continuo_status(work, symbol='frxEURUSD',
+                               now_epoch=1020.0)
+    mig = out['migracao_evidencia']
+    assert mig['etapa'] == 'coletando_borda'
+    assert mig['ultimo_sinal_idade_s'] == 420.0
+    assert mig['parada_maior_5min'] is True
+    assert out['estado_robo'] == 'migracao_parada'

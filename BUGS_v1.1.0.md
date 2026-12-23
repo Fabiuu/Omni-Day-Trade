@@ -739,9 +739,12 @@ instalador; 16 segue em observacao, sem correcao nova.
   do episodio (coleta segue limitada pelo deadline interno
   T+28, consumo/dispatch pelas guardas da grade; legado
   serial intacto). Painel continuo publica
-  migracao_evidencia (status/rc/idade) e
-  estado_robo=migrando_evidencia enquanto a prova da versao
-  atual gera, sem inventar voto nem esconder HALT/pausa.
+  migracao_evidencia (status/rc/idade, etapa do trial,
+  bordas tentadas, teto/falta da tentativa, proxima borda e
+  idade do ultimo sinal) e estado_robo=migrando_evidencia
+  enquanto a prova da versao atual gera, ou migracao_parada
+  se ficar mais de 5 min sem sinal, sem inventar voto nem
+  esconder HALT/pausa.
 - Status: corrigido em codigo + testes
   (tests/test_bug30_timer_consumo_painel_migracao.py); prova
   em campo = 3 bordas DEMO com votos/quorum/ordens contados,
