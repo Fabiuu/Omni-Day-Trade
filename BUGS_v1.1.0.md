@@ -685,3 +685,17 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_bugs26_27_provedores_tokei_demo.py); prova em campo no
   proximo instalador (USDMXN/USDPLN coletando em DEMO com aviso).
 - Commit: branch fix/provedores-tokei-demo-aviso
+
+## 28. Painel divergente do ciclo (par sem linha e tempos ausentes)
+
+- Campo DEMO: painel no par padrao sem linha na onda mostrava
+  unavailable/idade 0 com o motor operando em outros pares, e os
+  tempos de coleta/etapas do deadline nao apareciam no endpoint.
+- Correcao: read_continuo_status publica ultimo_simbolo e
+  ultimo_ciclo_age_s do ultimo ciclo real (sem atribuir voto de outro
+  par) e timing_etapas_s numericos + deadline_estourado da mesma
+  linha escolhida.
+- Status: corrigido em codigo + testes
+  (tests/test_bug28_painel_ciclo_tempos.py); prova em campo no
+  proximo instalador.
+- Commit: branch fix/painel-ciclo-tempos
