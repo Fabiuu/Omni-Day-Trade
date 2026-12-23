@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.1.5](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.4...v1.1.5) (2026-12-23)
+
+
+### Bug Fixes
+
+* ancora continuo padrao no ultimo ciclo com votos ([#628](https://github.com/Fabiuu/Omni-Day-Trade/issues/628)) ([979d69f](https://github.com/Fabiuu/Omni-Day-Trade/commit/979d69f4622b1e4d71f58cd977be88006738100b))
+* reduz RAM do motor com indicadores puros ([#629](https://github.com/Fabiuu/Omni-Day-Trade/issues/629)) ([efac065](https://github.com/Fabiuu/Omni-Day-Trade/commit/efac06549b399a55e8ecb9bbdb8cd168c1f2285c))
+* retoma migracao de evidencia apos update por cima ([#626](https://github.com/Fabiuu/Omni-Day-Trade/issues/626)) ([f378ced](https://github.com/Fabiuu/Omni-Day-Trade/commit/f378ced04ba77e15ac20276127e3681ace391029))
+* versao 1.1.5 no instalador ([#630](https://github.com/Fabiuu/Omni-Day-Trade/issues/630)) ([b0a7bad](https://github.com/Fabiuu/Omni-Day-Trade/commit/b0a7bad9058178cf4cd3dda23d0674445163d9b3))
+
 ## [1.1.4](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.3...v1.1.4) (2026-12-23)
 
 
