@@ -896,3 +896,19 @@ instalador; 16 segue em observacao, sem correcao nova.
   instalar por cima, migracao fechar na primeira borda com votos e
   continuo live conferido, so DEMO.
 - Commit: branch fix/migracao-fecha-evidencia
+
+## 37. Migracao relanca trial sem sinal por ate 2h
+
+- Campo DEMO: mesmo com a evidencia sem sinal aceita (bug 36), o
+  controlador relancava o trial a cada janela no_signal_documented
+  (MaxAttempts=24, teto de etapa 7200s): a tentativa 1 fechou com
+  votos gravados e a tentativa 2 comecou em seguida, segurando a
+  producao.
+- Correcao: parametro -MaxAttempts no controlador (padrao 24,
+  ensaio manual intacto); o gerador da migracao instalada passa
+  -MaxAttempts 1, entao a primeira janela sem sinal com votos
+  emite SEM_SINAL_NA_JANELA e a migracao fecha.
+- Status: corrigido em codigo + testes
+  (tests/test_bug7_evidencia_dry_instalado.py); prova em campo =
+  instalar por cima e migracao fechar apos uma tentativa, so DEMO.
+- Commit: branch fix/migracao-uma-tentativa

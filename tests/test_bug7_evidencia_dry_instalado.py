@@ -38,6 +38,14 @@ def test_comando_controlador_layout_instalado_sem_pin(tmp_path):
     assert COMMIT in ps
     assert "'--clock-sync'" in ps
     assert 'PIN' not in ps
+    # Bug 37: migracao = UMA tentativa; sem sinal com votos ja
+    # fecha a evidencia (bug 36), relancar segura a producao.
+    assert '-MaxAttempts 1' in ps
+    ctrl = (Path(__file__).parent.parent / 'ops' / 'host'
+            / 'controlador-ensaio1-live-demo.ps1').read_text(
+                encoding='utf-8', errors='replace')
+    assert '[int]$MaxAttempts=24' in ctrl
+    assert 'MaxAttempts=$maxAttemptsCfg' in ctrl
 
 
 def test_instala_evidencia_arquiva_legado_sem_apagar(tmp_path):
