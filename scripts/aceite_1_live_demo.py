@@ -717,8 +717,8 @@ def timeouts_por_agente(env=None):
 DEADLINE_CICLO_S = 35.0
 RESERVA_DECISAO_S = 8.0
 TIMEOUT_AGENTE_CURTO_S = 8.0
-ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 12, 'sintese': 8,
-                             'favor_contra': 7}
+ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 14, 'sintese': 9,
+                             'favor_contra': 9}
 # Teto de coleta = deadline do ciclo menos a reserva de decisao
 # (40-8 = 32s, igual a soma dos budgets de fase). O runner ancora o
 # deadline na ancora do candle confirmado, nao no inicio tardio da
@@ -738,7 +738,7 @@ EVIDENCIA_TIMEOUT_S = 2.0
 # Bug 29 (borda-40): coleta da borda (ranking+pre-coleta+onda dos 25)
 # ate T+28s do episodio; os 12s restantes sao consumo serial das
 # decisoes + dispatch imediato. Meta: ciclo total <=40s em campo.
-RESERVA_CONSUMO_DISPATCH_S = 12.0
+RESERVA_CONSUMO_DISPATCH_S = 7.0
 DEADLINE_COLETA_BORDA_S = DEADLINE_CICLO_S - RESERVA_CONSUMO_DISPATCH_S
 
 
@@ -20356,12 +20356,24 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # settlement) e honra stop. Com stop pedido, sai e
                 # deixa o finally cancelar o restante (contrato fica
                 # para o drain do proximo boot).
-                _t_limite_settle = monotonic() + SETTLE_ESPERA_FIM_S
+                # Limite = vencimento esperado + 35s (corte): nao
+                # corta contrato aberto legitimo, mas nao espera
+                # alem do vencimento + margem curta.
+                # Sem deadline do episodio, a espera segue ate o
+                # settle ou o stop do dono (contrato aberto nao
+                # encerra o run sozinho); com deadline, o limite
+                # acima vale.
+                _t_limite_settle = (
+                    monotonic()
+                    + max(0.0, entry_s + DURATION_S - utc())
+                    + SETTLE_ESPERA_FIM_S
+                    if _deadline_atingido else None)
                 while True:
                     _pend = [t for t in _settle_tasks if not t.done()]
                     if not _pend or stop_flag['stop']:
                         break
-                    if monotonic() >= _t_limite_settle:
+                    if (_t_limite_settle is not None
+                            and monotonic() >= _t_limite_settle):
                         # Bug 33: limite de espera do settle
                         # background; pendente vai pro drain do
                         # proximo boot, resultado gravado la.

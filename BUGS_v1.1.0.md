@@ -810,13 +810,13 @@ instalador; 16 segue em observacao, sem correcao nova.
 - Campo DEMO: dispatch nas bordas com ordem em ~40s de ciclo e
   restam_borda negativo; relogio Deriv existia atras de flag e o
   launcher de producao nao ligava; painel sem corte/offset.
-- Correcao: deadline do ciclo 35s, janela E-35, coleta T+23,
-  consumo/dispatch 12s, budgets de fase somando 27s; launcher
+- Correcao: deadline do ciclo 35s, janela E-35, coleta T+28,
+  consumo/dispatch 7s; launcher
   passa --clock-sync (bordas no relogio do servidor, offset
   logado); cycle-log e painel publicam corte_ciclo_s,
   quorum_limiar_dir, quorum_dir e relogio_deriv_offset_s.
-- Settle background: limite de espera no fim do episodio de
-  35s (junto do corte); estourou, registra
+- Settle background: limite de espera apos o deadline do episodio de
+  vencimento + 35s (junto do corte); estourou, registra
   settle_background_pendente e o drain do proximo boot grava o
   resultado. Settle concluido grava settle_resultado com
   borda_epoch, settled_at_epoch, result e settle_profit, sem

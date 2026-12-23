@@ -24,8 +24,8 @@ SRC = pathlib.Path(runner.__file__).read_text(encoding='utf-8')
 
 def test_orcamento_borda40_fecha_40():
     assert runner.DEADLINE_CICLO_S == 35.0
-    assert runner.DEADLINE_COLETA_BORDA_S == 23.0
-    assert runner.RESERVA_CONSUMO_DISPATCH_S == 12.0
+    assert runner.DEADLINE_COLETA_BORDA_S == 28.0
+    assert runner.RESERVA_CONSUMO_DISPATCH_S == 7.0
     assert (runner.DEADLINE_COLETA_BORDA_S
             + runner.RESERVA_CONSUMO_DISPATCH_S) == 35.0
 
