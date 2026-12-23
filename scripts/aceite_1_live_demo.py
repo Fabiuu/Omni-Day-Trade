@@ -365,6 +365,11 @@ SETTLE_MARGIN_S = 300
 # v22x30 (decisão registrada): teto de falha CONTINUA das DUAS fontes de
 # settlement (POC + profit_table) antes de manual_review (~10 min).
 SETTLE_DUAL_FAIL_S = 600
+# Bug 33: limite da espera pelo settle background no fim do
+# episodio (junto do corte de 35s). Estourou: registra pendente
+# e sai; o contrato fica para o drain do proximo boot gravar o
+# resultado (nunca inventa, nunca bloqueia a proxima borda).
+SETTLE_ESPERA_FIM_S = 35.0
 SCHEMA_SQL = Path(__file__).resolve().parents[1] / 'engine' / 'storage' / 'schema.sql'
 
 SAFE_STATUS = {'disabled': 0, 'settled': 0, 'config_valid': 0,
@@ -709,11 +714,11 @@ def timeouts_por_agente(env=None):
 # borda segue valendo, o que
 # vier primeiro. Override por env segue existindo, mas o restante
 # da fase capa qualquer valor.
-DEADLINE_CICLO_S = 40.0
+DEADLINE_CICLO_S = 35.0
 RESERVA_DECISAO_S = 8.0
 TIMEOUT_AGENTE_CURTO_S = 8.0
-ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 14, 'sintese': 9,
-                             'favor_contra': 9}
+ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 12, 'sintese': 8,
+                             'favor_contra': 7}
 # Teto de coleta = deadline do ciclo menos a reserva de decisao
 # (40-8 = 32s, igual a soma dos budgets de fase). O runner ancora o
 # deadline na ancora do candle confirmado, nao no inicio tardio da
@@ -12139,6 +12144,7 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                                     session_guard,
                                     winner_conf, cycle_id, symbol,
                                     direction, row, stop_flag, stopped,
+                                    entry_s=None,
                                     pump_state, drain_report, e4_mem_on,
                                     e4_mem_ver, log_aviso_payout_demo):
     """v22x36zj (decisão registrada, aprovado 00:16): settlement de um
@@ -12375,8 +12381,15 @@ async def _settle_contrato_paralelo(*, monotonic, utc, now_ms, sleep,
                 log_cycle=log_cycle,
                 extra_symbols=_syms_persistencia(extra_syms, forex_symbols),
                 conta=_conta_args(args))
+            # Bug 33: settle background grava o resultado com a
+            # borda e o horario da liquidacao (sem IDs).
             log_cycle(symbol=symbol, direction=direction, approved=True,
-                      result=_settlement_result(res.status))
+                      gate_reason='settle_resultado',
+                      result=_settlement_result(res.status),
+                      borda_epoch=(int(entry_s)
+                                   if entry_s is not None else None),
+                      settled_at_epoch=int(res.sell_time),
+                      settle_profit=float(res.profit))
             outcome = 'settled'
             if getattr(args, 'e4_await_after_settle', False):
                 # v17 (registro:45, achado 3): gate
@@ -13084,6 +13097,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             # (timer_e8 = teto E-8 cancelou o pipeline; fila_esgotada
             # = pipeline concluiu sem trade).
             'fallback_gatilho',
+            # Bug 33: corte/quorum/relogio Deriv e resultado do
+            # settle background (borda + horario, sem IDs).
+            'corte_ciclo_s', 'relogio_deriv_offset_s',
+            'borda_epoch', 'settled_at_epoch', 'settle_profit',
+            'settle_pendentes',
             # v22x36f (DRY 1149, Driver 12:00): o gate
             # risk_session_edge_error montava traceback=... (v22w) e a
             # allowlist o ENGOLIA em silencio - a excecao real nunca
@@ -14281,6 +14299,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     collected.get('records'))
                 details['quorum_limiar_dir'] = 5
                 details['quorum_regra'] = 'quorum5_direcional'
+                details['corte_ciclo_s'] = DEADLINE_CICLO_S
+                details['relogio_deriv_offset_s'] = (
+                    round(relogio.offset_s, 3)
+                    if relogio is not None else None)
             # Pacote 6: so log, atras de ODT_WARMING_UP_ESTADO=1 (OFF = nada).
             if os.environ.get('ODT_WARMING_UP_ESTADO') == '1':
                 from engine.ops.warming_up import estado as _wu
@@ -14313,7 +14335,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             getattr(args, 'universo_forex_25', False)
             and _ligada_b40('ODT_MULTI_PAR'))
         _janela_entrada = (
-            40 if _borda40_ativo
+            35 if _borda40_ativo
             else 90 if getattr(args, 'universo_forex_25', False)
             else ENTRY_WINDOW_S)
         _candle_alvo_s = (
@@ -15883,6 +15905,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             session_guard=session_guard, winner_conf=winner_conf,
                             cycle_id=cycle_id, symbol=symbol, direction=direction,
                             row=row, stop_flag=stop_flag, stopped=stopped,
+                            entry_s=entry_s,
                             pump_state=pump_state, drain_report=drain_report,
                             e4_mem_on=e4_mem_on, e4_mem_ver=e4_mem_ver,
                             log_aviso_payout_demo=_log_aviso_payout_demo))
@@ -20333,9 +20356,20 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # settlement) e honra stop. Com stop pedido, sai e
                 # deixa o finally cancelar o restante (contrato fica
                 # para o drain do proximo boot).
+                _t_limite_settle = monotonic() + SETTLE_ESPERA_FIM_S
                 while True:
                     _pend = [t for t in _settle_tasks if not t.done()]
                     if not _pend or stop_flag['stop']:
+                        break
+                    if monotonic() >= _t_limite_settle:
+                        # Bug 33: limite de espera do settle
+                        # background; pendente vai pro drain do
+                        # proximo boot, resultado gravado la.
+                        log_cycle(
+                            approved=False,
+                            gate_reason='settle_background_pendente',
+                            settle_pendentes=len(_pend),
+                            borda_epoch=int(entry_s))
                         break
                     await _sleep_fatiado(2, stop_flag, sleep)
                 if _t_espera_ini is not None:
