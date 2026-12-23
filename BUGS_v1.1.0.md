@@ -971,3 +971,19 @@ instalador; 16 segue em observacao, sem correcao nova.
   instalar por cima apos a janela de medicao e conferir endpoint
   padrao live com agentes batendo com o log, so DEMO.
 - Commit: branch fix/continuo-padrao-ultimo-ciclo
+
+## 41. Item 31: RAM da pilha acima da meta por stack pesada no motor
+
+- Campo DEMO: medicao de 1h com 360 amostras deu RAM media da soma
+  dos processos acima de 300 MB e pico maior; o motor era o maior
+  processo. A causa principal era pandas/pandas_ta/numba residente
+  para indicadores, estudo de grafico, estudo de base e prewarm.
+- Correcao: formulas equivalentes em Python puro, preservando
+  inicializacao, NaNs e valores numericos; prewarm aquece somente
+  fusos e indicadores puros. Teste em subprocesso prova que
+  pandas, pandas_ta e numba nao entram no processo do motor.
+- Status: corrigido em codigo + testes
+  (tests/test_item31_ram_indicadores_puros.py); prova em campo =
+  instalar por cima, nova janela limpa de 1h sem mexer na maquina,
+  media abaixo de 250 MB, so DEMO.
+- Commit: branch fix/item31-ram

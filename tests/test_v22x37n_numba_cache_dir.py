@@ -36,9 +36,9 @@ def test_nao_gravavel_nao_derruba_e_nao_define(tmp_path):
     assert 'NUMBA_CACHE_DIR' not in env
 
 
-def test_so_o_prewarm_do_universo25_chama():
+def test_prewarm_nao_chama_numba_cache():
     src = (ROOT / 'scripts' / 'aceite_1_live_demo.py').read_text(
         encoding='utf-8')
-    assert src.count('_fixa_numba_cache_dir()') == 1
+    assert src.count('_fixa_numba_cache_dir()') == 0
     assert re.search(r"_preaquece_task = asyncio\.ensure_future\(\n\s+"
                      r"_preaquece_imports\(", src)

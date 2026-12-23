@@ -25,7 +25,7 @@ async def test_dry_universo25_sai_sozinho_com_dry_dispatch_validated(
     # prova a gravacao da telemetria, entao o sync vira stub imediato.
     monkeypatch.setattr(
         runner, '_preaquece_imports_sync',
-        lambda: ['pandas', 'pandas_ta', 'jit_indicadores'])
+        lambda: ['indicadores_puros'])
     ws_holder = {}
     clock = {'t': E - 60}
     stop_flag = {'stop': False}
@@ -82,9 +82,10 @@ async def test_dry_universo25_sai_sozinho_com_dry_dispatch_validated(
     assert any(r.get('type') == 'PREAQUECE_IMPORTS' for r in tel)
 
 
-def test_preaquece_sync_carrega_pandas_e_fusos():
+def test_preaquece_sync_carrega_indicadores_puros_e_fusos():
     ok = runner._preaquece_imports_sync()
-    assert 'pandas' in ok
+    assert 'indicadores_puros' in ok
+    assert 'pandas' not in ok and 'pandas_ta' not in ok
     assert 'tz:America/New_York' in ok and 'tz:UTC' in ok
 
 
@@ -93,15 +94,15 @@ def test_preaquece_roda_em_thread_fora_do_loop(tmp_path, monkeypatch):
 
     def falso():
         vistos['thread'] = threading.current_thread().name
-        return ['pandas']
+        return ['indicadores_puros']
     monkeypatch.setattr(runner, '_preaquece_imports_sync', falso)
     ok = asyncio.run(runner._preaquece_imports(tmp_path))
-    assert ok == ['pandas']
+    assert ok == ['indicadores_puros']
     assert vistos['thread'] != threading.main_thread().name
     linha = json.loads((tmp_path / 'telemetria.jsonl').read_text()
                        .splitlines()[0])
     assert linha['type'] == 'PREAQUECE_IMPORTS'
-    assert linha['itens'] == ['pandas'] and linha['dur_s'] >= 0
+    assert linha['itens'] == ['indicadores_puros'] and linha['dur_s'] >= 0
 
 
 def test_preaquece_erro_de_import_nao_derruba(monkeypatch):
@@ -109,7 +110,7 @@ def test_preaquece_erro_de_import_nao_derruba(monkeypatch):
         raise ImportError('x')
     monkeypatch.setattr('builtins.__import__', quebra)
     ok = runner._preaquece_imports_sync()
-    assert 'pandas' not in ok
+    assert 'indicadores_puros' not in ok
 
 
 def test_pilha_externa_do_mais_externo_para_dentro():
