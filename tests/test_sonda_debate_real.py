@@ -92,4 +92,4 @@ def test_sonda_mede_com_timeout_30s_sem_tocar_o_padrao_do_runner():
     assert fake._request_timeout_s == 30.0
     import pathlib
     fonte = pathlib.Path('scripts/aceite_1_live_demo.py').read_text(encoding='utf-8')
-    assert 'request_timeout_s=12.0' in fonte
+    assert 'request_timeout_s=TIMEOUT_AGENTE_CURTO_S' in fonte

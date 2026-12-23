@@ -269,7 +269,9 @@ async def test_prazo_global_e5s_pula_ciclo_com_motivo_explicito(
     """decisão registrada: coleta que NAO fecha ate E-5s pula o ciclo com
     collection_deadline_missed (NAO cycle_candle_rolled), zero ordem.
     Repro do smoke v22e das 11:00 (span 57s + ReadTimeout de 30s):
-    aqui o LLM 'demora' 8s de relogio por chamada."""
+    aqui o LLM 'demora' 40s de relogio por chamada (ciclo 40s: com
+    15s a coleta agora fecha dentro do teto com ABSTAIN e o prazo
+    global nao estoura; 40s estoura a borda de verdade)."""
     ws_holder = {}
     clock = {'t': 1000738.5}
     stop_flag = {'stop': False}
@@ -281,7 +283,7 @@ async def test_prazo_global_e5s_pula_ciclo_com_motivo_explicito(
 
     class LlmLento:
         async def complete(self, system, user, model):
-            clock['t'] += 15.0  # simula o ReadTimeout longo do provedor
+            clock['t'] += 40.0  # simula o ReadTimeout longo do provedor
             return ('{"direction":"CALL","confidence":0.9,'
                     '"rationale":"fixture"}')
 

@@ -862,6 +862,10 @@ def _spawn_default(cfg, borda_s, *, run=subprocess.run, reconcile=False):
     env['ODT_SINTESE_RAPIDA_PRIMEIRO'] = '1'
     env['ODT_SINTESE_TIMEOUT_ROTA_S'] = '8'
     env['ODT_DEBATE_GROQ_PRIMEIRO'] = '1'
+    # Ciclo 40s: analyst_news na cadeia free rapida ja existente
+    # (gpt-oss-20b -> 120b -> flash-lite -> lightning, nvidia fora:
+    # ReadTimeout cronico provado); chaves existentes, nada novo.
+    env['ODT_NEWS_CADEIA'] = '1'
     env['ODT_PARCIAL_PRIMEIRA_MERCADO_ABERTO'] = '1'
     env['ODT_RUN_ID'] = run_id
     if getattr(cfg, 'corte_epoch', None) is not None:

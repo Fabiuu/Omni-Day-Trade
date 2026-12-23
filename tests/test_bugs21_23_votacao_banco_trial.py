@@ -136,16 +136,14 @@ def test_bug21_gate_e_o_budget_fase_viavel_nao_e_pulada():
 
 
 def test_bug21_constantes_decisao_abaixo_de_60s():
-    assert runner.TIMEOUT_AGENTE_CURTO_S == 12.0
-    assert sum(runner.ORCAMENTO_FASES_VOTACAO_S.values()) == 42
-    assert runner.TETO_COLETA_VOTACAO_S == 50.0
-    assert sum(runner.ORCAMENTO_FASES_VOTACAO_S.values()) \
-        < runner.TETO_COLETA_VOTACAO_S < 60
-    # Sem gate estimado separado maior que o budget (legado
-    # 25/15/15 pulava fase viavel e esvaziava a coleta): o gate
-    # de inicio E o budget duro, por construcao no orquestrador.
+    # Ciclo 40s apertou o bug 21: coleta 32s + reserva 8s = 40s.
+    assert runner.TIMEOUT_AGENTE_CURTO_S == 8.0
+    assert sum(runner.ORCAMENTO_FASES_VOTACAO_S.values()) == 32
+    assert runner.TETO_COLETA_VOTACAO_S == 32.0
+    assert runner.TETO_COLETA_VOTACAO_S + runner.RESERVA_DECISAO_S \
+        == runner.DEADLINE_CICLO_S == 40.0
     assert not hasattr(runner, 'GATE_FASES_VOTACAO_S')
-    assert runner._mapa_timeout_coleta({}) == 12.0
+    assert runner._mapa_timeout_coleta({}) == 8.0
 
 
 def _banco_trial(tmp_path, *, conta='DEMO', ordem=False,

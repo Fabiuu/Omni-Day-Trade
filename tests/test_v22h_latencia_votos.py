@@ -277,7 +277,7 @@ def test_factory_cadeia_multi_provedor(monkeypatch):
     for c in fo._clients:
         assert c._cache_enabled is False
         assert c._max_tokens == 512
-        assert c._request_timeout_s == 12.0
+        assert c._request_timeout_s == 8.0  # ciclo 40s
 
 
 def test_factory_sem_chain_mantem_legado_nvidia(monkeypatch):

@@ -286,7 +286,7 @@ class Orchestrator:
             check_adapter_stake(adapter, getattr(self, 'forex_stake_usd', None))
         self._forex_proposal_adapter = adapter
 
-    async def collect_forex_votes(self, candidate, *, trusted_scope, eligible_symbols, contexts, monotonic=None, context_roles_enabled=False, context_role_inputs=None, extra_symbols=None, official_gate=None, vol_gate=None, tokei_factor=1.0, parallel_specialists=False, cycle_anchor_mono=None, parallel_concurrency=None, parallel_favor_contra=False, phase_timing=None, agent_timeout_s=None, stagger_specialists_s=None, phase_deadline_mono=None, phase_budget_s=None):
+    async def collect_forex_votes(self, candidate, *, trusted_scope, eligible_symbols, contexts, monotonic=None, context_roles_enabled=False, context_role_inputs=None, extra_symbols=None, official_gate=None, vol_gate=None, tokei_factor=1.0, parallel_specialists=False, cycle_anchor_mono=None, parallel_concurrency=None, parallel_favor_contra=False, phase_timing=None, agent_timeout_s=None, stagger_specialists_s=None, phase_deadline_mono=None, phase_budget_s=None, phase_gate_disponivel=False):
         # v22u (assistente item 1): timeout POR AGENTE — quem nao responde
         # ate o prazo vira abstencao (reason_code 'collect_timeout', conta
         # presenca no quorum, sem voto), NUNCA trava a decisao. Kwarg
@@ -341,6 +341,8 @@ class Orchestrator:
                 or isinstance(phase_deadline_mono, bool)
                 or not math.isfinite(phase_deadline_mono)):
             raise ValueError('invalid_phase_deadline_mono')
+        if phase_gate_disponivel not in (True, False):
+            raise ValueError('invalid_phase_gate_disponivel')
         if phase_budget_s is not None and (type(phase_budget_s) is not dict
                 or any(type(v) not in (int, float) or isinstance(v, bool)
                        or not math.isfinite(v) or v <= 0
@@ -405,7 +407,19 @@ class Orchestrator:
             if fase in _fase_decisao:
                 return _fase_decisao[fase]
             cabe = True
-            if phase_deadline_mono is not None \
+            if phase_gate_disponivel:
+                # Ciclo 40s: quorum dos DISPONIVEIS - a fase comeca com
+                # qualquer fatia restante ate o limite cumulativo dela
+                # (nao exige o budget inteiro caber); quem nao responde
+                # na fatia vira ABSTAIN collect_timeout e o quorum
+                # (5 direcionais no perfil) decide com quem chegou.
+                # Sem fatia nenhuma, fase pulada como antes.
+                limite = _fase_limite['mono']
+                if limite is not None:
+                    if agora is None:
+                        agora = clock()
+                    cabe = agora < limite
+            elif phase_deadline_mono is not None \
                     and phase_budget_s is not None:
                 custo = phase_budget_s.get(fase)
                 if type(custo) in (int, float):
