@@ -1059,6 +1059,7 @@ def test_argv_perfil_fixo_demo96_continuo(tmp_path):
         '--feed-tick-watchdog-s', '10',
         '--e4-memory-enabled',
         '--feed-tick-log',
+        '--clock-sync',
         '--export-votes-jsonl',
         '--prompt-variant', 'anti_bias',
         '--feed-reconnect-infinito',
