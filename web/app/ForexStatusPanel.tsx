@@ -486,7 +486,11 @@ export default function ForexStatusPanel() {
   // Consenso: confianca consolidada (Atlas) + direcao da maioria.
   const consensoConf=observed&&typeof data?.atlas.confidence==='number'?data.atlas.confidence:null;
   const consensoDir=call>put?'CALL':put>call?'PUT':null;
-  const consensoTxt=consensoConf!==null&&consensoDir?`${consensoConf.toFixed(2).replace('.',',')} ${consensoDir}`:'aguardando';
+  // bug 9: com votos observados e sem maioria direcional o consenso
+  // real e ESPERAR (sem quorum), nao 'aguardando' - aguardando e so
+  // sem voto nenhum. Maioria sem confianca do Atlas mostra a direcao.
+  const votosObservados=voters.filter(a=>observed&&a.status==='observed').length;
+  const consensoTxt=consensoConf!==null&&consensoDir?`${consensoConf.toFixed(2).replace('.',',')} ${consensoDir}`:consensoDir?consensoDir:votosObservados>0?'ESPERAR':'aguardando';
   // Contrato aberto (chip do grafico): direcao + stake. Hora de
   // entrada: STUB (§6 nº 5) — contrato_aberto nao publica hora (nem
   // preco) de entrada verificados; o chip mostra so direcao + stake.
@@ -517,6 +521,7 @@ export default function ForexStatusPanel() {
     if(a.role==='gate')return <span className="v7-agente-bolha">Filtro</span>;
     if(a.role==='confidence_modifier')return <span className="v7-agente-bolha">ajuste</span>;
     if(a.role==='filter')return <span className="v7-agente-bolha">Filtro</span>;
+    if(obs&&a.direction==='ESPERAR')return <span className="v7-agente-bolha">ESPERAR</span>;
     if(obs&&typeof a.confidence==='number')return <span className={'v7-agente-bolha num '+(lado==='esq'?'esq':'dir')}>{a.confidence.toFixed(2)}</span>;
     if(obs&&a.direction)return <span className={'v7-agente-bolha num '+(lado==='esq'?'esq':'dir')}>—</span>;
     if(a.role==='vote'&&observed&&isAbstainReason(a.reason_code))return <span className="v7-agente-bolha">ABSTAIN</span>;
@@ -614,7 +619,7 @@ export default function ForexStatusPanel() {
 
       <div className="v7-centro-head">
         <div className="v7-ch-bloco"><small>SALDO DEMO</small><b className={saldo===null?'espera':saldoAntigo?'v7-saldo-antigo':undefined}>{saldo!==null?`$${saldo.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})}`:'sem dado'}</b></div>
-        <div className="v7-ch-consenso"><small>CONSENSO</small><b className={consensoConf!==null&&consensoDir?undefined:'espera'}>{consensoConf!==null&&consensoDir?<>{consensoConf.toFixed(2).replace('.',',')} <span className={'v7-consenso-dir '+(consensoDir==='CALL'?'call':'put')}>{consensoDir}</span></>:'aguardando'}</b>
+        <div className="v7-ch-consenso"><small>CONSENSO</small><b className={consensoConf!==null&&consensoDir?undefined:'espera'}>{consensoConf!==null&&consensoDir?<>{consensoConf.toFixed(2).replace('.',',')} <span className={'v7-consenso-dir '+(consensoDir==='CALL'?'call':'put')}>{consensoDir}</span></>:consensoTxt}</b>
           {consensoConf!==null&&consensoDir?<div className="v7-consenso-barra" role="img" aria-label={`Consenso ${consensoTxt}`}><span className={consensoDir==='CALL'?'teal':'red'} style={{width:`${Math.round(consensoConf*100)}%`}}/><span className={consensoDir==='CALL'?'red':'teal'} style={{width:`${Math.round((1-consensoConf)*100)}%`}}/></div>:<div className="v7-consenso-barra vazia"><span style={{width:'100%'}}/></div>}
         </div>
         {/* ui/painel-novo (rodada 3, item 7): sessoes maiores e mais

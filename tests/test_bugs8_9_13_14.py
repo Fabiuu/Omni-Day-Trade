@@ -161,6 +161,36 @@ def test_continuo_linha_sem_votes_usa_votos_do_mesmo_par(tmp_path):
     assert out['atlas']['calibrated'] is True
 
 
+def test_continuo_esperar_deliberado_e_voto_observado(tmp_path):
+    # bug 9 reaberto: ESPERAR (status unavailable + reason_code
+    # 'esperar', sem confianca) caia 'Indisponivel' no painel mesmo
+    # tendo votado; ausencia de infra segue indisponivel.
+    linhas = [
+        {'symbol': 'frxEURUSD', 'run_id': 'r1', 'cycle_id': 'c1',
+         'votes': {'favor': {'status': 'available', 'action': 'CALL',
+                             'confidence': 0.7},
+                   'analyst_technical': {'status': 'unavailable',
+                                         'action': 'ESPERAR',
+                                         'confidence': None,
+                                         'reason_code': 'esperar'},
+                   'analyst_news': {'status': 'unavailable',
+                                    'action': None,
+                                    'reason_code': 'model_unavailable'}}},
+    ]
+    (tmp_path / 'cycle-log.jsonl').write_text(
+        '\n'.join(json.dumps(x) for x in linhas) + '\n', encoding='utf-8')
+    out = read_continuo_status(tmp_path, symbol='frxEURUSD',
+                               now_epoch=time.time())
+    por_id = {a['id']: a for a in out['agents']}
+    assert por_id['analyst_technical']['status'] == 'observed'
+    assert por_id['analyst_technical']['direction'] == 'ESPERAR'
+    assert por_id['analyst_news']['status'] != 'observed'
+    # relay repassa o ESPERAR cru (adapter web marca observado)
+    st = relay.montar_status(tmp_path, utc=lambda: 2000.0)
+    assert st['agentes']['analyst_technical'] == 'ESPERAR'
+    assert st['agentes_motivos']['analyst_technical'] == 'esperar'
+
+
 def test_continuo_sem_votos_nenhum_cai_para_relay(tmp_path):
     (tmp_path / 'cycle-log.jsonl').write_text(
         json.dumps({'symbol': 'frxEURUSD',

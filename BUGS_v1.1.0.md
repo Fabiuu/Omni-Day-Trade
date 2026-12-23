@@ -255,6 +255,17 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_bug9_cota_continuo.py); prova em campo no proximo
   instalador.
 - Commit do reaberto: branch fix/bug9-cota-continuo (hash no PR)
+- Reaberto de novo em campo (agentes 'Indisponivel' com votos no
+  banco/log): causa provada no codigo - voto ESPERAR deliberado
+  (status unavailable + reason_code 'esperar', sem confianca) nao
+  era marcado observado nem no continuo local nem no adapter do
+  relay, e o consenso sem maioria direcional mostrava 'aguardando'
+  com 11 votos. Em mercado lateral eram 10 de 11 indisponiveis.
+  Correcao: ESPERAR vira voto observado (bolha ESPERAR, nunca
+  direcional nem ABSTAIN), consenso sem maioria mostra ESPERAR.
+  Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador (11 agentes batendo com o log, consenso e quorum).
+- Commit: branch fix/bug9-esperar-painel (hash no PR)
 
 ## 13. Sessoes NY/LDN/TKY sem estado nem horario
 

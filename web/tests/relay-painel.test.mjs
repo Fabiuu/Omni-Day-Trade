@@ -279,3 +279,19 @@ test('agentes_par diferente do par exibido nao atribui voto alheio', () => {
   const mesmo = lib.adaptRelayStatus({...st, agentes_par: 'frxEURUSD', par: 'frxEURUSD'}, trades, 'frxEURUSD', 1510);
   assert.equal(Object.fromEntries(mesmo.agents.map(a => [a.id, a])).favor.direction, 'PUT');
 });
+
+// Bug 9 reaberto: ESPERAR deliberado (sem confianca) e voto observado,
+// nao 'Indisponivel'; ausencia de infra segue indisponivel.
+test('ESPERAR do heartbeat vira agente observado sem direcao', () => {
+  const st = {ts_epoch: 1500, agentes_par: 'frxEURUSD', par: 'frxEURUSD',
+    agentes: {favor: 'ESPERAR', analyst_technical: {action: 'ESPERAR'},
+      analyst_news: {action: null}},
+    agentes_motivos: {favor: 'esperar', analyst_news: 'model_unavailable'}};
+  const s = lib.adaptRelayStatus(st, [], 'frxEURUSD', 1510);
+  const byId = Object.fromEntries(s.agents.map(a => [a.id, a]));
+  assert.equal(byId.favor.status, 'observed');
+  assert.equal(byId.favor.direction, 'ESPERAR');
+  assert.equal(byId.analyst_technical.status, 'observed');
+  assert.equal(byId.analyst_technical.direction, 'ESPERAR');
+  assert.equal(byId.analyst_news.status, 'unavailable');
+});
