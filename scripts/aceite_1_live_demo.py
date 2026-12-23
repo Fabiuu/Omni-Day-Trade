@@ -10663,6 +10663,157 @@ def _persist_panel_cycle(conn, *, symbol, epoch, collected, selection,
     return sid
 
 
+_MARCA_VOTOS_ONDA = '{"votos_onda":1}'
+
+
+def _persist_votos_coletados(conn, *, symbol, epoch, collected,
+                             regime=None, conta='DEMO'):
+    """Bug 31: grava signal+votos da coleta da onda, SEM decision.
+
+    Campo DEMO: a onda coletava os votos, mas eles so iam ao banco
+    no dispatch (_persist_decision) ou no painel persistido
+    (flag opt-in); sem quorum, fallback ou pipe cancelado, o
+    consumo nao gravava nada e o banco ficava com zero votos da
+    borda. Signal sem decision nao bloqueia o dispatch
+    (_ja_decidiu_borda exige decision), nao suja o audit-empty do
+    trial (so decision aprovada/ordem/intent contam) e nao vira
+    operacao no scoreboard (join com decisions/orders).
+    Idempotente por (symbol, epoch, marca): recoleta/reabertura da
+    mesma borda nao duplica. approve=1 somente voto direcional
+    CALL/PUT (mesma semantica do painel); abstencao marcada,
+    nunca inventada. Commit na transacao (_tx, BEGIN IMMEDIATE).
+    Retorna o signal_id novo ou None (ja gravado/sem records)."""
+    if conta not in ('DEMO', 'REAL'):
+        raise ValueError('conta_invalida')
+    records = collected.get('records') if type(collected) is dict else None
+    if type(records) is not dict or not records:
+        return None
+    if type(epoch) not in (int, float) or isinstance(epoch, bool):
+        return None
+    epoch = int(epoch)
+    with _tx(conn):
+        ja = conn.execute(
+            'SELECT id FROM signals WHERE symbol=? AND epoch=?'
+            ' AND indicators=? AND conta=? LIMIT 1',
+            (symbol, epoch, _MARCA_VOTOS_ONDA, conta)).fetchone()
+        if ja is not None:
+            return None
+        cur = conn.execute(
+            'INSERT INTO signals(symbol,epoch,regime,indicators,conta)'
+            ' VALUES(?,?,?,?,?)',
+            (symbol, epoch,
+             regime if regime in ('trend', 'sideways', 'volatile',
+                                  'unknown') else 'live',
+             _MARCA_VOTOS_ONDA, conta))
+        sid = cur.lastrowid
+        rationales = collected.get('rationales')
+        tem_abstain = _votes_tem_abstain(conn)
+        for papel in sorted(records):
+            rec = records[papel]
+            if type(rec) is not dict:
+                continue
+            razao = (rationales.get(papel)
+                     if type(rationales) is dict and papel in rationales
+                     else rec.get('rationale'))
+            razao = razao[:200] if type(razao) is str else ''
+            acao = rec.get('action')
+            if acao is None:
+                acao = rec.get('direction')
+            conf = rec.get('confidence')
+            conf = (float(conf) if type(conf) in (int, float)
+                    and not isinstance(conf, bool) else 0.0)
+            if tem_abstain:
+                # Nao direcional = abstencao marcada com o motivo
+                # real (collect_timeout, missing, esperar), mesma
+                # semantica de _insere_votos_decisao.
+                _rc = rec.get('reason_code')
+                _abstem = acao not in ('CALL', 'PUT')
+                conn.execute(
+                    'INSERT INTO votes(signal_id,agent_name,approve,'
+                    'confidence,rationale,conta,abstain,'
+                    'abstain_reason) VALUES(?,?,?,?,?,?,?,?)',
+                    (sid, str(papel),
+                     1 if acao in ('CALL', 'PUT') else 0,
+                     conf, razao, conta,
+                     1 if _abstem else None,
+                     (str(_rc) if type(_rc) is str and _rc
+                      else 'sem_voto_direcional')
+                     if _abstem else None))
+            else:
+                conn.execute(
+                    'INSERT INTO votes(signal_id,agent_name,approve,'
+                    'confidence,rationale,conta) VALUES(?,?,?,?,?,?)',
+                    (sid, str(papel),
+                     1 if acao in ('CALL', 'PUT') else 0,
+                     conf, razao, conta))
+    return sid
+
+
+class _FilaGravacaoVotos:
+    """Bug 31: fila writer unica dos votos da onda.
+
+    O callback de conclusao de cada par enfileira e aguarda com
+    shield: o cancelamento do pipe (timer da borda) nao cancela o
+    writer (task separada) nem o item ja enfileirado, que commita
+    no banco mesmo com o consumo cancelado. Writer serializa os
+    INSERTs na mesma conexao (sem escrita concorrente) e cada
+    item so conclui apos o COMMIT de _persist_votos_coletados.
+    Falha de um item nao derruba o writer nem os demais."""
+
+    def __init__(self, conn, *, conta='DEMO'):
+        self._conn = conn
+        self._conta = conta
+        self._fila = asyncio.Queue()
+        self._writer = None
+        self.erros = 0
+
+    def _garante_writer(self):
+        if self._writer is None or self._writer.done():
+            self._writer = asyncio.ensure_future(self._loop_writer())
+
+    async def _loop_writer(self):
+        while True:
+            item = await self._fila.get()
+            try:
+                if item is None:
+                    return
+                futuro, kwargs = item
+                try:
+                    sid = _persist_votos_coletados(
+                        self._conn, conta=self._conta, **kwargs)
+                except Exception as exc:
+                    self.erros += 1
+                    if not futuro.done():
+                        futuro.set_exception(exc)
+                else:
+                    if not futuro.done():
+                        futuro.set_result(sid)
+            finally:
+                self._fila.task_done()
+
+    async def grava(self, *, symbol, epoch, collected, regime=None):
+        self._garante_writer()
+        futuro = asyncio.get_running_loop().create_future()
+        self._fila.put_nowait((futuro, dict(
+            symbol=symbol, epoch=epoch, collected=collected,
+            regime=regime)))
+        # Shield: cancelar quem aguarda (pipe/timer) nao cancela o
+        # writer nem o commit do item enfileirado.
+        return await asyncio.shield(futuro)
+
+    async def drena(self):
+        if self._writer is not None:
+            await asyncio.shield(self._fila.join())
+
+    async def fechar(self):
+        if self._writer is None:
+            return
+        await self.drena()
+        self._fila.put_nowait(None)
+        await asyncio.shield(self._writer)
+        self._writer = None
+
+
 def _ja_decidiu_borda(conn, *, symbol, epoch_ini, epoch_fim):
     """v22n f8 (decisão registrada): idempotencia por (ativo, entry_s).
 
@@ -14206,6 +14357,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         _settle_desfechos = []
         _entries_puladas = set()
         _despacho = {'pronto': False}
+        # Bug 31: fila writer unica dos votos coletados (vive o
+        # run inteiro; criada no 1o voto com a conn da conta).
+        _gravador_votos = {'fila': None}
         _borda_stats = {'encerradas_teto': 0, 'reentradas': {}}
         # Candle fix 1.1.0 (DEMO): bordas que fecharam vela por ticks
         # (fallback do close atrasado) — contagem vai em cada log de
@@ -18440,6 +18594,39 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _votos_lote_borda[_s_onda] = ('continue', None)
                         return
                     _votos_lote_borda[_s_onda] = _val_onda
+                    # Bug 31: grava os votos no banco JA no
+                    # callback, via fila writer shielded: sem
+                    # quorum, fallback ou pipe cancelado no
+                    # consumo, o voto coletado nao se perde.
+                    # Falha de gravacao registra e nao derruba a
+                    # onda nem o consumo (fail-closed so na ordem).
+                    _estado_onda = (_val_onda[1]
+                                    if type(_val_onda) is tuple
+                                    and len(_val_onda) == 2 else None)
+                    if type(_estado_onda) is dict:
+                        try:
+                            if _gravador_votos['fila'] is None:
+                                _gravador_votos['fila'] = (
+                                    _FilaGravacaoVotos(
+                                        conn,
+                                        conta=_conta_args(args)))
+                            await _gravador_votos['fila'].grava(
+                                symbol=_s_onda,
+                                epoch=_estado_onda.get(
+                                    'anchor_candle'),
+                                collected=_estado_onda.get(
+                                    'collected'),
+                                regime=_regime_do_ciclo(
+                                    _estado_onda.get('contexts')))
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception as _exc_grava:
+                            refusals.record(
+                                reason='voto_persist_falhou')
+                            log_cycle(
+                                symbol=_s_onda, approved=False,
+                                gate_reason='voto_persist_falhou',
+                                gate_erro=type(_exc_grava).__name__)
                 while True:
                     # v22x37b (decisão registrada): o gatilho sequencial do fallback
                     # saiu daqui: o pipeline roda sob asyncio.wait ate E-8;
@@ -18572,6 +18759,34 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         break
                     if _acao_par == 'return':
                         return _estado_par
+                    # Bug 31: caminho sequencial (e par da onda
+                    # preenchido sem callback) grava os votos
+                    # antes do consumo, mesma fila writer;
+                    # idempotente com o callback da onda.
+                    if type(_estado_par) is dict:
+                        try:
+                            if _gravador_votos['fila'] is None:
+                                _gravador_votos['fila'] = (
+                                    _FilaGravacaoVotos(
+                                        conn,
+                                        conta=_conta_args(args)))
+                            await _gravador_votos['fila'].grava(
+                                symbol=symbol,
+                                epoch=_estado_par.get(
+                                    'anchor_candle'),
+                                collected=_estado_par.get(
+                                    'collected'),
+                                regime=_regime_do_ciclo(
+                                    _estado_par.get('contexts')))
+                        except asyncio.CancelledError:
+                            raise
+                        except Exception as _exc_grava:
+                            refusals.record(
+                                reason='voto_persist_falhou')
+                            log_cycle(
+                                symbol=symbol, approved=False,
+                                gate_reason='voto_persist_falhou',
+                                gate_erro=type(_exc_grava).__name__)
                     _marca_ctx.set(None)
                     _acao_par, _ret_par = await _consome_par(
                         _estado_par)

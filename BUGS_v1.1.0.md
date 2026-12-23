@@ -752,3 +752,31 @@ instalador; 16 segue em observacao, sem correcao nova.
   tempos por agente e painel conferidos, instalacao limpa e
   por cima antes de qualquer release.
 - Commit: branch fix/borda40-timer-consumo-painel-migracao
+
+## 31. Voto coletado na onda nao ia ao banco sem dispatch
+
+- Campo DEMO (main do bug 30): borda com coleta dos pares
+  elegiveis e votos dos 11 no cycle-log, mas banco do trial
+  com zero votos/decisoes/ordens: sem quorum (4 direcionais,
+  limiar 5 da regra 5de8; presenca/ESPERAR nao conta direcao)
+  e com o pipe cancelado no consumo, nada gravava. Voto so
+  persistia no dispatch ou no painel persistido opt-in.
+- Causa provada no codigo: callback da onda so guardava o
+  estado em memoria; _persist_decision (dispatch) e
+  _persist_panel_cycle (flag opt-in) eram os unicos caminhos
+  de INSERT em votes do runner.
+- Correcao: callback da onda (e o caminho sequencial antes do
+  consumo) grava signal+votos sem decision via fila writer
+  unica shielded, com commit na transacao; cancelar o pipe
+  nao cancela o writer nem o item enfileirado. Idempotente
+  por par/borda, abstencao marcada com o motivo real, signal
+  sem decision nao bloqueia dispatch, nao suja o audit-empty
+  do trial e nao vira operacao no scoreboard. Falha de
+  gravacao registra voto_persist_falhou sem derrubar a onda.
+- Status: corrigido em codigo + testes
+  (tests/test_bug31_voto_callback_banco.py, inclui cancelar o
+  pipe e ler os votos de outra conexao); prova em campo =
+  reinstalar limpa e por cima e 3 bordas DEMO com votos no
+  banco contados sem IDs, tempos, quorum, ordem e painel,
+  antes de qualquer release.
+- Commit: branch fix/voto-callback-banco
