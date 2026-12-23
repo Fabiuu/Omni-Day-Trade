@@ -103,7 +103,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_MULTI_PAR | - | engine/application/dispatch_multi_ciclo.py, engine/ops/flags_update1.py +1 | 29 | (sem nota) | (sem nota) |
 | ODT_NETWORK_WATCHDOG_JSON | - | engine/api/painel_estatico.py, engine/api/painel_readonly.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_BOOT_DIAG | `1` | engine/ops/news_boot_diag.py, scripts/aceite_1_live_demo.py +1 | 2 | (sem nota) | (sem nota) |
-| ODT_NEWS_CADEIA | - | engine/agents/base.py, scripts/aceite_1_live_demo.py +1 | 2 | (sem nota) | (sem nota) |
+| ODT_NEWS_CADEIA | - | engine/agents/base.py, scripts/aceite_1_live_demo.py +2 | 3 | (sem nota) | (sem nota) |
 | ODT_NEWS_FF_CACHE_PATH | - | engine/jobs/news_runtime.py, scripts/news_runtime_service.py | 2 | (sem nota) | (sem nota) |
 | ODT_NEWS_TIMEOUT_CADEIA_S | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_NEWS_TIMEOUT_ROTA_S | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
