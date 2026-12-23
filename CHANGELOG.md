@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.1.4](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.3...v1.1.4) (2026-12-23)
+
+
+### Bug Fixes
+
+* alerta continuo parado e retry de migracao com backoff (bug 37) ([#623](https://github.com/Fabiuu/Omni-Day-Trade/issues/623)) ([b18e92e](https://github.com/Fabiuu/Omni-Day-Trade/commit/b18e92e89c67fa25877fd5a77a83f7ac2aef851d))
+* fecha correcoes da migracao e dos itens pendentes ([#619](https://github.com/Fabiuu/Omni-Day-Trade/issues/619)) ([18e6214](https://github.com/Fabiuu/Omni-Day-Trade/commit/18e6214ed8cb9f395646105c1787aa43b9895491))
+* migracao fecha na primeira tentativa sem sinal com votos ([#622](https://github.com/Fabiuu/Omni-Day-Trade/issues/622)) ([f4eda5f](https://github.com/Fabiuu/Omni-Day-Trade/commit/f4eda5fd13096ba4e72fc40e86f0d977ce779613))
+* versao 1.1.4 no instalador ([#624](https://github.com/Fabiuu/Omni-Day-Trade/issues/624)) ([f55cc70](https://github.com/Fabiuu/Omni-Day-Trade/commit/f55cc709301d4542c4774468d8e590aabd831b58))
+* voto ESPERAR observado no painel (bug 9) ([#621](https://github.com/Fabiuu/Omni-Day-Trade/issues/621)) ([b553ea8](https://github.com/Fabiuu/Omni-Day-Trade/commit/b553ea8ccd220c3fbfa64374e069151349537ad2))
+
 ## [1.1.3](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.2...v1.1.3) (2026-12-23)
 
 
