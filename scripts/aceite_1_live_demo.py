@@ -960,6 +960,12 @@ class _FailoverLlmClient:
         self._cooldown_429_s = (tuple(float(x) for x in cooldown_429_s)
                                 if cooldown_429_s else None)
         self._cooldown_ate = {}
+        # Saude por provedor: falha recente (429/cota do medidor/skip/
+        # 5xx/rede) rebaixa o provedor inteiro nas PROXIMAS chamadas por
+        # 60s, distribuindo os agentes pelas chaves existentes saudaveis
+        # (nenhuma chave nova, nenhuma rota criada). Cadeia explicita do
+        # papel (ModelPolicy/news) continua mandando na ordem.
+        self._provedor_falha_ate = {}
         # v22x37h (decisão registrada, opcao B): anel de papeis. False = legado
         # (todos os papeis na mesma ordem de provedores).
         self._anel_papeis = bool(anel_papeis)
@@ -1102,6 +1108,45 @@ class _FailoverLlmClient:
             return False
         return True
 
+    def _nome_provedor(self, ki):
+        rp = getattr(self, 'route_providers', None)
+        if type(rp) is list and 0 <= ki < len(rp):
+            return str(rp[ki])
+        return str(ki)
+
+    def _marca_falha_provedor(self, ki, dur_s=60.0):
+        try:
+            self._provedor_falha_ate[self._nome_provedor(ki)] = (
+                time.monotonic() + float(dur_s))
+        except Exception:
+            pass
+
+    def _ordem_saude(self, agent, ordem):
+        # Sem cadeia explicita: provedor com falha recente vai pro fim
+        # (estavel dentro de cada grupo). Com cadeia: ordem decidida.
+        if self._cadeia_do_papel(agent) is not None:
+            return ordem
+        agora = time.monotonic()
+        falhos = {p for p, ate in
+                  getattr(self, '_provedor_falha_ate', {}).items()
+                  if ate > agora}
+        # Cooldown de rota vencido devolve a rota E o provedor: saude
+        # nao segura provedor cuja(s) rota(s) esgotada(s) ja venceram
+        # (sem afrouxar: rota ainda em cooldown mantem o rebaixamento).
+        for prov in list(falhos):
+            esgotadas = [k for k in self._exhausted
+                         if self._nome_provedor(k[0]) == prov]
+            if esgotadas and all(
+                    self._cooldown_ate.get(k) is not None
+                    and self._cooldown_ate[k] <= agora
+                    for k in esgotadas):
+                falhos.discard(prov)
+                self._provedor_falha_ate.pop(prov, None)
+        if not falhos:
+            return ordem
+        return ([k for k in ordem if self._nome_provedor(k) not in falhos]
+                + [k for k in ordem if self._nome_provedor(k) in falhos])
+
     _MIN_CALL_S = 1.0
     _DEADLINE_STALE_S = 30.0
 
@@ -1192,7 +1237,8 @@ class _FailoverLlmClient:
             # SEM ODT_POLICY_CADEIA, o anel NUNCA joga o debate no fim do
             # rodizio (openrouter primeiro = a causa (a) do DRY): ordem de
             # montagem = a cadeia AI_PROVIDERS_CHAIN do launcher.
-            return list(range(len(self._clients)))
+            return self._ordem_saude(agent,
+                                     list(range(len(self._clients))))
         if cadeia is not None and type(rp) is list and len(rp) == len(
                 self._clients):
             # Cadeia do ModelPolicy: provedores na ordem da 1a aparicao na
@@ -1211,9 +1257,11 @@ class _FailoverLlmClient:
         if reserva_fallback_pct() is not None and len(ordem) > 1 and (
                 type(rp) is list and len(rp) == len(self._clients)):
             resto = ordem[1:]
-            return ([ordem[0]] + [k for k in resto if str(rp[k]) == 'groq']
-                    + [k for k in resto if str(rp[k]) != 'groq'])
-        return ordem
+            return self._ordem_saude(
+                agent, [ordem[0]]
+                + [k for k in resto if str(rp[k]) == 'groq']
+                + [k for k in resto if str(rp[k]) != 'groq'])
+        return self._ordem_saude(agent, ordem)
 
     def _primeiro_do_papel(self, agent, ordem):
         rp = getattr(self, 'route_providers', None)
@@ -1403,6 +1451,7 @@ class _FailoverLlmClient:
                         self.calls_meta.append(
                             (agent, len(system) + len(user), ki, m, 'error'))
                         last_type = 'MedidorCota'
+                        self._marca_falha_provedor(ki)
                         continue
                 attempt = 0
                 while True:
@@ -1512,6 +1561,7 @@ class _FailoverLlmClient:
                         self.calls_log.append((ki, m, 0.0, 'skip', last_type, None))
                         self.calls_t.append((started, time.monotonic()))
                         self.calls_meta.append((agent, 0, ki, m, 'skip'))
+                        self._marca_falha_provedor(ki)
                         break
                     except Exception as exc:
                         if _rid is not None:
@@ -1577,6 +1627,7 @@ class _FailoverLlmClient:
                             # (todos os modelos dela), nao so a rota.
                             for _m in self._models:
                                 self._exhausted.add((ki, _m))
+                            self._marca_falha_provedor(ki, 300.0)
                             break  # proxima chave, sem retry
                         if status == 429 and getattr(
                                 client, '_last_429_otpm', False):
@@ -1600,6 +1651,7 @@ class _FailoverLlmClient:
                                 continue
                             self._exhausted.add((ki, m))  # cota: proxima rota
                             self._marca_cooldown_429((ki, m), exc)
+                            self._marca_falha_provedor(ki)
                             break
                         if status is not None and 500 <= status < 600:
                             if attempt < self._retries_5xx:
@@ -1607,6 +1659,7 @@ class _FailoverLlmClient:
                                 await self._sleep(self._backoff_for(attempt - 1))
                                 continue
                             break
+                        self._marca_falha_provedor(ki)
                         break  # rede/timeout/outros: proxima combinacao
         rotas = sum(len(ms) for ms in self._models_per_client)
         raise ModelUnavailable(

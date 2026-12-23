@@ -468,7 +468,7 @@ class Orchestrator:
                     {'events','as_of_epoch','broker_market_open','usd_context','max_age_s'}):
                 raise ValueError('invalid_context_role_inputs')
             from engine.agents.forex_role_pipeline import prepare_role_readings
-            role_view=prepare_role_readings(enabled=True,symbol=trusted_scope['symbol'],extra_symbols=extra_symbols,official_gate=official_gate,vol_gate=vol_gate,tokei_factor=tokei_factor,**context_role_inputs)
+            role_view=prepare_role_readings(enabled=True,symbol=trusted_scope['symbol'],extra_symbols=extra_symbols,official_gate=official_gate,vol_gate=vol_gate,tokei_factor=tokei_factor,conta={'demo':'DEMO','real':'REAL'}.get(trusted_scope.get('environment')),**context_role_inputs)
             if role_view['block_new_entries']:
                 return dict(records=records,received_mono=receipts,rationales=rationales,envelope=envelope(),
                     role_readings=role_view['readings'],block_new_entries=True,
@@ -1074,6 +1074,7 @@ class Orchestrator:
         if roles_on:
             from engine.agents.forex_role_pipeline import prepare_role_readings,apply_role_confidence
             refreshed=prepare_role_readings(enabled=True,symbol=symbol,
+                conta={'demo':'DEMO','real':'REAL'}.get(scope.get('environment')),
                 **dict(role_inputs,as_of_epoch=self._utc_now().timestamp()))
             if refreshed['block_new_entries']:
                 hold('tokei_blocked_after_analysis',latency_s=latency,role_readings=refreshed['readings'])

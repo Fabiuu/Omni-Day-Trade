@@ -271,6 +271,10 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
             reason_code=(tokei.get('reason_code')
                          if type(tokei.get('reason_code')) is str
                          else 'unknown'))
+        # Aviso DEMO de calendario (bug 27): painel mostra o aviso sem
+        # fingir bloqueio nem limpar o motivo.
+        if tokei.get('aviso_calendario') is True:
+            base['tokei']['aviso_calendario'] = True
     atlas = escolhida.get('atlas')
     if type(atlas) is dict:
         ajuste = atlas.get('adjustment')

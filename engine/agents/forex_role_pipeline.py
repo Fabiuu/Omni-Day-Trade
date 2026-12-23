@@ -2,7 +2,7 @@
 from engine.agents.forex_context_roles import atlas_context, tokei_context
 
 
-def prepare_role_readings(*, enabled, events, symbol, as_of_epoch, broker_market_open, usd_context, max_age_s, extra_symbols=None, official_gate=None, vol_gate=None, tokei_factor=1.0):
+def prepare_role_readings(*, enabled, events, symbol, as_of_epoch, broker_market_open, usd_context, max_age_s, extra_symbols=None, official_gate=None, vol_gate=None, tokei_factor=1.0, conta=None):
     # Widen only. Invalid input cannot shrink the legacy 15/30 window.
     import math
     factor = (float(tokei_factor) if type(tokei_factor) in (int, float)
@@ -42,6 +42,21 @@ def prepare_role_readings(*, enabled, events, symbol, as_of_epoch, broker_market
         guard = dict(guard, block_new_entries=True,
                      reason_code=vol_gate.get('reason_code') or 'raiden_vol_alta',
                      rationale=vol_gate.get('rationale'))
+    # Calendario desconhecido/indisponivel (incl. moeda fora da cobertura
+    # do calendario): em DEMO vira AVISO visivel, nao bloqueio - o campo
+    # DEMO nao para por falta de calendario. Em REAL (e conta ausente/
+    # desconhecida, fail-closed) o bloqueio se mantem. Noticia High
+    # conhecida, mercado fechado/desconhecido e gate oficial/volatilidade
+    # seguem bloqueando nas duas contas.
+    if (conta == 'DEMO' and guard.get('block_new_entries') is True
+            and guard.get('reason_code') in ('calendar_unknown',
+                                             'calendars_unavailable')):
+        guard = dict(guard, block_new_entries=False,
+                     aviso_calendario=True,
+                     rationale=(str(guard.get('rationale') or '')
+                                + ' [aviso DEMO: calendario sem cobertura/'
+                                  'indisponivel nao bloqueia; em REAL '
+                                  'bloquearia]').strip())
     probe = atlas_context(enabled=enabled, usd_context=usd_context, symbol=symbol,
                           proposed_direction='CALL', confidence=0.5, max_adjustment=0,
                           as_of_epoch=as_of_epoch, max_age_s=max_age_s)

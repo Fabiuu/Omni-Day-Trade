@@ -136,7 +136,7 @@ def _bind_decision_evidence(*,conn,decision_id,scope,records,received_mono,now_m
             raise EvidenceBindingError('source_receipt_unavailable_or_expired')
     if (type(role_inputs) is not dict or set(role_inputs)!={'events','broker_market_open','usd_context','max_age_s'}):
         raise EvidenceBindingError('current_context_readings_required')
-    readings=prepare_role_readings(enabled=True,symbol=row[2],as_of_epoch=now_ms/1000,extra_symbols=extra_symbols,official_gate=official_gate,vol_gate=vol_gate,tokei_factor=tokei_factor,**role_inputs)
+    readings=prepare_role_readings(enabled=True,symbol=row[2],as_of_epoch=now_ms/1000,extra_symbols=extra_symbols,official_gate=official_gate,vol_gate=vol_gate,tokei_factor=tokei_factor,conta={'demo':'DEMO','real':'REAL'}.get(scope.get('environment') if type(scope) is dict else None),**role_inputs)
     if readings['block_new_entries']:
         _err=EvidenceBindingError('tokei_blocked')
         _err.guard_reason_code=(readings.get('readings',{})

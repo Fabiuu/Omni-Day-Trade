@@ -1333,6 +1333,9 @@ def _valida_tokei(valor):
     until = valor.get('until_epoch')
     if type(until) is int and not isinstance(until, bool) and until > 0:
         out['until_epoch'] = until
+    # Aviso DEMO de calendario (bug 27) atravessa sanitizado pro painel.
+    if valor.get('aviso_calendario') is True:
+        out['aviso_calendario'] = True
     return out
 
 

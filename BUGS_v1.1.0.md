@@ -644,3 +644,44 @@ instalador; 16 segue em observacao, sem correcao nova.
   fase pulada com zero votos disponiveis nao vira
   collection_deadline_missed.
 - Commit: branch fix/ciclo25-onda-unica-deadline40
+
+## 26. Provedores falhando sem distribuir agentes pelas chaves saudaveis
+
+- Campo DEMO (main 2e9352e, 1h): groq 71 tentativas barradas pelo
+  medidor local de cota (tpm/tpd, latencia 0) e 4 ok; gemini 28 erros
+  HTTP (429) e 24 ok; openrouter 8 skip
+  OpenRouterContextUnavailable; nvidia 33 ok em 33. O fallback existia
+  dentro da chamada, mas a chamada seguinte voltava a comecar pelo
+  provedor falho (sintese/contra no gemini 429, debate/news no groq
+  sem cota), gastando a janela do ciclo.
+- Correcao: saude por provedor no failover - falha recente (429
+  esgotado, cota do medidor, skip, 401/403, rede/timeout) rebaixa o
+  provedor inteiro por 60s (300s em 401/403) nas proximas chamadas,
+  distribuindo os agentes pelas chaves EXISTENTES saudaveis; nenhuma
+  chave nova, nenhuma rota criada, cadeia explicita do papel
+  (ModelPolicy/news) continua mandando na ordem.
+- Status: corrigido em codigo + testes
+  (tests/test_bugs26_27_provedores_tokei_demo.py); prova em campo no
+  proximo instalador (llm_routes sem repetir provedor falho na
+  chamada seguinte).
+- Commit: branch fix/provedores-tokei-demo-aviso
+
+## 27. Tokei bloqueia DEMO por calendario sem cobertura da moeda
+
+- Campo DEMO: analise_continua_tokei repetido so em frxUSDMXN e
+  frxUSDPLN. Causa provada no codigo: MXN/PLN nao estao nas moedas
+  validas do calendario FF, high_impact_window devolve None e o guard
+  fecha em calendar_unknown para sempre nesses pares (calendario
+  indisponivel/stale fecha igual).
+- Correcao: calendar_unknown/calendars_unavailable em DEMO vira aviso
+  visivel (aviso_calendario no guard, reason_code mantido), sem
+  bloqueio, na coleta, no refresh pos-analise e no binder de
+  evidencia/reserva/dispatch (conta derivada do environment do
+  scope). Em REAL e conta ausente/desconhecida o bloqueio se mantem
+  (fail-closed). Noticia High conhecida, mercado fechado/
+  desconhecido e gates oficial/volatilidade seguem bloqueando nas
+  duas contas.
+- Status: corrigido em codigo + testes
+  (tests/test_bugs26_27_provedores_tokei_demo.py); prova em campo no
+  proximo instalador (USDMXN/USDPLN coletando em DEMO com aviso).
+- Commit: branch fix/provedores-tokei-demo-aviso
