@@ -18,6 +18,8 @@ Semantica preservada em relacao a coleta sequencial:
 """
 import asyncio
 
+from engine.application.ciclo_deadline import onda_unica
+
 # Concorrencia da borda multi-par: teto de SIMULTANEIDADE (coleta e
 # votacao), nunca teto de posicoes/pares. Com a pre-coleta limitada a
 # 3 pares, a onda de votacao parava no 3o par e o resto da fila caia
@@ -26,10 +28,14 @@ import asyncio
 # inteiro da fila e a onda vota em paralelo com esta concorrencia;
 # quorum/confianca/gates de entrada intactos a jusante.
 CONCORRENCIA_COLETA_BORDA = 8
-# Votacao: 4 (campo: onda de 8 nao fecha nos ~68s entre o fim da
-# pre-coleta e o fallback; onda de 3 fechava. 4 e o maior tamanho
-# com chance de fechar uma rodada e ainda chamar a proxima onda).
-CONCORRENCIA_VOTACAO_BORDA = 4
+# Bug 25: onda UNICA de votacao (fila inteira de uma vez, sem ondas
+# em serie somando tetos) com concorrencia 6 + rate de arranque por
+# par: o deadline global de 40s cancela a cauda e a decisao sai com
+# os pares do topo do ranking que fecharam. Concorrencia e teto de
+# simultaneidade/rate, nunca de posicoes.
+CONCORRENCIA_VOTACAO_BORDA = 6
+RATE_ARRANQUE_COLETA_S = 0.15
+RATE_ARRANQUE_VOTACAO_S = 0.5
 PRE_COLETA_LEGADO = 3
 
 
@@ -44,14 +50,20 @@ def limite_pre_coleta(multi_par_ativo, tamanho_fila):
 
 
 async def coletar_top_n(simbolos, coletar, *, ocupados=(),
-                        max_concorrencia=4, limite=None):
-    """Coleta `coletar(symbol)` em paralelo para os top-N de `simbolos`.
+                        max_concorrencia=4, limite=None,
+                        deadline_mono=None, rate_intervalo_s=0.0,
+                        profiler=None, etapa=None, clock=None,
+                        sleep=None):
+    """Coleta `coletar(symbol)` em ONDA UNICA paralela para os top-N.
 
     Retorna dict {symbol: (status, valor)} na ordem do ranking, com
     status 'ok' | 'timeout' | 'erro'. `limite` corta a fila apos N
     pares elegiveis (cap de coletas da borda); None = fila inteira.
-    `max_concorrencia` limita quantas coletas rodam ao mesmo tempo;
-    nao e teto de posicoes abertas.
+    `max_concorrencia` + `rate_intervalo_s` limitam simultaneidade e
+    ritmo de arranque; nao sao teto de posicoes abertas.
+    `deadline_mono` e o teto GLOBAL da onda: no estouro os pendentes
+    sao cancelados/abandonados (timeout) e o resultado sai com quem
+    fechou - nunca uma segunda onda com teto novo.
     """
     ocupados = set(ocupados or ())
     fila = []
@@ -65,19 +77,7 @@ async def coletar_top_n(simbolos, coletar, *, ocupados=(),
             break
     if not fila:
         return {}
-    sem = asyncio.Semaphore(max(1, int(max_concorrencia)))
-
-    async def _um(sym):
-        async with sem:
-            try:
-                return sym, ('ok', await coletar(sym))
-            except asyncio.CancelledError:
-                raise
-            except asyncio.TimeoutError:
-                return sym, ('timeout', None)
-            except Exception as exc:  # isolamento por par
-                return sym, ('erro', exc)
-
-    resultados = await asyncio.gather(*[_um(s) for s in fila])
-    por_simbolo = dict(resultados)
-    return {s: por_simbolo[s] for s in fila}
+    return await onda_unica(
+        fila, coletar, concorrencia=max(1, int(max_concorrencia)),
+        rate_intervalo_s=rate_intervalo_s, deadline_mono=deadline_mono,
+        profiler=profiler, etapa=etapa, clock=clock, sleep=sleep)

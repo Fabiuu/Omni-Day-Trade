@@ -4,6 +4,7 @@ Reuses atomic Forex controls. No buy, dispatch, scheduler or authority grant.
 Input provider must recover current source observations, not copied old receipts.
 """
 import json
+import time
 from decimal import Decimal
 from engine.application.forex_decision_evidence import bind_decision_evidence
 from engine.application.forex_demo_dispatch_ledger import stake_de_valor
@@ -102,7 +103,8 @@ async def prepare_demo_reservation(*,enabled=False,conn=None,quote_port=None,ris
         risk_context=_ctx_box.get('context'))
 
 
-def _bind_multi(conn, risk, evidence_provider, extra_symbols, forex_symbols):
+def _bind_multi(conn, risk, evidence_provider, extra_symbols, forex_symbols,
+                evidencia_timeout_s=None):
     """Aditivo (item 8): mesma montagem do bind() de prepare_demo_reservation."""
     args=evidence_provider()
     if type(args) is not dict or 'conn' in args:
@@ -124,20 +126,46 @@ def _bind_multi(conn, risk, evidence_provider, extra_symbols, forex_symbols):
         if cfg_stake!=stake:
             raise ReservationPreparationError('stake_cfg_diverge_decisao')
     args=dict(args,stake_usd=stake)
-    return bind_decision_evidence(conn=conn,extra_symbols=extra_symbols,
+    # Bug 25: evidencia com deadline medido. O bind e sincrono sobre
+    # a conexao compartilhada (abandonar em thread corromperia o
+    # estado); o teto duro aqui e de DECISAO: bind que estourou
+    # descarta a cotacao/reserva (fail-closed, sem intent) em vez de
+    # seguir com evidencia velha. busy_timeout curto da conexao
+    # limita a espera de lock dentro do bind.
+    try:
+        import asyncio as _aio
+        _t0=_aio.get_running_loop().time()
+        _agora=lambda: _aio.get_running_loop().time()
+    except RuntimeError:
+        _t0=time.monotonic()
+        _agora=time.monotonic
+    bound=bind_decision_evidence(conn=conn,extra_symbols=extra_symbols,
                                   forex_symbols=forex_symbols,**args)
+    if evidencia_timeout_s is not None and (
+            _agora()-_t0>float(evidencia_timeout_s)):
+        raise ReservationPreparationError('evidence_deadline')
+    return bound
 
 
 async def prepare_quote_multi(*,conn=None,quote_port=None,risk=None,evidence_provider=None,
-        extra_symbols=None,forex_symbols=None):
+        extra_symbols=None,forex_symbols=None,evidencia_timeout_s=None,
+        quote_timeout_s=None):
     """Aditivo (item 8), fase A0 da borda multi: SO a cotacao (rede) guardada no
     dicionario de recibos por handle. NAO reserva nada, NAO cria intent. Devolve
     dict(handle, recebido_mono, ident) onde ident identifica a decisao vinculada."""
     if (type(quote_port) is not DemoReadOnlySession or type(risk) is not RiskManager
             or not callable(evidence_provider)):
         raise ReservationPreparationError('verified_local_reservation_dependencies_required')
-    before=_bind_multi(conn,risk,evidence_provider,extra_symbols,forex_symbols)
-    handle,recebido=await quote_port._prepare_reservation_quote_multi(symbol=before.symbol,direction=before.direction)
+    before=_bind_multi(conn,risk,evidence_provider,extra_symbols,forex_symbols,
+                       evidencia_timeout_s=evidencia_timeout_s)
+    _quote=quote_port._prepare_reservation_quote_multi(symbol=before.symbol,direction=before.direction)
+    if quote_timeout_s is not None:
+        from engine.application.ciclo_deadline import (
+            aguardar_com_deadline_duro)
+        handle,recebido=await aguardar_com_deadline_duro(
+            _quote,timeout_s=float(quote_timeout_s))
+    else:
+        handle,recebido=await _quote
     return dict(handle=handle,recebido_mono=recebido,
                 ident=(before.decision_id,before.signal_id,before.decision_digest,before.entry_ms),
                 symbol=before.symbol,direction=before.direction)
@@ -145,7 +173,7 @@ async def prepare_quote_multi(*,conn=None,quote_port=None,risk=None,evidence_pro
 
 def reserve_from_quote_multi(*,conn=None,quote_port=None,risk=None,evidence_provider=None,
         local_key=None,cotacao=None,min_payout_total=Decimal('1.75'),
-        extra_symbols=None,forex_symbols=None):
+        extra_symbols=None,forex_symbols=None,evidencia_timeout_s=None):
     """Aditivo (item 8), fase A1 da borda multi: bind NOVO (checked_ms fresco, o
     created_ms da intent nasce aqui) + consume do recibo deste handle + reserva
     local atomica, tudo sincrono (sem await). Mesmo retorno de
@@ -157,7 +185,8 @@ def reserve_from_quote_multi(*,conn=None,quote_port=None,risk=None,evidence_prov
         raise ReservationPreparationError('configured_payout_minimum_required')
     if type(cotacao) is not dict or 'handle' not in cotacao or 'ident' not in cotacao:
         raise ReservationPreparationError('cotacao_multi_required')
-    after=_bind_multi(conn,risk,evidence_provider,extra_symbols,forex_symbols)
+    after=_bind_multi(conn,risk,evidence_provider,extra_symbols,forex_symbols,
+                      evidencia_timeout_s=evidencia_timeout_s)
     if cotacao['ident']!=(after.decision_id,after.signal_id,after.decision_digest,after.entry_ms):
         raise ReservationPreparationError('binding_changed_during_quote')
     row=tuple(json.loads(after.canonical_json)['persisted_row'])

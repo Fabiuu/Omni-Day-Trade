@@ -133,8 +133,12 @@ T0 = float(BORDA - 960)
 # Merge frente 1 + issue 432: os dois re-pins somados geram digest
 # proprio, recalculado na arvore mesclada (deterministico, settled
 # com 1 ordem). Digest combinado 52bd486e....
-DIGEST_ESPERADO = ('52bd486e484c79730ba1cd11adc44d9c5ea951c437169face3333'
-                   '41ab8f293dc')
+# Re-pin bug 25: profiling_etapas/deadline_global_s aditivos no
+# cycle-log e marca prep_contexto_paralelo_s (prep em paralelo);
+# decisao, ordem e desfecho identicos (deterministico, settled com
+# 1 ordem). Digest 52bd486e... -> b701d1c2....
+DIGEST_ESPERADO = ('b701d1c241d1434742bc2080205c177eaf0117495b43cc386e27b7c'
+                   '763f9613c')
 
 
 class FeedFixture:

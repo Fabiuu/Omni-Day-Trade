@@ -72,7 +72,9 @@ from engine.application.dispatch_multi_ciclo import executar_borda_async
 from engine.risk.stake_cadeia import kelly_apto_de_ops
 from engine.application.coleta_paralela_borda import (
     CONCORRENCIA_COLETA_BORDA, CONCORRENCIA_VOTACAO_BORDA, coletar_top_n,
-    limite_pre_coleta)
+    limite_pre_coleta, RATE_ARRANQUE_COLETA_S, RATE_ARRANQUE_VOTACAO_S)
+from engine.application.ciclo_deadline import (
+    ProfilerEtapas, aguardar_com_deadline_duro)
 from engine.application.votacao_paralela_borda import votar_top_n
 from engine.application.candidatos_borda import montar_candidatos
 from engine.data.multi_par_politica import MAX_PARES_BORDA
@@ -719,6 +721,15 @@ ORCAMENTO_FASES_VOTACAO_S = {'especialistas': 14, 'sintese': 9,
 # ciclo. Agente nunca chamado = 'missing', sem presenca no quorum
 # (collect_timeout conta presenca so de quem rodou e estourou).
 TETO_COLETA_VOTACAO_S = DEADLINE_CICLO_S - RESERVA_DECISAO_S
+# Bug 25: deadline GLOBAL do ciclo (prep+coleta+decisao) - o de 40s
+# do bug 24 so cobria a coleta a partir da ancora tardia e o campo
+# fechou em 105s (prep sequencial + ondas em serie somando tetos).
+# Agora: onda unica paralela com rate, prep/candle fetch em paralelo
+# ANTES da votacao, cancelamento duro de agente/evidencia/cotacao e
+# profiling com timestamps por etapa. No estouro cancela os
+# pendentes e DECIDE com quem fechou (quorum disponivel/fallback).
+QUOTE_TIMEOUT_RESERVA_S = 2.5
+EVIDENCIA_TIMEOUT_S = 2.0
 
 
 def _mapa_timeout_coleta(env=None, default_s=TIMEOUT_AGENTE_CURTO_S):
@@ -2368,17 +2379,24 @@ async def _await_com_stop(coro, stop_flag, poll_s=0.5):
     # retentativa (o _session_reconnect ja re-levanta CancelledError).
     # Sem tocar a guarda fail-closed SOCKET_INVALID.
     task = asyncio.ensure_future(coro)
-    while True:
-        if stop_flag.get('stop'):
-            task.cancel()
-            try:
-                await asyncio.wait({task}, timeout=5)
-            except Exception:
-                pass
-            return None, True
-        done, _pend = await asyncio.wait({task}, timeout=poll_s)
-        if done:
-            return task.result(), False
+    try:
+        while True:
+            if stop_flag.get('stop'):
+                task.cancel()
+                try:
+                    await asyncio.wait({task}, timeout=5)
+                except Exception:
+                    pass
+                return None, True
+            done, _pend = await asyncio.wait({task}, timeout=poll_s)
+            if done:
+                return task.result(), False
+    except asyncio.CancelledError:
+        # Bug 25: deadline global cancelando quem espera aqui nao
+        # pode deixar a coleta/reconnect orfa segurando locks da
+        # borda - cancela a filha e propaga.
+        task.cancel()
+        raise
 
 
 async def _sleep_fatiado(duracao, stop_flag, sleep):
@@ -2448,6 +2466,34 @@ def _persist_agent_settlement_memories(work_root, *, symbol, direction,
     _MEMORIA_FALHAS['seguidas'] = 0
     return ids
 
+
+
+def _profiling_do_par(fases, marca, *, anchor_utc=None,
+                      coleta_t0=None, coleta_fim=None):
+    """Bug 25: profiling com timestamps por etapa a partir das
+    marcas reais do par (duracoes medidas + ancora/rx do candle).
+    So numeros e codigos curtos; etapa nao medida nao aparece."""
+    etapas = {}
+    for k, v in (fases or {}).items():
+        if type(v) in (int, float) and not isinstance(v, bool):
+            nome = k[:-2] if k.endswith('_s') else k
+            etapas[nome] = {'duracao_s': round(float(v), 3)}
+        elif type(v) is str and k.endswith('_motivo'):
+            nome = k[:-7]
+            etapas.setdefault(nome, {})['status'] = v[:40]
+    out = {'etapas': etapas, 'deadline_s': DEADLINE_CICLO_S}
+    if type(anchor_utc) in (int, float):
+        out['ancora_utc'] = round(float(anchor_utc), 3)
+    for chave in ('candle_ancora_utc', 'candle_rx_utc'):
+        v = (marca or {}).get(chave)
+        if type(v) in (int, float):
+            out[chave] = round(float(v), 3)
+    if type(coleta_t0) in (int, float) \
+            and type(coleta_fim) in (int, float):
+        out['coleta_duracao_s'] = round(coleta_fim - coleta_t0, 3)
+        out['deadline_estourado'] = bool(
+            coleta_fim - coleta_t0 > DEADLINE_CICLO_S)
+    return out
 
 
 def _timing_etapas(ciclo_t0=None, anchor_mono=None, coleta_t0=None,
@@ -9041,8 +9087,8 @@ async def _prep_cache_com_preco_teto(coro, *, teto_s, restante_s, etapa,
     com priors neutros - a borda NUNCA espera o compute e o par NUNCA
     cai por isso. Observavel no stdout (sem URL/segredo)."""
     try:
-        return await asyncio.wait_for(
-            coro, timeout=min(teto_s, max(0.25, restante_s)))
+        return await aguardar_com_deadline_duro(
+            coro, timeout_s=min(teto_s, max(0.25, restante_s)))
     except asyncio.CancelledError:
         raise
     except Exception:
@@ -12663,7 +12709,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
             'recheck_buy_ms',
             # v22t (Driver 23:02): timing por etapa + span da coleta
             # TAMBEM no DRY puro (diagnostico por borda).
-            'timing_etapas_s', 'coleta_span_s',
+            'timing_etapas_s', 'coleta_span_s', 'profiling_etapas',
+            'deadline_global_s', 'deadline_estourado',
             # v22x3 (decisão registrada): marca da entrada abaixo do piso
             # no perfil DEMO ('sim'; ausente = piso respeitado).
             'payout_abaixo_piso',
@@ -14607,12 +14654,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 conn=conn, quote_port=session, risk=risk,
                                 evidence_provider=evidence_args,
                                 extra_symbols=extra_syms,
-                                forex_symbols=_forex_reserva),
+                                forex_symbols=_forex_reserva,
+                                evidencia_timeout_s=EVIDENCIA_TIMEOUT_S,
+                                quote_timeout_s=(
+                                    QUOTE_TIMEOUT_RESERVA_S)),
                             gate=fase['gate'],
                             exposicao=_exposicao_fases,
                             reserva=lambda _cot: reserve_from_quote_multi(
                                 conn=conn, quote_port=session, risk=risk,
                                 evidence_provider=evidence_args,
+                                evidencia_timeout_s=EVIDENCIA_TIMEOUT_S,
                                 local_key=local_key, cotacao=_cot,
                                 min_payout_total=(Decimal('1')
                                                   if (_override_piso
@@ -14621,7 +14672,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 extra_symbols=extra_syms,
                                 forex_symbols=_forex_reserva))
                         if _rm_local[0] != 'ok':
-                            _rz = ('exposicao_moeda' if _rm_local[0] == 'exposicao'
+                            _rz = ('quote_timeout'
+                                   if _rm_local[0] == 'timeout'
+                                   else 'exposicao_moeda'
+                                   if _rm_local[0] == 'exposicao'
                                    else re.sub(r'[^a-z_]', '_',
                                                str(_rm_local[1]).lower())[:60])
                             return (None, _rm_local, _rz)
@@ -15932,16 +15986,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _restam = _cap_coletas_borda - _coletas_borda
                     if _restam < 2:
                         return []
-                    # Onda do tamanho da concorrencia: uma rodada so.
-                    # Onda maior enfileira atras do semaforo e o
-                    # gather nao devolve nada dentro da janela da
-                    # borda (campo: onda de 25 sem desfecho, fallback
-                    # sem orcamento). Consumida a onda, a fila chama
-                    # a proxima se ainda houver prazo.
-                    _teto_onda = min(_restam, CONCORRENCIA_VOTACAO_BORDA)
+                    # Bug 25: ONDA UNICA - todos os pre-coletados
+                    # restantes numa onda so (concorrencia + rate
+                    # de arranque limitam a simultaneidade; o
+                    # deadline global de 40s cancela a cauda e a
+                    # decisao sai com quem fechou). Ondas em serie
+                    # somavam tetos de 40s (ciclo de 105s em campo).
                     _onda = []
                     for _s in _fila_borda[_idx_borda - 1:]:
-                        if len(_onda) >= _teto_onda:
+                        if len(_onda) >= _restam:
                             break
                         if _s not in _role_inputs_borda:
                             # Par sem pre-coleta (feed/janela) nao
@@ -16163,54 +16216,55 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
 
                     async def _coleta_composta():
                         nonlocal role_inputs
-                        # v22p: USD proxy real p/ o Atlas (opt-in por
-                        # env; nunca levanta; slot inalterado em erro).
-                        await _atlas_usd_atualiza(_atlas_slot,
-                                                  monotonic=monotonic)
-                        # v22x36f grafico H1: velas H1 read-only (opt-in
-                        # ODT_GRAFICO; falha = slot inalterado).
-                        await _h1_atualiza(_h1_slot, symbol,
-                                           monotonic=monotonic)
-                        # v22x36f estudo de base: recalculo diario do
-                        # cache M15 longo (opt-in ODT_GRAFICO ou
-                        # ODT_APRENDIZADO_NUMERICO; falha = inalterado).
-                        # v22x36zy (decisão registrada): preparo com TETO
-                        # (wait_for; marco E-5s) - estourou = ABANDONA
-                        # e o par segue com priors neutros; a borda
-                        # NUNCA espera o compute (dry 3a7c1ddb: coleta
-                        # muda >4min com cache frio).
-                        await _prep_cache_com_preco_teto(
-                            _estudo_base_atualiza(
-                                _estudo_slot, symbol, work_root,
-                                monotonic=monotonic,
-                                utc_fn=lambda: time.strftime(
-                                    '%Y-%m-%d', time.gmtime())),
-                            teto_s=_PREP_CACHE_TETO_S,
-                            restante_s=entry_s - 5 - utc_borda(),
-                            etapa='estudo_base', symbol=symbol,
-                            refusals=refusals)
-                        # v22x36f Azathoth longo: cache diario M1
-                        # ~2 semanas (opt-in ODT_APRENDIZADO_NUMERICO;
-                        # falha = slot inalterado).
-                        await _prep_cache_com_preco_teto(
-                            _azathoth_hist_atualiza(
-                                _azathoth_slot, symbol, work_root,
-                                monotonic=monotonic,
-                                utc_fn=lambda: time.strftime(
-                                    '%Y-%m-%d', time.gmtime())),
-                            teto_s=_PREP_CACHE_TETO_S,
-                            restante_s=entry_s - 5 - utc_borda(),
-                            etapa='azathoth_hist', symbol=symbol,
-                            refusals=refusals)
-                        # Forex: NENHUM kwarg novo (fakes pinados sem
-                        # extra_symbols); sintetico: opt-in explicito.
-                        role_inputs = await collect_context_role_inputs(
-                            symbol, calendar_runtime=calendar,
-                            broker_status=broker_status,
-                            usd_context_provider=usd_context_provider,
-                            max_age_s=120,
-                            **({'extra_symbols': extra_syms}
-                               if extra_syms else {}))
+                        # Bug 25: candle fetch/prep ANTES e em
+                        # PARALELO (atlas USD, H1, estudo base,
+                        # azathoth e role inputs sao independentes;
+                        # em serie somavam 15+15+10+10+role fora do
+                        # deadline). Cada um fail-closed no proprio
+                        # slot; teto composto duro abaixo abandona
+                        # quem ignorar cancelamento.
+                        async def _role():
+                            nonlocal role_inputs
+                            role_inputs = await collect_context_role_inputs(
+                                symbol, calendar_runtime=calendar,
+                                broker_status=broker_status,
+                                usd_context_provider=usd_context_provider,
+                                max_age_s=120,
+                                **({'extra_symbols': extra_syms}
+                                   if extra_syms else {}))
+                        _rest = entry_s - 5 - utc_borda()
+                        _res = await asyncio.gather(
+                            _atlas_usd_atualiza(
+                                _atlas_slot, monotonic=monotonic),
+                            _h1_atualiza(_h1_slot, symbol,
+                                         monotonic=monotonic),
+                            _prep_cache_com_preco_teto(
+                                _estudo_base_atualiza(
+                                    _estudo_slot, symbol, work_root,
+                                    monotonic=monotonic,
+                                    utc_fn=lambda: time.strftime(
+                                        '%Y-%m-%d', time.gmtime())),
+                                teto_s=_PREP_CACHE_TETO_S,
+                                restante_s=_rest,
+                                etapa='estudo_base', symbol=symbol,
+                                refusals=refusals),
+                            _prep_cache_com_preco_teto(
+                                _azathoth_hist_atualiza(
+                                    _azathoth_slot, symbol, work_root,
+                                    monotonic=monotonic,
+                                    utc_fn=lambda: time.strftime(
+                                        '%Y-%m-%d', time.gmtime())),
+                                teto_s=_PREP_CACHE_TETO_S,
+                                restante_s=_rest,
+                                etapa='azathoth_hist', symbol=symbol,
+                                refusals=refusals),
+                            _role(),
+                            return_exceptions=True)
+                        for _r in _res:
+                            if isinstance(_r, asyncio.CancelledError):
+                                raise _r
+                            if isinstance(_r, BaseException):
+                                raise _r
 
                     # v22x36zz (decisão registrada): TETO COMPOSTO da coleta
                     # inteira ate o marco E-5s - a rede de seguranca que
@@ -16219,11 +16273,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # restante e o par segue com contexto NEUTRO
                     # (fail-closed); NUNCA trava a borda. Observavel no
                     # stdout (sem URL/segredo).
-                    _teto_coleta = max(0.25, entry_s - 5 - utc_borda())
+                    # Bug 25: prep tambem dentro do deadline
+                    # global - teto e o menor entre E-5s e 40s.
+                    _teto_coleta = max(0.25, min(
+                        DEADLINE_CICLO_S, entry_s - 5 - utc_borda()))
                     if not _pre_coletado and not _fallback_este:
                         try:
-                            await asyncio.wait_for(
-                                _coleta_composta(), timeout=_teto_coleta)
+                            await aguardar_com_deadline_duro(
+                                _coleta_composta(),
+                                timeout_s=_teto_coleta,
+                                clock=monotonic)
                         except asyncio.CancelledError:
                             raise
                         except asyncio.TimeoutError:
@@ -16687,47 +16746,46 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         monotonic() - _pm_t, 3)
                     _pm_t = monotonic()
                     _og = _gate_oficial_do_ciclo(official_cal, symbol, utc)
-                    if official_cal is not None:
-                        await _prep_cache_com_preco_teto(
-                            _refresca_oficial_serializado(),
+                    # Bug 25: prep de contexto em PARALELO
+                    # (calendario oficial, stooq cache e memoria
+                    # sao independentes; em serie somavam ate
+                    # 3x10s fora do deadline). Teto duro por etapa.
+                    _rest_prep = entry_s - 5 - utc_borda()
+                    async def _prep_cal():
+                        if official_cal is not None:
+                            await _prep_cache_com_preco_teto(
+                                _refresca_oficial_serializado(),
+                                teto_s=_PREP_CACHE_TETO_S,
+                                restante_s=_rest_prep,
+                                etapa='calendario_oficial',
+                                symbol=symbol, refusals=refusals)
+                    _prep_res = await asyncio.gather(
+                        _prep_cal(),
+                        _prep_cache_com_preco_teto(
+                            asyncio.to_thread(
+                                _injeta_stooq_fng, contexts, symbol,
+                                work_root, somente_cache=True),
                             teto_s=_PREP_CACHE_TETO_S,
-                            restante_s=entry_s - 5 - utc_borda(),
-                            etapa='calendario_oficial', symbol=symbol,
-                            refusals=refusals)
-                    _prep_marks['prep_cal_oficial_s'] = round(
-                        monotonic() - _pm_t, 3)
-                    _pm_t = monotonic()
-                    # v22x36f Stooq/F&G: contexto informativo no pacote
-                    # do Fumi (opt-in ODT_STOOQ_FNG, fail-closed).
-                    # v22x36zv (decisão registrada): idem - sync fora do loop.
-                    # v22x36zz (decisão registrada): SOMENTE CACHE (refresh em
-                    # background) + teto individual ate o E-5s.
-                    await _prep_cache_com_preco_teto(
-                        asyncio.to_thread(
-                            _injeta_stooq_fng, contexts, symbol,
-                            work_root, somente_cache=True),
-                        teto_s=_PREP_CACHE_TETO_S,
-                        restante_s=entry_s - 5 - utc_borda(),
-                        etapa='stooq_fng', symbol=symbol,
-                        refusals=refusals)
-                    _prep_marks['prep_stooq_fng_s'] = round(
-                        monotonic() - _pm_t, 3)
-                    _pm_t = monotonic()
-                    # v22x36f: memoria do aprendizado nas 6 LLMs
-                    # (opt-in ODT_APRENDIZADO_LLM=1, default OFF).
-                    # v22x36zw (decisão registrada): leituras JSON/DB dos 6
-                    # papeis fora do loop (to_thread); OFF = no-op.
-                    # v22x36zz (decisão registrada): teto individual ate E-5s.
-                    await _prep_cache_com_preco_teto(
-                        _injeta_memoria_off_thread(
-                            contexts, work_root, symbol,
-                            extra_symbols=extra_syms),
-                        teto_s=_PREP_CACHE_TETO_S,
-                        restante_s=entry_s - 5 - utc_borda(),
-                        etapa='memoria_aprendizado', symbol=symbol,
-                        refusals=refusals)
-                    _prep_marks['prep_memoria_s'] = round(
-                        monotonic() - _pm_t, 3)
+                            restante_s=_rest_prep,
+                            etapa='stooq_fng', symbol=symbol,
+                            refusals=refusals),
+                        _prep_cache_com_preco_teto(
+                            _injeta_memoria_off_thread(
+                                contexts, work_root, symbol,
+                                extra_symbols=extra_syms),
+                            teto_s=_PREP_CACHE_TETO_S,
+                            restante_s=_rest_prep,
+                            etapa='memoria_aprendizado',
+                            symbol=symbol, refusals=refusals),
+                        return_exceptions=True)
+                    for _r in _prep_res:
+                        if isinstance(_r, asyncio.CancelledError):
+                            raise _r
+                    _prep_par_s = round(monotonic() - _pm_t, 3)
+                    _prep_marks['prep_cal_oficial_s'] = _prep_par_s
+                    _prep_marks['prep_stooq_fng_s'] = _prep_par_s
+                    _prep_marks['prep_memoria_s'] = _prep_par_s
+                    _prep_marks['prep_contexto_paralelo_s'] = _prep_par_s
                     _pm_t = monotonic()
                     # v22x36f etapa 7 (decisão registrada): fator redutor do
                     # peso do Kairo pelos indicadores ativos (flag
@@ -16820,9 +16878,29 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                            else entry_s - 55))
                     _fb_motivo = None
                     _fb_ultimo_tick = None
+                    # Bug 25: candle pelo EVENTO do ultimo fechado
+                    # do feed assinado (refresh pos-fechamento do
+                    # pump), sem poll de snapshot nem fetch novo no
+                    # ciclo. Espera fatiada so para ceder ao stop;
+                    # ancora sai do recebimento real do evento.
+                    _candle_evento_rx = None
                     while True:
-                        anchor_candle = _candle_close_epoch(
-                            feeds[symbol].snapshot(utc(), monotonic()))
+                        _feed_par = feeds[symbol]
+                        _ult = None
+                        _fn_ult = getattr(
+                            _feed_par, 'ultimo_candle_fechado', None)
+                        if callable(_fn_ult):
+                            try:
+                                _ult = _fn_ult()
+                            except Exception:
+                                _ult = None
+                        if _ult is not None:
+                            anchor_candle = _ult[0]
+                            _candle_evento_rx = _ult
+                        else:
+                            anchor_candle = _candle_close_epoch(
+                                _feed_par.snapshot(
+                                    utc(), monotonic()))
                         _close_visto = anchor_candle
                         if (anchor_candle is not None
                                 and anchor_candle >= fecha_alvo):
@@ -16830,14 +16908,20 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         if utc_borda() >= _limite_close:
                             anchor_candle = None
                             break
-                        # v22x36zk (decisão registrada): a espera do
-                        # close (poll de 0.5s) tambem cede ao stop_flag
-                        # - com o feed morto este laco girava ate o
-                        # limite sem nunca consultar o ENCERRAR.
                         if stop_flag['stop']:
                             anchor_candle = None
                             break
-                        await sleep(0.5)
+                        _fn_ev = getattr(
+                            _feed_par, 'aguarda_candle_fechado', None)
+                        if callable(_fn_ev):
+                            await _fn_ev(
+                                fecha_alvo,
+                                timeout_s=min(
+                                    0.5, max(
+                                        0.0, _limite_close
+                                        - utc_borda())))
+                        else:
+                            await sleep(0.5)
                     if anchor_candle is None and stop_flag['stop']:
                         return ('break', None)
                     if anchor_candle is None:
@@ -17071,7 +17155,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 anchor_mono + (entry_s - 5 - anchor_utc),
                                 anchor_mono + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S)),
+                                ORCAMENTO_FASES_VOTACAO_S),
+                            # Bug 25: gate dos disponiveis ligado
+                            # de verdade (existia no orquestrador e
+                            # o runner nunca passava: fase com fatia
+                            # menor que o budget era pulada inteira).
+                            phase_gate_disponivel=True),
                             stop_flag)
                         _llm_deadline_libera()
                         if _parou:
@@ -17129,7 +17218,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                   coleta_span_s=(round(coleta_fim - coleta_t0, 3)
                                                  if type(coleta_t0) in (int, float)
                                                  and type(coleta_fim) in (int, float)
-                                                 else None))
+                                                 else None),
+                                  profiling_etapas=_profiling_do_par(
+                                      _fases_par, _marca_par,
+                                      anchor_utc=anchor_utc,
+                                      coleta_t0=coleta_t0,
+                                      coleta_fim=coleta_fim),
+                                  deadline_global_s=DEADLINE_CICLO_S)
                         # v22f (decisão registrada): prazo global — se a
                         # coleta nao fecha ate E-5s, o ciclo e PULADO
                         # com motivo explicito (o smoke v22e das 11:00
@@ -18223,6 +18318,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     cycle_id='borda3b:%d' % entry_s,
                                     onda_n=len(_onda_borda),
                                     onda_pares=list(_onda_borda))
+                                _prof_onda = ProfilerEtapas(
+                                    deadline_mono=monotonic() + max(
+                                        1.0, min(
+                                            DEADLINE_CICLO_S,
+                                            entry_s - 5
+                                            - utc_borda())),
+                                    clock=monotonic, utc=utc)
                                 _res_lote = await votar_top_n(
                                     _onda_borda,
                                     lambda _s: _prep_voto_com_progresso(
@@ -18230,13 +18332,28 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                              coleta_fim)),
                                     max_concorrencia=(
                                         CONCORRENCIA_VOTACAO_BORDA),
-                                    # Ciclo 40s: teto por par da onda
-                                    # (prep+coleta) ate E-5s, max 40s;
-                                    # o orcamento de fase ja encerra a
-                                    # votacao em 32s com ABSTAIN.
-                                    timeout_s=max(1.0, min(
-                                        DEADLINE_CICLO_S, entry_s - 5
-                                        - utc_borda())))
+                                    # Bug 25: deadline GLOBAL da onda
+                                    # unica (40s ou E-5s): cancela os
+                                    # pendentes e decide com quem
+                                    # fechou, na ordem do ranking.
+                                    deadline_mono=(
+                                        _prof_onda.deadline_mono),
+                                    rate_intervalo_s=(
+                                        RATE_ARRANQUE_VOTACAO_S),
+                                    profiler=_prof_onda,
+                                    etapa='onda_votacao',
+                                    clock=monotonic, sleep=sleep)
+                                log_cycle(
+                                    symbol=None, approved=False,
+                                    gate_reason='onda_votacao_fim',
+                                    cycle_id='borda3b:%d' % entry_s,
+                                    onda_n=len(_onda_borda),
+                                    profiling_etapas=(
+                                        _prof_onda.snapshot()),
+                                    deadline_global_s=(
+                                        DEADLINE_CICLO_S),
+                                    deadline_estourado=(
+                                        _prof_onda.estourou()))
                             finally:
                                 _llm_deadline_reset_lote()
                             for _s_lote, (_st_lote, _val_lote) in (
@@ -18263,12 +18380,36 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             _acao_par, _estado_par = (
                                 _votos_lote_borda.pop(symbol))
                         else:
-                            _acao_par, _estado_par = (
-                                await _prep_voto_par(
-                                    symbol, _fallback_este,
-                                    _timing_prev=(
-                                        anchor_mono, coleta_t0,
-                                        coleta_fim)))
+                            # Bug 25: caminho sequencial tambem sob
+                            # o deadline global de 40s (cancelamento
+                            # duro; estouro = par fora, fila/fallback
+                            # decidem com o que ja fechou).
+                            try:
+                                _acao_par, _estado_par = (
+                                    await aguardar_com_deadline_duro(
+                                        _prep_voto_par(
+                                            symbol, _fallback_este,
+                                            _timing_prev=(
+                                                anchor_mono, coleta_t0,
+                                                coleta_fim)),
+                                        timeout_s=max(1.0, min(
+                                            DEADLINE_CICLO_S,
+                                            entry_s - 5
+                                            - utc_borda())),
+                                        clock=monotonic))
+                            except TimeoutError:
+                                refusals.record(
+                                    reason='deadline_global_ciclo')
+                                log_cycle(
+                                    symbol=symbol, approved=False,
+                                    gate_reason=(
+                                        'deadline_global_ciclo'),
+                                    cycle_id=None,
+                                    deadline_global_s=(
+                                        DEADLINE_CICLO_S),
+                                    deadline_estourado=True)
+                                _acao_par, _estado_par = (
+                                    'continue', None)
                             # Votacao sequencial do par concluida:
                             # marco real de progresso pro vigia.
                             if _vigia is not None:
@@ -18372,6 +18513,24 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         registrar_tokens_est=_registrar_est_cont)
 
                     async def _analisar_continuo(symbol):
+                        # Bug 25: continuo sob o mesmo deadline
+                        # global de 40s (role inputs era await sem
+                        # teto antes da coleta).
+                        try:
+                            return await aguardar_com_deadline_duro(
+                                _analisar_continuo_core(symbol),
+                                timeout_s=DEADLINE_CICLO_S,
+                                clock=monotonic)
+                        except TimeoutError:
+                            log_cycle(
+                                symbol=symbol, approved=False,
+                                gate_reason='deadline_global_ciclo',
+                                cycle_id=None,
+                                deadline_global_s=DEADLINE_CICLO_S,
+                                deadline_estourado=True)
+                            return None
+
+                    async def _analisar_continuo_core(symbol):
                         if not broker_status(symbol):
                             return None
                         _anchor_utc_c = utc()
@@ -18459,7 +18618,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _anchor_mono_c
                                 + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S))
+                                ORCAMENTO_FASES_VOTACAO_S),
+                            phase_gate_disponivel=True)
                         if _collected_c.get('block_new_entries'):
                             log_cycle(
                                 symbol=symbol, approved=False,
@@ -18918,76 +19078,114 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                             continue
                         _pre_syms.append(_s)
                     if _pre_syms:
-                        _teto_atlas = max(0.25,
-                                          entry_s - 8 - utc_borda())
-                        try:
-                            await asyncio.wait_for(
-                                _atlas_usd_atualiza(
-                                    _atlas_slot, monotonic=monotonic),
-                                timeout=_teto_atlas)
-                        except asyncio.CancelledError:
-                            raise
-                        except Exception:
-                            pass  # slot inalterado (fail-closed)
+                        # Bug 25: atlas (candle fetch USD) ANTES e em
+                        # PARALELO com a pre-coleta, sob o deadline
+                        # global da borda - nao mais em serie antes.
+                        _prof_borda = ProfilerEtapas(
+                            deadline_mono=monotonic() + min(
+                                DEADLINE_CICLO_S,
+                                max(0.25, entry_s - 8
+                                    - utc_borda())),
+                            clock=monotonic, utc=utc)
+                        _prof_borda.abre('pre_coleta')
+                        _teto_atlas = max(0.25, min(
+                            DEADLINE_CICLO_S,
+                            entry_s - 8 - utc_borda()))
+                        async def _atlas_par():
+                            try:
+                                await aguardar_com_deadline_duro(
+                                    _atlas_usd_atualiza(
+                                        _atlas_slot,
+                                        monotonic=monotonic),
+                                    timeout_s=_teto_atlas,
+                                    clock=monotonic)
+                            except asyncio.CancelledError:
+                                raise
+                            except Exception:
+                                pass  # slot inalterado (fail-closed)
+                        _atlas_task = asyncio.ensure_future(
+                            _atlas_par())
                         _slots_borda = {
                             s: {'h1': {}, 'estudo': {}, 'az': {}}
                             for s in _pre_syms}
 
                         async def _coleta_par_u25(_sym):
                             _sl = _slots_borda[_sym]
-                            await _h1_atualiza(
-                                _sl['h1'], _sym, monotonic=monotonic)
-                            await _prep_cache_com_preco_teto(
-                                _estudo_base_atualiza(
-                                    _sl['estudo'], _sym, work_root,
-                                    monotonic=monotonic,
-                                    utc_fn=lambda: time.strftime(
-                                        '%Y-%m-%d', time.gmtime())),
-                                teto_s=_PREP_CACHE_TETO_S,
-                                restante_s=entry_s - 8 - utc_borda(),
-                                etapa='estudo_base', symbol=_sym,
-                                refusals=refusals)
-                            await _prep_cache_com_preco_teto(
-                                _azathoth_hist_atualiza(
-                                    _sl['az'], _sym, work_root,
-                                    monotonic=monotonic,
-                                    utc_fn=lambda: time.strftime(
-                                        '%Y-%m-%d', time.gmtime())),
-                                teto_s=_PREP_CACHE_TETO_S,
-                                restante_s=entry_s - 8 - utc_borda(),
-                                etapa='azathoth_hist', symbol=_sym,
-                                refusals=refusals)
-                            return await collect_context_role_inputs(
-                                _sym, calendar_runtime=calendar,
-                                broker_status=broker_status,
-                                usd_context_provider=usd_context_provider,
-                                max_age_s=120,
-                                **({'extra_symbols': extra_syms}
-                                   if extra_syms else {}))
+                            # Bug 25: candle fetch do par em
+                            # paralelo (H1/estudo/azathoth/role
+                            # independentes), nao em serie.
+                            _rest = entry_s - 8 - utc_borda()
+                            _res = await asyncio.gather(
+                                _h1_atualiza(
+                                    _sl['h1'], _sym,
+                                    monotonic=monotonic),
+                                _prep_cache_com_preco_teto(
+                                    _estudo_base_atualiza(
+                                        _sl['estudo'], _sym, work_root,
+                                        monotonic=monotonic,
+                                        utc_fn=lambda: time.strftime(
+                                            '%Y-%m-%d',
+                                            time.gmtime())),
+                                    teto_s=_PREP_CACHE_TETO_S,
+                                    restante_s=_rest,
+                                    etapa='estudo_base', symbol=_sym,
+                                    refusals=refusals),
+                                _prep_cache_com_preco_teto(
+                                    _azathoth_hist_atualiza(
+                                        _sl['az'], _sym, work_root,
+                                        monotonic=monotonic,
+                                        utc_fn=lambda: time.strftime(
+                                            '%Y-%m-%d',
+                                            time.gmtime())),
+                                    teto_s=_PREP_CACHE_TETO_S,
+                                    restante_s=_rest,
+                                    etapa='azathoth_hist', symbol=_sym,
+                                    refusals=refusals),
+                                collect_context_role_inputs(
+                                    _sym,
+                                    calendar_runtime=calendar,
+                                    broker_status=broker_status,
+                                    usd_context_provider=(
+                                        usd_context_provider),
+                                    max_age_s=120,
+                                    **({'extra_symbols': extra_syms}
+                                       if extra_syms else {})),
+                                return_exceptions=True)
+                            for _r in _res[:3]:
+                                if isinstance(
+                                        _r, asyncio.CancelledError):
+                                    raise _r
+                            if isinstance(_res[3], BaseException):
+                                raise _res[3]
+                            return _res[3]
 
                         async def _coleta_com_teto_u25(_sym):
-                            _teto = max(0.25,
-                                        entry_s - 8 - utc_borda())
+                            # Bug 25: teto da pre-coleta e o deadline
+                            # global (40s) ou E-8s, o que vier antes;
+                            # cancelamento duro abandona o par.
+                            _teto = max(0.25, min(
+                                DEADLINE_CICLO_S,
+                                entry_s - 8 - utc_borda()))
                             try:
-                                _res_coleta = await asyncio.wait_for(
-                                    _coleta_par_u25(_sym),
-                                    timeout=_teto)
+                                _res_coleta = (
+                                    await aguardar_com_deadline_duro(
+                                        _coleta_par_u25(_sym),
+                                        timeout_s=_teto,
+                                        clock=monotonic))
                             except asyncio.CancelledError:
                                 raise
-                            except asyncio.TimeoutError:
-                                refusals.record(reason='coleta_deadline')
+                            except TimeoutError:
+                                refusals.record(
+                                    reason='coleta_deadline')
                                 print(json.dumps(dict(
-                                    type='COLETA_DEADLINE', symbol=_sym,
+                                    type='COLETA_DEADLINE',
+                                    symbol=_sym,
                                     teto_s=round(_teto, 3)),
-                                    allow_nan=False, sort_keys=True))
-                                # Par resolvido pelo teto: marco real
-                                # de progresso, sem mascarar espera
-                                # dos demais pares.
+                                    allow_nan=False,
+                                    sort_keys=True))
                                 if _vigia is not None:
                                     _vigia.beat_progresso()
                                 raise
-                            # Par pre-coletado: marco real de
-                            # progresso (nunca batimento periodico).
                             if _vigia is not None:
                                 _vigia.beat_progresso()
                             return _res_coleta
@@ -18998,7 +19196,21 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _role_inputs_borda = await coletar_top_n(
                             _pre_syms, _coleta_com_teto_u25,
                             ocupados=(),
-                            max_concorrencia=CONCORRENCIA_COLETA_BORDA)
+                            max_concorrencia=CONCORRENCIA_COLETA_BORDA,
+                            deadline_mono=_prof_borda.deadline_mono,
+                            rate_intervalo_s=RATE_ARRANQUE_COLETA_S,
+                            profiler=_prof_borda,
+                            etapa='pre_coleta_onda',
+                            clock=monotonic, sleep=sleep)
+                        try:
+                            await aguardar_com_deadline_duro(
+                                _atlas_task,
+                                deadline_mono=(
+                                    _prof_borda.deadline_mono),
+                                clock=monotonic)
+                        except TimeoutError:
+                            pass
+                        _prof_borda.fecha('pre_coleta')
                         # Pre-coleta da onda concluida (erro isolado
                         # por par incluso): marco real de progresso.
                         if _vigia is not None:
@@ -19009,7 +19221,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                       cycle_id='borda3b:%d' % entry_s,
                                       pre_coletados=len(
                                           _role_inputs_borda),
-                                      fila_n=len(_ordem_borda))
+                                      fila_n=len(_ordem_borda),
+                                      profiling_etapas=(
+                                          _prof_borda.snapshot()),
+                                      deadline_global_s=(
+                                          DEADLINE_CICLO_S),
+                                      deadline_estourado=(
+                                          _prof_borda.estourou()))
                 # v22x37b FALLBACK_FORCADO (decisão registrada + 10:56 -
                 # revoga o gatilho sequencial do 37a): a regra da DEMO
                 # e entrar em TODA borda. O pipeline de pares roda
@@ -19307,8 +19525,15 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         gate=_gate_3b, aplicar=_aplicar_contrato_3b,
                         registrar_sombra=_reg_sombra_3b,
                         regra20_ativa=_regra20_ativa,
-                        em_fases=dict(utc=utc, sleep=sleep, entry_s=entry_s,
-                                      fechar_pendentes=_fechar_pendentes_3b))
+                        em_fases=dict(
+                            utc=utc, sleep=sleep, entry_s=entry_s,
+                            fechar_pendentes=_fechar_pendentes_3b,
+                            # Bug 25: cotacoes em paralelo por
+                            # ranking com timeout duro; reserva
+                            # local e dispatch seguem seriais.
+                            a0_paralelo=True,
+                            quote_timeout_s=QUOTE_TIMEOUT_RESERVA_S,
+                            clock=monotonic))
                     if _out_3b['execucao']['executadas']:
                         traded = True
                     # Regra 20 (Quadro + assistente): recusado

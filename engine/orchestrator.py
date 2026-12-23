@@ -478,6 +478,9 @@ class Orchestrator:
                       'asset_class','symbol','environment','duration_s')}
         memory_scope.update(granularity_s=60, provenance_class='demo_analysis')
         async def _run_one(name):
+            # Profiling nao pode consumir leituras do relogio da
+            # coleta quando desligado (legado byte-identico).
+            _ag_t0=clock() if phase_timing is not None else None
             agent=agents.get(name)
             if agent is None:return
             ctx=dict(contexts.get(name,{}))
@@ -578,10 +581,15 @@ class Orchestrator:
                     _prazo=_restante if _prazo is None else min(
                         float(_prazo), _restante)
                 if _prazo is not None:
+                    # Bug 25: cancelamento DURO - wait_for esperava o
+                    # agente que ignora cancelamento (shield/retry/
+                    # sync) e o ciclo passava de 100s. Estouro =
+                    # cancela, graca curta, ABANDONA e segue ABSTAIN.
+                    from engine.application.ciclo_deadline import (
+                        aguardar_com_deadline_duro)
                     try:
-                        view=await asyncio.wait_for(
-                            _analyze(),
-                            _prazo)
+                        view=await aguardar_com_deadline_duro(
+                            _analyze(),timeout_s=_prazo,clock=clock)
                     except asyncio.TimeoutError:
                         # v22u (assistente item 1): estouro vira abstencao
                         # registrada; o motivo entra no envelope/log e o
@@ -612,6 +620,15 @@ class Orchestrator:
                         agent_errors[name]=type(exc).__name__
                         agent_error_fases[name]='sem_timeout'
                         agent_error_stacks[name]=_pilha_sem_texto(exc)
+            if phase_timing is not None:
+                # Bug 25 profiling: duracao e desfecho por agente
+                # (aditivo em timing_etapas_s; so numeros/codigo).
+                _ag_ini=locals().get('_ag_t0')
+                if _ag_ini is not None:
+                    phase_timing['agente_'+name+'_s']=round(
+                        clock()-_ag_ini,3)
+                phase_timing['agente_'+name+'_motivo']=str(
+                    view.get('reason_code'))
             records[name]=dict(scope=dict(trusted_scope),status=view['status'],action=view['direction'],
                 confidence=view['confidence'],reason_code=view['reason_code'])
             receipts[name]=clock()
@@ -641,7 +658,34 @@ class Orchestrator:
                             0.0, _fase_limite['mono']-clock()))
                     if _sono > 0:
                         await asyncio.sleep(_sono)
-                async with _sem:await _run_one(name)
+                # Bug 25: fila do semaforo tambem tem teto - quem
+                # nao arranca ate o limite da fase vira ABSTAIN
+                # collect_timeout sem chamar o agente tarde.
+                if _fase_limite['mono'] is not None:
+                    from engine.application.ciclo_deadline import (
+                        aguardar_com_deadline_duro)
+                    try:
+                        await aguardar_com_deadline_duro(
+                            _sem.acquire(),
+                            deadline_mono=_fase_limite['mono'],
+                            clock=clock)
+                    except TimeoutError:
+                        records[name]=dict(
+                            scope=dict(trusted_scope),
+                            status='unavailable',action=None,
+                            confidence=None,
+                            reason_code='collect_timeout')
+                        receipts[name]=clock()
+                        if phase_timing is not None:
+                            phase_timing['agente_'+name+'_motivo']=(
+                                'collect_timeout_fila')
+                        return
+                    try:
+                        await _run_one(name)
+                    finally:
+                        _sem.release()
+                else:
+                    async with _sem:await _run_one(name)
             _fase_t0=clock() if phase_timing is not None else None
             if _abre_fase('especialistas'):
                 for name in _FOREX_SPECIALISTS:

@@ -144,7 +144,8 @@ def test_runner_bate_progresso_em_marcos_reais_coleta_e_votacao():
     i = src.index('async def _coleta_com_teto_u25')
     j = src.index('_role_inputs_borda = await coletar_top_n')
     assert '_vigia.beat_progresso()' in src[i:j]
-    assert '_vigia.beat_progresso()' in src[j:j + 600]
+    # Bug 25: beat apos a onda unica + espera do atlas paralelo.
+    assert '_vigia.beat_progresso()' in src[j:j + 1400]
     k = src.index('async def _prep_voto_com_progresso')
     m = src.index('async def _prep_voto_par')
     assert '_vigia.beat_progresso()' in src[k:m]

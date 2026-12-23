@@ -597,3 +597,40 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_ciclo40s_deadline.py); prova em campo = replay do
   cycle-log DEMO antes do instalador (p95 <= 40s, zero acima).
 - Commit: branch fix/ciclo-40s-deadline
+
+## 25. Ciclo de 105s com deadline de 40s (bug 24 nao era global)
+
+- Causa provada no codigo: o deadline do bug 24 so cobria a coleta
+  a partir de uma ancora tardia (fim do prep). Fora dele somavam:
+  prep/candle fetch sequencial (atlas, H1, estudo, azathoth, role,
+  calendario, stooq, memoria, cada um com teto proprio), ondas de
+  votacao em serie (cada onda com teto novo de 40s), espera do
+  candle por poll de snapshot, cotacao da reserva em serie por
+  ranking, role inputs do continuo sem teto, gate dos disponiveis
+  existente no orquestrador mas nunca ligado pelo runner e
+  asyncio.wait_for esperando agente que ignora cancelamento
+  (shield/retry/sync) em vez de abandonar.
+- Correcao: deadline GLOBAL de 40s (prep+coleta+decisao, marco E-5s
+  segue valendo) que cancela os pendentes e decide com quem fechou
+  (quorum dos disponiveis/fallback); onda UNICA de votacao e
+  pre-coleta com concorrencia (coleta 8, votacao 6) + rate de
+  arranque por par; candle fetch antes e em paralelo (atlas com a
+  pre-coleta; H1/estudo/azathoth/role juntos; calendario/stooq/
+  memoria juntos); candle pelo evento do ultimo fechado do feed
+  assinado (epoch + rx utc/mono), sem poll nem fetch no ciclo;
+  cancelamento DURO de agente (estouro = ABSTAIN collect_timeout,
+  inclusive fila do semaforo), prep/cache, cotacao e evidencia
+  (bind lento descarta, fail-closed, sem intent); reserva com
+  cotacoes em paralelo por ranking e timeout duro por cotacao
+  (reserva local e dispatch seguem seriais na ordem do ranking);
+  profiling com timestamps por etapa (inicio/fim utc, duracao,
+  restante do deadline, duracao/motivo por agente) no cycle-log.
+- Replay: scripts/replay_ciclo40s.py aceita varios cycle-logs
+  historicos e reporta p50/p95/max por etapa do pipeline, etapa
+  gargalo e meta zero ciclos acima de 40s (rc 3 = estourou, nao
+  instalar; rc 2 = sem dado real). Nada sintetico.
+- Status: corrigido em codigo + testes
+  (tests/test_bug25_ciclo_deadline_global.py); prova em campo =
+  replay do cycle-log DEMO antes do instalador (p95 <= 40s, zero
+  acima) e profiling_etapas mostrando a etapa gargalo.
+- Commit: branch fix/ciclo25-onda-unica-deadline40

@@ -34,7 +34,10 @@ from engine.application.coleta_paralela_borda import coletar_top_n
 
 
 async def votar_top_n(simbolos, votar, *, ocupados=(),
-                      max_concorrencia=3, limite=None, timeout_s=None):
+                      max_concorrencia=3, limite=None, timeout_s=None,
+                      deadline_mono=None, rate_intervalo_s=0.0,
+                      profiler=None, etapa=None, clock=None,
+                      sleep=None):
     """Vota `votar(symbol)` em paralelo para os top-N de `simbolos`.
 
     Retorna dict {symbol: (status, valor)} na ordem do ranking, com
@@ -42,20 +45,21 @@ async def votar_top_n(simbolos, votar, *, ocupados=(),
     pares elegiveis (cap de votacoes da borda); None = fila inteira,
     sem teto global de posicoes. `max_concorrencia` limita quantas
     votacoes rodam ao mesmo tempo; nao e teto de posicoes abertas.
-    `timeout_s` (opcional) e o teto POR PAR: estouro vira
-    ('timeout', None) so naquele par, sem derrubar os demais.
+    Bug 25: ONDA UNICA com deadline GLOBAL (`deadline_mono` e/ou
+    `timeout_s` como teto da onda inteira, nao por par nem por onda
+    em serie): no estouro os pendentes sao cancelados/abandonados e
+    a decisao sai com quem fechou, na ordem do ranking.
+    `rate_intervalo_s` espaca os arranques (rate de LLM/rede).
     Cancelamento externo propaga para todas as votacoes em voo.
     """
-    if timeout_s is None:
-        return await coletar_top_n(
-            simbolos, votar, ocupados=ocupados,
-            max_concorrencia=max_concorrencia, limite=limite)
-
-    async def _votar_com_teto(sym):
-        # wait_for: estouro levanta TimeoutError, isolado por par na
-        # primitiva; cancelamento externo segue propagando.
-        return await asyncio.wait_for(votar(sym), timeout=timeout_s)
-
+    deadline = deadline_mono
+    if timeout_s is not None:
+        _agora = clock() if clock is not None else (
+            __import__('asyncio').get_running_loop().time())
+        teto = _agora + float(timeout_s)
+        deadline = teto if deadline is None else min(deadline, teto)
     return await coletar_top_n(
-        simbolos, _votar_com_teto, ocupados=ocupados,
-        max_concorrencia=max_concorrencia, limite=limite)
+        simbolos, votar, ocupados=ocupados,
+        max_concorrencia=max_concorrencia, limite=limite,
+        deadline_mono=deadline, rate_intervalo_s=rate_intervalo_s,
+        profiler=profiler, etapa=etapa, clock=clock, sleep=sleep)

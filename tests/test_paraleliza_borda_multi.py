@@ -34,7 +34,8 @@ def test_limite_pre_coleta_multi_cobre_fila_inteira():
 
 def test_concorrencias_da_borda_acima_do_legado():
     assert CONCORRENCIA_COLETA_BORDA >= 8
-    assert CONCORRENCIA_VOTACAO_BORDA == 4
+    # Bug 25: onda unica com concorrencia 6 + rate de arranque.
+    assert CONCORRENCIA_VOTACAO_BORDA == 6
 
 
 @pytest.mark.asyncio
@@ -114,7 +115,12 @@ def test_runner_sem_teto_de_tres_na_pre_coleta_multi():
     assert "gate_reason='pre_coleta_paralela'" in src
 
 
-def test_onda_limitada_a_concorrencia_uma_rodada():
+def test_onda_unica_sem_cap_de_tamanho():
+    # Bug 25: onda UNICA (fila inteira), concorrencia+rate limitam a
+    # simultaneidade e o deadline global cancela a cauda. Cap de
+    # tamanho gerava ondas em serie somando tetos (ciclo de 105s).
     src = pathlib.Path('scripts/aceite_1_live_demo.py').read_text(
         encoding='utf-8')
-    assert '_teto_onda = min(_restam, CONCORRENCIA_VOTACAO_BORDA)' in src
+    assert '_teto_onda = min(_restam' not in src
+    assert 'RATE_ARRANQUE_VOTACAO_S' in src
+    assert 'deadline_mono=(' in src
