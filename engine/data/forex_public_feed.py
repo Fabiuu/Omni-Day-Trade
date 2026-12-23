@@ -2,7 +2,7 @@
 from dataclasses import dataclass,replace
 from collections import deque
 from datetime import datetime,timezone
-import json,math,os,re
+import asyncio,json,math,os,re
 from engine.data.current_public_contract import CurrentPublicConfig,candle_request,parse_candles
 from engine.data.current_public_stream import StreamStopped
 from engine.models import Candle
@@ -284,6 +284,16 @@ class ForexPublicFeed:
         self.candle_revisoes_ok=0;self.last_candle_revisao_ok=None;self.candles_suspeitos=()
         self._market_schedules={};self._market_verified=False;self._market_divergent=False
         self._market_verified_at=None
+        # Bug 25: evento do ultimo candle FECHADO do feed assinado.
+        # ingest_candles (refresh sincronizado no fechamento) e a
+        # unica fonte; quem espera o fechamento aguarda o EVENTO com
+        # os timestamps de recebimento, sem poll de snapshot nem
+        # fetch novo dentro do ciclo. Aditivo: snapshot legado igual.
+        self.ultimo_fechado_epoch=None
+        self.ultimo_fechado_rx_utc=None
+        self.ultimo_fechado_rx_mono=None
+        self._evento_fechado=None
+        self._evento_fechado_loop=None
 
     def set_market_schedule(self,*,day_utc,intervals):
         """Registra a agenda UTC de um dia: tupla de pares (open_s, close_s) em
@@ -557,7 +567,82 @@ class ForexPublicFeed:
         # Canal de candles e pollado (refresh a cada CANDLE_REFRESH_S): registra o
         # recebimento da ultima resposta VALIDA. parse_candles ja validou received_at.
         self.last_candles_rx=received_at.timestamp()
+        # Bug 25: avanco do ultimo fechado = evento (ancora do ciclo
+        # sai do recebimento real, nao do poll seguinte).
+        if batch.closed:
+            _ep=int(batch.closed[-1].epoch)+int(batch.closed[-1].granularity_s)
+            if self.ultimo_fechado_epoch is None or _ep>self.ultimo_fechado_epoch:
+                self.ultimo_fechado_epoch=_ep
+                self.ultimo_fechado_rx_utc=self.last_candles_rx
+                try:
+                    self.ultimo_fechado_rx_mono=asyncio.get_running_loop().time()
+                except RuntimeError:
+                    self.ultimo_fechado_rx_mono=None
+                _ev=self._evento_fechado
+                if _ev is not None:
+                    try:
+                        _loop=asyncio.get_running_loop()
+                    except RuntimeError:
+                        _loop=None
+                    if _loop is not None and _loop is self._evento_fechado_loop:
+                        _ev.set()
+                    elif self._evento_fechado_loop is not None:
+                        try:
+                            self._evento_fechado_loop.call_soon_threadsafe(_ev.set)
+                        except RuntimeError:
+                            pass
         return batch
+    def ultimo_candle_fechado(self):
+        # (close_epoch, rx_utc, rx_mono) do ultimo fechado provado
+        # pelo feed assinado, ou None. Sem fetch, sem snapshot.
+        if self.ultimo_fechado_epoch is None:
+            # Batch legado (fake/replay) sem evento: deriva do batch.
+            if self.batch and self.batch.closed:
+                _c=self.batch.closed[-1]
+                return (int(_c.epoch)+int(_c.granularity_s),
+                        self.last_candles_rx, None)
+            return None
+        return (self.ultimo_fechado_epoch,self.ultimo_fechado_rx_utc,
+                self.ultimo_fechado_rx_mono)
+    async def aguarda_candle_fechado(self,fecha_alvo,*,timeout_s):
+        # Espera o EVENTO do fechamento >= fecha_alvo ate timeout_s.
+        # Devolve ultimo_candle_fechado() ou None no estouro. Nao faz
+        # fetch nem poll: o refresh pos-fechamento do pump alimenta.
+        if type(fecha_alvo) not in (int,float) or isinstance(fecha_alvo,bool):
+            raise ValueError('invalid_fecha_alvo')
+        if type(timeout_s) not in (int,float) or isinstance(timeout_s,bool) or timeout_s<0:
+            raise ValueError('invalid_timeout_s')
+        atual=self.ultimo_candle_fechado()
+        if atual is not None and atual[0]>=fecha_alvo:
+            return atual
+        loop=asyncio.get_running_loop()
+        if self._evento_fechado is None or self._evento_fechado_loop is not loop:
+            self._evento_fechado=asyncio.Event()
+            self._evento_fechado_loop=loop
+        ev=self._evento_fechado
+        ev.clear()
+        # Reconfere apos armar (corrida ingest entre o cheque e o clear).
+        atual=self.ultimo_candle_fechado()
+        if atual is not None and atual[0]>=fecha_alvo:
+            return atual
+        limite=loop.time()+float(timeout_s)
+        while True:
+            restante=limite-loop.time()
+            if restante<=0:
+                return None
+            ev.clear()
+            atual=self.ultimo_candle_fechado()
+            if atual is not None and atual[0]>=fecha_alvo:
+                return atual
+            try:
+                await asyncio.wait_for(ev.wait(),timeout=restante)
+            except asyncio.TimeoutError:
+                return None
+            atual=self.ultimo_candle_fechado()
+            if atual is not None and atual[0]>=fecha_alvo:
+                return atual
+            # Evento de fechamento anterior ao alvo: segue esperando
+            # o proximo dentro do mesmo teto.
     def _revisao_absorve(self,old_bar,new_bar):
         """Opt-in ODT_CANDLE_REVISAO_SEM_STOP=1 (default ausente = legado:
         toda revisao e fatal). Devolve None (nao absorve), False (absorve)
@@ -684,6 +769,6 @@ class ForexPublicFeed:
         # piso segue 0 (tick futuro = replay/relogio adulterado = recusa).
         ta_floor=-self.FUTURE_TICK_TOLERANCE_S if self.server_offset_s is not None else 0
         ok=ta is not None and ca is not None and idle is not None and ta_floor<=ta<=60 and 0<=ca<=60 and 0<=idle<=60
-        return dict(symbol=self.config.symbol,last_tick=tick,candle_batch=self.batch,snapshot_status='available' if ok else 'unavailable',tick_age_s=ta,server_offset_s=self.server_offset_s,candle_age_s=ca,candle_channel_age_s=channel_age,rejected_candle_rows=self.rejected_candle_rows,last_candle_rejection=self.last_candle_rejection,candle_revisoes_ok=self.candle_revisoes_ok,last_candle_revisao_ok=self.last_candle_revisao_ok,candles_suspeitos=self.candles_suspeitos,market_status=self.market_status(now_epoch))
+        return dict(symbol=self.config.symbol,last_tick=tick,candle_batch=self.batch,snapshot_status='available' if ok else 'unavailable',tick_age_s=ta,server_offset_s=self.server_offset_s,candle_age_s=ca,candle_channel_age_s=channel_age,rejected_candle_rows=self.rejected_candle_rows,last_candle_rejection=self.last_candle_rejection,candle_revisoes_ok=self.candle_revisoes_ok,last_candle_revisao_ok=self.last_candle_revisao_ok,candles_suspeitos=self.candles_suspeitos,market_status=self.market_status(now_epoch),ultimo_fechado_epoch=self.ultimo_fechado_epoch,ultimo_fechado_rx_utc=self.ultimo_fechado_rx_utc,ultimo_fechado_rx_mono=self.ultimo_fechado_rx_mono)
     def forget_request(self):
         return dict(forget=self.subscription_id,req_id=3) if self.subscription_id else None

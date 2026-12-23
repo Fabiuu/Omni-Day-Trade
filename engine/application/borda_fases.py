@@ -4,7 +4,9 @@ Quando a borda aprovou mais de um contrato, cada contrato roda o tail de compra
 numa task propria e este coordenador ORDENA tres turnos, sempre na ordem de
 prioridade (indice 0 = maior confianca):
 
-  A0  cotacao (rede) de cada contrato, em serie, a partir de E - a0_antes_s;
+  A0  cotacao (rede) de cada contrato a partir de E - a0_antes_s
+      (bug 25: em PARALELO por ranking com timeout duro por cotacao
+      quando a0_paralelo=True; legado em serie por default);
   A1  reserva local (gate + exposicao + intent + kernel), em serie, so depois de
       TODAS as A0 terminarem e a partir de E - a1_antes_s (created_ms fresco);
   B   dispatch + recibo, em serie, depois de E (a janela [E, E+5s] e checada pelo
@@ -26,7 +28,8 @@ A1_ANTES_S = 0.35
 class BordaFases:
     def __init__(self, n, *, utc, sleep, entry_s, a0_antes_s=A0_ANTES_S,
                  a1_antes_s=A1_ANTES_S, idade_max_proposal_s=IDADE_MAX_PROPOSAL_S,
-                 passo_s=0.001):
+                 passo_s=0.001, a0_paralelo=False, quote_timeout_s=None,
+                 clock=None):
         if type(n) is not int or isinstance(n, bool) or n < 1:
             raise ValueError('n_invalido')
         if not callable(utc) or not callable(sleep):
@@ -39,7 +42,25 @@ class BordaFases:
         self.a1_antes_s = a1_antes_s
         self.idade_max_proposal_s = idade_max_proposal_s
         self.passo_s = passo_s
+        if a0_paralelo not in (True, False):
+            raise ValueError('a0_paralelo_invalido')
+        if quote_timeout_s is not None and (
+                type(quote_timeout_s) not in (int, float)
+                or isinstance(quote_timeout_s, bool)
+                or not quote_timeout_s > 0):
+            raise ValueError('quote_timeout_invalido')
+        self.a0_paralelo = a0_paralelo
+        self.quote_timeout_s = quote_timeout_s
+        self._a0_tempos = {}
+        self._clock = clock
         self._fim = {'a0': set(), 'a1': set(), 'b': set()}
+        # Eventos por (estagio, idx), criados sob demanda no loop:
+        # a barreira/turno espera o evento, sem poll de passo_s.
+        # Poll concorrente (bug 25, A0 paralelo) fazia cada espera
+        # avancar o relogio injetado de cenario a cada iteracao
+        # enquanto a cotacao aguardava a rede, e o A1 caia ora antes
+        # ora depois da borda (final_timing_invalid intermitente).
+        self._eventos = {}
         self._reservas = {}
         self._despachadas = set()
         self.abortada = None
@@ -48,45 +69,77 @@ class BordaFases:
         while self.utc() < alvo_s:
             await self.sleep(self.passo_s)
 
+    def _evento(self, estagio, idx):
+        ev = self._eventos.get((estagio, idx))
+        if ev is None:
+            ev = asyncio.Event()
+            if idx in self._fim[estagio]:
+                ev.set()
+            self._eventos[(estagio, idx)] = ev
+        return ev
+
+    def _marca_fim(self, estagio, idx):
+        self._fim[estagio].add(idx)
+        ev = self._eventos.get((estagio, idx))
+        if ev is not None:
+            ev.set()
+
     async def _espera_turno(self, estagio, idx):
-        while any(j not in self._fim[estagio] for j in range(idx)):
-            await self.sleep(self.passo_s)
+        for j in range(idx):
+            await self._evento(estagio, j).wait()
 
     async def a0(self, idx, fn):
-        """Turno A0: espera E - a0_antes_s e a vez; roda fn() (awaitable) e
-        libera o proximo mesmo se fn levantar."""
+        """Turno A0: espera E - a0_antes_s; legado espera a vez (serie
+        por ranking), a0_paralelo dispara todas as cotacoes juntas.
+        Timeout duro por cotacao (quote_timeout_s): estouro cancela/
+        abandona e levanta TimeoutError so neste contrato - os demais
+        seguem e a barreira A1 nao fica presa. Libera sempre."""
         await self._espera_relogio(self.entry_s - self.a0_antes_s)
-        await self._espera_turno('a0', idx)
+        if not self.a0_paralelo:
+            await self._espera_turno('a0', idx)
+        _t0 = self._clock() if self._clock else None
         try:
-            return await fn()
+            if self.quote_timeout_s is None:
+                return await fn()
+            from engine.application.ciclo_deadline import (
+                aguardar_com_deadline_duro)
+            return await aguardar_com_deadline_duro(
+                fn(), timeout_s=float(self.quote_timeout_s),
+                clock=self._clock)
         finally:
-            self._fim['a0'].add(idx)
+            if _t0 is not None and self._clock is not None:
+                self._a0_tempos[idx] = round(
+                    self._clock() - _t0, 3)
+            self._marca_fim('a0', idx)
+
+    def a0_tempos(self):
+        return dict(self._a0_tempos)
 
     async def a1_inicio(self, idx):
         """Barreira A1: todas as A0 terminadas, relogio >= E - a1_antes_s e a
         vez deste indice. O chamador roda a reserva (sincrona) e chama a1_fim."""
-        while len(self._fim['a0']) < self.n:
-            await self.sleep(self.passo_s)
+        for j in range(self.n):
+            await self._evento('a0', j).wait()
         await self._espera_relogio(self.entry_s - self.a1_antes_s)
         await self._espera_turno('a1', idx)
 
     def a1_fim(self, idx):
-        self._fim['a1'].add(idx)
+        self._marca_fim('a1', idx)
 
     async def b_inicio(self, idx):
         """Turno B: so depois que todos os A1 terminaram e os B anteriores
         acabaram (dispatch+recibo ou saida)."""
-        while len(self._fim['a1']) < self.n:
-            await self.sleep(self.passo_s)
+        for j in range(self.n):
+            await self._evento('a1', j).wait()
         await self._espera_turno('b', idx)
 
     def b_fim(self, idx):
-        self._fim['b'].add(idx)
+        self._marca_fim('b', idx)
 
     def fim(self, idx):
         """Saida de qualquer ponto: libera todos os turnos deste indice."""
         for estagio in ('a0', 'a1', 'b'):
-            self._fim[estagio].add(idx)
+            self._marca_fim(estagio, idx)
 
     def registra(self, idx, **info):
         self._reservas.setdefault(idx, {}).update(info)
@@ -123,7 +176,13 @@ async def reservar_em_fases(fases, idx, *, quote, gate, exposicao, reserva):
     reserva: (cotacao) -> result (sincrono). Devolve (status, motivo, result,
     cotacao) com status 'ok' | 'gate' | 'exposicao'. O A1 do contrato sempre
     termina (finally) para nao prender os seguintes."""
-    cot = await fases.a0(idx, quote)
+    try:
+        cot = await fases.a0(idx, quote)
+    except TimeoutError:
+        # Cotacao estourou o teto: contrato fora SEM prender A1/B dos
+        # demais (a0 ja liberou a barreira no finally).
+        fases.a1_fim(idx)
+        return ('timeout', 'quote_timeout', None, None)
     await fases.a1_inicio(idx)
     try:
         motivo = gate()
@@ -138,7 +197,8 @@ async def reservar_em_fases(fases, idx, *, quote, gate, exposicao, reserva):
 
 
 async def executar_em_fases(reservas, *, gate, aplicar, utc, sleep, entry_s,
-                            fechar_pendentes):
+                            fechar_pendentes, a0_paralelo=False,
+                            quote_timeout_s=None, clock=None):
     """Borda multi (N>1): um aplicar por contrato, TODOS em paralelo, mas a
     ordem real e imposta por BordaFases (A0 em serie, A1 em serie, B em
     serie, por prioridade = ordem de reservas). aplicar(r, fase) recebe
@@ -147,7 +207,9 @@ async def executar_em_fases(reservas, *, gate, aplicar, utc, sleep, entry_s,
     formato de executar_reservas_async."""
     if not callable(gate) or not callable(aplicar) or not callable(fechar_pendentes):
         raise ValueError('gate_aplicar_fechar_obrigatorios')
-    fases = BordaFases(len(reservas), utc=utc, sleep=sleep, entry_s=entry_s)
+    fases = BordaFases(len(reservas), utc=utc, sleep=sleep, entry_s=entry_s,
+                       a0_paralelo=a0_paralelo,
+                       quote_timeout_s=quote_timeout_s, clock=clock)
 
     async def _um(idx, r):
         try:
