@@ -129,6 +129,7 @@ var
   ResultCode: Integer;
   Raiz: String;
   Parar: String;
+  Reabrir: String;
 begin
   if CurStep = ssInstall then
   begin
@@ -154,6 +155,22 @@ begin
     DelTree(Raiz + '\app', True, True, True);
     DelTree(Raiz + '\painel', True, True, True);
     Log('setup: app e painel limpos para o payload novo (dados preservados)');
+  end
+  else if CurStep = ssPostInstall then
+  begin
+    { O ssInstall parou a pilha antiga; relancar e obrigatorio para o
+      update nao terminar com o painel fora do ar. O helper sobe a
+      bandeja instalada e espera /health 200 por ate 60s. Sem painel
+      respondendo, o setup falha em vez de declarar sucesso. }
+    Raiz := ExpandConstant('{app}');
+    Reabrir := Raiz + '\app\ops\painel\omni-reabrir-pos-instalacao.ps1';
+    if not FileExists(Reabrir) then
+      RaiseException('setup: helper de relancamento ausente no payload instalado');
+    if not Exec('powershell.exe', '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + Reabrir + '" -InstallDir "' + Raiz + '" -TimeoutSec 60', '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+      RaiseException('setup: nao foi possivel relancar o app apos a instalacao');
+    Log('setup: relancamento pos-instalacao resultado ' + IntToStr(ResultCode));
+    if ResultCode <> 0 then
+      RaiseException('setup: painel nao respondeu em 60s apos a instalacao');
   end;
 end;
 
