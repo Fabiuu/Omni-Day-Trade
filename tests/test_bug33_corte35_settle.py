@@ -1,6 +1,6 @@
 """Bug 33: corte de 35s, relogio Deriv e settle background.
 
-Ciclo fecha em 35s (janela E-35, coleta T+23, consumo 12s),
+Decisao fecha em 35s (janela E-40, coleta T+28, consumo 7s),
 launcher liga --clock-sync, painel publica corte/quorum/offset,
 settle background tem limite de espera de 35s no fim do episodio
 e grava resultado com borda e horario, sem IDs.
@@ -25,7 +25,7 @@ def test_corte35_constantes_fecham():
             + runner.RESERVA_CONSUMO_DISPATCH_S) == 35.0
     assert sum(runner.ORCAMENTO_FASES_VOTACAO_S.values()) == 32
     assert runner.TETO_COLETA_VOTACAO_S == 27.0
-    assert '35 if _borda40_ativo' in SRC
+    assert 'JANELA_BORDA_S if _borda40_ativo' in SRC
 
 
 def test_launcher_liga_relogio_deriv():

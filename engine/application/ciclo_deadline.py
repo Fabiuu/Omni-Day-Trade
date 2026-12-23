@@ -29,8 +29,8 @@ import time
 
 from engine.data import saude_fontes
 
-# Bug 33: corte do ciclo em 35s (janela E-35, coleta T+23,
-# consumo/dispatch 12s ate a borda).
+# Bug 33/35: corte de decisao em 35s (janela E-40, coleta
+# T+28=E-12, consumo 7s ate E-5, dispatch alinhado na grade).
 DEADLINE_CICLO_S = 35.0
 GRACA_CANCELAMENTO_S = 0.25
 

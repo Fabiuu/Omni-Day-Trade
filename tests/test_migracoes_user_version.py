@@ -80,7 +80,7 @@ def test_migracao_na_copia_do_schema_vivo_nao_perde_nada(tmp_path):
     connect(str(db)).close()
 
     depois_obj, depois_tab = _snapshot(db)
-    assert _uv(db) == versao_atual() == 4
+    assert _uv(db) == versao_atual() == 5
     # nenhum objeto (tabela/indice/trigger) some; so o permitido aparece
     assert antes_obj <= depois_obj
     assert {n for t, n in depois_obj - antes_obj if t == 'table'} <= NOVAS_TABELAS_OK
@@ -126,7 +126,7 @@ def test_idempotente_duas_aberturas_mesmo_resultado(tmp_path):
     baks1 = sorted(p.name for p in tmp_path.rglob('*.bak'))
     connect(str(db)).close()
     connect(str(db)).close()
-    assert _snapshot(db) == snap1 and _uv(db) == uv1 == 4
+    assert _snapshot(db) == snap1 and _uv(db) == uv1 == 5
     # na versao atual nao ha novo backup
     assert sorted(p.name for p in tmp_path.rglob('*.bak')) == baks1
 
@@ -190,7 +190,7 @@ def test_transacao_falha_no_meio_faz_rollback_total(tmp_path, monkeypatch):
 def test_default_de_producao_connect_sem_argumentos_extras():
     import inspect
     assert list(inspect.signature(connect).parameters) == ['db_path']
-    assert versao_atual() == 4
+    assert versao_atual() == 5
 
 
 def test_backup_com_wal_ativo_contem_o_que_so_esta_no_wal(tmp_path):
@@ -235,7 +235,7 @@ def test_lock_contention_espera_e_migra(tmp_path):
     v = aplica_migracoes(conn, str(db), backup=True, busy_timeout_ms=200, tentativas=6, backoff_s=0.2)
     th.join()
     conn.close(); bloqueador.close()
-    assert v == 4 and _uv(db) == 4
+    assert v == 5 and _uv(db) == 5
 
 
 def test_lock_que_nao_solta_da_erro_claro_e_nao_migra(tmp_path):
@@ -276,7 +276,7 @@ def test_perdeu_a_corrida_rele_depois_do_lock_e_vira_noop(tmp_path, monkeypatch)
             return real.execute(sql, *a)
     v = aplica_migracoes(Proxy(), str(db), backup=True)
     conn.close()
-    assert v == 4 and chamadas == [] and _snapshot(db) == snap  # no-op, sem backup
+    assert v == 5 and chamadas == [] and _snapshot(db) == snap  # no-op, sem backup
 
 
 def test_retencao_mantem_os_5_ultimos(tmp_path):
@@ -358,7 +358,7 @@ def test_v1_para_v2_cria_episodio_flags_sem_perder_nada_e_com_backup(tmp_path, m
     monkeypatch.undo()
     connect(str(db)).close()
     fim_obj, fim_tab = _snapshot(db)
-    assert _uv(db) == 4
+    assert _uv(db) == 5
     assert depois_obj <= fim_obj
     assert {n for tp, n in fim_obj - depois_obj if tp == 'table'} == set()
     for nome, par in depois_tab.items():
@@ -376,7 +376,7 @@ def test_v2_idempotente_rodar_de_novo_nao_muda_nada(tmp_path):
     connect(str(db)).close()
     snap, bak = _snapshot(db), sorted(p.name for p in tmp_path.rglob('*.bak'))
     connect(str(db)).close(); connect(str(db)).close()
-    assert _snapshot(db) == snap and _uv(db) == 4
+    assert _snapshot(db) == snap and _uv(db) == 5
     assert sorted(p.name for p in tmp_path.rglob('*.bak')) == bak
 
 
@@ -454,8 +454,8 @@ def test_sem_db_path_comportamento_antigo_so_log(tmp_path, monkeypatch):
 
 def test_caminho_0_para_2_direto_na_copia_do_schema_real_sem_perda_e_idempotente(tmp_path, monkeypatch):
     # nome pre-v3 mantido de proposito (ordem 09/12): nodeid nao pode se perder;
-    # o caminho agora e 0 -> 4 (v2/v3 = passos intermediarios, coberto acima)
-    """A PC vai de user_version 0 direto para 4 no instalador final (ordem 08:04:25)."""
+    # o caminho agora e 0 -> 5 (v2/v3 = passos intermediarios, coberto acima)
+    """A PC vai de user_version 0 direto para 5 no instalador final (ordem 08:04:25)."""
     from engine.storage.flags_episodio import FlagsEpisodio
     for k in list(__import__('os').environ):
         if k.startswith('ODT_FLAG_'):
@@ -465,8 +465,8 @@ def test_caminho_0_para_2_direto_na_copia_do_schema_real_sem_perda_e_idempotente
     assert _uv(db) == 0
     antes_obj, antes_tab = _snapshot(db)
     assert sum(len(v[1]) for v in antes_tab.values()) > 20  # com dados, nao vacuo
-    connect(str(db)).close()  # um unico connect(): 0 -> 4
-    assert _uv(db) == 4
+    connect(str(db)).close()  # um unico connect(): 0 -> 5
+    assert _uv(db) == 5
     depois_obj, depois_tab = _snapshot(db)
     assert antes_obj <= depois_obj
     assert {n for t, n in depois_obj - antes_obj if t == 'table'} == {'medidor_acertos', 'episodio_flags'}
@@ -476,7 +476,7 @@ def test_caminho_0_para_2_direto_na_copia_do_schema_real_sem_perda_e_idempotente
     assert len(baks) == 1 and baks[0].startswith('omni.db.v0-')  # um backup, da versao 0
     snap = _snapshot(db)
     connect(str(db)).close(); connect(str(db)).close()  # idempotente
-    assert _snapshot(db) == snap and _uv(db) == 4
+    assert _snapshot(db) == snap and _uv(db) == 5
     assert sorted(p.name for p in (tmp_path / 'backups').glob('*.bak')) == baks
     FlagsEpisodio(str(tmp_path), db_path=str(db)).valida_flags_episodio('ep-0-para-2')  # tabela utilizavel
 
@@ -494,5 +494,5 @@ def test_v4_medidor_antigo_sem_origem_sobe_sem_perder_linha(tmp_path):
     cols = [r[1] for r in conn.execute('PRAGMA table_info(medidor_acertos)')]
     row = conn.execute('SELECT par, origem FROM medidor_acertos').fetchone()
     conn.close()
-    assert _uv(db) == 4 and 'origem' in cols
+    assert _uv(db) == 5 and 'origem' in cols
     assert row == ('frxEURUSD', 'real')
