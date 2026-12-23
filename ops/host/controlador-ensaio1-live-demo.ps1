@@ -567,7 +567,7 @@ try{
  # t1d: a etapa Dry aceita PARA com evidencia verificavel - manifesto
  # com sha256 do zip + code-hash + account_ref derivado do pin (o BUY
  # exige -DryEvidence apontando para ele; o Driver libera o BUY).
- if($script:Resultado -eq 'ENSAIO1_DRY_OK'){
+ if($script:Resultado -eq 'ENSAIO1_DRY_OK' -or $script:Resultado -eq 'SEM_SINAL_NA_JANELA'){
   try{
    $trialDryId=Split-Path -Leaf $script:Diag.trial_dry
    $stdoutAlvo=$script:Diag.settled_log
@@ -577,7 +577,9 @@ try{
    $stdoutRel=($stdoutAlvo.Substring($script:Diag.trial_dry.Length+1)).Replace('\','/')
    # t1e (registro:26 item 1): stdout_rel/symbol no manifesto; a
    # validacao reexecuta o post-dry nos artefatos do zip.
-   & $cfg.PythonExe -X utf8 $script:CheckerPath --emite-dry-evidence --pin $env:ODT_CFG_PIN --code-hash $CodeHash --trial-id $trialDryId --zip-path $zipPath --out (Join-Path $OutDir 'ensaio1-dry-evidence.json') --stdout-rel $stdoutRel --symbol $symbolDry 2>$null|Out-Null
+   $resultadoTrial='dry_ok';$dbTrialArg=@()
+   if($script:Resultado -eq 'SEM_SINAL_NA_JANELA'){$resultadoTrial='no_signal_documented';$dbTrialArg=@('--db-path',(Join-Path $script:Diag.trial_dry 'run.sqlite'))}
+   & $cfg.PythonExe -X utf8 $script:CheckerPath --emite-dry-evidence --pin $env:ODT_CFG_PIN --code-hash $CodeHash --trial-id $trialDryId --zip-path $zipPath --out (Join-Path $OutDir 'ensaio1-dry-evidence.json') --stdout-rel $stdoutRel --symbol $symbolDry --resultado-trial $resultadoTrial @dbTrialArg 2>$null|Out-Null
    if($LASTEXITCODE -ne 0){throw 'emite_falhou'}
    # o dono: o launcher procura a evidencia no caminho calculado pela
    # funcao caminho_evidencia (UM ponto, sem string duplicada aqui). O work-root

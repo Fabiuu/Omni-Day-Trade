@@ -72,3 +72,15 @@ def test_controlador_aceita_python_embed_e_rpc_fora_do_repo():
     assert '$pythonExeCfg=$PythonExe' in ctl  # captura pre dot-source
     assert '$cfg=@{Pythonw=$pythonwCfg;PythonExe=$pythonExeCfg;' in ctl
     assert "Join-Path $OutDir 'firewall-rpc'" in ctl
+
+
+def test_gerador_e_controlador_aceitam_sem_sinal_com_votos():
+    gerador = (ROOT / 'scripts' / 'gerar_evidencia_dry_instalado.py').read_text(
+        encoding='utf-8')
+    assert "'SEM_SINAL_NA_JANELA'" in gerador
+    ctl = (ROOT / 'ops' / 'host'
+           / 'controlador-ensaio1-live-demo.ps1').read_text(
+               encoding='utf-8-sig')
+    assert "SEM_SINAL_NA_JANELA'){" in ctl
+    assert "--resultado-trial $resultadoTrial" in ctl
+    assert "'--db-path'" in ctl

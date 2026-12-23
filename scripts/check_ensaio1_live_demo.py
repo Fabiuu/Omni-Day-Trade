@@ -762,6 +762,8 @@ def _verifica_dry(work_root, db_path, saida, st, *, symbol, pin):
         if banco is None:
             return 'failed', motivos
         _audita_vazio(banco, motivos)
+        if saida.get('orders_sent') not in (0, None):
+            motivos.append('inconclusivo_com_orders_sent')
         if motivos:
             return 'failed', motivos
         return 'inconclusive', motivos
@@ -958,8 +960,21 @@ def _stdout_rel_ok(stdout_rel):
         and '..' not in stdout_rel.split('/')
 
 
+def _conta_votos_db(db_path):
+    try:
+        conn = sqlite3.connect('file:%s?mode=ro' % Path(db_path), uri=True)
+        try:
+            return int(conn.execute(
+                'SELECT COUNT(*) FROM votes').fetchone()[0])
+        finally:
+            conn.close()
+    except (sqlite3.Error, TypeError, ValueError):
+        return None
+
+
 def emite_dry_evidence(out_path, *, pin, code_hash, trial_id, zip_path,
-                       stdout_rel=None, symbol=None):
+                       stdout_rel=None, symbol=None,
+                       resultado_trial='dry_ok', db_path=None):
     """t1d : manifesto da evidencia dry ACEITA, escrito ao fim
     da etapa Dry. A conta vira account_ref derivado (HMAC estavel,
     nunca o pin em arquivo). t1e (registro:26 item 1): stdout_rel
@@ -973,6 +988,13 @@ def emite_dry_evidence(out_path, *, pin, code_hash, trial_id, zip_path,
         motivos.append('trial_id_invalido')
     if not _stdout_rel_ok(stdout_rel):
         motivos.append('stdout_rel_invalido')
+    votos = None
+    if resultado_trial not in ('dry_ok', 'no_signal_documented'):
+        motivos.append('resultado_trial_invalido')
+    elif resultado_trial == 'no_signal_documented':
+        votos = _conta_votos_db(db_path) if db_path else None
+        if type(votos) is not int or votos <= 0:
+            motivos.append('sem_sinal_sem_votos_gravados')
     try:
         sha = _sha256_path(zip_path)
     except OSError:
@@ -980,11 +1002,17 @@ def emite_dry_evidence(out_path, *, pin, code_hash, trial_id, zip_path,
         sha = None
     if motivos:
         return 'failed', motivos
-    man = dict(schema=DRY_EVIDENCE_SCHEMA, status='dry_ok', checker_rc=0,
+    sem_sinal = resultado_trial == 'no_signal_documented'
+    man = dict(schema=DRY_EVIDENCE_SCHEMA,
+               status='dry_no_signal_ok' if sem_sinal else 'dry_ok',
+               checker_rc=2 if sem_sinal else 0,
                code_hash=code_hash, account_ref=account_ref_esperado(pin),
                trial_id=trial_id, zip_name=os.path.basename(zip_path),
                zip_sha256=sha, stdout_rel=stdout_rel,
                created=int(time.time()))
+    if sem_sinal:
+        man['trial_status'] = 'no_signal_documented'
+        man['votos_gravados'] = votos
     if type(symbol) is str and symbol:
         man['symbol'] = symbol
     tmp = out_path + '.tmp'
@@ -995,7 +1023,7 @@ def emite_dry_evidence(out_path, *, pin, code_hash, trial_id, zip_path,
     return 'dry_evidence_emitida', []
 
 
-def _reexecuta_post_dry(zip_path, man, pin):
+def _reexecuta_post_dry(zip_path, man, pin, *, sem_sinal=False):
     """t1e (registro:26 item 1): reabre o ZIP com guard e REEXECUTA
     o post-dry nos artefatos extraidos; nunca confia no status
     autodeclarado. Amarra trial/commit/conta/cycle_id via verifica_post
@@ -1050,8 +1078,14 @@ def _reexecuta_post_dry(zip_path, man, pin):
                 symbol=symbol, pin=pin, dry=True)
         except Exception:
             return False, ['evidencia_reexecucao:excecao']
-        if status2 != 'dry_ok':
+        esperado = 'inconclusive' if sem_sinal else 'dry_ok'
+        if status2 != esperado:
             return False, ['evidencia_reexecucao:' + ','.join(motivos2)]
+        if sem_sinal:
+            votos = _conta_votos_db(base / 'run.sqlite')
+            if type(votos) is not int or votos <= 0 \
+                    or votos != man.get('votos_gravados'):
+                return False, ['evidencia_sem_sinal_sem_votos']
         return True, []
     finally:
         if alvo is not None:
@@ -1076,7 +1110,14 @@ def valida_dry_evidence(evidence_path, *, pin, code_hash, symbol='R_100'):
         return 'failed', ['evidencia_ilegivel']
     if man.get('schema') != DRY_EVIDENCE_SCHEMA:
         motivos.append('evidencia_esquema')
-    if man.get('status') != 'dry_ok' or man.get('checker_rc') != 0:
+    sem_sinal = man.get('status') == 'dry_no_signal_ok'
+    if sem_sinal:
+        if man.get('checker_rc') != 2 \
+                or man.get('trial_status') != 'no_signal_documented' \
+                or type(man.get('votos_gravados')) is not int \
+                or man.get('votos_gravados') <= 0:
+            motivos.append('dry_ok_falso')
+    elif man.get('status') != 'dry_ok' or man.get('checker_rc') != 0:
         motivos.append('dry_ok_falso')
     if man.get('code_hash') != code_hash:
         motivos.append('evidencia_de_outro_commit')
@@ -1116,7 +1157,8 @@ def valida_dry_evidence(evidence_path, *, pin, code_hash, symbol='R_100'):
             if real != esperado:
                 motivos.append('evidencia_adulterada')
     if not motivos and zip_path is not None:
-        ok2, motivos2 = _reexecuta_post_dry(zip_path, man, pin)
+        ok2, motivos2 = _reexecuta_post_dry(
+            zip_path, man, pin, sem_sinal=sem_sinal)
         if not ok2:
             motivos.extend(motivos2)
     return ('dry_evidence_ok' if not motivos else 'failed'), motivos
@@ -1171,6 +1213,8 @@ def main(argv=None):
     p.add_argument('--db-path')
     p.add_argument('--stdout-json')
     p.add_argument('--symbol', default='R_100')
+    p.add_argument('--resultado-trial', default='dry_ok',
+                   choices=('dry_ok', 'no_signal_documented'))
     p.add_argument('--runner', default=str(Path(__file__).resolve()))
     args = p.parse_args(argv)
     if (args.pre, args.post, args.audit_empty, args.emite_dry_evidence,
@@ -1190,7 +1234,8 @@ def main(argv=None):
         status, motivos = emite_dry_evidence(
             args.out, pin=args.pin, code_hash=args.code_hash,
             trial_id=args.trial_id, zip_path=args.zip_path,
-            stdout_rel=args.stdout_rel, symbol=args.symbol)
+            stdout_rel=args.stdout_rel, symbol=args.symbol,
+            resultado_trial=args.resultado_trial, db_path=args.db_path)
         return _emit(status, motivos=motivos)
     if args.valida_dry_evidence:
         if not (args.evidence and args.pin and args.code_hash):

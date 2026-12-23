@@ -8,7 +8,8 @@ valida para todo mundo. Este script roda o controlador DRY oficial
 completo, sem compra) com o codigo e o Python embeddable do proprio
 app instalado, derivando servico/usuario/pin/LLM do bootstrap (token
 so no Credential Manager; pin so em env do processo filho, nunca em
-argv, log ou arquivo). Com ENSAIO1_DRY_OK e a validacao do checker
+argv, log ou arquivo). Com ENSAIO1_DRY_OK (ou SEM_SINAL_NA_JANELA com votos gravados)
+ e a validacao do checker
 verde, instala manifesto+zip em evidence/ arquivando o legado sem
 apagar. Qualquer falha: evidence/ fica intocada e o rc e != 0.
 """
@@ -290,7 +291,8 @@ def _main_gerador(install_dir):
         if linha.startswith('ENSAIO1_') or linha == 'SEM_SINAL_NA_JANELA':
             resultado = linha
             break
-    if r.returncode != 0 or resultado != 'ENSAIO1_DRY_OK':
+    if r.returncode != 0 or resultado not in (
+            'ENSAIO1_DRY_OK', 'SEM_SINAL_NA_JANELA'):
         print(json.dumps({'status': 'dry_nao_aceito',
                           'resultado': resultado, 'rc': r.returncode}))
         return 1

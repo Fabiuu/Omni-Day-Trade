@@ -359,7 +359,14 @@ def evidencia_precisa_migracao(evidence_path, commit, *,
     motivos = []
     if man.get('schema') != _SCHEMA_EVIDENCIA:
         motivos.append('evidencia_esquema')
-    if man.get('status') != 'dry_ok' or man.get('checker_rc') != 0:
+    sem_sinal_ok = (
+        man.get('status') == 'dry_no_signal_ok'
+        and man.get('checker_rc') == 2
+        and man.get('trial_status') == 'no_signal_documented'
+        and type(man.get('votos_gravados')) is int
+        and man.get('votos_gravados') > 0)
+    if not sem_sinal_ok and (
+            man.get('status') != 'dry_ok' or man.get('checker_rc') != 0):
         motivos.append('dry_ok_falso')
     aceitos = {c for c in (commit, commit_equivalente)
                if type(c) is str and _COMMIT_RE.match(c)}
