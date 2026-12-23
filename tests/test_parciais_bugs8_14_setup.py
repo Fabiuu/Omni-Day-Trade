@@ -196,7 +196,11 @@ def test_linha_gdelt_limitado_antigo_expira():
 def test_sessoes_css_compacto_sem_word_spacing_gigante():
     css = (RAIZ / 'web' / 'app' / 'v7.css').read_text(encoding='utf-8')
     assert 'word-spacing:42px' not in css
-    assert '.v7-ch-sessoes small{font-size:11px' in css
+    assert '.v7-ch-sessoes small{display:block;font-size:11px' in css
+    # Consenso em coluna propria: absoluto sobrepunha o rotulo das
+    # sessoes no cabecalho (prova visual de campo).
+    assert 'grid-template-columns:auto minmax(120px,1fr) auto auto' in css
+    assert '.v7-ch-consenso{position:static;transform:none' in css
     painel = (RAIZ / 'web' / 'app' / 'ForexStatusPanel.tsx').read_text(
         encoding='utf-8')
     assert 'rotuloSessoes(nowMs)' in painel
@@ -213,3 +217,13 @@ def test_parar_processos_exclui_ancestrais_do_setup():
     # contrato antigo preservado
     assert '$_.ProcessId -ne $PID' in parar
     assert "$_.Name -notlike 'unins*'" in parar
+
+
+def test_api_keys_reconcilia_so_com_presenca_no_cofre(tmp_path):
+    work = _setup_concluido(tmp_path)
+    mig.migrar_setup_legado(
+        work, token_demo_validado=True, rotulo_ia_resolvido=True,
+        chave_llm_no_cofre=True, agora=1000)
+    etapas = SetupState(work / 'setup-state.json').status()
+    assert etapas['api_keys']['status'] == 'ok'
+    assert etapas['api_keys']['proof'] == 'chave_llm_presente_cofre'

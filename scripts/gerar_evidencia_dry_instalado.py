@@ -8,7 +8,8 @@ valida para todo mundo. Este script roda o controlador DRY oficial
 completo, sem compra) com o codigo e o Python embeddable do proprio
 app instalado, derivando servico/usuario/pin/LLM do bootstrap (token
 so no Credential Manager; pin so em env do processo filho, nunca em
-argv, log ou arquivo). Com ENSAIO1_DRY_OK e a validacao do checker
+argv, log ou arquivo). Com ENSAIO1_DRY_OK (ou SEM_SINAL_NA_JANELA com votos gravados)
+ e a validacao do checker
 verde, instala manifesto+zip em evidence/ arquivando o legado sem
 apagar. Qualquer falha: evidence/ fica intocada e o rc e != 0.
 """
@@ -34,8 +35,9 @@ from engine.ops.linkguard import is_link
 
 # Flags do perfil de producao que o controlador nao poe sozinho
 # (mesma linha do launcher continuo, sem o dispatch de compra).
-RUNNER_EXTRA_FLAGS = ('--feed-reconnect-infinito', '--feed-fallback-par',
-                      '--perfil-demo-96', '--readonly-keepalive-s', '75',
+RUNNER_EXTRA_FLAGS = ('--clock-sync', '--feed-reconnect-infinito',
+                      '--feed-fallback-par', '--perfil-demo-96',
+                      '--readonly-keepalive-s', '75',
                       '--telemetria-s', '10')
 ENV_PERFIL_EXTRA = {
     'ODT_TETO_FALLBACK_E12': '1',
@@ -49,6 +51,10 @@ ENV_PERFIL_EXTRA = {
     'ODT_SINTESE_RAPIDA_PRIMEIRO': '1',
     'ODT_SINTESE_TIMEOUT_ROTA_S': '8',
     'ODT_DEBATE_GROQ_PRIMEIRO': '1',
+    # Item 8: mesmo perfil da producao; sem isto analyst_news cai na
+    # rota lenta que a producao ja nao usa e a migracao nao prova o
+    # caminho real.
+    'ODT_NEWS_CADEIA': '1',
     'ODT_PARCIAL_PRIMEIRA_MERCADO_ABERTO': '1',
 }
 
@@ -285,7 +291,8 @@ def _main_gerador(install_dir):
         if linha.startswith('ENSAIO1_') or linha == 'SEM_SINAL_NA_JANELA':
             resultado = linha
             break
-    if r.returncode != 0 or resultado != 'ENSAIO1_DRY_OK':
+    if r.returncode != 0 or resultado not in (
+            'ENSAIO1_DRY_OK', 'SEM_SINAL_NA_JANELA'):
         print(json.dumps({'status': 'dry_nao_aceito',
                           'resultado': resultado, 'rc': r.returncode}))
         return 1

@@ -29,7 +29,7 @@ def seed(path, *, environment='demo', age=0):
 def test_status_projects_existing_rows_and_keeps_guard_modifier_separate(tmp_path,age):
     db=tmp_path/'status.db';seed(db,age=age);before=db.read_bytes()
     result=read_forex_status(db,symbol='frxEURUSD',now_epoch=NOW)
-    assert result['conta']=='DEMO' and not result['live'] and not result['execution_allowed']
+    assert result['conta']=='DEMO' and result['live'] is (age==0) and not result['execution_allowed']
     assert not result['real_activation_available'] and len(result['agents'])==11
     assert result['status']==('observed' if age==0 else 'stale')
     byid={r['id']:r for r in result['agents']}

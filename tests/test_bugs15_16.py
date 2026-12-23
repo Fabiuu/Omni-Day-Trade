@@ -147,3 +147,19 @@ def test_bug16_launcher_saldo_velho_nao_sobrescreve_calculado(
     payload = L._montar_state_payload(cfg, agora=lambda: 3000)
     assert payload['saldo_demo'] == 9987.41
     assert payload['saldo_demo_ts'] == 2500
+
+
+def test_bug16_settles_concorrentes_nao_perdem_credito(tmp_path):
+    from concurrent.futures import ThreadPoolExecutor
+    sj.grava_boot(tmp_path, {'balance': '10000', 'currency': 'USD'},
+                  environment='demo', agora=T0)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        resultados = list(pool.map(
+            lambda i: sj.aplica_settle(
+                tmp_path, '1.00', agora=T0 + 10 + i,
+                contract_id=20000 + i),
+            range(24)))
+    assert resultados == [True] * 24
+    dados = _ler(tmp_path)
+    assert dados['saldo_demo'] == 10024.00
+    assert len(dados['settles_aplicados']) == 24

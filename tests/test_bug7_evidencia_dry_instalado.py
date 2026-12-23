@@ -26,6 +26,7 @@ def test_env_pin_so_por_env_e_perfil_do_launcher(tmp_path):
     assert env['ODT_CFG_LLM_USERNAME'] == 'user-llm'
     assert env['ODT_X'] == '1' and env['AI_Y'] == '2'
     assert env['ODT_RPC_DIR'].endswith('firewall-rpc')
+    assert env['ODT_NEWS_CADEIA'] == '1'
 
 
 def test_comando_controlador_layout_instalado_sem_pin(tmp_path):
@@ -35,6 +36,7 @@ def test_comando_controlador_layout_instalado_sem_pin(tmp_path):
     assert "-PythonExe '" in ps and 'python.exe' in ps
     assert "-Pythonw '" in ps and 'pythonw.exe' in ps
     assert COMMIT in ps
+    assert "'--clock-sync'" in ps
     assert 'PIN' not in ps
 
 
@@ -70,3 +72,15 @@ def test_controlador_aceita_python_embed_e_rpc_fora_do_repo():
     assert '$pythonExeCfg=$PythonExe' in ctl  # captura pre dot-source
     assert '$cfg=@{Pythonw=$pythonwCfg;PythonExe=$pythonExeCfg;' in ctl
     assert "Join-Path $OutDir 'firewall-rpc'" in ctl
+
+
+def test_gerador_e_controlador_aceitam_sem_sinal_com_votos():
+    gerador = (ROOT / 'scripts' / 'gerar_evidencia_dry_instalado.py').read_text(
+        encoding='utf-8')
+    assert "'SEM_SINAL_NA_JANELA'" in gerador
+    ctl = (ROOT / 'ops' / 'host'
+           / 'controlador-ensaio1-live-demo.ps1').read_text(
+               encoding='utf-8-sig')
+    assert "SEM_SINAL_NA_JANELA'){" in ctl
+    assert "--resultado-trial $resultadoTrial" in ctl
+    assert "'--db-path'" in ctl

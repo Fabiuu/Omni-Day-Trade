@@ -158,6 +158,25 @@ def _provedor_do_label(usuario):
     return u[:16]
 
 
+def _tem_chave_llm_no_cofre(servico, usuario, cred=None):
+    """Presenca (booleano) da chave LLM resolvida no cofre.
+
+    Item 11: instalacao legada com chave viva ficava com api_keys
+    pendente para sempre porque so gravar uma chave nova marcava a
+    etapa. O valor nunca sai daqui; falha de leitura = False.
+    """
+    if cred is None:
+        try:
+            from engine.application import windows_credential as cred
+        except Exception:
+            return False
+    try:
+        return cred.ler_credencial(
+            alvo_composto_credencial(servico, usuario)) is not None
+    except Exception:
+        return False
+
+
 def _proxima_viva_no_servico(servico, cred):
     """Primeiro username do POOL com credencial viva no MESMO servico
     (a lista de provedores free vivos, em ordem). Sem CM = None."""
@@ -274,8 +293,11 @@ def montar_plano(install_dir, *, ler=None, validar=None,
     # dados nem modo (padrao DEMO).
     try:
         from engine.ops.migracao_update import migrar_setup_legado
-        migrar_setup_legado(work, token_demo_validado=True,
-                            rotulo_ia_resolvido=True)
+        migrar_setup_legado(
+            work, token_demo_validado=True,
+            rotulo_ia_resolvido=True,
+            chave_llm_no_cofre=_tem_chave_llm_no_cofre(
+                llm_service, llm_username))
     except Exception:
         pass
     pythonw = str(raiz / 'python' / 'pythonw.exe')

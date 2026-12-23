@@ -11,6 +11,7 @@ O relay le com le_saldo(): saldo mais velho que max_idade_s = None
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import math
@@ -19,6 +20,7 @@ import time
 from decimal import Decimal
 from pathlib import Path
 
+from engine.ops.filelock import file_lock
 from engine.ops.linkguard import is_link
 
 NOME = 'saldo.json'
@@ -87,6 +89,20 @@ def _grava(work_root, saldo, fonte, agora, settles=None):
         return False
 
 
+@contextlib.contextmanager
+def _lock_saldo(work_root):
+    # Item 16: boot/recibo/settle sao read-modify-write do mesmo
+    # arquivo. Sem serializar entre threads/processos, dois settles
+    # concorrentes podiam ler a mesma base e um credito sumir (ou a
+    # chave de idempotencia ser perdida). Lock indisponivel falha
+    # fechado: nao grava sem lock.
+    root = Path(work_root)
+    if is_link(root):
+        raise OSError('work_root_link')
+    with file_lock(root / (NOME + '.lock')):
+        yield
+
+
 def grava_boot(work_root, retorno, *, environment, agora=None):
     """retorno = dict de session.balance() (balance, currency)."""
     if environment != 'demo' or type(retorno) is not dict:
@@ -96,14 +112,17 @@ def grava_boot(work_root, retorno, *, environment, agora=None):
     v = _num(retorno.get('balance'))
     if v is None:
         return False
-    return _grava(work_root, v, 'balance_boot', agora)
+    try:
+        with _lock_saldo(work_root):
+            return _grava(work_root, v, 'balance_boot', agora)
+    except Exception:
+        _FALHAS['grava'] += 1
+        return False
 
 
 def grava_recibo(work_root, raw_recibo, *, agora=None):
     """raw_recibo = JSON do recibo do BUY (campo buy.balance_after).
     So atualiza se ja existe base DEMO/USD (boot gravou)."""
-    if _le_base(work_root) is None:
-        return False
     try:
         d = json.loads(raw_recibo) if not isinstance(
             raw_recibo, dict) else raw_recibo
@@ -112,13 +131,33 @@ def grava_recibo(work_root, raw_recibo, *, agora=None):
         return False
     if v is None:
         return False
-    return _grava(work_root, v, 'buy_balance_after', agora)
+    try:
+        with _lock_saldo(work_root):
+            if _le_base(work_root) is None:
+                return False
+            return _grava(work_root, v, 'buy_balance_after', agora)
+    except Exception:
+        _FALHAS['grava'] += 1
+        return False
 
 
 def aplica_settle(work_root, sell_price, *, agora=None, contract_id=None):
-    base = _le_base(work_root)
     sp = _num(sell_price)
-    if base is None or sp is None:
+    if sp is None:
+        return False
+    try:
+        with _lock_saldo(work_root):
+            return _aplica_settle_locked(
+                work_root, sp, agora=agora, contract_id=contract_id)
+    except Exception:
+        _FALHAS['grava'] += 1
+        return False
+
+
+def _aplica_settle_locked(work_root, sp, *, agora=None,
+                          contract_id=None):
+    base = _le_base(work_root)
+    if base is None:
         return False
     # Bug 16: settle e idempotente por contrato. Retry do poll,
     # reconciliacao pos-boot (saldo do boot ja com o credito) ou os

@@ -865,3 +865,23 @@ instalador; 16 segue em observacao, sem correcao nova.
   prova em campo = instalar por cima e medir borda DEMO com
   votos no banco, tempos e quorum contados sem IDs.
 - Commit: branch fix/voto-late-borda40
+
+## 36. Migracao refem de quorum para aceitar evidencia DRY
+
+- Campo DEMO: trial com votos gravados e decisao correta de nao
+  operar sem quorum terminava no_signal_documented, mas a evidencia
+  so era emitida com dispatch validado; a bandeja repetia o ensaio
+  e a producao nao voltava em mercado lateral.
+- Correcao: SEM_SINAL_NA_JANELA emite manifesto
+  dry_no_signal_ok somente com votos gravados no banco do trial,
+  zero ordens/intents pendentes/outbox e checker inconclusivo
+  auditado; a validacao reexecuta o post-dry no zip e confere a
+  contagem de votos. Sem votos, segue reprovado. Quorum e regra de
+  ordem nao mudam.
+- Status: corrigido em codigo + testes
+  (tests/test_ensaio1_checker.py,
+  tests/test_bug20_evidencia_reuso.py,
+  tests/test_bug7_evidencia_dry_instalado.py); prova em campo =
+  instalar por cima, migracao fechar na primeira borda com votos e
+  continuo live conferido, so DEMO.
+- Commit: branch fix/migracao-fecha-evidencia

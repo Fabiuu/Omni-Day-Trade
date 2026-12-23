@@ -401,7 +401,14 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
             and not isinstance(v, bool) and math.isfinite(v) and v >= 0}
     if type(escolhida.get('deadline_estourado')) is bool:
         base['deadline_estourado'] = escolhida['deadline_estourado']
+    # Item 8: live e frescor real da linha observada, nao constante.
+    # Duas bordas M15 sem renovacao (idade > 1800s), HALT, pausa ou
+    # migracao em curso nao sao producao viva, mesmo com voto antigo.
     base.update(conta='DEMO', status='observed', age_s=age,
+                live=(age is not None and age <= 1800.0
+                      and base.get('estado_robo') not in (
+                          'halt', 'pausado', 'migrando_evidencia',
+                          'migracao_parada')),
                 run_id=escolhida.get('run_id'),
                 cycle_id=escolhida.get('cycle_id'),
                 gate_reason=gate_mais_recente)

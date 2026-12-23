@@ -88,3 +88,15 @@ def test_instalador_nao_sobrescreve_evidence():
     assert 'Excludes: "evidence\\*"' in iss
     assert 'Source: "payload\\evidence\\*"' in iss
     assert 'onlyifdoesntexist' in iss
+
+
+def test_prechecagem_aceita_sem_sinal_com_votos(tmp_path):
+    ev = _evidencia(tmp_path / 'evidence')
+    man = json.loads(ev.read_text())
+    man.update(status='dry_no_signal_ok', checker_rc=2,
+               trial_status='no_signal_documented', votos_gravados=11)
+    ev.write_text(json.dumps(man))
+    assert mig.evidencia_precisa_migracao(ev, COMMIT) == []
+    man['votos_gravados'] = 0
+    ev.write_text(json.dumps(man))
+    assert 'dry_ok_falso' in mig.evidencia_precisa_migracao(ev, COMMIT)

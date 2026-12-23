@@ -67,13 +67,13 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 /* ui/painel-novo: cabecalho central (saldo | consenso | sessoes | hoje).
    Sem caixa de vidro (como na referencia: os elementos flutuam sobre
    o fundo); numeros grandes em Inter 800, nao Orbitron. */
-.v7-centro-head{grid-column:2;grid-row:2;position:relative;display:flex;align-items:center;gap:18px;padding:6px 10px;background:transparent;border:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+.v7-centro-head{grid-column:2;grid-row:2;position:relative;display:grid;grid-template-columns:auto minmax(120px,1fr) auto auto;align-items:center;gap:18px;padding:6px 10px;background:transparent;border:none;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
 .v7-ch-bloco{display:flex;flex-direction:column;gap:2px}
 .v7-ch-bloco.direita{text-align:right}
 .v7-ch-bloco small{font-size:9px;letter-spacing:.12em;color:var(--muted)}
 .v7-ch-bloco b{font:400 28px OmniInter,system-ui,sans-serif;color:#eef0ff}.v7-ch-bloco b.espera{font-size:16px;font-weight:400}
-.v7-ch-consenso{position:absolute;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;gap:4px;align-items:center;min-width:0}
-.v7-ch-sessoes{margin-left:auto}
+.v7-ch-consenso{position:static;transform:none;justify-self:center;display:flex;flex-direction:column;gap:4px;align-items:center;min-width:0}
+.v7-ch-sessoes{min-width:0}
 .v7-ch-consenso small{font-size:9px;letter-spacing:.12em;color:var(--muted)}
 .v7-ch-consenso b{font:300 48px OmniInter,system-ui,sans-serif;color:#eef0ff;line-height:1}.v7-ch-consenso b.espera{font-size:22px;font-weight:400}
 .v7-consenso-dir{font-size:20px;font-weight:600;letter-spacing:.04em}
@@ -85,8 +85,8 @@ main.app-shell{max-width:none;padding:0;margin:0}.app-shell>.legacy{position:fix
 .v7-consenso-barra span.red{background:#ff5d7e}
 .v7-consenso-barra.vazia span{background:rgba(255,255,255,.12)}
 /* Parcial bug 13: 18px + word-spacing 42px estourava o cabecalho e as sessoes sumiam da tela (sem prova visual no campo); compacto e legivel. */
-.v7-ch-sessoes{text-align:right;white-space:nowrap}
-.v7-ch-sessoes small{font-size:11px;letter-spacing:.03em;word-spacing:normal;color:rgba(167,170,197,.85)}
+.v7-ch-sessoes{text-align:right;white-space:normal}
+.v7-ch-sessoes small{display:block;font-size:11px;line-height:1.25;letter-spacing:.03em;word-spacing:normal;color:rgba(167,170,197,.85)}
 .v7-chart{grid-column:2;grid-row:3;padding:10px;display:flex;flex-direction:column}
 .v7-chart-head{display:flex;align-items:center;gap:12px}
 .v7-par{font:700 15px OmniInter,system-ui,sans-serif;color:#eef0ff}

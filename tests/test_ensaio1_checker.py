@@ -1043,6 +1043,57 @@ def test_dry_evidence_roundtrip_verde(tmp_path):
     assert status == 'dry_evidence_ok' and motivos == []
 
 
+def _trial_sem_sinal_zip(tmp_path, votos=11):
+    trial = tmp_path / 'trial_sem_sinal'
+    trial.mkdir()
+    work, db, out = _fixture_subida(
+        trial, dry=True, n_ordens=0, intent_state='resolved_no_buy',
+        espelho=False)
+    conn = sqlite3.connect(db)
+    conn.execute('DELETE FROM decisions')
+    conn.execute('DELETE FROM order_intents')
+    for i in range(votos):
+        conn.execute(
+            "INSERT INTO votes(signal_id,agent_name,approve,confidence,"
+            "rationale) VALUES(1,?,0,0.5,'sem quorum')", ('agente%d' % i,))
+    conn.commit(); conn.close()
+    out.write_text(json.dumps(dict(status='no_signal_documented',
+                                   orders_sent=0)), encoding='utf-8')
+    zip_path = tmp_path / 'trial_sem_sinal.zip'
+    _zip_de_trial(trial, zip_path)
+    return trial, db, zip_path
+
+
+def test_dry_evidence_sem_sinal_com_votos_roundtrip(tmp_path):
+    trial, db, zip_path = _trial_sem_sinal_zip(tmp_path)
+    ev = tmp_path / 'ensaio1-dry-evidence.json'
+    status, motivos = emite_dry_evidence(
+        str(ev), pin=PIN, code_hash=CODE_HASH_T1D,
+        trial_id='trial_sem_sinal', zip_path=str(zip_path),
+        stdout_rel='stdout.json', symbol='R_100',
+        resultado_trial='no_signal_documented', db_path=str(db))
+    assert status == 'dry_evidence_emitida' and motivos == []
+    man = json.loads(ev.read_text(encoding='utf-8'))
+    assert man['status'] == 'dry_no_signal_ok'
+    assert man['checker_rc'] == 2 and man['votos_gravados'] == 11
+    status, motivos = valida_dry_evidence(
+        ev, pin=PIN, code_hash=CODE_HASH_T1D)
+    assert status == 'dry_evidence_ok' and motivos == []
+
+
+def test_dry_evidence_sem_sinal_sem_votos_reprova(tmp_path):
+    trial, db, zip_path = _trial_sem_sinal_zip(tmp_path, votos=0)
+    ev = tmp_path / 'ensaio1-dry-evidence.json'
+    status, motivos = emite_dry_evidence(
+        str(ev), pin=PIN, code_hash=CODE_HASH_T1D,
+        trial_id='trial_sem_sinal', zip_path=str(zip_path),
+        stdout_rel='stdout.json', symbol='R_100',
+        resultado_trial='no_signal_documented', db_path=str(db))
+    assert status == 'failed'
+    assert 'sem_sinal_sem_votos_gravados' in motivos
+    assert not ev.exists()
+
+
 def test_dry_evidence_ausente_reprova(tmp_path):
     status, motivos = valida_dry_evidence(tmp_path / 'nada.json', pin=PIN,
                                           code_hash=CODE_HASH_T1D)

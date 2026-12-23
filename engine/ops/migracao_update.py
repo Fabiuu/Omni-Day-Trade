@@ -28,7 +28,8 @@ motor sem caminho de revisao (bugs 1, 2 e 7):
   termos_cboe pelo aceite ja gravado, google pelo Drive ja
   conectado e backup_recovery pela restauracao ja verificada na
   saude (parcial bug 11, mesmo com a config ja concluida);
-  api_keys nunca e inventada aqui.
+  api_keys so com presenca de chave LLM no cofre provada por quem
+  chama (booleano, sem valor); rotulo resolvido sozinho nao prova.
 - Modo padrao segue DEMO: nada aqui le ou grava modo REAL, ordem,
   token ou segredo.
 """
@@ -358,7 +359,14 @@ def evidencia_precisa_migracao(evidence_path, commit, *,
     motivos = []
     if man.get('schema') != _SCHEMA_EVIDENCIA:
         motivos.append('evidencia_esquema')
-    if man.get('status') != 'dry_ok' or man.get('checker_rc') != 0:
+    sem_sinal_ok = (
+        man.get('status') == 'dry_no_signal_ok'
+        and man.get('checker_rc') == 2
+        and man.get('trial_status') == 'no_signal_documented'
+        and type(man.get('votos_gravados')) is int
+        and man.get('votos_gravados') > 0)
+    if not sem_sinal_ok and (
+            man.get('status') != 'dry_ok' or man.get('checker_rc') != 0):
         motivos.append('dry_ok_falso')
     aceitos = {c for c in (commit, commit_equivalente)
                if type(c) is str and _COMMIT_RE.match(c)}
@@ -463,7 +471,8 @@ def _le_json_dict(path: Path) -> dict | None:
     return doc if type(doc) is dict else None
 
 
-def _reconciliar_etapas_com_prova(work, estado, etapas, prefs, ts):
+def _reconciliar_etapas_com_prova(work, estado, etapas, prefs, ts,
+                                  chave_llm_no_cofre=False):
     """Parcial bug 11 (campo build 603): etapas backup/drive ficavam
     pendentes para sempre em instalacao antiga ja concluida, mesmo
     com a prova do objetivo ja existente na maquina. Reconcilia SO
@@ -476,12 +485,16 @@ def _reconciliar_etapas_com_prova(work, estado, etapas, prefs, ts):
       erro posterior (o backup diario so registra esse OK depois de
       decifrar/verificar a copia). Backup apenas criado, sem
       restauracao verificada, NAO marca a etapa.
-    api_keys segue sem reconciliacao aqui (rotulo resolvido nao prova
-    chave gravada). Falha de leitura = etapa fica como esta."""
+    - api_keys: somente com chave_llm_no_cofre=True, booleano de
+      presenca no cofre provado por quem chama; rotulo resolvido
+      sozinho nao prova chave gravada.
+    Falha de leitura = etapa fica como esta."""
     def _marca(etapa, prova):
         if etapas.get(etapa, {}).get('status') != 'ok':
             estado.mark(etapa, 'ok', proof=prova, now=ts)
     _marca('deriv_demo', 'migracao_conta_demo_validada')
+    if chave_llm_no_cofre is True:
+        _marca('api_keys', 'chave_llm_presente_cofre')
     if prefs.get('termos_cboe') is True:
         _marca('termos_cboe', 'termos_aceitos_usuario')
     try:
@@ -510,7 +523,9 @@ def _reconciliar_etapas_com_prova(work, estado, etapas, prefs, ts):
 
 
 def migrar_setup_legado(work_root, *, token_demo_validado: bool,
-                        rotulo_ia_resolvido: bool, agora=None) -> dict:
+                        rotulo_ia_resolvido: bool,
+                        chave_llm_no_cofre: bool = False,
+                        agora=None) -> dict:
     """Marca setup de usuario antigo como concluido, com prova.
 
     So migra com TODOS: config-local.json existente e legivel, uso
@@ -547,7 +562,9 @@ def migrar_setup_legado(work_root, *, token_demo_validado: bool,
     ts = int(time.time() if agora is None else agora)
     # Parcial bug 11: mesmo ja concluida, reconcilia as etapas cuja
     # prova ja existe (backup/drive pendentes para sempre no campo).
-    _reconciliar_etapas_com_prova(work, estado, etapas, prefs, ts)
+    _reconciliar_etapas_com_prova(
+        work, estado, etapas, prefs, ts,
+        chave_llm_no_cofre=chave_llm_no_cofre)
     if ja_concluida:
         return {'migrado': False, 'motivo': 'ja_concluida'}
     novas = dict(prefs)
