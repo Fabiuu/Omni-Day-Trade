@@ -55,7 +55,11 @@ def test_binding_refuses_bad_or_stale_evidence_without_writes(bad):
     elif bad=='source_untyped':args['source_stamps']=tuple({} for a in VOTERS)
     elif bad=='news':args['role_inputs']['events'][0]['epoch']=NOW/1000
     elif bad=='market_unknown':args['role_inputs']['broker_market_open']=None
-    elif bad=='stale_cache':args['role_inputs']['events'][0]['source']='stale_cache'
+    # calendario stale: em DEMO vira aviso (bug 27); a recusa provada
+    # aqui e a do REAL, onde o bloqueio se mantem.
+    elif bad=='stale_cache':
+        args['role_inputs']['events'][0]['source']='stale_cache'
+        args['scope']['environment']='real'
     elif bad=='wrong_direction':con.execute("UPDATE decisions SET direction='PUT' WHERE id=1")
     elif bad=='quorum':
         args['records']={k:v for k,v in list(args['records'].items())[:6]}
