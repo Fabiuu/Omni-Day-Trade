@@ -2,7 +2,6 @@
 parado e os tempos de coleta/deadline nao apareciam. Agora publica
 ultimo ciclo real (simbolo/idade) sem atribuir voto de outro par e os
 timing_etapas_s numericos da mesma linha escolhida."""
-import json
 import time
 
 from engine.storage.continuo_status import read_continuo_status
