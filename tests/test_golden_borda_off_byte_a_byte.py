@@ -149,8 +149,12 @@ T0 = float(BORDA - 960)
 # relogio_deriv_offset_s=null (sem --clock-sync no golden);
 # decisao, ordem e desfecho identicos. Digest
 # 0ab5d69c... -> c88dc925....
-DIGEST_ESPERADO = ('c88dc925a267f865f73d7b8d9295ea41b957ee58245fcdccfb863'
-                   'da9c9f77501')
+# Re-pin bug 35: migracao v5 aditiva votes.late (NULL no golden OFF;
+# janela/late so no multi-par). UNICA divergencia = schema/cols de
+# votes + late NULL nas linhas; decisao, ordem e desfecho identicos.
+# Digest c88dc925... -> f9386aad....
+DIGEST_ESPERADO = ('f9386aad3497a21886bc5a507a9d8b4c8b398168ac64e2ac661'
+                   '9a0666b3f777d')
 
 
 class FeedFixture:
