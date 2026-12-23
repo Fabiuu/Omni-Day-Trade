@@ -47,8 +47,15 @@ async def test_dry_universo25_sai_sozinho_com_dry_dispatch_validated(
             await asyncio.sleep(2.0)
             raise RuntimeError('llm lento')
 
+    mono = {'t': 1000.0}
+
+    def fake_monotonic():
+        mono['t'] += 0.5
+        return mono['t']
+
     kw = _kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
-                 travar=False, llm_factory=lambda args: LlmLento())
+                 travar=False, monotonic=fake_monotonic,
+                 llm_factory=lambda args: LlmLento())
     kw['argv'] = kw['argv'] + ['--dry-dispatch']
     monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
     responder = asyncio.ensure_future(
@@ -62,11 +69,12 @@ async def test_dry_universo25_sai_sozinho_com_dry_dispatch_validated(
         stop_flag['stop'] = True
         responder.cancel()
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert code == 0 and out['status'] == 'dry_dispatch_validated', out
-    assert out['orders_sent'] == 0
+    # Bug 32: dry sem quorum nao despacha (nem dry); sai sozinho
+    # sem sinal, 0 ordens.
+    assert out['orders_sent'] == 0, out
     linhas = _le_ciclo_log(tmp_path)
-    assert any(l.get('gate_reason') == 'dispatch_validated'
-               for l in linhas)
+    assert not any(l.get('gate_reason') == 'dispatch_validated'
+                   for l in linhas), linhas
     # Telemetria: a pre-carga rodou (perfil universo 25).
     tel = [json.loads(x) for x in
            (tmp_path / 'work' / 'telemetria.jsonl').read_text()

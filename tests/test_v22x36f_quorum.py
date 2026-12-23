@@ -41,9 +41,10 @@ def test_caso1_seis_votos_mais_raiden_mais_uma_abstencao_passa():
 
 
 def test_caso2_seis_votos_mais_so_raiden_reprova():
-    # Raiden sozinho NUNCA completa o quorum (o ponto ddecisão registrada).
+    # Bug 32: quorum e 5 direcionais; 6 votos decidem e a
+    # abstencao nunca conta direcao.
     view = _cenario(6, abstencoes=[R])
-    assert view.result == 'NO_TRADE_QUORUM'
+    assert view.result == 'CALL'
 
 
 def test_caso3_sete_votos_mais_raiden_passa():
@@ -66,7 +67,8 @@ def test_caso5_oito_votos_sem_abstencao_passa():
 def test_caso6_cinco_votos_mais_tres_abstencoes_reprova():
     view = _cenario(5, abstencoes=[R, ('analyst_news', 'no_fresh_news'),
                                    ('multiround_debate', 'collect_timeout')])
-    assert view.result == 'NO_TRADE_QUORUM'
+    # Bug 32: piso exato de 5 direcionais decide.
+    assert view.result == 'CALL'
 
 
 def test_caso7_quatro_votos_mais_tres_abstencoes_reprova():

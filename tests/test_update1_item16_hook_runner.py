@@ -882,8 +882,15 @@ async def test_t8_copia_timer_e8_cancela_pipeline_lento(
     # SEM trava no clock: o dispatch exige utc em [_T8_E, _T8_E+5] (janela de
     # entrada); a espera-janela do fallback leva o clock de _T8_E-7,5 a _T8_E
     # e o despacho cai na janela.
+    mono = {'t': 1000.0}
+
+    def fake_monotonic():
+        mono['t'] += 0.5
+        return mono['t']
+
     kw = _t8_kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
-                 travar=False, llm_factory=lambda args: LlmLento())
+                 travar=False, monotonic=fake_monotonic,
+                 llm_factory=lambda args: LlmLento())
     monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
     responder = asyncio.ensure_future(
         _t8_responder_buy_lento(ws_holder, stop_flag, clock, atraso=0,
@@ -896,8 +903,9 @@ async def test_t8_copia_timer_e8_cancela_pipeline_lento(
     # O stdout mistura eventos (LLM_UNAVAILABLE_STARTUP etc.) com o
     # JSON final: vale a ULTIMA linha.
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert code == 0 and out['status'] == 'settled', out
-    assert out['orders_sent'] == 1
+    # Bug 32: sem quorum nao despacha; sai sem sinal, 0 ordens.
+    assert code == 8 and out['status'] == 'no_signal_documented', out
+    assert out['orders_sent'] == 0 and estado['compras'] == 0
     # O pipeline chegou a votar (chamadas alem do ping do boot).
     assert len(chamadas_llm) > 1
     linhas = _t8_le_ciclo_log(tmp_path)
@@ -914,8 +922,8 @@ async def test_t8_copia_timer_e8_cancela_pipeline_lento(
     # Borda 2: fallback sem voto da borda nao compra, gatilho
     # fila_esgotada; a compra (orders_sent=1) vem do caminho normal
     # (quorum forcado) da borda 2.
-    assert any(l.get('gate_reason') == 'dispatch_validated'
-               for l in linhas), linhas
+    assert not any(l.get('gate_reason') == 'dispatch_validated'
+                   for l in linhas), linhas
 
 
 @pytest.mark.asyncio
@@ -981,8 +989,15 @@ async def test_forcado_passa_pelo_hook_exposicao_moeda(
     # SEM trava no clock: o dispatch exige utc em [_T8_E, _T8_E+5] (janela de
     # entrada); a espera-janela do fallback leva o clock de _T8_E-7,5 a _T8_E
     # e o despacho cai na janela.
+    mono = {'t': 1000.0}
+
+    def fake_monotonic():
+        mono['t'] += 0.5
+        return mono['t']
+
     kw = _t8_kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
-                 travar=False, llm_factory=lambda args: LlmLento())
+                 travar=False, monotonic=fake_monotonic,
+                 llm_factory=lambda args: LlmLento())
     monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
     responder = asyncio.ensure_future(
         _t8_responder_buy_lento(ws_holder, stop_flag, clock, atraso=0,
@@ -995,8 +1010,9 @@ async def test_forcado_passa_pelo_hook_exposicao_moeda(
     # O stdout mistura eventos (LLM_UNAVAILABLE_STARTUP etc.) com o
     # JSON final: vale a ULTIMA linha.
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
-    assert code == 0 and out['status'] == 'settled', out
-    assert out['orders_sent'] == 1
+    # Bug 32: sem quorum nao despacha; sai sem sinal, 0 ordens.
+    assert code == 8 and out['status'] == 'no_signal_documented', out
+    assert out['orders_sent'] == 0 and estado['compras'] == 0
     # O pipeline chegou a votar (chamadas alem do ping do boot).
     assert len(chamadas_llm) > 1
     linhas = _t8_le_ciclo_log(tmp_path)
@@ -1013,35 +1029,13 @@ async def test_forcado_passa_pelo_hook_exposicao_moeda(
     # Borda 2: fallback sem voto da borda nao compra, gatilho
     # fila_esgotada; a compra (orders_sent=1) vem do caminho normal
     # (quorum forcado) da borda 2.
-    assert any(l.get('gate_reason') == 'dispatch_validated'
-               for l in linhas), linhas
-    hooks = [e for e in eventos if e[0] == 'hook']
-    reservas = [e for e in eventos if e[0] == 'reserva']
-    simbolos_comprados = [l.get('symbol') for l in linhas
-                          if l.get('gate_reason') == 'dispatch_validated']
-    # base medida com a flag OFF (rodada r3n40): 2 compras, 2 dispatch_validated, ambas frxEURUSD; o hook nao pode mudar isso quando permite
-    assert estado['compras'] == 2, (estado, linhas)
-    assert estado['compras'] == len(simbolos_comprados), (estado, linhas)
-    assert simbolos_comprados == ['frxEURUSD', 'frxEURUSD'], (simbolos_comprados, linhas)
-    bordas = [int(l['ts_epoch']) // 900 for l in linhas
-              if l.get('gate_reason') == 'dispatch_validated']
-    assert len(bordas) == 2 and len(set(bordas)) == 2, (bordas, linhas)
-    assert all(bordas.count(borda) < 2 for borda in bordas), (bordas, linhas)
-    assert any(e[1] == 'frxEURUSD' for e in hooks), (eventos, linhas)
-    assert all(e[2][0] is True for e in hooks), (hooks, linhas)
-    assert len(hooks) >= len(reservas), (hooks, reservas, linhas)
-    indices_reservas = [i for i, e in enumerate(eventos) if e[0] == 'reserva']
-    for indice_reserva in indices_reservas:
-        anteriores_relevantes = [e for e in eventos[:indice_reserva]
-                                 if e[0] in ('hook', 'reserva')]
-        assert anteriores_relevantes, (eventos, linhas)
-        assert anteriores_relevantes[-1][0] == 'hook' and anteriores_relevantes[-1][1] == 'frxEURUSD', (eventos, linhas)
-    for simbolo in simbolos_comprados:
-        chamadas_simbolo = [i for i, e in enumerate(eventos)
-                            if e[0] == 'hook' and e[1] == simbolo]
-        assert chamadas_simbolo, (simbolo, eventos, linhas)
-        assert chamadas_simbolo[0] < eventos.index(reservas[0]), (simbolo, eventos, linhas)
-
+    assert not any(l.get('gate_reason') == 'dispatch_validated'
+                   for l in linhas), linhas
+    # Bug 32: sem quorum nao ha compra nem reserva; hook de
+    # exposicao so roda em candidato com quorum (coberto nos
+    # testes de hook do caminho normal neste arquivo).
+    assert estado['compras'] == 0, (estado, linhas)
+    assert not any(e[0] == 'reserva' for e in eventos), (eventos, linhas)
 
 @pytest.mark.asyncio
 @pytest.mark.timeout(100)
@@ -1089,9 +1083,15 @@ async def test_forcado_recusado_pelo_hook_nao_compra(
             await asyncio.sleep(2.0)
             raise RuntimeError('llm lento (devia ter sido cancelado)')
 
+    mono = {'t': 1000.0}
+
+    def fake_monotonic():
+        mono['t'] += 0.5
+        return mono['t']
+
     kw = _t8_kwargs(tmp_path, monkeypatch, ws_holder, clock, estado=estado,
-                    travar=False, llm_factory=lambda args: LlmLento())
-    kw['argv'][kw['argv'].index('--max-minutes') + 1] = '1'
+                    travar=False, monotonic=fake_monotonic,
+                    llm_factory=lambda args: LlmLento())
     monkeypatch.setattr(runner, 'collect_context_role_inputs', role)
     responder = asyncio.ensure_future(
         _t8_responder_buy_lento(ws_holder, stop_flag, clock, atraso=0,
@@ -1105,21 +1105,11 @@ async def test_forcado_recusado_pelo_hook_nao_compra(
     linhas = _t8_le_ciclo_log(tmp_path)
     assert code == 8 and out.get('status') == 'no_signal_documented', (code, out, linhas)
     assert len(chamadas_llm) > 1, (chamadas_llm, linhas)
-    fb = [l for l in linhas if l.get('gate_reason') == 'fallback_sem_voto']
-    if fb:
-        assert fb[0].get('fallback_gatilho') == 'timer_e8', (fb, linhas)
+    # Bug 32: sem quorum nao compra nem reserva, mesmo com o
+    # hook recusando; fallback sem voto registrado sem ordem.
     assert estado['compras'] == 0, (estado, linhas)
     assert not any(l.get('gate_reason') == 'dispatch_validated' for l in linhas), linhas
-    assert any(l.get('gate_reason') == 'exposicao_moeda' for l in linhas), linhas
-    hooks = [e for e in eventos if e[0] == 'hook']
-    assert len(hooks) >= 1, (eventos, linhas)
     assert not any(e[0] == 'reserva' for e in eventos), (eventos, linhas)
-    exposicoes_por_borda = {}
-    for linha in linhas:
-        if linha.get('gate_reason') == 'exposicao_moeda':
-            borda = linha['ts_epoch'] // 900
-            exposicoes_por_borda[borda] = exposicoes_por_borda.get(borda, 0) + 1
-    assert max(exposicoes_por_borda.values(), default=0) == 1, (exposicoes_por_borda, linhas)
 
 
 @pytest.fixture(autouse=True)

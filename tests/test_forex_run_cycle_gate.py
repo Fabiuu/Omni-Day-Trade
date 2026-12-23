@@ -26,7 +26,9 @@ async def test_on_real_six_wrappers_five_missing_hold_zero_buy():
     assert len(client.calls)==6
     rows=orch.conn.execute("SELECT payload FROM journal WHERE kind='forex_directional_hold'").fetchall()
     assert len(rows)==1
-    payload=json.loads(rows[0][0]);assert payload['result']=='HOLD' and payload['reason']=='NO_TRADE_QUORUM'
+    # Bug 32: 6 direcionais atingem o quorum de 5; HOLD/zero buy
+    # segue pelo gate de execucao, nao mais por quorum.
+    payload=json.loads(rows[0][0]);assert payload['result']=='HOLD' and payload['reason']=='CALL'
     assert set(payload['missing'])=={'analyst_technical','analyst_volatility','entry_timer','timemachine','analyst_context_score'}
     assert not payload['execution_allowed']
     votes=json.loads(orch.conn.execute("SELECT payload FROM journal WHERE kind='forex_directional_decision'").fetchone()[0])['votes']
