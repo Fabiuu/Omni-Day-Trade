@@ -3223,6 +3223,24 @@ def _teto_fallback_s(habilitado=None, env=None):
     return TETO_FALLBACK_LEGADO_S
 
 
+def _teto_timer_borda_s(borda40_ativo, teto_fallback_s):
+    """Bug 30: teto do timer que cancela o pipeline da borda.
+
+    Na borda-40 a janela abre em E-40 e o deadline de coleta e
+    T+28, ou seja E-12: o mesmo instante do teto de fallback
+    E-12. Com o timer nesse teto, o cancelamento vencia a
+    corrida contra o fim da onda e o consumo/dispatch dos
+    votos ja coletados nunca comecava (pipe cancelado, zero
+    decisoes, fallback sem orcamento). A coleta ja e limitada
+    pelo deadline interno T+28 (onda e caminho sequencial) e
+    o consumo/dispatch pelas guardas da grade; o timer da
+    borda-40 vira rede em E-2. Fora da borda-40, o teto de
+    fallback legado segue intacto."""
+    if borda40_ativo:
+        return 2.0
+    return float(teto_fallback_s)
+
+
 def _fallback_sem_orcamento(restam_borda_s, candidato_fallback,
                             orcamento_min_coleta_s=ORCAMENTO_MIN_COLETA_S):
     """Issue #249 (DEMO): decide o fallback pelo orcamento da coleta.
@@ -18490,7 +18508,6 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                         _prof_onda.estourou()))
                             finally:
                                 _llm_deadline_reset_lote()
-                            _borda40_fase['consumo'] = True
                             for _s_lote, (_st_lote, _val_lote) in (
                                     _res_lote.items()):
                                 # Quem fechou ja foi salvo
@@ -19443,10 +19460,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # externo pelo flag _e8. Relogio injetado (sleep 1s
                 # nao avanca clock fake). Compra em voo NUNCA cancela.
                 _e8 = {'cancelou': False, 'despacho_sem_compra': False}
-                # Bug 29: fase de consumo/dispatch da borda-40 (onda
-                # salva) nao e cancelada no E-8 - teto vira E-2, o
-                # dispatch alinhado na grade segue com guardas.
-                _borda40_fase = {'consumo': False}
+                # Bug 30: na borda-40 o teto do timer e E-2 desde
+                # o inicio do episodio (coleta limitada pelo
+                # deadline interno T+28 = E-12); teto E-12 aqui
+                # cancelava o pipeline no instante em que o
+                # consumo dos votos coletados ia comecar.
                 # Issue #268: marca se o cancelamento ANTECIPADO E-20
                 # (frente a) disparou nesta borda - alimenta o rotulo
                 # 'timer_e20' das linhas FALLBACK (gatilho real auditavel).
@@ -19464,9 +19482,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # do E-8; confere a cada 0,25s.
                     # `sleep_e8` (injetavel) troca a espera; o padrao e real.
                     while True:
-                        _resta = _borda - _teto_fallback_s() - utc_borda()
-                        if _borda40_ativo and _borda40_fase['consumo']:
-                            _resta = _borda - 2.0 - utc_borda()
+                        _resta = (_borda
+                                  - _teto_timer_borda_s(
+                                      _borda40_ativo,
+                                      _teto_fallback_s())
+                                  - utc_borda())
                         # Issue #268 (decisão registrada 09/12, frente a):
                         # com candidato do forcado pronto (voto da borda),
                         # cancela a pipeline em E-20 para a reserva do

@@ -720,3 +720,31 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_bug29_borda40_onda25.py); prova em campo = 3 bordas
   DEMO com ciclo total <=40s, votos/quorum e painel conferidos.
 - Commit: branch fix/borda40-onda25-dispatch-imediato
+
+## 30. Timer E-12 cancela o consumo da borda-40 e painel unavailable sem motivo
+
+- Campo DEMO (main do bug 29): bordas do ensaio DRY com coleta
+  dos 25 fechando dentro do deadline, mas pipe cancelado,
+  zero votos/decisoes no banco, fallback_sem_orcamento e
+  e8_sem_sinal; evidencia nao fechava, motor nao subia e o
+  painel ficava unavailable/sem_dado com idade do ultimo
+  ciclo crescendo.
+- Causa provada no codigo: janela E-40 + deadline de coleta
+  T+28s cai exatamente em E-12, o mesmo teto do timer de
+  fallback; o cancelamento vencia a corrida contra o fim da
+  onda e o consumo/dispatch dos votos ja coletados nunca
+  comecava. A flag de fase de consumo so ligava depois da
+  onda voltar, tarde demais.
+- Correcao: teto do timer na borda-40 e E-2 desde o inicio
+  do episodio (coleta segue limitada pelo deadline interno
+  T+28, consumo/dispatch pelas guardas da grade; legado
+  serial intacto). Painel continuo publica
+  migracao_evidencia (status/rc/idade) e
+  estado_robo=migrando_evidencia enquanto a prova da versao
+  atual gera, sem inventar voto nem esconder HALT/pausa.
+- Status: corrigido em codigo + testes
+  (tests/test_bug30_timer_consumo_painel_migracao.py); prova
+  em campo = 3 bordas DEMO com votos/quorum/ordens contados,
+  tempos por agente e painel conferidos, instalacao limpa e
+  por cima antes de qualquer release.
+- Commit: branch fix/borda40-timer-consumo-painel-migracao

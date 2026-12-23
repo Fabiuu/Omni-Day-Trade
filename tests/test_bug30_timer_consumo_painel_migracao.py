@@ -1,0 +1,99 @@
+"""Bug 30: timer da borda-40 cancelava o consumo e painel sem
+motivo durante a migracao de evidencia.
+
+Campo DEMO: janela E-40, deadline de coleta T+28 (= E-12) e
+timer de fallback E-12 no mesmo instante; o cancelamento
+vencia o fim da onda, o consumo/dispatch dos votos coletados
+nunca comecava (pipe cancelado, zero decisoes/votos no banco,
+fallback sem orcamento), a evidencia DRY nao fechava, o motor
+nao subia e o painel ficava unavailable/sem_dado sem motivo.
+Correcao: teto do timer na borda-40 e E-2 desde o inicio (a
+coleta segue limitada pelo deadline interno T+28) e o painel
+publica migracao_evidencia/estado_robo=migrando_evidencia.
+"""
+import json
+import pathlib
+
+import scripts.aceite_1_live_demo as runner
+from engine.storage.continuo_status import read_continuo_status
+
+SRC = pathlib.Path(runner.__file__).read_text(encoding='utf-8')
+
+
+def test_teto_timer_borda40_e2_desde_o_inicio():
+    # Coleta T+28 a partir de E-40 cai em E-12: o timer nao
+    # pode ter o mesmo teto, senao cancela o consumo.
+    assert runner.DEADLINE_COLETA_BORDA_S == 28.0
+    assert 40.0 - runner.DEADLINE_COLETA_BORDA_S == 12.0
+    assert runner._teto_timer_borda_s(True, 12) == 2.0
+    assert runner._teto_timer_borda_s(True, 8) == 2.0
+
+
+def test_teto_timer_legado_intacto():
+    assert runner._teto_timer_borda_s(False, 12) == 12.0
+    assert runner._teto_timer_borda_s(False, 8) == 8.0
+
+
+def test_timer_usa_teto_borda40_sem_flag_de_fase():
+    assert '_teto_timer_borda_s(' in SRC
+    assert "_borda40_fase" not in SRC
+
+
+def _work(tmp_path, migracao=None, ciclo=True):
+    if ciclo:
+        linhas = [{'symbol': 'frxEURJPY', 'ts_epoch': 1000.0,
+                   'gate_reason': 'analise_continua_sem_quorum',
+                   't_ciclo_s': 9.0,
+                   'timing_etapas_s': {'coleta_s': 10.0}}]
+        (tmp_path / 'cycle-log.jsonl').write_text(
+            '\n'.join(json.dumps(x) for x in linhas) + '\n',
+            encoding='utf-8')
+    if migracao is not None:
+        (tmp_path / 'migracao-evidencia.json').write_text(
+            json.dumps(migracao), encoding='utf-8')
+    return tmp_path
+
+
+def test_painel_migracao_rodando_explica_unavailable(tmp_path):
+    work = _work(tmp_path, {'status': 'rodando', 'rc': None,
+                            'ts': 900})
+    out = read_continuo_status(work, symbol='frxEURUSD',
+                               now_epoch=1020.0)
+    assert out['status'] == 'unavailable'
+    assert out['linha_simbolo'] is False
+    assert out['estado_robo'] == 'migrando_evidencia'
+    assert out['migracao_evidencia'] == {
+        'status': 'rodando', 'rc': None, 'idade_s': 120.0}
+    # Ultimo ciclo real segue publicado, sem voto inventado.
+    assert out['ultimo_simbolo'] == 'frxEURJPY'
+    assert out['ultimo_ciclo_age_s'] == 20.0
+    assert all(a['status'] == 'unavailable' for a in out['agents'])
+
+
+def test_painel_migracao_ok_ou_falhou_sem_estado_migrando(tmp_path):
+    for status, rc in (('ok', 0), ('falhou', 1)):
+        work = _work(tmp_path, {'status': status, 'rc': rc,
+                                'ts': 1000})
+        out = read_continuo_status(work, symbol='frxEURUSD',
+                                   now_epoch=1020.0)
+        assert out['migracao_evidencia']['status'] == status
+        assert out.get('estado_robo') != 'migrando_evidencia'
+
+
+def test_painel_migracao_invalida_omitida(tmp_path):
+    for doc in ({'status': 'outro', 'rc': None, 'ts': 900},
+                {'status': 'rodando', 'rc': 'x', 'ts': 900},
+                ['rodando']):
+        work = _work(tmp_path, doc)
+        out = read_continuo_status(work, symbol='frxEURUSD',
+                                   now_epoch=1020.0)
+        assert 'migracao_evidencia' not in out
+        assert out.get('estado_robo') != 'migrando_evidencia'
+
+
+def test_painel_sem_migracao_sem_campo_novo(tmp_path):
+    work = _work(tmp_path)
+    out = read_continuo_status(work, symbol='frxEURUSD',
+                               now_epoch=1020.0)
+    assert 'migracao_evidencia' not in out
+    assert 'estado_robo' not in out

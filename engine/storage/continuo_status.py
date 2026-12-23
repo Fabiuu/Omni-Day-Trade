@@ -134,6 +134,36 @@ def _base(symbol):
                            confidence=None, calibrated=False))
 
 
+def _migracao_evidencia(work_root, now_epoch):
+    """Bug 30: status da migracao automatica de evidencia DRY
+    (work/migracao-evidencia.json, gravado pelo gerador). Sem
+    isso, motor aguardando a prova da versao atual parecia so
+    'unavailable' no painel, sem motivo. So codigos fechados
+    e idade; arquivo ausente/invalido = None (nada inventado,
+    nenhum voto de outro par atribuido)."""
+    p = Path(work_root) / 'migracao-evidencia.json'
+    if any(is_link(q) for q in (p, *p.parents)) or not p.is_file():
+        return None
+    try:
+        doc = json.loads(p.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if type(doc) is not dict:
+        return None
+    status = doc.get('status')
+    if status not in ('rodando', 'ok', 'falhou'):
+        return None
+    rc = doc.get('rc')
+    if rc is not None and type(rc) is not int:
+        return None
+    ts = doc.get('ts')
+    idade = None
+    if type(ts) in (int, float) and not isinstance(ts, bool) \
+            and math.isfinite(ts) and ts > 0:
+        idade = max(0.0, float(now_epoch) - float(ts))
+    return dict(status=status, rc=rc, idade_s=idade)
+
+
 def read_continuo_status(work_root, *, symbol, now_epoch):
     """Ultimo ciclo REAL do continuo para o simbolo, na mesma forma de
     exibicao de read_forex_status (mesma fileira de 11 do painel)."""
@@ -149,6 +179,14 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
         base.update(estado_robo='halt', halt_reason=code, halt_details=detail)
     elif (Path(work_root) / 'PAUSA_NORMAL').exists():
         base['estado_robo'] = 'pausado'
+    migracao = _migracao_evidencia(work_root, now_epoch)
+    if migracao is not None:
+        base['migracao_evidencia'] = migracao
+        # HALT/pausa mandam no estado; migracao rodando explica
+        # o unavailable (motor sobe so com a prova nova).
+        if migracao['status'] == 'rodando' \
+                and 'estado_robo' not in base:
+            base['estado_robo'] = 'migrando_evidencia'
 
     linhas = _tail_linhas(Path(work_root) / 'cycle-log.jsonl')
     escolhida = None
