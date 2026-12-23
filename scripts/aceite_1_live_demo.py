@@ -3223,20 +3223,21 @@ def _teto_fallback_s(habilitado=None, env=None):
     return TETO_FALLBACK_LEGADO_S
 
 
-def _teto_timer_borda_s(borda40_ativo, teto_fallback_s):
+def _teto_timer_borda_s(borda40_ativo, fase_consumo,
+                        teto_fallback_s):
     """Bug 30: teto do timer que cancela o pipeline da borda.
 
     Na borda-40 a janela abre em E-40 e o deadline de coleta e
     T+28, ou seja E-12: o mesmo instante do teto de fallback
-    E-12. Com o timer nesse teto, o cancelamento vencia a
-    corrida contra o fim da onda e o consumo/dispatch dos
-    votos ja coletados nunca comecava (pipe cancelado, zero
-    decisoes, fallback sem orcamento). A coleta ja e limitada
-    pelo deadline interno T+28 (onda e caminho sequencial) e
-    o consumo/dispatch pelas guardas da grade; o timer da
-    borda-40 vira rede em E-2. Fora da borda-40, o teto de
-    fallback legado segue intacto."""
-    if borda40_ativo:
+    E-12. Com votos ja coletados aguardando consumo, o timer
+    nesse teto vencia a corrida contra o fim da onda e o
+    consumo/dispatch nunca comecava (pipe cancelado, zero
+    decisoes, fallback sem orcamento). Com voto coletado
+    (fase de consumo), o teto vira rede em E-2 e as guardas
+    da grade mandam no dispatch. Sem voto coletado, o teto de
+    fallback segue cancelando pipeline lento no E-12/E-8
+    (fallback forcado/sem orcamento intactos)."""
+    if borda40_ativo and fase_consumo:
         return 2.0
     return float(teto_fallback_s)
 
@@ -17500,6 +17501,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     nonlocal _override_piso, _quorum_forcado_lado
                     nonlocal _quote_s, direction, mem_used, ratio
                     nonlocal selection
+                    # Bug 30: voto coletado entrando no consumo
+                    # (sequencial ou pos-onda); timer nao cancela
+                    # o consumo em E-12.
+                    _borda40_fase['consumo'] = True
                     symbol = _estado['symbol']
                     _fallback_este = _estado['_fallback_este']
                     _pw = _estado['_pw']
@@ -18439,6 +18444,10 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         _votos_lote_borda[_s_onda] = ('continue', None)
                         return
                     _votos_lote_borda[_s_onda] = _val_onda
+                    if _val_onda and _val_onda[0] == 'ok':
+                        # Bug 30: voto coletado salvo = consumo
+                        # pendente; timer nao cancela em E-12.
+                        _borda40_fase['consumo'] = True
                 while True:
                     # v22x37b (decisão registrada): o gatilho sequencial do fallback
                     # saiu daqui: o pipeline roda sob asyncio.wait ate E-8;
@@ -19460,11 +19469,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # externo pelo flag _e8. Relogio injetado (sleep 1s
                 # nao avanca clock fake). Compra em voo NUNCA cancela.
                 _e8 = {'cancelou': False, 'despacho_sem_compra': False}
-                # Bug 30: na borda-40 o teto do timer e E-2 desde
-                # o inicio do episodio (coleta limitada pelo
-                # deadline interno T+28 = E-12); teto E-12 aqui
-                # cancelava o pipeline no instante em que o
-                # consumo dos votos coletados ia comecar.
+                # Bug 30: fase de consumo da borda-40 liga no
+                # PRIMEIRO voto coletado (onda ou sequencial),
+                # nao depois da onda voltar: deadline de coleta
+                # T+28 = E-12 e o timer nao pode cancelar o
+                # consumo dos votos ja salvos nesse instante.
+                # Sem voto coletado, teto E-12/E-8 intacto.
+                _borda40_fase = {'consumo': False}
                 # Issue #268: marca se o cancelamento ANTECIPADO E-20
                 # (frente a) disparou nesta borda - alimenta o rotulo
                 # 'timer_e20' das linhas FALLBACK (gatilho real auditavel).
@@ -19482,11 +19493,14 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # do E-8; confere a cada 0,25s.
                     # `sleep_e8` (injetavel) troca a espera; o padrao e real.
                     while True:
-                        _resta = (_borda
-                                  - _teto_timer_borda_s(
-                                      _borda40_ativo,
-                                      _teto_fallback_s())
-                                  - utc_borda())
+                        _resta = _borda - _teto_fallback_s() - utc_borda()
+                        if _borda40_ativo and _borda40_fase['consumo']:
+                            _resta = (_borda
+                                      - _teto_timer_borda_s(
+                                          _borda40_ativo,
+                                          _borda40_fase['consumo'],
+                                          _teto_fallback_s())
+                                      - utc_borda())
                         # Issue #268 (decisão registrada 09/12, frente a):
                         # com candidato do forcado pronto (voto da borda),
                         # cancela a pipeline em E-20 para a reserva do

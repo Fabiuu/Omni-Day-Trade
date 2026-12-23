@@ -20,23 +20,27 @@ from engine.storage.continuo_status import read_continuo_status
 SRC = pathlib.Path(runner.__file__).read_text(encoding='utf-8')
 
 
-def test_teto_timer_borda40_e2_desde_o_inicio():
-    # Coleta T+28 a partir de E-40 cai em E-12: o timer nao
-    # pode ter o mesmo teto, senao cancela o consumo.
+def test_teto_timer_borda40_e2_com_voto_coletado():
+    # Coleta T+28 a partir de E-40 cai em E-12: com voto ja
+    # coletado, o timer nao pode ter o mesmo teto, senao
+    # cancela o consumo. Sem voto, teto original cancela o
+    # pipeline lento (fallback intacto).
     assert runner.DEADLINE_COLETA_BORDA_S == 28.0
     assert 40.0 - runner.DEADLINE_COLETA_BORDA_S == 12.0
-    assert runner._teto_timer_borda_s(True, 12) == 2.0
-    assert runner._teto_timer_borda_s(True, 8) == 2.0
+    assert runner._teto_timer_borda_s(True, True, 12) == 2.0
+    assert runner._teto_timer_borda_s(True, True, 8) == 2.0
+    assert runner._teto_timer_borda_s(True, False, 12) == 12.0
+    assert runner._teto_timer_borda_s(True, False, 8) == 8.0
 
 
 def test_teto_timer_legado_intacto():
-    assert runner._teto_timer_borda_s(False, 12) == 12.0
-    assert runner._teto_timer_borda_s(False, 8) == 8.0
+    assert runner._teto_timer_borda_s(False, True, 12) == 12.0
+    assert runner._teto_timer_borda_s(False, False, 8) == 8.0
 
 
-def test_timer_usa_teto_borda40_sem_flag_de_fase():
-    assert '_teto_timer_borda_s(' in SRC
-    assert "_borda40_fase" not in SRC
+def test_fase_consumo_liga_no_primeiro_voto_salvo():
+    assert "_borda40_fase['consumo'] = True" in SRC
+    assert '_borda - _teto_fallback_s() - utc_borda()' in SRC
 
 
 def _work(tmp_path, migracao=None, ciclo=True):

@@ -23,11 +23,7 @@ def test_sem_tolerancia_volta_e8_mesmo_com_env():
 
 def test_timer_e_reancora_usam_o_teto():
     src = inspect.getsource(runner.run)
-    # Bug 30: o timer usa o teto da borda (E-2 na borda-40,
-    # teto de fallback no legado); a reancora segue no teto
-    # de fallback.
-    assert '_teto_timer_borda_s(' in src
-    assert '_teto_fallback_s())' in src
+    assert '_borda - _teto_fallback_s() - utc_borda()' in src
     assert 'margem_s=_teto_fallback_s()' in src
 
 
