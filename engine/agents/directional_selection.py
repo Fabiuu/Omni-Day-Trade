@@ -3,7 +3,6 @@ No operational source-freshness proof, runtime hook, order or account access.
 """
 from dataclasses import dataclass, field
 from decimal import Decimal, Context, localcontext, ROUND_HALF_EVEN
-import os
 import re
 from engine.agents.directional_contract import AGENT_IDS, build_directional_vote, DirectionalContractError
 
@@ -68,7 +67,7 @@ class Selection:
     profile: str = 'legacy'
 
     def __post_init__(self):
-        if self.profile=='forex_v1':object.__setattr__(self,'version','forex_selection_v1_margin10_quorum7')
+        if self.profile=='forex_v1':object.__setattr__(self,'version','forex_selection_v1_margin10_quorum5')
 
 def select(records, *, trusted_scope, eligible_symbols, received_mono, now_mono, policy_weights, weight_version, config_version, memory_version, profile='legacy', trusted_stake=None, extra_symbols=None, cycle_anchor_mono=None):
     """Trusted caller supplies scope/version/weights; untrusted records cannot select them.
@@ -121,12 +120,12 @@ def select(records, *, trusted_scope, eligible_symbols, received_mono, now_mono,
         _a = sum(1 for e in env.agents
                  if e.status == 'available'
                  and _confidence(e.confidence) > 0)
-        quorum_ok = _a >= 7 or (_a >= 6 and _a + abstainers >= 8)
-        # Quorum 5 votos direcionais (perfil do launcher), margem 10%
-        # e pesos iguais mantidos. Opt-in por env; default = regra
-        # anterior.
-        if os.environ.get('ODT_QUORUM_5DE8') == '1':
-            quorum_ok = _a >= 5
+        # Bug 32: quorum minimo de 5 votos DIRECIONAIS (CALL/PUT
+        # disponiveis com conf>0) como regra unica, sem opt-in por
+        # env. ESPERAR/abstencao e presenca, nunca direcao: abaixo
+        # de 5 direcionais o resultado e NO_TRADE_QUORUM e nenhuma
+        # ordem sai (fallback forcado desligado no runner).
+        quorum_ok = _a >= 5
     with localcontext(CTX):
         scores = dict.fromkeys(('CALL','PUT') if forex else ('BUY','SELL','WAIT'), Decimal('0'))
         for i, e in enumerate(env.agents):

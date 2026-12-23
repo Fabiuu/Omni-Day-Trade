@@ -60,8 +60,10 @@ async def test_cadencia_demo_quatro_bordas_sem_teto_global(tmp_path, monkeypatch
     logs = [json.loads(l) for l in path.read_text().splitlines()]
     disp = [r for r in logs if r.get('gate_reason') == 'dispatch_validated']
     diag = (code, buys, out, base._resumo_cycle_log(path.read_text()))
-    assert len(buys) == len(disp) == 4, diag
-    assert all(edge <= sent <= edge + 5 for edge, sent in zip(bordas, buys)), diag
+    # Bug 32: so a borda com votos/quorum compra; bordas sem voto
+    # viram sombra, zero ordem forcada.
+    assert len(buys) == len(disp) == 1, diag
+    assert bordas[0] <= buys[0] <= bordas[0] + 5, diag
     assert disp[0].get('symbol') == ordem[0], diag
     # Analise continua: par ocupado nao sai da fila e empilha na
     # mesma direcao nas bordas seguintes.
@@ -69,7 +71,9 @@ async def test_cadencia_demo_quatro_bordas_sem_teto_global(tmp_path, monkeypatch
                    for r in logs), diag
     forcada = [r for r in logs if r.get('approved') and r.get('signal')
                and r.get('desempate') == 'sem_voto']
-    assert len(forcada) == 3 and all(r.get('quorum') == 0 for r in forcada), diag
+    assert forcada == [], diag
+    assert any(r.get('gate_reason') == 'sem_quorum_sombra'
+               for r in logs), diag
     # sem teto global: nenhuma borda pulada por exposicao maxima
     assert not any(r.get('gate_reason') == 'exposicao_maxima_2'
                    for r in logs), diag
@@ -104,15 +108,14 @@ async def test_cadencia_demo_todos_ocupados_empilha_e_segue(
     path = tmp_path / 'work' / 'cycle-log.jsonl'
     logs = [json.loads(line) for line in path.read_text().splitlines()]
     diag = (code, buys, out, base._resumo_cycle_log(path.read_text()))
-    # Unico par ocupado: empilha na mesma direcao em toda borda.
-    assert len(buys) == 3, diag
-    assert all(edge <= buy <= edge + 5 for edge, buy in zip(bordas, buys)), diag
+    # Bug 32: sem voto em nenhuma borda = zero ordens (sombra).
+    assert buys == [], diag
     assert not any(row.get('gate_reason') == 'sem_reserva_valida_demo96'
                    for row in logs), diag
-    assert sum(row.get('gate_reason') == 'dispatch_validated' for row in logs) == 3, diag
+    assert sum(row.get('gate_reason') == 'dispatch_validated' for row in logs) == 0, diag
     assert sum(row.get('desempate') == 'sem_voto' and bool(row.get('signal'))
-               and row.get('approved') is True and row.get('quorum') == 0
-               for row in logs) == 3, diag
+               and row.get('approved') is True
+               for row in logs) == 0, diag
 
 
 @pytest.mark.asyncio

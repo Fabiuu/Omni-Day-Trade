@@ -40,20 +40,20 @@ def _conn(tmp_path):
     return conn
 
 
-def test_padrao_de_fabrica_sem_forcadas_desligado(tmp_path):
-    # Frente 5: ausente/invalido = DESLIGADO de fabrica; so True
-    # explicito da engrenagem manda sem quorum pra sombra.
-    assert PADRAO['demo96_sem_entradas_forcadas'] is False
-    assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is False
+def test_padrao_de_fabrica_sem_forcadas_ligado(tmp_path):
+    # Bug 32: ausente/invalido = LIGADO de fabrica; sem quorum vai
+    # pra sombra e nenhuma ordem forcada sai.
+    assert PADRAO['demo96_sem_entradas_forcadas'] is True
+    assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is True
     (tmp_path / 'config-local.json').write_text(
         '{invalido', encoding='utf-8')
-    assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is False
+    assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is True
     (tmp_path / 'config-local.json').write_text(json.dumps(
         {'demo96_sem_entradas_forcadas': True}), encoding='utf-8')
     assert le_toggles(tmp_path)['demo96_sem_entradas_forcadas'] is True
     from engine.api import config_local
     assert config_local._PREFS_PADRAO[
-        'demo96_sem_entradas_forcadas'] is False
+        'demo96_sem_entradas_forcadas'] is True
 
 
 def test_sombra_sem_quorum_persistida_e_contada(tmp_path):

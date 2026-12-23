@@ -33,9 +33,10 @@ async def test_real_run_cycle_to_call_put_decision_no_order(direction,numeric_co
     orch.collect_forex_votes=with_explicit_numeric_fixtures
     await orch.run_cycle()  # Actual selector, canonical journal and HOLD execution boundary.
     decision=json.loads(orch.conn.execute("SELECT payload FROM journal WHERE kind='forex_directional_decision'").fetchone()[0])
-    expected=direction if numeric_count>=1 else 'NO_TRADE_QUORUM'
+    # Bug 32: 6 direcionais LLM ja atingem o quorum5 mesmo sem numericos.
+    expected=direction
     assert decision['result']==decision['reason']==expected
-    assert decision['selector_version']=='forex_selection_v1_margin10_quorum7'
+    assert decision['selector_version']=='forex_selection_v1_margin10_quorum5'
     assert len(decision['votes'])==11
     assert sum(v['status']=='available' for v in decision['votes'])==6+numeric_count
     assert all(v['action']==direction for v in decision['votes'] if v['status']=='available')

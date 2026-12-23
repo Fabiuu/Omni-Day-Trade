@@ -21,14 +21,14 @@ def forex(records=None, weights=W, **changes):
 # conf>0 entre os 11 (todos votam). AGENT_IDS[-n:] corta pelo fim:
 # n<7 fica abaixo do piso; n>=7 passa. conf>0 porque voto conf-0
 # nao conta.
-@pytest.mark.parametrize('n,result', [(0,'NO_TRADE_QUORUM'),(6,'NO_TRADE_QUORUM'),(7,'CALL'),(9,'CALL'),(10,'CALL'),(11,'CALL')])
+@pytest.mark.parametrize('n,result', [(0,'NO_TRADE_QUORUM'),(4,'NO_TRADE_QUORUM'),(5,'CALL'),(6,'CALL'),(7,'CALL'),(9,'CALL'),(10,'CALL'),(11,'CALL')])
 def test_quorum_all_eleven_and_no_authority(n,result):
     entries = {a:record('CALL',confidence=1) for a in AGENT_IDS[-n:]} if n else {}
     view = forex(entries)
     assert view.quorum_count == n and view.result == result
     assert set(view.effective_policy) == set(entries)
     assert view.profile == 'forex_v1'
-    assert view.version == 'forex_selection_v1_margin10_quorum7'
+    assert view.version == 'forex_selection_v1_margin10_quorum5'
     assert Decimal(view.configured_weight_sum) == n
     assert not view.execution_allowed and not view.purchase_gate and not view.calibrated
 
@@ -65,10 +65,9 @@ def test_confidence_log_only_bounds_two_and_no_mutation():
     before=deepcopy(entries)
     view=forex(entries)
     assert dict(view.scores)=={'CALL':'6','PUT':'5'}
-    # v22x36f (registro): A = direcionais conf>0 sem Raiden = 3
-    # (so 6,7,8 tem conf 1) -> NO_TRADE_QUORUM antes da margem; o
-    # cenario de margem em si segue coberto pelos demais testes.
-    assert view.result=='NO_TRADE_QUORUM' and entries==before
+    # Bug 32: direcionais conf>0 = 5 (PUT) atinge o piso exato do
+    # quorum5; quem bloqueia e a margem (6x5, limiar 1,1).
+    assert view.result=='NO_TRADE_MARGIN' and entries==before
     assert forex(weights=tuple((a,'2') for a in AGENT_IDS)).result=='CALL'
     assert run().version==d.VERSION and run().result=='BUY'
     with pytest.raises(d.SelectionError):run(weights=tuple((a,'2') for a in AGENT_IDS))

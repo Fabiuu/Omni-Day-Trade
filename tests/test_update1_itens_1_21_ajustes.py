@@ -22,7 +22,7 @@ from engine.storage.ajustes_demo import (
 def test_toggles_ausentes_caem_off(tmp_path):
     # Ausente = padrao de fabrica: tudo OFF (frentes 5/6).
     assert le_toggles(tmp_path) == PADRAO
-    assert PADRAO['demo96_sem_entradas_forcadas'] is False
+    assert PADRAO['demo96_sem_entradas_forcadas'] is True  # bug 32
     assert PADRAO['kelly_gate_ativo'] is False
 
 
@@ -37,7 +37,7 @@ def test_toggles_tipo_errado_cai_off_no_item(tmp_path):
         'demo96_vol_extrema_sombra': True}), encoding='utf-8')
     # Tipo errado na chave = padrao de fabrica dela (DESLIGADO).
     assert le_toggles(tmp_path) == {
-        'demo96_sem_entradas_forcadas': False,
+        'demo96_sem_entradas_forcadas': True,
         'demo96_vol_extrema_sombra': True,
         'regra20_sombra_confianca_fraca': False,
         'kelly_gate_ativo': False}
@@ -122,13 +122,14 @@ def test_runner_journal_registra_mudanca_de_toggle(tmp_path):
         'demo96_sem_entradas_forcadas': False,
         'demo96_vol_extrema_sombra': False}), encoding='utf-8')
     assert runner._toggles96_ciclo(conn, tmp_path, 100) == {
-        chave: False for chave in CHAVES}
+        **{chave: False for chave in CHAVES},
+        'demo96_sem_entradas_forcadas': True}
     assert conn.execute('SELECT COUNT(*) FROM journal').fetchone()[0] == 0
     (tmp_path / 'config-local.json').write_text(json.dumps({
-        'demo96_sem_entradas_forcadas': True,
-        'demo96_vol_extrema_sombra': False}), encoding='utf-8')
+        'demo96_sem_entradas_forcadas': False,
+        'demo96_vol_extrema_sombra': True}), encoding='utf-8')
     assert runner._toggles96_ciclo(conn, tmp_path, 200)[
-        'demo96_sem_entradas_forcadas'] is True
+        'demo96_vol_extrema_sombra'] is True
     rows = conn.execute(
         "SELECT kind, payload FROM journal").fetchall()
     assert len(rows) == 1
@@ -136,7 +137,7 @@ def test_runner_journal_registra_mudanca_de_toggle(tmp_path):
     payload = json.loads(rows[0][1])
     assert payload['quem'] == 'ajustes-local'
     assert payload['epoch'] == 200
-    assert payload['de_para'] == {'demo96_sem_entradas_forcadas': [False, True]}
+    assert payload['de_para'] == {'demo96_vol_extrema_sombra': [False, True]}
     runner._TOGGLES96_ESTADO['atual'] = None
 
 
@@ -150,11 +151,12 @@ def test_runner_journal_falha_nunca_derruba(tmp_path):
     runner._toggles96_ciclo(sqlite3.connect(':memory:'), tmp_path, 1)
     (tmp_path / 'config-local.json').write_text(json.dumps({
         'demo96_sem_entradas_forcadas': False,
-        'demo96_vol_extrema_sombra': True}), encoding='utf-8')
+        'demo96_vol_extrema_sombra': False}), encoding='utf-8')
     # conn sem a tabela journal: falha de registro NAO derruba o ciclo.
+    # Bug 32: sem_forcadas segue True mesmo com False gravado.
     assert runner._toggles96_ciclo(
         sqlite3.connect(':memory:'), tmp_path, 2)[
-        'demo96_sem_entradas_forcadas'] is False
+        'demo96_sem_entradas_forcadas'] is True
     runner._TOGGLES96_ESTADO['atual'] = None
 
 
@@ -182,7 +184,7 @@ def test_preferencias_aceitam_os_2_toggles():
         'demo96_sem_entradas_forcadas'] is bool
     assert config_local._CHAVES_PREFS['demo96_vol_extrema_sombra'] is bool
     assert config_local._PREFS_PADRAO[
-        'demo96_sem_entradas_forcadas'] is False
+        'demo96_sem_entradas_forcadas'] is True
     assert config_local._PREFS_PADRAO['demo96_vol_extrema_sombra'] is False
     assert config_local._CHAVES_PREFS['kelly_gate_ativo'] is bool
     assert config_local._PREFS_PADRAO['kelly_gate_ativo'] is False
@@ -193,7 +195,7 @@ def test_toggles_invalidos_avisa_sem_vazar_valor_bruto(tmp_path, caplog):
     p = tmp_path / 'config-local.json'
     p.write_text(json.dumps({'demo96_sem_entradas_forcadas': fixture_privada,
                              'demo96_vol_extrema_sombra': True}), encoding='utf-8')
-    assert le_toggles(tmp_path) == {'demo96_sem_entradas_forcadas': False,
+    assert le_toggles(tmp_path) == {'demo96_sem_entradas_forcadas': True,
                                     'demo96_vol_extrema_sombra': True,
                                     'regra20_sombra_confianca_fraca': False,
                                     'kelly_gate_ativo': False}
@@ -216,7 +218,7 @@ def test_flag_de_diagnostico_off_nao_altera_toggles(tmp_path, caplog, monkeypatc
     p.write_text(json.dumps({'demo96_sem_entradas_forcadas': 'invalido',
                              'demo96_vol_extrema_sombra': True,
                              'chave-externa-ignorada': 'dado-privado'}), encoding='utf-8')
-    esperado = {'demo96_sem_entradas_forcadas': False,
+    esperado = {'demo96_sem_entradas_forcadas': True,
                 'demo96_vol_extrema_sombra': True,
                 'regra20_sombra_confianca_fraca': False,
                 'kelly_gate_ativo': False}

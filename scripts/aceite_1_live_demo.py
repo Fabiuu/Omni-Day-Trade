@@ -9293,6 +9293,11 @@ def _toggles96_ciclo(conn, work_root, entry_s):
     mudanca vai ao journal com de->para, epoch e quem. Falha de
     journal NUNCA derruba o ciclo (padrao medidor)."""
     atual = le_toggles(work_root)
+    # Bug 32: fallback/entrada forcada DESLIGADO no campo DEMO.
+    # Abaixo do quorum de 5 direcionais nenhuma ordem sai; o lado
+    # vai pra sombra medida. Toggle antigo gravado nao religa
+    # ordem forcada (so a sombra segue medida).
+    atual['demo96_sem_entradas_forcadas'] = True
     anterior = _TOGGLES96_ESTADO['atual']
     if anterior is None:
         _TOGGLES96_ESTADO['atual'] = atual
@@ -14274,9 +14279,8 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # segue a contagem legada de presencas.
                 details['quorum_dir'] = _quorum_dir_telemetria(
                     collected.get('records'))
-                _q5 = os.environ.get('ODT_QUORUM_5DE8') == '1'
-                details['quorum_limiar_dir'] = 5 if _q5 else 7
-                details['quorum_regra'] = '5de8' if _q5 else 'legado'
+                details['quorum_limiar_dir'] = 5
+                details['quorum_regra'] = 'quorum5_direcional'
             # Pacote 6: so log, atras de ODT_WARMING_UP_ESTADO=1 (OFF = nada).
             if os.environ.get('ODT_WARMING_UP_ESTADO') == '1':
                 from engine.ops.warming_up import estado as _wu
@@ -20050,8 +20054,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # interruptor A, relido no despacho): o
                         # fallback so compra candidato aprovado COM
                         # quorum; forcado sem quorum vira sombra.
-                        _sem_forcados_fb = le_toggles(work_root)[
-                            'demo96_sem_entradas_forcadas']
+                        # Bug 32: fallback nunca compra candidato
+                        # forcado/sem quorum no campo DEMO.
+                        _sem_forcados_fb = True
                         _cand_fb = None
                         _dir_fb = None
                         _fb_collected = None
