@@ -498,7 +498,10 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
       return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso, reason_code };
     }
     const action = typeof v.action === 'string' ? v.action : (typeof v.direction === 'string' ? v.direction : null);
-    const direction = action === 'CALL' || action === 'PUT' ? action : null;
+    // bug 9: ESPERAR e voto deliberado (presenca no quorum, nunca
+    // direcional); sem ele o agente caia 'Indisponivel' tendo votado.
+    const direction = action === 'CALL' || action === 'PUT' || action === 'ESPERAR'
+      ? action : (reason_code === 'esperar' ? 'ESPERAR' : null);
     const confidence = typeof v.confidence === 'number' && Number.isFinite(v.confidence) ? v.confidence : null;
     if (direction === null && confidence === null) {
       return { id, name, role, status: 'unavailable', direction: null, confidence: null, peso, reason_code };

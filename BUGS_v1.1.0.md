@@ -255,6 +255,17 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_bug9_cota_continuo.py); prova em campo no proximo
   instalador.
 - Commit do reaberto: branch fix/bug9-cota-continuo (hash no PR)
+- Reaberto de novo em campo (agentes 'Indisponivel' com votos no
+  banco/log): causa provada no codigo - voto ESPERAR deliberado
+  (status unavailable + reason_code 'esperar', sem confianca) nao
+  era marcado observado nem no continuo local nem no adapter do
+  relay, e o consenso sem maioria direcional mostrava 'aguardando'
+  com 11 votos. Em mercado lateral eram 10 de 11 indisponiveis.
+  Correcao: ESPERAR vira voto observado (bolha ESPERAR, nunca
+  direcional nem ABSTAIN), consenso sem maioria mostra ESPERAR.
+  Status: corrigido em codigo + testes; prova em campo no proximo
+  instalador (11 agentes batendo com o log, consenso e quorum).
+- Commit: branch fix/bug9-esperar-painel (hash no PR)
 
 ## 13. Sessoes NY/LDN/TKY sem estado nem horario
 
@@ -886,7 +897,23 @@ instalador; 16 segue em observacao, sem correcao nova.
   continuo live conferido, so DEMO.
 - Commit: branch fix/migracao-fecha-evidencia
 
-## 37. Continuo sem amostra por horas sem alerta do supervisor
+## 37. Migracao relanca trial sem sinal por ate 2h
+
+- Campo DEMO: mesmo com a evidencia sem sinal aceita (bug 36), o
+  controlador relancava o trial a cada janela no_signal_documented
+  (MaxAttempts=24, teto de etapa 7200s): a tentativa 1 fechou com
+  votos gravados e a tentativa 2 comecou em seguida, segurando a
+  producao.
+- Correcao: parametro -MaxAttempts no controlador (padrao 24,
+  ensaio manual intacto); o gerador da migracao instalada passa
+  -MaxAttempts 1, entao a primeira janela sem sinal com votos
+  emite SEM_SINAL_NA_JANELA e a migracao fecha.
+- Status: corrigido em codigo + testes
+  (tests/test_bug7_evidencia_dry_instalado.py); prova em campo =
+  instalar por cima e migracao fechar apos uma tentativa, so DEMO.
+- Commit: branch fix/migracao-uma-tentativa
+
+## 38. Continuo sem amostra por horas sem alerta do supervisor
 
 - Campo DEMO: producao parou na instalacao/migracao e nunca voltou:
   rc 8 (no_signal_documented) era saida limpa e o supervisor abria

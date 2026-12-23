@@ -134,10 +134,10 @@ def comando_controlador(install_dir, out_dir, commit, *, seed_dir=None):
     ps = ("& '%s' -RepoDir '%s' -RuntimeRoot '%s' -OutDir '%s' "
           "-WorkRoot '%s' -CodeHash '%s' -Etapa Dry "
           "-UniversoForexCompleto -MaxMinutes 30 "
-          # Bug 37: UMA janela limpa; no_signal com votos e terminal
-          # (SEM_SINAL_NA_JANELA), nao retenta attempts ate 7200s
-          # segurando a producao. Deadline = janela + folga.
-          "-MaxJanelasLimpas 1 "
+          # Bugs 37/38: UMA tentativa/janela limpa; no_signal com
+          # votos e terminal (SEM_SINAL_NA_JANELA), nao retenta ate
+          # 7200s segurando a producao. Deadline = janela + folga.
+          "-MaxAttempts 1 -MaxJanelasLimpas 1 "
           "-DryDeadlineSeconds 2100 -DeadlineSeconds 2100 "
           "-ProducaoDbPath '%s' -PythonExe '%s' -Pythonw '%s' "
           "-RunnerExtraFlags @(%s) -UsarWatchdog%s") % (
