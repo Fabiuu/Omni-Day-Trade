@@ -459,6 +459,9 @@ def argv_runner(cfg):
             '--feed-tick-watchdog-s', '10',
             '--e4-memory-enabled',
             '--feed-tick-log',
+            # Bug 33: bordas/janelas no relogio do servidor Deriv
+            # (offset medido e logado; painel publica o offset).
+            '--clock-sync',
             '--export-votes-jsonl',
             '--prompt-variant', 'anti_bias',
             '--feed-reconnect-infinito',

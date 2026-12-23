@@ -804,3 +804,26 @@ instalador; 16 segue em observacao, sem correcao nova.
   por cima e 3 bordas DEMO com votos/quorum/ordem contados sem
   IDs antes de qualquer release.
 - Commit: branch fix/quorum5-sem-fallback
+
+## 33. Corte de 35s, relogio Deriv no painel e settle background com limite
+
+- Campo DEMO: dispatch nas bordas com ordem em ~40s de ciclo e
+  restam_borda negativo; relogio Deriv existia atras de flag e o
+  launcher de producao nao ligava; painel sem corte/offset.
+- Correcao: deadline do ciclo 35s, janela E-35, coleta T+23,
+  consumo/dispatch 12s, budgets de fase somando 27s; launcher
+  passa --clock-sync (bordas no relogio do servidor, offset
+  logado); cycle-log e painel publicam corte_ciclo_s,
+  quorum_limiar_dir, quorum_dir e relogio_deriv_offset_s.
+- Settle background: limite de espera no fim do episodio de
+  35s (junto do corte); estourou, registra
+  settle_background_pendente e o drain do proximo boot grava o
+  resultado. Settle concluido grava settle_resultado com
+  borda_epoch, settled_at_epoch, result e settle_profit, sem
+  IDs.
+- Status: corrigido em codigo + testes
+  (tests/test_bug33_corte35_settle.py); prova em campo =
+  instalar limpa e por cima e 3 bordas DEMO com tempos, votos,
+  quorum, ordem, settle e painel contados sem IDs antes de
+  qualquer release.
+- Commit: branch fix/corte35-settle-background
