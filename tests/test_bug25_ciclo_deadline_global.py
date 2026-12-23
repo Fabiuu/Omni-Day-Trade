@@ -3,8 +3,8 @@
 Causas provadas no codigo: deadline so cobria a coleta a partir da
 ancora tardia; prep/candle fetch sequencial fora do teto; ondas de
 votacao em serie somando tetos de 40s; wait_for esperando agente que
-ignora cancelamento; gate dos disponiveis nunca ligado no runner;
-candle por poll de snapshot. Correcao: profiling com timestamps por
+ignora cancelamento; candle por poll de snapshot. Correcao:
+profiling com timestamps por
 etapa, cancelamento duro (agente/evidencia/cotacao), candle fetch
 antes/em paralelo, onda unica com concorrencia+rate, reserva
 paralela por ranking com timeout, candle por evento do feed
@@ -281,8 +281,9 @@ def test_runner_fiacao_bug25():
     assert 'RATE_ARRANQUE_VOTACAO_S' in src
     assert CONCORRENCIA_VOTACAO_BORDA == 6
     assert RATE_ARRANQUE_VOTACAO_S > 0
-    # Gate dos disponiveis ligado nas duas coletas.
-    assert src.count('phase_gate_disponivel=True') >= 2
+    # Corte 40s: fase sem fatia pro budget nao abre no runner
+    # (registra sem quorum; voto parcial nunca finge quorum).
+    assert 'phase_gate_disponivel=True' not in src
     # Candle por evento, prep paralelo, deadline global, reserva.
     assert 'aguarda_candle_fechado' in src
     assert 'prep_contexto_paralelo_s' in src

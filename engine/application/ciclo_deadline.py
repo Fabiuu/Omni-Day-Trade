@@ -26,6 +26,8 @@ import asyncio
 import math
 import time
 
+from engine.data import saude_fontes
+
 DEADLINE_CICLO_S = 40.0
 GRACA_CANCELAMENTO_S = 0.25
 
@@ -133,8 +135,9 @@ def _consome_abandonada(task):
     try:
         if not task.cancelled():
             task.exception()
-    except Exception:
-        pass
+    except Exception as exc:
+        # So a classe conta (saude_fontes nunca guarda texto).
+        saude_fontes.fallback('ciclo_deadline_consume_abandonada', exc)
 
 
 async def aguardar_com_deadline_duro(coro_ou_task, *, timeout_s=None,

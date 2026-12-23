@@ -38,7 +38,10 @@ async def test_no_quorum_zero_votos_nao_compra_fluxo_real(
                and l.get('desempate') == 'sem_voto']
     assert len(decisao) == 1 and out.get('orders_sent') == 1, linhas
     assert decisao[0]['quorum_forcado'] == 'sim'
+    # Corte 40s sem fatia pro budget: fase nao abre, quorum e
+    # quorum direcional zerados (voto faltando nunca e completo).
     assert decisao[0]['quorum'] == 0
+    assert decisao[0]['quorum_dir'] == 0
     assert decisao[0]['direction'] == 'CALL'
     assert decisao[0]['symbol'] == 'frxEURUSD'
     with closing(sqlite3.connect((tmp_path / 'a.sqlite').as_uri() + '?mode=ro',

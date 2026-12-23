@@ -633,4 +633,14 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_bug25_ciclo_deadline_global.py); prova em campo =
   replay do cycle-log DEMO antes do instalador (p95 <= 40s, zero
   acima) e profiling_etapas mostrando a etapa gargalo.
+- Correcao de rota na revisao da CI: o gate dos disponiveis NAO
+  liga no runner. Fase sem fatia pro budget nao abre no corte de
+  40s, registra sem quorum e o fallback sem_voto segue como rede;
+  abrir com qualquer fatia deixava voto parcial numerico fingir
+  quorum e o no_quorum_sem_voto nunca registrava (voto faltando
+  nunca conta como completo). Pre-coleta segue sob o deadline
+  global de 40s (marco E-8s no teto por par e no timer), contexto
+  neutro completo (events vazio fecha no Tokei, sem KeyError) e
+  fase pulada com zero votos disponiveis nao vira
+  collection_deadline_missed.
 - Commit: branch fix/ciclo25-onda-unica-deadline40

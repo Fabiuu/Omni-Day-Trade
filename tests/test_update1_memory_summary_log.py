@@ -38,7 +38,7 @@ def test_collector_records_only_at_actual_agent_call():
     from engine.orchestrator import Orchestrator
     src = inspect.getsource(Orchestrator.collect_forex_votes)
     start = src.index('            if memory_ok:')
-    assert start < src.index('audit = memory_summary_audit(ctx)') < src.index('view=await asyncio.wait_for(')
+    assert start < src.index('audit = memory_summary_audit(ctx)') < src.index('view=await aguardar_com_deadline_duro(')
     assert "**({'memory_summaries': memory_summaries} if memory_summaries else {})" in src
 
 

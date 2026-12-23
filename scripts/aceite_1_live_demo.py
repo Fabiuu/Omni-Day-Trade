@@ -16309,7 +16309,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                       gate_reason='context_inputs_failed',
                                       cycle_id=None)
                             return ('continue', None)
-                        role_inputs = {}
+                        # Neutro COMPLETO (mesmas chaves da coleta
+                        # ok/fallback): events=[] fecha no Tokei
+                        # (calendar_unknown, fail-closed) em vez de
+                        # KeyError derrubar a coleta inteira.
+                        role_inputs = dict(events=[],
+                                           broker_market_open=True,
+                                           usd_context=None)
                     if args.aceite2_tokei_live:
                         # Modo exclusivo Tokei: pares livres sao pulados ANTES
                         # de qualquer voto/ordem; so o bloqueado segue (e para
@@ -17155,12 +17161,13 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 anchor_mono + (entry_s - 5 - anchor_utc),
                                 anchor_mono + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S),
-                            # Bug 25: gate dos disponiveis ligado
-                            # de verdade (existia no orquestrador e
-                            # o runner nunca passava: fase com fatia
-                            # menor que o budget era pulada inteira).
-                            phase_gate_disponivel=True),
+                                ORCAMENTO_FASES_VOTACAO_S)),
+                            # Sem fatia pro budget da fase ela NAO
+                            # abre (corte 40s): registra sem quorum
+                            # e o fallback sem_voto segue como rede.
+                            # Abrir com qualquer fatia deixava voto
+                            # parcial numerico fingir quorum e o
+                            # no_quorum_sem_voto nunca registrava.
                             stop_flag)
                         _llm_deadline_libera()
                         if _parou:
@@ -17240,11 +17247,20 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # pulados, sem records) e fase pulada longe
                         # de E-5s seguem o caminho existente
                         # (orcamento/no_quorum/fallback intactos).
+                        # Bug 25: especialista que comecou numa
+                        # fatia curta e NINGUEM
+                        # votou e o mesmo "nem comecou" - records
+                        # so de missing/timeout nao escondem o
+                        # no_quorum_sem_voto atras de deadline
+                        # missed (o candidato sem voto do fallback
+                        # morria sem registro). Com voto disponivel
+                        # parcial, a classificacao do bug 21 fica.
                         _fase_pulada = collected.get('phase_skipped')
                         if (utc_borda() > entry_s - 5
                                 or (_fase_pulada
                                     in ('sintese', 'favor_contra')
-                                    and collected.get('records')
+                                    and _votos_disponiveis_demo96(
+                                        collected.get('records')) > 0
                                     and utc_borda() > entry_s - 5
                                     - ORCAMENTO_FASES_VOTACAO_S[
                                         _fase_pulada])):
@@ -18618,8 +18634,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                 _anchor_mono_c
                                 + TETO_COLETA_VOTACAO_S),
                             phase_budget_s=dict(
-                                ORCAMENTO_FASES_VOTACAO_S),
-                            phase_gate_disponivel=True)
+                                ORCAMENTO_FASES_VOTACAO_S))
                         if _collected_c.get('block_new_entries'):
                             log_cycle(
                                 symbol=symbol, approved=False,
@@ -19081,11 +19096,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         # Bug 25: atlas (candle fetch USD) ANTES e em
                         # PARALELO com a pre-coleta, sob o deadline
                         # global da borda - nao mais em serie antes.
+                        # Deadline da ONDA e o global de 40s (bug
+                        # 25); o marco E-8s segue no teto por par
+                        # (_coleta_com_teto_u25) e no timer do
+                        # pipeline. Ancorar a onda em E-8s matava a
+                        # pre-coleta inteira quando ela comecava
+                        # perto do marco (fatia ~0 = timeout de
+                        # todos os pares, contexto neutro).
                         _prof_borda = ProfilerEtapas(
-                            deadline_mono=monotonic() + min(
-                                DEADLINE_CICLO_S,
-                                max(0.25, entry_s - 8
-                                    - utc_borda())),
+                            deadline_mono=monotonic()
+                            + DEADLINE_CICLO_S,
                             clock=monotonic, utc=utc)
                         _prof_borda.abre('pre_coleta')
                         _teto_atlas = max(0.25, min(
