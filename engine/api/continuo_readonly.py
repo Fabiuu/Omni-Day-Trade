@@ -37,7 +37,7 @@ def create_app(*, database_path=None, host_root=None):
         return db
 
     @app.get('/continuo/status')
-    def status(symbol: str = 'frxEURUSD'):
+    def status(symbol: str | None = None):
         try:
             return _cont.read_continuo_status(
                 _root(), symbol=symbol, now_epoch=time.time())

@@ -953,3 +953,21 @@ instalador; 16 segue em observacao, sem correcao nova.
   update por cima durante a migracao, retomada conferida e
   continuo live com amostra nova, so DEMO.
 - Commit: branch fix/migracao-retoma-update
+
+## 40. Endpoint padrao do continuo ancorava num par fixo
+
+- Campo DEMO: `/api/continuo/status` sem symbol forcava um par
+  fixo; sem linha desse par na cauda do cycle-log, respondia
+  unavailable/live=false mesmo com ciclo novo, votos e ESPERAR
+  observado de outro par. Com symbol explicito do ciclo, o mesmo
+  endpoint respondia observed/live=true.
+- Correcao: sem symbol, ancora no ultimo ciclo com votos reais
+  (cycle-log ou export da mesma borda) e publica
+  symbol_padrao_ultimo_ciclo=true; corte/quorum/offset vem da
+  mesma linha dos votos. Symbol explicito nunca e trocado e
+  simbolo invalido segue recusado.
+- Status: corrigido em codigo + testes
+  (tests/test_parciais_bugs8_14_setup.py); prova em campo =
+  instalar por cima apos a janela de medicao e conferir endpoint
+  padrao live com agentes batendo com o log, so DEMO.
+- Commit: branch fix/continuo-padrao-ultimo-ciclo

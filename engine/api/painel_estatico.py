@@ -168,8 +168,8 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
         # runner CONTINUO (cycle-log real, v22x11 /continuo/status).
         valores = request.query_params.getlist('symbol')
         symbol = valores[0] if valores else ''
-        symbol = symbol or 'frxEURUSD'
-        if symbol not in _SIMBOLOS:
+        symbol = symbol or None
+        if symbol is not None and symbol not in _SIMBOLOS:
             return _json({'detail': 'Ativo inválido'}, 422)
         if forex_root is not None:
             # v22x36b (Driver 15:35): leitura LOCAL do work_root
@@ -196,7 +196,7 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
             return _json(dados, 200, NO_STORE)
         async with await _cliente(api_base) as c:
             return await _busca_json(
-                c, '/continuo/status?symbol=' + urllib.parse.quote(symbol),
+                c, '/continuo/status' + (('?symbol=' + urllib.parse.quote(symbol)) if symbol else ''),
                 'Status do contínuo indisponível')
 
     async def forex_history():
