@@ -827,3 +827,21 @@ instalador; 16 segue em observacao, sem correcao nova.
   quorum, ordem, settle e painel contados sem IDs antes de
   qualquer release.
 - Commit: branch fix/corte35-settle-background
+
+## 34. Instalador terminava sem relancar o app (painel fora do ar)
+
+- Campo DEMO: update por cima parou a pilha antiga para trocar o
+  payload, setup saiu rc=0 e o painel ficou fora do ar (sem
+  listener na 3100) ate reabertura manual. Nao era crash do build
+  novo: faltava o relancamento pos-instalacao.
+- Correcao: no ssPostInstall o setup roda
+  omni-reabrir-pos-instalacao.ps1, que sobe a bandeja instalada e
+  espera /health 200 por ate 60s; sem resposta, o setup falha
+  (RaiseException) em vez de declarar sucesso. Windows dry confere
+  o painel de pe ao fim do setup sem subir nada na mao e para a
+  pilha para as sondas seguintes.
+- Status: corrigido em codigo + testes
+  (tests/test_bug34_instalador_relanca_app.py); prova em campo =
+  instalar limpa e por cima com painel respondendo ao fim do
+  setup, antes de qualquer release.
+- Commit: branch fix/installer-relaunch

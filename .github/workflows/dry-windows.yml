@@ -122,11 +122,27 @@ jobs:
           $p=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$d`"",'/TASKS=backupdiario,desktopicon') -Wait -PassThru
           L ("install rc=" + $p.ExitCode)
           if($p.ExitCode -ne 0){ throw "install failed rc=$($p.ExitCode)" }
-          foreach($f in 'app\ops\painel\omni-tray.ps1','python\python.exe','evidence\dry-evidence.json'){
+          foreach($f in 'app\ops\painel\omni-tray.ps1','app\ops\painel\omni-reabrir-pos-instalacao.ps1','python\python.exe','evidence\dry-evidence.json'){
             if(-not (Test-Path (Join-Path $d $f))){ throw "missing in spaced/accented path: $f" }
           }
           $lnk="$env:USERPROFILE\Desktop\Omni Day Trade.lnk"
           if(-not (Test-Path $lnk)){ throw "desktop shortcut missing: $lnk" }
+          # O proprio instalador relanca o app e espera /health 200 por
+          # ate 60s (falha o setup se nao responder). Aqui so conferimos
+          # que ele realmente ficou de pe ao fim do setup, sem subir
+          # nada na mao, e paramos a pilha para as sondas seguintes
+          # usarem a porta 3100 sem conflito.
+          $resp=Invoke-WebRequest -Uri 'http://127.0.0.1:3100/health' -UseBasicParsing -TimeoutSec 5
+          if($resp.StatusCode -ne 200){ throw "painel relancado pelo instalador nao respondeu /health 200: $($resp.StatusCode)" }
+          L 'INSTALL_RELAUNCH_OK: instalador relancou o app e o painel respondeu /health 200'
+          powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'app\ops\painel\omni-parar-processos.ps1') -InstallDir $d
+          $livre=$false
+          for($i=1; $i -le 30; $i++){
+            $ouvindo=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq 3100)
+            if($ouvindo.Count -eq 0){ $livre=$true; break }
+            Start-Sleep -Seconds 1
+          }
+          if(-not $livre){ throw 'porta 3100 nao liberou apos parar a pilha relancada pelo instalador' }
           L 'INSTALL_OK: payload installed, desktop shortcut present'
 
       - name: tray argv proof + app bootstrap (same construction as the tray)
