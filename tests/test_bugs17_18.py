@@ -193,8 +193,8 @@ def test_bandeja_migra_evidencia_antes_do_motor():
     vigia = TRAY[j:TRAY.index('$timerMotor=', j)]
     assert '$rcMigracao -eq 0' in vigia
     assert 'Prova DEMO atualizada' in vigia
-    # falha agenda retry (30 min), lock ocupado confere em 5 min
-    assert 'AddMinutes(30)' in vigia and 'AddMinutes(5)' in vigia
+    # falha agenda retry com backoff (bug 37), lock confere em 1 min
+    assert 'migracaoTentativas' in vigia and 'AddMinutes(1)' in vigia
     # balao inicial explica a migracao automatica
     assert 'Atualizando a prova DEMO' in TRAY
 

@@ -267,6 +267,13 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
             base['ultimo_simbolo'] = obj['symbol']
             base['ultimo_ciclo_age_s'] = (
                 max(0.0, now_epoch - ep) if ep is not None else None)
+            # Bug 37: amostra de producao parada ha mais de 5 min e
+            # alerta explicito no endpoint, mesmo durante migracao;
+            # antes so live=false/idade denunciavam, sem estado de
+            # alerta para painel/supervisor agirem.
+            base['amostra_parada_maior_5min'] = bool(
+                base['ultimo_ciclo_age_s'] is not None
+                and base['ultimo_ciclo_age_s'] > 300.0)
             # Bug 29: tempos do ultimo ciclo real acompanham o
             # ultimo_simbolo mesmo sem linha do par pedido (campo:
             # continuo unavailable sem timing_etapas com motor

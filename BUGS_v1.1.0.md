@@ -885,3 +885,20 @@ instalador; 16 segue em observacao, sem correcao nova.
   instalar por cima, migracao fechar na primeira borda com votos e
   continuo live conferido, so DEMO.
 - Commit: branch fix/migracao-fecha-evidencia
+
+## 37. Continuo sem amostra por horas sem alerta do supervisor
+
+- Campo DEMO: endpoint com ultima amostra antiga por horas durante
+  instalacoes/migracao; retry de migracao com espera fixa e tentativa
+  travada sem teto do supervisor seguravam a volta da producao sem
+  alerta explicito de amostra parada.
+- Correcao: endpoint publica amostra_parada_maior_5min; bandeja avisa
+  (balao + log, no maximo 1x/30 min, respeitando STOP do dono) com
+  motor vivo ou migracao em curso, sem matar o motor; retry de
+  migracao com backoff exponencial de 1 a 30 min e timeout de 35 min
+  encerrando so a arvore DRY travada antes do retry.
+- Status: corrigido em codigo + testes
+  (tests/test_bug37_supervisor_continuo.py); prova em campo =
+  instalar por cima e conferir alerta/endpoint e volta do continuo
+  live, so DEMO.
+- Commit: branch fix/supervisor-continuo-alerta

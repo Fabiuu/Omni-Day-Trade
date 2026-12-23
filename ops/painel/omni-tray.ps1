@@ -138,6 +138,9 @@ $script:respawnTentativas=0
 $script:proximoRespawn=[datetime]::MinValue
 $script:migrandoEvidencia=$false
 $script:proximaMigracao=[datetime]::MinValue
+$script:migracaoTentativas=0
+$script:migracaoInicio=[datetime]::MinValue
+$script:amostraAlertaEm=[datetime]::MinValue
 $script:semToken=$false
 $script:semConfigLLM=$false
 $script:saindo=$false
@@ -208,6 +211,7 @@ function Start-MigracaoEvidencia($Comando){
  if((Get-Date) -lt $script:proximaMigracao){return $false}
  $cmd=@($Comando)
  $script:procMigracao=Start-OmniFilho $cmd[0] ($cmd[1..($cmd.Count-1)]) (Join-Path $InstallDir 'app')
+ $script:migracaoInicio=Get-Date
  $script:migrandoEvidencia=$true
  return $true
 }
@@ -350,6 +354,27 @@ function Retomar {
   $icone.BalloonTipText='Painel local nao respondeu.'
  }
  $icone.ShowBalloonTip(4000)
+}
+
+function Log-TrayAviso([string]$Onde,[string]$Msg){
+ try{
+  $dir=Join-Path $InstallDir 'work'
+  if(-not (Test-Path -LiteralPath $dir)){New-Item -ItemType Directory -Force -Path $dir | Out-Null}
+  $linha=('{0} {1} {2}' -f (Get-Date -Format 's'),$Onde,($Msg -replace '\r?\n',' '))
+  Add-Content -LiteralPath (Join-Path $dir 'tray-erro.log') -Value $linha -Encoding UTF8
+ }catch{$script:logFalhou=$true}
+}
+
+function Parar-Arvore($Proc){
+ if($null -eq $Proc -or $Proc.HasExited){return}
+ $ids=@($Proc.Id)
+ for($i=0;$i -lt $ids.Count;$i++){
+  $filhosCim=@(Get-CimInstance Win32_Process -Filter ("ParentProcessId=" + $ids[$i]) -ErrorAction SilentlyContinue)
+  foreach($c in $filhosCim){$ids+=[int]$c.ProcessId}
+ }
+ foreach($pidKill in ($ids | Sort-Object -Descending)){
+  Stop-Process -Id $pidKill -Force -ErrorAction SilentlyContinue
+ }
 }
 
 function Parar-Filhos {
@@ -595,13 +620,52 @@ $timerAlerta.Start()
 # arquivamento no boot do launcher no maximo 2x por HALT e, sendo
 # gate_evidencia persistente (gate profundo reprovou o que a
 # pre-checagem aceitou), forca a geracao de evidencia nova.
+function Avisar-AmostraParada {
+ # Bug 37: continuo sem amostra nova ha mais de 5 min (motor vivo
+ # ou migracao em curso) e alerta: balao + log, no maximo 1x/30 min.
+ # Nao mata motor nem migracao: settlement/feed podem drenar e quem
+ # decide parar e o dono; STOP do dono silencia o alerta.
+ try{
+  $workDir=Join-Path $InstallDir 'work'
+  if((Test-Path (Join-Path $workDir 'STOP_DONO')) -or
+     (Test-Path (Join-Path $workDir 'STOP'))){return}
+  $cl=Join-Path $workDir 'cycle-log.jsonl'
+  if(-not (Test-Path $cl)){return}
+  $idadeAmostra=((Get-Date)-(Get-Item $cl).LastWriteTime).TotalSeconds
+  if($idadeAmostra -gt 300 -and
+     ((Get-Date)-$script:amostraAlertaEm).TotalMinutes -ge 30){
+   $script:amostraAlertaEm=Get-Date
+   Log-TrayAviso 'Vigiar-Motor' ('amostra_parada_s=' + [int]$idadeAmostra)
+   $icone.BalloonTipText='ATENCAO: o continuo esta sem amostra nova ha mais de 5 min. Abra o painel para conferir.'
+   $icone.ShowBalloonTip(8000)
+  }
+ }catch{Log-TrayErro 'Vigiar-Motor-amostra' $_}
+}
+
 function Vigiar-Motor {
  if($script:saindo){return}
+ # Bug 37: tentativa de migracao travada alem do teto do ensaio
+ # (30 min) + folga nao segura a producao para sempre: encerra so a
+ # arvore DRY (sem ordem), registra, avisa e agenda retry com backoff.
+ if((Test-ProcVivo $script:procMigracao) -and
+    ((Get-Date)-$script:migracaoInicio).TotalMinutes -gt 35){
+  Log-TrayAviso 'Vigiar-Motor' 'migracao_timeout_35min'
+  Parar-Arvore $script:procMigracao
+  $script:procMigracao=$null
+  $script:migrandoEvidencia=$false
+  $script:migracaoTentativas++
+  $esperaMig=[Math]::Min(1800,60*[Math]::Pow(2,$script:migracaoTentativas-1))
+  $script:proximaMigracao=(Get-Date).AddSeconds($esperaMig)
+  $icone.BalloonTipText='A prova DEMO travou e foi encerrada. Tento de novo com espera crescente; o painel segue aberto.'
+  $icone.ShowBalloonTip(8000)
+  return
+ }
  if($null -ne $script:procMigracao -and $script:procMigracao.HasExited){
   $rcMigracao=$script:procMigracao.ExitCode
   $script:procMigracao=$null
   $script:migrandoEvidencia=$false
   if($rcMigracao -eq 0){
+   $script:migracaoTentativas=0
    $script:respawnTentativas=0
    $script:proximoRespawn=[datetime]::MinValue
    if(Start-OmniMotor){
@@ -611,16 +675,22 @@ function Vigiar-Motor {
    return
   }
   if($rcMigracao -eq 3){
-   # outro gerador vivo (lock): confere de novo em 5 min
-   $script:proximaMigracao=(Get-Date).AddMinutes(5)
+   # outro gerador vivo (lock): confere de novo em 1 min
+   $script:proximaMigracao=(Get-Date).AddMinutes(1)
   }else{
-   $script:proximaMigracao=(Get-Date).AddMinutes(30)
-   $icone.BalloonTipText='Nao consegui gerar a prova DEMO agora (mercado fechado/sem sinal?). Tento de novo em 30 min; o painel segue aberto.'
+   # Bug 37: retry com backoff exponencial (1,2,4,8,16,30 min),
+   # nao espera fixa de 30 min a cada falha.
+   $script:migracaoTentativas++
+   $esperaMig=[Math]::Min(1800,60*[Math]::Pow(2,$script:migracaoTentativas-1))
+   $script:proximaMigracao=(Get-Date).AddSeconds($esperaMig)
+   Log-TrayAviso 'Vigiar-Motor' ('migracao_falhou rc=' + $rcMigracao + ' retry_s=' + $esperaMig)
+   $icone.BalloonTipText='Nao consegui gerar a prova DEMO agora. Tento de novo com espera crescente; o painel segue aberto.'
    $icone.ShowBalloonTip(8000)
   }
  }
- if(Test-ProcVivo $script:procMigracao){return}
+ if(Test-ProcVivo $script:procMigracao){Avisar-AmostraParada;return}
  if((Test-ProcVivo $script:procMotor) -and (Test-ProcVivo $script:procRelay)){
+  Avisar-AmostraParada
   if(((Get-Date)-$script:motorInicio).TotalSeconds -ge 120){
    $script:respawnTentativas=0
    $script:haltTentativas=0
