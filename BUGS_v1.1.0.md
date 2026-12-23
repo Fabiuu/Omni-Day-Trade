@@ -699,3 +699,22 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_bug28_painel_ciclo_tempos.py); prova em campo no
   proximo instalador.
 - Commit: branch fix/painel-ciclo-tempos
+
+## 29. Borda de 103s fora do pipeline de 40s (onda e dispatch)
+
+- Campo DEMO: episodio da borda 103,4s - ranking serial ~14s,
+  pre-coleta 4,6s, onda unica 40,3s com concorrencia 6 (12 de 25
+  coletados, 13 vote_collection_failed), consumo serial ~8s e
+  espera do dispatch ate a grade ~36s; candle idade 82,5s no
+  dispatch. O deadline de 40s so cobria a onda, nao o episodio.
+- Correcao (borda-40): janela abre em E-40 com candle alvo E-70,
+  ranking dos 25 em paralelo, pre-coleta dos 25 de uma vez, onda
+  com concorrencia 13, deadline de coleta ancorado no inicio do
+  episodio (T+28s, reserva 12s para consumo+dispatch, meta ciclo
+  total <=40s) e dispatch imediato na decisao (entry decisao+3s,
+  sem esperar a grade). Painel publica tempos do ultimo ciclo real
+  mesmo sem linha do par pedido.
+- Status: corrigido em codigo + testes
+  (tests/test_bug29_borda40_onda25.py); prova em campo = 3 bordas
+  DEMO com ciclo total <=40s, votos/quorum e painel conferidos.
+- Commit: branch fix/borda40-onda25-dispatch-imediato

@@ -165,7 +165,40 @@ def read_continuo_status(work_root, *, symbol, now_epoch):
             base['ultimo_simbolo'] = obj['symbol']
             base['ultimo_ciclo_age_s'] = (
                 max(0.0, now_epoch - ep) if ep is not None else None)
+            # Bug 29: tempos do ultimo ciclo real acompanham o
+            # ultimo_simbolo mesmo sem linha do par pedido (campo:
+            # continuo unavailable sem timing_etapas com motor
+            # operando). So numeros finitos nao-negativos da MESMA
+            # linha; nenhum voto de outro par e atribuido.
+            _timing_ult = obj.get('timing_etapas_s')
+            if type(_timing_ult) is dict and _timing_ult:
+                base['timing_etapas_s'] = {
+                    k: float(v) for k, v in _timing_ult.items()
+                    if type(k) is str and type(v) in (int, float)
+                    and not isinstance(v, bool)
+                    and math.isfinite(v) and v >= 0}
+            if type(obj.get('deadline_estourado')) is bool:
+                base['deadline_estourado'] = obj['deadline_estourado']
+            if type(obj.get('t_ciclo_s')) in (int, float) and \
+                    not isinstance(obj.get('t_ciclo_s'), bool) and \
+                    math.isfinite(obj['t_ciclo_s']):
+                base['ultimo_t_ciclo_s'] = float(obj['t_ciclo_s'])
             break
+    if 'timing_etapas_s' not in base:
+        for obj in reversed(linhas):
+            _timing_ult = obj.get('timing_etapas_s')
+            if type(_timing_ult) is dict and _timing_ult:
+                base['timing_etapas_s'] = {
+                    k: float(v) for k, v in _timing_ult.items()
+                    if type(k) is str and type(v) in (int, float)
+                    and not isinstance(v, bool)
+                    and math.isfinite(v) and v >= 0}
+                if type(obj.get('symbol')) is str:
+                    base['ultimo_timing_simbolo'] = obj['symbol']
+                if type(obj.get('deadline_estourado')) is bool:
+                    base['deadline_estourado'] = \
+                        obj['deadline_estourado']
+                break
     if escolhida is None:
         # update1 (decisão registrada via parent): marca honesta de que NAO ha
         # linha do par pedido. Sem a marca, a base vazia (200) era

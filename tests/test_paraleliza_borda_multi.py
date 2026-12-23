@@ -35,7 +35,7 @@ def test_limite_pre_coleta_multi_cobre_fila_inteira():
 def test_concorrencias_da_borda_acima_do_legado():
     assert CONCORRENCIA_COLETA_BORDA >= 8
     # Bug 25: onda unica com concorrencia 6 + rate de arranque.
-    assert CONCORRENCIA_VOTACAO_BORDA == 6
+    assert CONCORRENCIA_VOTACAO_BORDA == 13
 
 
 @pytest.mark.asyncio
