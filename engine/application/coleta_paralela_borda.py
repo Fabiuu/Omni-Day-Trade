@@ -31,11 +31,12 @@ CONCORRENCIA_COLETA_BORDA = 25
 # em serie somando tetos); o deadline global cancela a cauda e a
 # decisao sai com os pares do topo do ranking que fecharam.
 # Bug 29 (borda-40): janela abre em E-40 e ranking+pre-coleta+onda
-# cabem em 28s (reserva 12s consumo+dispatch imediato, meta ciclo
-# <=40s). Onda dos 25 com concorrencia 13 e rate curto; pre-coleta
-# dos 25 de uma vez. Concorrencia e teto de simultaneidade/rate,
-# nunca de posicoes.
-CONCORRENCIA_VOTACAO_BORDA = 13
+# cabem em 28s (reserva 12s consumo+dispatch, meta janela->dispatch
+# <=40s). Onda dos 25 com a concorrencia provada de 6 e rate curto,
+# salvando/consumindo votos conforme chegam (corte nao descarta quem
+# fechou); pre-coleta dos 25 de uma vez. Concorrencia e teto de
+# simultaneidade/rate, nunca de posicoes.
+CONCORRENCIA_VOTACAO_BORDA = 6
 RATE_ARRANQUE_COLETA_S = 0.0
 RATE_ARRANQUE_VOTACAO_S = 0.1
 PRE_COLETA_LEGADO = 3
@@ -55,7 +56,7 @@ async def coletar_top_n(simbolos, coletar, *, ocupados=(),
                         max_concorrencia=4, limite=None,
                         deadline_mono=None, rate_intervalo_s=0.0,
                         profiler=None, etapa=None, clock=None,
-                        sleep=None):
+                        sleep=None, ao_concluir=None):
     """Coleta `coletar(symbol)` em ONDA UNICA paralela para os top-N.
 
     Retorna dict {symbol: (status, valor)} na ordem do ranking, com
@@ -82,4 +83,5 @@ async def coletar_top_n(simbolos, coletar, *, ocupados=(),
     return await onda_unica(
         fila, coletar, concorrencia=max(1, int(max_concorrencia)),
         rate_intervalo_s=rate_intervalo_s, deadline_mono=deadline_mono,
-        profiler=profiler, etapa=etapa, clock=clock, sleep=sleep)
+        profiler=profiler, etapa=etapa, clock=clock, sleep=sleep,
+        ao_concluir=ao_concluir)

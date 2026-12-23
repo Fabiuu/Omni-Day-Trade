@@ -1,11 +1,11 @@
-"""Bug 29: borda-40, onda dos 25, dispatch imediato, meta <=40s.
+"""Bug 29: borda-40, onda dos 25, dispatch alinhado, meta <=40s.
 
 Campo DEMO (main 5bff028): episodio da borda 103,4s - ranking serial
 ~14s, pre-coleta 4,6s, onda unica 40,3s (concorrencia 6, 12 de 25
 coletados, 13 vote_collection_failed), consumo serial ~8s e espera
 do dispatch ate a grade ~36s, candle idade 82,5s no dispatch.
 Correcao: janela E-40, candle alvo E-70, ranking paralelo, pre-coleta
-dos 25, onda concorrencia 13, deadline de coleta ancorado no inicio
+dos 25, onda concorrencia 6 provada, deadline de coleta ancorado no inicio
 do episodio (T+28s, reserva 12s consumo+dispatch), dispatch imediato
 (entry decisao+3s, sem esperar a grade) e painel publicando tempos
 do ultimo ciclo real mesmo sem linha do par pedido.
@@ -32,30 +32,29 @@ def test_orcamento_borda40_fecha_40():
 
 def test_onda25_concorrencia_e_rate():
     assert CONCORRENCIA_COLETA_BORDA == 25
-    assert CONCORRENCIA_VOTACAO_BORDA == 13
+    assert CONCORRENCIA_VOTACAO_BORDA == 6
     assert RATE_ARRANQUE_COLETA_S == 0.0
     assert RATE_ARRANQUE_VOTACAO_S == 0.1
 
 
-def test_entry_imediato_lead_curto():
-    assert runner._entry_imediato_s(1000.9) == 1003
-    assert runner._entry_imediato_s(1000.0) == 1003
+def test_dispatch_alinhado_na_grade_sem_entry_imediato():
+    assert '_entry_imediato_s' not in SRC
+    assert 'entry_borda_s=entry_s' in SRC
 
 
 def test_janela_e_deadline_ancorado_no_episodio():
     assert "40 if _borda40_ativo" in SRC
-    assert "70 if _borda40_ativo" in SRC
+    assert "90 if _borda40_ativo" in SRC
     assert "ciclo_t0 + DEADLINE_COLETA_BORDA_S" in SRC
     # ranking paralelo dos 25, ordem preservada pelo map
     assert "ThreadPoolExecutor" in SRC
     assert "_pool.map(" in SRC
 
 
-def test_dispatch_imediato_sem_esperar_grade():
-    assert "_entry_imediato_s(utc_borda())" in SRC
-    assert "if _borda40_ativo else entry_s" in SRC
-    assert "_entry_imediato = _entry_imediato_s(utc_borda())" in SRC
-    assert "entry_s=_entry_imediato" in SRC
+def test_dispatch_alinhado_fases_na_grade():
+    assert "ao_concluir=_salva_voto_onda" in SRC
+    assert "em_fases=dict(" in SRC
+    assert "utc=utc, sleep=sleep, entry_s=entry_s" in SRC
 
 
 def test_painel_tempos_ultimo_ciclo_sem_linha_do_par(tmp_path):
@@ -79,3 +78,26 @@ def test_painel_tempos_ultimo_ciclo_sem_linha_do_par(tmp_path):
     assert out['timing_etapas_s']['coleta_s'] == 15.0
     assert out['ultimo_timing_simbolo'] == 'frxAUDJPY'
     assert out['deadline_estourado'] is False
+
+
+def test_onda_salva_conforme_chega_antes_do_corte():
+    import asyncio
+
+    from engine.application.ciclo_deadline import onda_unica
+    salvos = []
+
+    async def fn(i):
+        await asyncio.sleep(0.01 if i < 2 else 5)
+        return i
+
+    async def salva(item, status, valor):
+        salvos.append((item, status))
+
+    out = asyncio.run(onda_unica(
+        list(range(5)), fn, concorrencia=2, timeout_s=0.2,
+        ao_concluir=salva))
+    # Quem fechou foi salvo conforme chegou, antes do corte;
+    # pendentes viram timeout sem descartar os salvos.
+    assert salvos[:2] == [(0, 'ok'), (1, 'ok')]
+    assert out[0] == ('ok', 0) and out[1] == ('ok', 1)
+    assert all(out[i][0] == 'timeout' for i in (2, 3, 4))

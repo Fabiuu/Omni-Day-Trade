@@ -279,7 +279,7 @@ def test_runner_fiacao_bug25():
     # Onda unica: sem cap de tamanho de onda.
     assert '_teto_onda = min(_restam' not in src
     assert 'RATE_ARRANQUE_VOTACAO_S' in src
-    assert CONCORRENCIA_VOTACAO_BORDA == 13
+    assert CONCORRENCIA_VOTACAO_BORDA == 6
     assert RATE_ARRANQUE_VOTACAO_S > 0
     # Corte 40s: fase sem fatia pro budget nao abre no runner
     # (registra sem quorum; voto parcial nunca finge quorum).

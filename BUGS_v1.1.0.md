@@ -707,12 +707,14 @@ instalador; 16 segue em observacao, sem correcao nova.
   coletados, 13 vote_collection_failed), consumo serial ~8s e
   espera do dispatch ate a grade ~36s; candle idade 82,5s no
   dispatch. O deadline de 40s so cobria a onda, nao o episodio.
-- Correcao (borda-40): janela abre em E-40 com candle alvo E-70,
-  ranking dos 25 em paralelo, pre-coleta dos 25 de uma vez, onda
-  com concorrencia 13, deadline de coleta ancorado no inicio do
-  episodio (T+28s, reserva 12s para consumo+dispatch, meta ciclo
-  total <=40s) e dispatch imediato na decisao (entry decisao+3s,
-  sem esperar a grade). Painel publica tempos do ultimo ciclo real
+- Correcao (borda-40, so multi+universo; legado serial intacto):
+  janela abre em E-40 com candle alvo E-90 (tolerancia de 1 candle,
+  nunca antes do fechamento provado), ranking dos 25 em paralelo,
+  pre-coleta dos 25 de uma vez, onda com concorrencia 13, deadline
+  de coleta ancorado no inicio do episodio (T+28s, reserva 12s para
+  consumo+dispatch) e dispatch alinhado na grade com fases/guardas
+  de proposal/intent intactas (meta janela->dispatch <=40s).
+  Painel publica tempos do ultimo ciclo real
   mesmo sem linha do par pedido.
 - Status: corrigido em codigo + testes
   (tests/test_bug29_borda40_onda25.py); prova em campo = 3 bordas

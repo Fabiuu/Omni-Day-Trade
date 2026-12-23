@@ -210,7 +210,7 @@ async def onda_unica(itens, fn, *, concorrencia=8,
                      rate_intervalo_s=0.0, deadline_mono=None,
                      timeout_s=None, clock=None, sleep=None,
                      graca_s=GRACA_CANCELAMENTO_S, profiler=None,
-                     etapa=None):
+                     etapa=None, ao_concluir=None):
     """Uma onda so: todos os itens, semaforo de concorrencia + rate de
     arranque, deadline global unico que cancela os pendentes.
 
@@ -267,36 +267,53 @@ async def onda_unica(itens, fn, *, concorrencia=8,
     async def _um(item):
         # Semaforo com deadline: enfileirado alem do teto = timeout
         # sem chamar fn (o gather legado esperava a fila inteira).
+        resultado = None
         if deadline is not None:
             restante = deadline - clock()
             if restante <= 0:
-                return item, ('timeout', None)
-            try:
-                await aguardar_com_deadline_duro(
-                    sem.acquire(), timeout_s=restante, clock=clock,
-                    graca_s=graca_s)
-            except TimeoutError:
-                return item, ('timeout', None)
+                resultado = (item, ('timeout', None))
+            else:
+                try:
+                    await aguardar_com_deadline_duro(
+                        sem.acquire(), timeout_s=restante, clock=clock,
+                        graca_s=graca_s)
+                except TimeoutError:
+                    resultado = (item, ('timeout', None))
         else:
             await sem.acquire()
-        try:
-            if not await _arranca():
-                return item, ('timeout', None)
-            if deadline is not None and clock() >= deadline:
-                return item, ('timeout', None)
+        if resultado is None:
             try:
-                valor = await aguardar_com_deadline_duro(
-                    fn(item), deadline_mono=deadline, clock=clock,
-                    graca_s=graca_s)
-                return item, ('ok', valor)
-            except TimeoutError:
-                return item, ('timeout', None)
+                if not await _arranca():
+                    resultado = (item, ('timeout', None))
+                elif deadline is not None and clock() >= deadline:
+                    resultado = (item, ('timeout', None))
+                else:
+                    try:
+                        valor = await aguardar_com_deadline_duro(
+                            fn(item), deadline_mono=deadline,
+                            clock=clock, graca_s=graca_s)
+                        resultado = (item, ('ok', valor))
+                    except TimeoutError:
+                        resultado = (item, ('timeout', None))
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        resultado = (item, ('erro', exc))
+            finally:
+                sem.release()
+        if ao_concluir is not None:
+            # Bug 29: salva/consome conforme chega, fora do semaforo
+            # (slot libera pro proximo par) e antes do corte da onda
+            # descartar quem ja fechou. Erro do callback nao derruba
+            # a onda nem os demais pares.
+            try:
+                await ao_concluir(resultado[0], resultado[1][0],
+                                  resultado[1][1])
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
-                return item, ('erro', exc)
-        finally:
-            sem.release()
+                saude_fontes.fallback('onda_ao_concluir', exc)
+        return resultado
 
     if profiler is not None and etapa:
         profiler.abre(etapa)
