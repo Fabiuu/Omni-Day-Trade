@@ -16,7 +16,6 @@ Semantica preservada em relacao a coleta sequencial:
 - cancelamento externo propaga (compra em voo nunca e cancelada
   aqui: este modulo so coleta, nao compra).
 """
-import asyncio
 
 from engine.application.ciclo_deadline import onda_unica
 

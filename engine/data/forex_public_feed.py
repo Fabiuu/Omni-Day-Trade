@@ -2,7 +2,7 @@
 from dataclasses import dataclass,replace
 from collections import deque
 from datetime import datetime,timezone
-import asyncio,json,math,os,re,time
+import asyncio,json,math,os,re
 from engine.data.current_public_contract import CurrentPublicConfig,candle_request,parse_candles
 from engine.data.current_public_stream import StreamStopped
 from engine.models import Candle

@@ -28,7 +28,6 @@ borda: a onda dos pares pre-coletados vota em paralelo com prep e
 estado proprios por par (deadline LLM por refcount, reconnect/sonda
 serializados) e o consumo segue sequencial na ordem do ranking.
 """
-import asyncio
 
 from engine.application.coleta_paralela_borda import coletar_top_n
 

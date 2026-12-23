@@ -21,7 +21,7 @@ import pytest
 
 import scripts.aceite_1_live_demo as runner
 from engine.application.borda_fases import (
-    BordaFases, executar_em_fases, reservar_em_fases)
+    executar_em_fases, reservar_em_fases)
 from engine.application.ciclo_deadline import (
     ProfilerEtapas, aguardar_com_deadline_duro, onda_unica)
 from engine.application.coleta_paralela_borda import (
