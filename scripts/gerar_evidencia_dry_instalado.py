@@ -134,7 +134,7 @@ def comando_controlador(install_dir, out_dir, commit, *, seed_dir=None):
     ps = ("& '%s' -RepoDir '%s' -RuntimeRoot '%s' -OutDir '%s' "
           "-WorkRoot '%s' -CodeHash '%s' -Etapa Dry "
           "-UniversoForexCompleto -MaxMinutes 30 "
-          "-DryDeadlineSeconds 7200 -DeadlineSeconds 7200 "
+          "-DryDeadlineSeconds 7200 -DeadlineSeconds 7200 -MaxAttempts 1 "
           "-ProducaoDbPath '%s' -PythonExe '%s' -Pythonw '%s' "
           "-RunnerExtraFlags @(%s) -UsarWatchdog%s") % (
         controlador, install_dir / 'app', install_dir, out_dir,
