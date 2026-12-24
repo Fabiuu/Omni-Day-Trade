@@ -1002,6 +1002,12 @@ instalador; 16 segue em observacao, sem correcao nova.
   producao com print do painel batendo com o log, so DEMO.
 - Commit: branch fix/bug9-quorum-painel-5
 
+- Complemento bug 9: o numerador tambem divergia (painel recontava
+  so agentes role=vote; backend conta direcionais disponiveis dos
+  11, incluindo gate/modificador). Correcao: relay publica
+  agentes_quorum_dir da mesma linha dos votos e o painel usa esse
+  numero, com fallback de recontagem so em build antigo sem o campo.
+
 ## 43. Release nova com versao antiga no instalador
 
 - Campo DEMO: release publicada com asset e VERSION internos de

@@ -502,7 +502,10 @@ _CHAVES_ADITIVAS_SEM_COLUNA = ('latencia', 'exposicao_moeda',
                                 # parcial bug 9: par da linha de votos;
                                 # migration no repo, aplicacao pendente
                                 # de go - sem a coluna, remove e segue.
-                                'agentes_par')
+                                'agentes_par',
+                                # bug 9: quorum_dir da linha de votos;
+                                # sem a coluna, remove e segue.
+                                'agentes_quorum_dir')
 # bug 14: alem da lista acima, QUALQUER chave do status nomeada num
 # PGRST204 (coluna ausente na base) e removida e o upsert refeito -
 # uma coluna faltante nunca mais congela o heartbeat. So id/ts_epoch
@@ -831,6 +834,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     par = None
     agentes = {}
     agentes_par = None
+    agentes_quorum_dir = None
     motivos = {}
     warming_up = {}
     tokei = None
@@ -855,6 +859,12 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
                 if type(d.get('symbol')) is str else None
             if agentes_par:
                 par = agentes_par
+            # Bug 9: numerador do quorum e o quorum_dir do backend na
+            # MESMA linha dos votos. O painel nao reconta agentes por
+            # papel (gate/modificador direcionais contam no backend).
+            _qd = d.get('quorum_dir')
+            agentes_quorum_dir = _qd if type(_qd) is int and \
+                not isinstance(_qd, bool) and 0 <= _qd <= 11 else None
             # bug 9 (auditoria): a confianca do voto era descartada aqui
             # (so a action viajava) e a bolha do agente nunca mostrava o
             # numero no caminho relay. Com confianca valida o valor vira
@@ -1154,6 +1164,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
             # coluna na base o PGRST204 remove a chave e o painel
             # usa 'par', que acompanha os votos).
             'agentes_par': agentes_par,
+            'agentes_quorum_dir': agentes_quorum_dir,
             'agentes_motivos': motivos,
             'agentes_pesos': agentes_pesos,
             'tokei': tokei,

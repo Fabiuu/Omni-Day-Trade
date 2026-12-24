@@ -16,6 +16,7 @@
     "ultimo_buy",
     "agentes",
     "agentes_par",
+    "agentes_quorum_dir",
     "cycle_log_tail",
     "erros_recentes",
     "agentes_motivos",
