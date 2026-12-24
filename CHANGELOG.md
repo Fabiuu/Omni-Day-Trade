@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.2](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.2.1...v1.2.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* comprime export do painel com gzip (item 31) ([#645](https://github.com/Fabiuu/Omni-Day-Trade/issues/645)) ([fa261a5](https://github.com/Fabiuu/Omni-Day-Trade/commit/fa261a533021daa9b602bab6ea6e1573cc92d922))
+
 ## [1.2.1](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.2.0...v1.2.1) (2026-12-24)
 
 
