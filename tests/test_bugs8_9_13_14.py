@@ -128,6 +128,7 @@ def test_montar_status_preserva_confianca_e_quorum(tmp_path):
                                       'confidence': 0.72}
     assert st['agentes']['contra'] == 'PUT'  # legado sem confianca
     assert st['decisoes'][0]['quorum'] == 6
+    assert st['agentes_quorum_dir'] == 6
     assert st['decisoes'][0]['quorum_forcado'] is False
 
 
@@ -343,7 +344,9 @@ def test_bug9_quorum_painel_usa_limiar_do_backend():
         encoding='utf-8')
     extras = (raiz / 'web/app/config/config-extras.tsx').read_text(
         encoding='utf-8')
-    assert 'const quorumTxt=`${call+put}/5`;' in painel
+    assert 'const quorumTxt=`${quorumNum}/5`;' in painel
+    assert 'data?.quorum_dir' in painel
+    assert 'quorumBackend!==null?quorumBackend:call+put' in painel
     assert 'quorum ${d.quorum}/5' in extras
     assert '${call+put}/8' not in painel
     assert 'quorum ${d.quorum}/8' not in extras

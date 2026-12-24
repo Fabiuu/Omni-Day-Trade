@@ -26,6 +26,8 @@ export type RelayStatusAdaptado = {
   schema_version: number; symbol: string; conta: string | null; status: string;
   age_s: number | null; execution_allowed: boolean; source: string;
   agents: RelayAgent[];
+  // Bug 9: quorum_dir do backend na linha dos votos; ausente = null.
+  quorum_dir: number | null;
   tokei: { status: string; block_new_entries: boolean; reason_code: string; until_epoch: number | null };
   // v22x36d (decisão registrada item 3): Diario ao vivo - ultimas decisoes
   // (CALL/PUT/recusa) com horario real e motivo, publicadas pelo relay;
@@ -519,6 +521,12 @@ export function adaptRelayStatus(statusRow: unknown, tradesRows: unknown[], symb
     execution_allowed: false,
     source: 'relay',
     agents,
+    // So acompanha votos do heartbeat do mesmo par; voto de trade
+    // antigo nao recebe quorum de outra linha.
+    quorum_dir: heartbeatVotes && typeof statusRow.agentes_quorum_dir === 'number'
+      && Number.isInteger(statusRow.agentes_quorum_dir)
+      && statusRow.agentes_quorum_dir >= 0 && statusRow.agentes_quorum_dir <= 11
+      ? statusRow.agentes_quorum_dir : null,
     // v22x36b (decisão registrada item 6): leitura real do gate Tokei
     // publicada pelo relay; ausente = aguardando leitura (nao fabrica).
     tokei: (() => {

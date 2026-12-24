@@ -295,3 +295,13 @@ test('ESPERAR do heartbeat vira agente observado sem direcao', () => {
   assert.equal(byId.analyst_technical.direction, 'ESPERAR');
   assert.equal(byId.analyst_news.status, 'unavailable');
 });
+
+test('bug 9: quorum_dir do backend acompanha votos do mesmo par', () => {
+  const hb = { ts_epoch: 1500, agentes_par: 'frxEURUSD',
+    agentes: votos, agentes_quorum_dir: 4 };
+  const s = lib.adaptRelayStatus(hb, trades, 'frxEURUSD', 1510);
+  assert.equal(s.quorum_dir, 4);
+  const outro = lib.adaptRelayStatus(
+    { ...hb, agentes_par: 'frxGBPUSD' }, trades, 'frxEURUSD', 1510);
+  assert.equal(outro.quorum_dir, null);
+});

@@ -25,7 +25,7 @@ import type { ReinicioStatus } from '../lib/modo-real';
 import { FaixaRealAtivo, ReinicioAviso } from './ModoRealAvisos';
 
 type Agent = { id:string; name:string; role:string; status:string; direction:string|null; confidence:number|null; reason_code?:string|null; peso?:number|null };
-type Status = { heartbeat_ts_epoch?:number; schema_version:number; symbol:string; conta:string|null; status:string; age_s:number|null; execution_allowed:boolean; source?:string; agents:Agent[];
+type Status = { quorum_dir?:number|null; heartbeat_ts_epoch?:number; schema_version:number; symbol:string; conta:string|null; status:string; age_s:number|null; execution_allowed:boolean; source?:string; agents:Agent[];
   tokei:{status:string;block_new_entries:boolean;reason_code:string}; atlas:{status:string;adjustment:number|null;confidence:number|null;calibrated:boolean};
   contrato_aberto_informado?:boolean; estado_robo?:string|null; halt_reason?:string|null; halt_details?:unknown; conta_demo_autenticada?:boolean|null; contrato_aberto?:any; ultimo_buy?:any; saldo_demo?:number|null; saldo_demo_ts?:number|null;
   // Estado de rede do launcher (relay, chave ADITIVA); ausente = null (sem aviso).
@@ -418,10 +418,13 @@ export default function ForexStatusPanel() {
   const voters=agents.filter(a=>a.role==='vote');
   const call=voters.filter(a=>observed&&a.status==='observed'&&a.direction==='CALL').length;
   const put=voters.filter(a=>observed&&a.status==='observed'&&a.direction==='PUT').length;
-  // Bug 9: o denominador e o limiar do backend (quorum minimo de
-  // 5 votos direcionais, quorum_dir no log), nao o total de
-  // votantes: painel e log mostram o mesmo X/5.
-  const quorumTxt=`${call+put}/5`;
+  // Bug 9: numerador e denominador vem do backend. quorum_dir da
+  // mesma linha dos votos conta todos os direcionais disponiveis;
+  // recontar so role=vote excluía gate/modificador e divergia do log.
+  // Sem quorum_dir (build antigo), fallback honesto = recontagem.
+  const quorumBackend=typeof data?.quorum_dir==='number'&&Number.isInteger(data.quorum_dir)&&data.quorum_dir>=0&&data.quorum_dir<=11?data.quorum_dir:null;
+  const quorumNum=observed&&quorumBackend!==null?quorumBackend:call+put;
+  const quorumTxt=`${quorumNum}/5`;
   // v22x23 (decisão registrada): no caminho relay os rotulos vem SO do
   // heartbeat (estado_robo/conta_demo_autenticada/contrato_aberto);
   // campo ausente = 'sem dado do relay', NUNCA bloqueado/pausado.
