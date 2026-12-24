@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.1](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.2.0...v1.2.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* painel segue par ancorado do backend (bug 9) ([#643](https://github.com/Fabiuu/Omni-Day-Trade/issues/643)) ([0936087](https://github.com/Fabiuu/Omni-Day-Trade/commit/0936087d1e653b13ab49b6957eef448e34297957))
+
 ## [1.2.0](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.8...v1.2.0) (2026-12-24)
 
 
