@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.6](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.5...v1.1.6) (2026-12-24)
+
+
+### Bug Fixes
+
+* migracao em janela fechada sem votos reagenda para a reabertura (issue 631) ([#632](https://github.com/Fabiuu/Omni-Day-Trade/issues/632)) ([36bf119](https://github.com/Fabiuu/Omni-Day-Trade/commit/36bf11910293162d02df495c9d70d33f2ac49607))
+
 ## [1.1.5](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.4...v1.1.5) (2026-12-23)
 
 
