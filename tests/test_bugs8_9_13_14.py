@@ -332,3 +332,22 @@ def test_rotas_locais_stake_limite_log_test(tmp_path):
 
     r = cliente.post('/api/forex/relay/log-test')
     assert r.status_code == 200 and r.json()['persisted'] is True
+
+
+def test_bug9_quorum_painel_usa_limiar_do_backend():
+    # Bug 9: painel mostrava X/8 (total de votantes) e o log do
+    # backend X/5 (limiar minimo direcional). Denominador unico: 5.
+    import pathlib
+    raiz = pathlib.Path(__file__).resolve().parents[1]
+    painel = (raiz / 'web/app/ForexStatusPanel.tsx').read_text(
+        encoding='utf-8')
+    extras = (raiz / 'web/app/config/config-extras.tsx').read_text(
+        encoding='utf-8')
+    assert 'const quorumTxt=`${call+put}/5`;' in painel
+    assert 'quorum ${d.quorum}/5' in extras
+    assert '${call+put}/8' not in painel
+    assert 'quorum ${d.quorum}/8' not in extras
+    # limiar do backend continua 5 direcionais
+    sel = (raiz / 'engine/agents/directional_selection.py').read_text(
+        encoding='utf-8')
+    assert 'quorum_ok = _a >= 5' in sel
