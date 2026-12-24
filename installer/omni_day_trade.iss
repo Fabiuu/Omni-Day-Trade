@@ -14,7 +14,7 @@
 #define MyAppName "Omni Day Trade"
 ; 1.1.1: update por cima do 1.1.0 instalado,
 ; MESMO AppId — sem desinstalar; o indicador de atualizacao compara X.Y.Z.
-#define MyAppVersion "1.1.5" ; x-release-please-version
+#define MyAppVersion "1.1.7" ; x-release-please-version
 ; hash curto do commit (ISCC /DMyAppBuild=<8 hex>); so exibicao e nome do
 ; arquivo. O updater e o payload\VERSION comparam SO o X.Y.Z acima.
 #ifndef MyAppBuild
