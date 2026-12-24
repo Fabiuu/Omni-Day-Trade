@@ -71,10 +71,9 @@ def test_placar_quorum_real_e_trava_modificador():
     # rodape alinhado para '11 agentes · 8 votam' (coerente, sem o 9
     # desatualizado).
     assert 'de 8 · entrada forçada' in CFG
-    # rotulo de honestidade '11 agentes · 8 votam': tinha sumido no reskin e
-    # foi RESTAURADO pela Muse em 6ef1bfe (04/12, aprovado pelo dono); o
-    # assert abaixo fica como pin contra regressao.
-    assert '11 agentes · 8 votam' in TSX  # restaurado em 6ef1bfe (Muse, 04/12); pin de regressao
+    # rotulo de honestidade do quorum: denominador e o limiar do backend
+    # (bug 9), nao o total de votantes; pin contra regressao.
+    assert '11 agentes · quorum minimo de 5 votos direcionais' in TSX
     assert "'entry_timer','Tokei','gate'" in TSX and 'Ajuste Atlas' in CFG
 def test_itens_readonly_aprovados_15_15():
     # 2) robo: exibicao readonly, controle de escrita NAO implementado
