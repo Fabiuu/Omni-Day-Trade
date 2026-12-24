@@ -12,6 +12,11 @@ argv, log ou arquivo). Com ENSAIO1_DRY_OK (ou SEM_SINAL_NA_JANELA com votos grav
  e a validacao do checker
 verde, instala manifesto+zip em evidence/ arquivando o legado sem
 apagar. Qualquer falha: evidence/ fica intocada e o rc e != 0.
+Issue 631: trial inteiro em janela fechada (inconclusivo auditado,
+sem votos) nao e falha nem queima a prova: rc proprio de
+aguardando_janela e a bandeja reagenda para a reabertura, sem
+backoff de falha e sem HALT. O gate segue intacto: no_signal so
+vira evidencia com votos gravados.
 """
 from __future__ import annotations
 
@@ -117,6 +122,57 @@ def seed_base_study_fresco(install_dir, *, hoje=None):
                 or type(doc.get('study')) is not dict:
             return None
     return Path(install_dir) / 'work'
+
+
+# Issue 631: rc proprio do aguardando_janela (janela fechada/sem
+# votos). Nao e falha: a bandeja reagenda para a reabertura sem
+# incrementar o backoff exponencial de falha (bug 37).
+RC_AGUARDANDO_JANELA = 4
+# Folga apos a virada da hora para o feed da reabertura voltar antes
+# do novo trial (a janela fechada da corretora reabre na virada).
+REABERTURA_FOLGA_S = 60
+
+
+def proxima_reabertura_ts(agora):
+    """Epoch do retry apos a reabertura (issue 631): proxima virada
+    de hora + folga. Trial que termina inconclusivo sem votos dentro
+    da janela fechada reagenda para logo depois da virada, em vez de
+    esperar o backoff de falha e perder a reabertura."""
+    agora = float(agora)
+    return int((math.floor(agora / 3600.0) + 1) * 3600
+               + REABERTURA_FOLGA_S)
+
+
+def aguardando_janela(resultado, diag):
+    """True so para o inconclusivo auditado de janela fechada
+    (issue 631): market_closed, ou no_signal_documented com 0 votos
+    gravados provados no diag do controlador. Qualquer outra saida
+    (reprovado, revisao, feed persistente, diag ilegivel, votos
+    desconhecidos) segue o caminho de falha de sempre: nada aqui
+    afrouxa o gate de evidencia."""
+    if resultado != 'ENSAIO1_INCONCLUSIVO' or type(diag) is not dict:
+        return False
+    motivo = diag.get('motivo_inconclusivo')
+    if motivo == 'market_closed':
+        return True
+    return motivo == 'no_signal_documented' \
+        and diag.get('votos_gravados') == 0
+
+
+def _diag_controlador(out_dir):
+    """Diag do controlador (motivo/votos do inconclusivo, issue
+    631) ou None. Leitura limitada e fail-closed: diag ausente,
+    link ou ilegivel nao prova janela fechada."""
+    p = Path(out_dir) / 'controlador-ensaio1-diag.json'
+    if is_link(p) or not p.is_file():
+        return None
+    try:
+        if p.stat().st_size > 1024 * 1024:
+            return None
+        doc = json.loads(p.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return doc if type(doc) is dict else None
 
 
 # Issue 625: janela da migracao e checkpoint de retomada. Update por
@@ -263,7 +319,8 @@ def instala_evidencia(install_dir, manifesto_canonico, *, agora=None):
 
 
 def _grava_status(install_dir, status, rc, *, inicio_ts=None,
-                  prazo_ts=None, retomada=False, out_dir=None):
+                  prazo_ts=None, retomada=False, out_dir=None,
+                  retry_after_ts=None):
     """Status da migracao automatica em work/migracao-evidencia.json
     (codigos fechados, sem pin/token/segredo) para bandeja/painel
     enxergarem rodando/ok/falhou. Issue 625: rodando carrega o
@@ -285,6 +342,11 @@ def _grava_status(install_dir, status, rc, *, inicio_ts=None,
         agora = int(time.time())
         doc = {'status': status, 'rc': rc, 'commit': commit,
                'ts': agora, 'modo': 'DEMO'}
+        if status == 'aguardando_janela' and retry_after_ts:
+            # Issue 631: painel/bandeja enxergam quando o retry da
+            # reabertura acontece; nao e 'falhou' nem checkpoint de
+            # retomada (a proxima rodada roda a janela cheia).
+            doc['retry_after_ts'] = int(retry_after_ts)
         if status == 'rodando' and inicio_ts:
             doc['ts'] = int(inicio_ts)
             doc['inicio_ts'] = int(inicio_ts)
@@ -341,7 +403,13 @@ def main(argv=None):
                       out_dir='%s/out' % out_dir.parent.name)
         rc = _main_gerador(install_dir, janela_s=janela_s,
                            out_dir=out_dir)
-        _grava_status(install_dir, 'ok' if rc == 0 else 'falhou', rc)
+        if rc == RC_AGUARDANDO_JANELA:
+            _grava_status(install_dir, 'aguardando_janela', rc,
+                          retry_after_ts=proxima_reabertura_ts(
+                              time.time()))
+        else:
+            _grava_status(
+                install_dir, 'ok' if rc == 0 else 'falhou', rc)
         return rc
     except Exception as exc:
         _grava_status(install_dir, 'falhou', 1)
@@ -402,6 +470,14 @@ def _main_gerador(install_dir, *, janela_s=JANELA_MIGRACAO_S,
         if linha.startswith('ENSAIO1_') or linha == 'SEM_SINAL_NA_JANELA':
             resultado = linha
             break
+    if aguardando_janela(resultado, _diag_controlador(out_dir)):
+        # Issue 631: janela fechada/sem votos nao reprova nem
+        # queima a prova e nao grava HALT: evidence/ intocada, rc
+        # proprio e a bandeja reagenda para a reabertura.
+        print(json.dumps({
+            'status': 'aguardando_janela', 'resultado': resultado,
+            'retry_after_ts': proxima_reabertura_ts(time.time())}))
+        return RC_AGUARDANDO_JANELA
     if r.returncode != 0 or resultado not in (
             'ENSAIO1_DRY_OK', 'SEM_SINAL_NA_JANELA'):
         print(json.dumps({'status': 'dry_nao_aceito',

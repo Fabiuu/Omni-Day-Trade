@@ -1271,6 +1271,14 @@ def main(argv=None):
     status, motivos = verifica_post(args.work_root, args.db_path,
                                     args.stdout_json, symbol=args.symbol,
                                     pin=args.pin, dry=args.dry)
+    if status == 'inconclusive':
+        # Issue 631: o controlador so classifica SEM_SINAL_NA_JANELA
+        # (evidencia aceita) com votos gravados provados; sem votos
+        # (janela fechada) segue inconclusivo para reagendar, nunca
+        # reprova na emissao. Contagem ilegivel = None (fail-closed:
+        # nao prova voto nenhum).
+        return _emit(status, motivos=motivos,
+                     votos_gravados=_conta_votos_db(args.db_path))
     return _emit(status, motivos=motivos)
 
 

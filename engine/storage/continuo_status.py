@@ -151,7 +151,7 @@ def _migracao_evidencia(work_root, now_epoch):
     if type(doc) is not dict:
         return None
     status = doc.get('status')
-    if status not in ('rodando', 'ok', 'falhou'):
+    if status not in ('rodando', 'ok', 'falhou', 'aguardando_janela'):
         return None
     rc = doc.get('rc')
     if rc is not None and type(rc) is not int:
@@ -162,6 +162,18 @@ def _migracao_evidencia(work_root, now_epoch):
             and math.isfinite(ts) and ts > 0:
         idade = max(0.0, float(now_epoch) - float(ts))
     out = dict(status=status, rc=rc, idade_s=idade)
+    if status == 'aguardando_janela':
+        # Issue 631: janela fechada/sem votos nao e falha; o painel
+        # mostra quanto falta para o retry da reabertura.
+        retry = doc.get('retry_after_ts')
+        if type(retry) in (int, float) \
+                and not isinstance(retry, bool) \
+                and math.isfinite(retry) and retry > 0:
+            out['retry_after_ts'] = float(retry)
+            out['falta_s'] = max(0.0, float(retry)
+                                 - float(now_epoch))
+        out['etapa'] = 'aguardando_janela'
+        return out
     if status != 'rodando':
         return out
     # Etapa/tempo/falta: o ensaio DRY tem teto de 30 min por
@@ -288,7 +300,7 @@ def read_continuo_status(work_root, *, symbol=None, now_epoch):
         # HALT/pausa mandam no estado; migracao rodando explica
         # o unavailable (motor sobe so com a prova nova) e
         # parada maior que 5 min sem sinal vira estado proprio.
-        if migracao['status'] == 'rodando' \
+        if migracao['status'] in ('rodando', 'aguardando_janela') \
                 and 'estado_robo' not in base:
             base['estado_robo'] = (
                 'migracao_parada'

@@ -463,13 +463,21 @@ try{
    # decisao registrada: janela SEM sinal (status no_signal_documented, ja
    # auditada pelo checker: 0 ordens/0 intents/0 outbox) sai rc 0 com
    # SEM_SINAL_NA_JANELA. market_closed/feed/stopped seguem INCONCLUSIVO rc 2.
+   # Issue 631: SEM_SINAL_NA_JANELA e evidencia ACEITA e exige votos
+   # gravados > 0 provados pelo checker (mesmo gate da emissao). Trial
+   # inteiro em janela fechada termina no_signal com 0 votos: segue
+   # INCONCLUSIVO rc 2 para o gerador reagendar na reabertura, nunca
+   # REPROVADO na emissao nem prova queimada.
    $stDry=''
    try{$lnDry=(Get-Content -LiteralPath $dryLog | Where-Object {$_ -match '^\s*\{'} | Select-Object -Last 1);$stDry=[string](($lnDry|ConvertFrom-Json).status)}catch{$stDry=''}
+   $votosDry=$null
+   try{$lnChk=($dryTxt | Where-Object {$_ -match '^\s*\{'} | Select-Object -Last 1);$votosDry=($lnChk|ConvertFrom-Json).votos_gravados}catch{$votosDry=$null}
    # Motivo do rc 2 SEMPRE gravado no diag (market_closed, feed_unavailable_persistent,
    # stopped_by_owner, no_signal_documented...). Nao dispara nada: so registro.
    $script:Diag.motivo_inconclusivo=$stDry
-   $script:Diag.phases+=@{action='dry_inconclusivo';motivo=$stDry;at=(Get-Date -Format o)};Save-Diag
-   if($stDry -eq 'no_signal_documented'){
+   $script:Diag.votos_gravados=$votosDry
+   $script:Diag.phases+=@{action='dry_inconclusivo';motivo=$stDry;votos=$votosDry;at=(Get-Date -Format o)};Save-Diag
+   if($stDry -eq 'no_signal_documented' -and $null -ne $votosDry -and [int]$votosDry -gt 0){
     $script:Resultado='SEM_SINAL_NA_JANELA'
     $script:Diag.phases+=@{action='sem_sinal_na_janela';at=(Get-Date -Format o)};Save-Diag
    }

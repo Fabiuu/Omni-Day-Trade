@@ -677,6 +677,18 @@ function Vigiar-Motor {
   if($rcMigracao -eq 3){
    # outro gerador vivo (lock): confere de novo em 1 min
    $script:proximaMigracao=(Get-Date).AddMinutes(1)
+  }elseif($rcMigracao -eq 4){
+   # Issue 631: janela fechada/sem votos nao e falha e nao entra no
+   # backoff exponencial (que perdia a reabertura): reagenda para
+   # logo apos a virada da hora, sem incrementar as tentativas de
+   # falha, e alinha o respawn para disparar na reabertura.
+   $agoraMig=Get-Date
+   $script:proximaMigracao=$agoraMig.Date.AddHours($agoraMig.Hour+1).AddMinutes(1)
+   $script:respawnTentativas=0
+   $script:proximoRespawn=$script:proximaMigracao
+   Log-TrayAviso 'Vigiar-Motor' 'migracao_aguardando_janela retry=virada_da_hora'
+   $icone.BalloonTipText='Janela da corretora fechada agora. Gero a prova DEMO de novo na reabertura; o painel segue aberto.'
+   $icone.ShowBalloonTip(8000)
   }else{
    # Bug 37: retry com backoff exponencial (1,2,4,8,16,30 min),
    # nao espera fixa de 30 min a cada falha.
