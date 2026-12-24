@@ -113,6 +113,29 @@ def test_continuo_idade_vem_do_ts_epoch_da_linha_de_votos(tmp_path):
     assert out['age_s'] >= 3500
 
 
+def test_continuo_quorum_dir_da_linha_de_votos_da_mesma_borda(tmp_path):
+    # Bug 9: resumo mais novo do par traz votos (export) sem
+    # quorum_dir; numerador vem da linha de votos da mesma borda,
+    # nao da recontagem parcial do painel.
+    agora = time.time()
+    votos = {'analyst_technical': {'status': 'available',
+                                   'action': 'CALL', 'confidence': 0.7},
+              'entry_timer': {'status': 'available', 'action': 'CALL',
+                              'confidence': 0.6}}
+    linhas_log = [
+        {'symbol': 'frxGBPJPY', 'ts_epoch': int(agora - 30),
+         'gate_reason': 'no_quorum', 'quorum_dir': 3, 'votes': votos},
+        {'symbol': 'frxGBPJPY', 'ts_epoch': int(agora - 20),
+         'gate_reason': 'sem_quorum_sombra', 'votes': votos},
+    ]
+    (tmp_path / 'cycle-log.jsonl').write_text(
+        '\n'.join(json.dumps(x) for x in linhas_log) + '\n',
+        encoding='utf-8')
+    out = read_continuo_status(tmp_path, symbol='frxGBPJPY',
+                               now_epoch=agora)
+    assert out['quorum_dir'] == 3.0
+
+
 def test_relay_votos_alem_de_200_linhas_e_par_dos_votos(tmp_path):
     linhas_log = [
         {'symbol': 'frxAUDCAD', 'ts_epoch': 1000,
