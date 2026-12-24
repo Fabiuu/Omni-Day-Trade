@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.7](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.6...v1.1.7) (2026-12-24)
+
+
+### Bug Fixes
+
+* quorum do painel usa limiar de 5 do backend (bug 9) ([#634](https://github.com/Fabiuu/Omni-Day-Trade/issues/634)) ([324fc00](https://github.com/Fabiuu/Omni-Day-Trade/commit/324fc00a8d45f21dd4fc97f1c9955482e7c1eb50))
+
 ## [1.1.6](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.5...v1.1.6) (2026-12-24)
 
 
