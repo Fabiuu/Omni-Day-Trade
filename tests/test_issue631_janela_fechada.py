@@ -141,12 +141,22 @@ def _instala_fakes(monkeypatch, tmp_path, diag, resultado_linha, rc_ctrl):
         work / 'evidence' / commit[:12] / 'ensaio1-dry-evidence.json')
     checker = types.ModuleType('scripts.check_ensaio1_live_demo')
     checker.valida_dry_evidence = lambda *a, **k: ('failed', ['x'])
-    for nome, mod in (
-            ('engine.application.omni_app_bootstrap', boot),
-            ('engine.api.config_local', cfg),
-            ('scripts.launcher_demo_continuo', launcher),
-            ('scripts.check_ensaio1_live_demo', checker)):
+    # sys.modules E atributo do pacote pai: se outro teste ja importou
+    # o modulo real, `from pacote import modulo` usa o atributo.
+    import engine.api
+    import engine.application
+    import scripts
+    for nome, mod, pai, atributo in (
+            ('engine.application.omni_app_bootstrap', boot,
+             engine.application, 'omni_app_bootstrap'),
+            ('engine.api.config_local', cfg,
+             engine.api, 'config_local'),
+            ('scripts.launcher_demo_continuo', launcher,
+             scripts, 'launcher_demo_continuo'),
+            ('scripts.check_ensaio1_live_demo', checker,
+             scripts, 'check_ensaio1_live_demo')):
         monkeypatch.setitem(sys.modules, nome, mod)
+        monkeypatch.setattr(pai, atributo, mod, raising=False)
     out_dir = tmp_path / 'work' / 'evidencia-dry-1' / 'out'
 
     def fake_run(cmd, stdout=None, stderr=None, env=None, cwd=None):
