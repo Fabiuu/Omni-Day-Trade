@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import { haltView, haltMeasurement, haltMigravel } from '../lib/halt-painel';
-import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll, pillRobo, aceitaStatusLocal, preservaVotos } from '../lib/frescor-painel';
+import { rotuloRobo, heartbeatVivo, aplicaPoll, intervaloPoll, pillRobo, aceitaStatusLocal, preservaVotos, urlStatusContinuo } from '../lib/frescor-painel';
 import { pulaRotasLocais } from '../lib/fonte-painel';
 import { sessoesPainel, rotuloSessoes } from '../lib/sessoes-painel';
 // v22x22 (decisão registrada): a MESMA UI passa a ler o relay Supabase
@@ -171,14 +171,19 @@ function ArcoAgente({ glifo }: { glifo: string }) {
 
 export default function ForexStatusPanel() {
   const [symbol,setSymbol]=useState('frxEURUSD');
+  // Bug 9: sem escolha salva, o par e automatico e segue a ancora do
+  // backend (ultimo ciclo com votos). Forcar o padrao inicial fazia o
+  // painel pedir um par sem linha e mostrar 0/5 com backend em 3/5.
+  const [parAutomatico,setParAutomatico]=useState(true);
+  const [parPronto,setParPronto]=useState(false);
   // ui/painel-novo (§6 nº 3): o seletor de 25 pares mora na
   // engrenagem (/config) e grava 'odt_par_exibicao' no localStorage;
   // o painel le na montagem e segue exibindo status.symbol.
   useEffect(()=>{
     try{
       const salvo=window.localStorage.getItem('odt_par_exibicao');
-      if(salvo&&FOREX_PARES.includes(salvo as any)) setSymbol(salvo);
-    }catch{}
+      if(salvo&&FOREX_PARES.includes(salvo as any)){setSymbol(salvo);setParAutomatico(false);}
+    }catch{}finally{setParPronto(true);}
   },[]);
   const [history,setHistory]=useState<any>(null);
   const [placarTotalRows,setPlacarTotalRows]=useState<Array<Record<string,unknown>>>([]);
@@ -330,6 +335,7 @@ export default function ForexStatusPanel() {
     finally{setHaltBusy(false);setHaltConfirm(false);}
   }
   useEffect(()=>{
+    if(!parPronto)return;
     let disposed=false; let active:AbortController|null=null;
     async function refresh(){
       if(active)return; active=new AbortController();const control=active;
@@ -346,12 +352,14 @@ export default function ForexStatusPanel() {
       try {
         let value:any=null;let fonte='';
         if(!soRelay){
-        try{const r0=await fetch(`/api/continuo/status?symbol=${symbol}`,{cache:'no-store',signal:control.signal});
+        try{const r0=await fetch(urlStatusContinuo(symbol,parAutomatico),{cache:'no-store',signal:control.signal});
           if(r0.ok){const v0=await r0.json();
             // Parciais 8/9: base sem linha/votos (200 marcado) e
             // descartada aqui e o painel cai para o relay, sem 404
             // em polling e sem sobrescrever votos com unavailable.
-            if(aceitaStatusLocal(v0,symbol)){value=v0;fonte='Contínuo DEMO · votos reais';}}}catch{}
+            // Bug 9: automatico aceita o par ancorado pelo backend.
+            if(aceitaStatusLocal(v0,parAutomatico?null:symbol)
+                &&FOREX_PARES.includes(v0.symbol as any)){value=v0;fonte='Contínuo DEMO · votos reais';}}}catch{}
         }
         if(!value){
           // v22x22: relay Supabase (Vercel) ANTES do journal local -
@@ -360,11 +368,12 @@ export default function ForexStatusPanel() {
             fetch('/api/forex/relay/status',{cache:'no-store',signal:control.signal}),
             fetch('/api/forex/relay/trades?limit=50',{cache:'no-store',signal:control.signal})]);
             if(r1.ok&&r2.ok){const sj=await r1.json();const tj=await r2.json();
-              const v2=adaptRelayStatus(sj,tj,symbol,nowMs/1000);
+              const parRelay=parAutomatico&&typeof sj?.agentes_par==='string'&&FOREX_PARES.includes(sj.agentes_par as any)?sj.agentes_par:symbol;
+              const v2=adaptRelayStatus(sj,tj,parRelay,nowMs/1000);
               if(v2&&v2.schema_version===1&&v2.agents.length===11){value=v2;setUltimoSinal(p=>(p===null||v2.heartbeat_ts_epoch>p)?v2.heartbeat_ts_epoch:p);fonte=v2.status==='observed'?'Relay DEMO · votos reais (heartbeat vivo)':'Relay DEMO · ultimo registro';
                 // v22x28: candles/stats do MESMO heartbeat.
-                const cv=adaptRelayCandles(sj,symbol);
-                if(!disposed)setCandlesView(cv?{fonte:'relay',symbol,candles:cv.candles,stats_dia:cv.stats_dia,status:v2.status}:null);}}}catch{}}
+                const cv=adaptRelayCandles(sj,parRelay);
+                if(!disposed)setCandlesView(cv?{fonte:'relay',symbol:parRelay,candles:cv.candles,stats_dia:cv.stats_dia,status:v2.status}:null);}}}catch{}}
         if(!value&&!soRelay){try{const response=await fetch(`/api/forex/status?symbol=${symbol}`,{cache:'no-store',signal:control.signal});
           if(response.ok){const v1=await response.json();
             if(aceitaStatusLocal(v1,symbol)){value=v1;fonte='Fonte local conectada';}}}catch{}}
@@ -372,7 +381,7 @@ export default function ForexStatusPanel() {
         // o ultimo dado (nunca sucesso com null/unavailable por cima
         // dos votos - era a oscilacao do parcial bug 9).
         if(!value)throw new Error('unavailable');
-        if(!disposed){const comVotos=preservaVotos(dataRef.current,value,Date.now()/1000);const next=aplicaPoll({dado:dataRef.current,reconectando},{sucesso:true,dado:comVotos});setData(next.dado);setTemStatus(next.dado!==null);setReconectando(next.reconectando);setConnection(fonte);}
+        if(!disposed){if(parAutomatico&&typeof value.symbol==='string'&&FOREX_PARES.includes(value.symbol as any)&&value.symbol!==symbol)setSymbol(value.symbol);const comVotos=preservaVotos(dataRef.current,value,Date.now()/1000);const next=aplicaPoll({dado:dataRef.current,reconectando},{sucesso:true,dado:comVotos});setData(next.dado);setTemStatus(next.dado!==null);setReconectando(next.reconectando);setConnection(fonte);}
       }catch{if(!disposed){const next=aplicaPoll({dado:dataRef.current,reconectando},{sucesso:false,dado:null});setData(next.dado);setTemStatus(next.dado!==null);setReconectando(next.reconectando);setConnection('Reconectando');}}
       finally{clearTimeout(timer);if(active===control)active=null;}
     }
@@ -381,7 +390,7 @@ export default function ForexStatusPanel() {
     setConnection('Conectando');refresh();
     const interval=setInterval(()=>{if(!document.hidden)refresh();},intervaloPoll(temStatus,FX_POLL_MS));
     return()=>{disposed=true;active?.abort();clearInterval(interval);document.removeEventListener('visibilitychange',visivel);};
-  },[symbol,temStatus]);
+  },[symbol,temStatus,parAutomatico,parPronto]);
   // v22x28: candles locais (state.json do launcher) - efeito proprio;
   // so consulta quando o status NAO veio do relay (relay ja trouxe os
   // candles no heartbeat acima). Ausente/velho = "sem dado".

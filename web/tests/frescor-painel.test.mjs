@@ -133,6 +133,16 @@ test('aceitaStatusLocal descarta base sem linha/votos e aceita voto real', () =>
   assert.equal(lib.aceitaStatusLocal(comVoto, 'frxGBPUSD'), false);
 });
 
+test('bug 9: sem par escolhido painel pede ancora do backend e aceita 3/5', () => {
+  const agents = Array.from({length: 11}, () => ({status: 'unavailable', direction: null, confidence: null, reason_code: null}));
+  const ancorado = {schema_version: 1, symbol: 'frxGBPAUD', conta: 'DEMO', status: 'observed', linha_simbolo: true, age_s: 60, quorum_dir: 3,
+    agents: agents.map((a, i) => i === 0 ? {...a, status: 'observed', direction: 'CALL', confidence: 0.6} : a)};
+  assert.equal(lib.urlStatusContinuo('frxEURUSD', true), '/api/continuo/status');
+  assert.equal(lib.urlStatusContinuo('frxEURUSD', false), '/api/continuo/status?symbol=frxEURUSD');
+  assert.equal(lib.aceitaStatusLocal(ancorado, null), true);
+  assert.equal(lib.aceitaStatusLocal(ancorado, 'frxEURUSD'), false);
+});
+
 test('preservaVotos mantem votos recentes quando o poll novo vem vazio', () => {
   const comVoto = [{status: 'observed', direction: 'CALL', confidence: 0.6}];
   const vazio = [{status: 'unavailable', direction: null, confidence: null, reason_code: null}];

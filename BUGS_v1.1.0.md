@@ -1032,3 +1032,12 @@ instalador; 16 segue em observacao, sem correcao nova.
   Correcao: continuo publica o quorum_dir da linha de votos da
   mesma borda/par. Prova em campo = print do painel com
   numerador igual ao cycle-log, so DEMO.
+
+- Complemento bug 9 (par automatico): sem par salvo na engrenagem,
+  o painel forcava o simbolo inicial explicito na query; se a borda
+  ancorada pelo backend era outro par, o endpoint devolvia base sem
+  linha e o cartao zerava mesmo com quorum_dir positivo no log.
+  Correcao: sem escolha salva, painel pede o status sem symbol,
+  aceita o par ancorado e exibe esse par; escolha salva continua
+  explicita e nunca e trocada. Prova em campo = borda de producao
+  com print do painel e cycle-log no mesmo par/numerador, so DEMO.
