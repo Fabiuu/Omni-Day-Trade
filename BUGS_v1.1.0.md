@@ -1007,3 +1007,20 @@ instalador; 16 segue em observacao, sem correcao nova.
   11, incluindo gate/modificador). Correcao: relay publica
   agentes_quorum_dir da mesma linha dos votos e o painel usa esse
   numero, com fallback de recontagem so em build antigo sem o campo.
+
+## 43. Release nova com versao antiga no instalador
+
+- Campo DEMO: release publicada com asset e VERSION internos de
+  versao anterior, embora o COMMIT fosse o da release. O updater
+  compara VERSION, entao o app nao reconhecia a propria versao.
+- Causa provada no workflow: inputs legados de release unica
+  junto de manifest/config faziam o release-please ignorar o
+  extra-files generico que sincroniza MyAppVersion no .iss.
+- Correcao: workflow passa so manifest/config/token; MyAppVersion
+  alinhado ao manifest; teste afirma igualdade manifest x .iss e
+  ausencia dos inputs legados.
+- Status: corrigido em codigo + teste
+  (tests/test_versao_build_pacote7.py); prova em campo = proxima
+  release com asset/VERSION/rodape na versao da tag, limpa e por
+  cima, so DEMO.
+- Commit: branch fix/release-versao-instalador
