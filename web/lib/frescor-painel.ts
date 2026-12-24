@@ -97,10 +97,21 @@ export function temVotoObservado(agents: unknown): boolean {
   });
 }
 
-export function aceitaStatusLocal(v: unknown, symbol: string): boolean {
+// Bug 9: sem par escolhido na engrenagem, o painel nao pode forcar
+// um simbolo fixo. Sem query, o backend ancora no ultimo ciclo com
+// votos e devolve symbol+quorum_dir da mesma linha; com escolha
+// explicita, o simbolo pedido continua obrigatorio.
+export function urlStatusContinuo(symbol: string, automatico: boolean): string {
+  return automatico
+    ? '/api/continuo/status'
+    : `/api/continuo/status?symbol=${encodeURIComponent(symbol)}`;
+}
+
+export function aceitaStatusLocal(v: unknown, symbol: string | null): boolean {
   if (!v || typeof v !== 'object') return false;
   const r = v as Record<string, unknown>;
-  if (r.schema_version !== 1 || r.symbol !== symbol) return false;
+  if (r.schema_version !== 1 || typeof r.symbol !== 'string'
+      || (symbol !== null && r.symbol !== symbol)) return false;
   if (!Array.isArray(r.agents) || r.agents.length !== 11) return false;
   if (r.conta !== null && r.conta !== 'DEMO') return false;
   if (r.linha_simbolo === false) return false;
