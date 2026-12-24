@@ -16,22 +16,11 @@ jobs:
       - uses: googleapis/release-please-action@v5
         id: release
         with:
-          release-type: simple
-          package-name: Omni-Day-Trade
-          bump-files: |
-            package.json
-          changelog-title: '## Omni-Day-Trade Changelog'
-          skip-if-empty: true
-          extra-json-updates: |
-            {
-              "version": "{{newVersion}}"
-            }
+          # Manifest/config sao a fonte unica. Inputs legados de
+          # release unica faziam a action ignorar extra-files, e o
+          # instalador saia com MyAppVersion atrasado (bug 43).
           manifest-file: .release-please-manifest.json
           config-file: release-please-config.json
-          pull-request-title-pattern: 'chore: release v{{newVersion}}'
-          pull-request-labels: |
-            automated
-            release
           token: ${{ secrets.GITHUB_TOKEN }}
 
   publica-instalador:

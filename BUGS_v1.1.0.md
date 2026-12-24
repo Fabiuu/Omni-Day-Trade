@@ -1001,3 +1001,20 @@ instalador; 16 segue em observacao, sem correcao nova.
   (tests/test_bugs8_9_13_14.py); prova em campo = borda de
   producao com print do painel batendo com o log, so DEMO.
 - Commit: branch fix/bug9-quorum-painel-5
+
+## 43. Release nova com versao antiga no instalador
+
+- Campo DEMO: release publicada com asset e VERSION internos de
+  versao anterior, embora o COMMIT fosse o da release. O updater
+  compara VERSION, entao o app nao reconhecia a propria versao.
+- Causa provada no workflow: inputs legados de release unica
+  junto de manifest/config faziam o release-please ignorar o
+  extra-files generico que sincroniza MyAppVersion no .iss.
+- Correcao: workflow passa so manifest/config/token; MyAppVersion
+  alinhado ao manifest; teste afirma igualdade manifest x .iss e
+  ausencia dos inputs legados.
+- Status: corrigido em codigo + teste
+  (tests/test_versao_build_pacote7.py); prova em campo = proxima
+  release com asset/VERSION/rodape na versao da tag, limpa e por
+  cima, so DEMO.
+- Commit: branch fix/release-versao-instalador
