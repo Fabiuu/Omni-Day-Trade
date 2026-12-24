@@ -473,6 +473,22 @@ def read_continuo_status(work_root, *, symbol=None, now_epoch):
             base[_k] = float(_v)
         else:
             base.pop(_k, None)
+    # Bug 9: a linha mais nova do par pode ser resumo/dispatch com
+    # votos vindos do export e sem quorum_dir; o numerador exibido
+    # e o da linha de votos da MESMA borda/par (nunca recontagem
+    # parcial do painel, que exclui gate/modificador direcionais).
+    if 'quorum_dir' not in base and epoch is not None:
+        for obj in reversed(linhas):
+            if obj.get('symbol') != symbol:
+                continue
+            _v = obj.get('quorum_dir')
+            _ep = _ts_epoch(obj)
+            if type(_v) in (int, float) and not isinstance(_v, bool) \
+                    and math.isfinite(_v) and _ep is not None \
+                    and abs(_ep - epoch) <= 180.0 \
+                    and type(obj.get('votes')) is dict and obj['votes']:
+                base['quorum_dir'] = float(_v)
+                break
     # Item 8: live e frescor real da linha observada, nao constante.
     # Duas bordas M15 sem renovacao (idade > 1800s), HALT, pausa ou
     # migracao em curso nao sao producao viva, mesmo com voto antigo.

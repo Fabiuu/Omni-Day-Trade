@@ -1024,3 +1024,11 @@ instalador; 16 segue em observacao, sem correcao nova.
   release com asset/VERSION/rodape na versao da tag, limpa e por
   cima, so DEMO.
 - Commit: branch fix/release-versao-instalador
+
+- Complemento bug 9 (continuo local): a linha mais nova do par
+  pode ser resumo sem votes/quorum_dir, com votos vindos do
+  export da mesma borda; o endpoint continuo nao publicava
+  quorum_dir e o painel local caia na recontagem parcial.
+  Correcao: continuo publica o quorum_dir da linha de votos da
+  mesma borda/par. Prova em campo = print do painel com
+  numerador igual ao cycle-log, so DEMO.
