@@ -675,6 +675,12 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
         app.add_api_route('/api/forex/market', forex_market_local,
                           methods=['GET'])
     if static_dir:
+        # item 31 (carga da tela principal): o export vai sem
+        # compressao (fonte+CSS+JS somam ~1,8 MB por carga fria).
+        # GZip so com static_dir; respostas pequenas (<1 KB) e
+        # clientes sem Accept-Encoding seguem byte-identicos.
+        from starlette.middleware.gzip import GZipMiddleware
+        app.add_middleware(GZipMiddleware, minimum_size=1024)
         from fastapi.staticfiles import StaticFiles
 
         class _EstaticoExport(StaticFiles):
