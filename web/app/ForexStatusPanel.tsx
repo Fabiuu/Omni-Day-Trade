@@ -418,11 +418,10 @@ export default function ForexStatusPanel() {
   const voters=agents.filter(a=>a.role==='vote');
   const call=voters.filter(a=>observed&&a.status==='observed'&&a.direction==='CALL').length;
   const put=voters.filter(a=>observed&&a.status==='observed'&&a.direction==='PUT').length;
-  // v22x36f (fila Driver item 3): 8 votantes de direcao (Raiden fora,
-  // e filtro); indisponiveis = votantes sem CALL/PUT observado.
-  // Quorum (§6 nº 1, decisão do dono): dado REAL, nunca enfeite —
-  // mostra observados/votantes reais (hoje /8), no mesmo cartao.
-  const quorumTxt=`${call+put}/8`;
+  // Bug 9: o denominador e o limiar do backend (quorum minimo de
+  // 5 votos direcionais, quorum_dir no log), nao o total de
+  // votantes: painel e log mostram o mesmo X/5.
+  const quorumTxt=`${call+put}/5`;
   // v22x23 (decisão registrada): no caminho relay os rotulos vem SO do
   // heartbeat (estado_robo/conta_demo_autenticada/contrato_aberto);
   // campo ausente = 'sem dado do relay', NUNCA bloqueado/pausado.
@@ -605,11 +604,9 @@ export default function ForexStatusPanel() {
             vem ANTES do Yami). O 'contra' (Yami) e pulado no map e
             renderizado depois do cartao de Consenso. */}
         {COL_DIR.map(id=>id==='contra'?null:cartaoAgente(id,'dir'))}
-        {/* ui/painel-novo (restaura rótulos de honestidade): o quorum
-            real observado e 11 agentes, 8 votam — o numero no arco e
-            X/8 (votantes de direcao observados). Tooltip, sem mudar o
-            visual da referencia. */}
-        <article className="v7-agente v7-glass dir" key="quorum" title="11 agentes · 8 votam">
+        {/* Bug 9: X/5 = votos direcionais observados sobre o limiar
+            minimo do backend (quorum_dir), igual ao log. */}
+        <article className="v7-agente v7-glass dir" key="quorum" title="11 agentes · quorum minimo de 5 votos direcionais">
           <span className="v7-agente-bolha num dir">{quorumTxt}</span>
           <span className="v7-agente-txt"><b>Consenso</b><small>Quorum</small></span>
           <span className="v7-agente-ico dir" aria-hidden="true"><ArcoAgente glifo="◐" /></span>

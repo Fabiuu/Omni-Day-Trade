@@ -987,3 +987,17 @@ instalador; 16 segue em observacao, sem correcao nova.
   instalar por cima, nova janela limpa de 1h sem mexer na maquina,
   media abaixo de 250 MB, so DEMO.
 - Commit: branch fix/item31-ram
+
+## 42. Bug 9: quorum do painel com denominador divergente do log
+
+- Campo DEMO: borda de producao com backend e endpoint batendo
+  agente a agente, mas o cartao de consenso mostrava quorum X/8
+  (total de votantes) enquanto o cycle-log registrava quorum_dir
+  X/5 (limiar minimo de votos direcionais). O diario ao vivo da
+  engrenagem repetia o /8.
+- Correcao: painel e diario mostram X/5, o mesmo denominador do
+  backend; tooltip declara o limiar minimo de 5 direcionais.
+- Status: corrigido em codigo + teste
+  (tests/test_bugs8_9_13_14.py); prova em campo = borda de
+  producao com print do painel batendo com o log, so DEMO.
+- Commit: branch fix/bug9-quorum-painel-5

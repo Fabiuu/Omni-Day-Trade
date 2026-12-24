@@ -59,6 +59,7 @@ export const MESSAGES: Record<string, [string, string]> = {
   "Importar": ["Import", "Importar"],
   "(referencia diaria)": ["(daily reference)", "(referencia diaria)"],
   "11 agentes · 8 votam": ["11 agents · 8 vote", "11 agentes · 8 votan"],
+  "11 agentes · quorum minimo de 5 votos direcionais": ["11 agents · minimum quorum of 5 directional votes", "11 agentes · quorum minimo de 5 votos direccionales"],
   "A FAVOR · CALL": ["IN FAVOR · CALL", "A FAVOR · CALL"],
   "A favor, CALL": ["In favor, CALL", "A favor, CALL"],
   "ABSTAIN": ["ABSTAIN", "ABSTENCIÓN"],
