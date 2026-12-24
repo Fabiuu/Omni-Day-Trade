@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.8](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.7...v1.1.8) (2026-12-24)
+
+
+### Bug Fixes
+
+* painel usa quorum_dir do backend (bug 9) ([#638](https://github.com/Fabiuu/Omni-Day-Trade/issues/638)) ([7460dc3](https://github.com/Fabiuu/Omni-Day-Trade/commit/7460dc330700edd02ea6ffe7f4ca00aad49d5d6e))
+* sincroniza versao do instalador com a release (bug 43) ([#637](https://github.com/Fabiuu/Omni-Day-Trade/issues/637)) ([e879def](https://github.com/Fabiuu/Omni-Day-Trade/commit/e879def4f6828759ed3db66ec3ec956c8d8484eb))
+
 ## [1.1.7](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.6...v1.1.7) (2026-12-24)
 
 
