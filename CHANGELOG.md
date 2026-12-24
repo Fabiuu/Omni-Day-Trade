@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.2.0](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.8...v1.2.0) (2026-12-24)
+
+
+### Features
+
+* adiciona classificador de gaps da prova do item 5 ([#640](https://github.com/Fabiuu/Omni-Day-Trade/issues/640)) ([c381c26](https://github.com/Fabiuu/Omni-Day-Trade/commit/c381c26d659998f8ac1a475b7d3fdaef5dd425d8))
+
+
+### Bug Fixes
+
+* continuo publica quorum_dir da linha de votos (bug 9) ([#641](https://github.com/Fabiuu/Omni-Day-Trade/issues/641)) ([290fb7e](https://github.com/Fabiuu/Omni-Day-Trade/commit/290fb7ebce7cc69978fa9089d319210e31613051))
+
 ## [1.1.8](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.1.7...v1.1.8) (2026-12-24)
 
 
