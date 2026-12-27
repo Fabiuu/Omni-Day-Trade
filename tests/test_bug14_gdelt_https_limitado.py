@@ -67,6 +67,17 @@ def test_limitado_antigo_com_ok_velho_volta_a_falha(tmp_path):
     assert out['gdelt_doc']['estado'] == 'FALHA'
 
 
+def test_limitado_no_futuro_nao_e_erro_novo(tmp_path):
+    # erro com relogio adiantado nao sustenta ATENCAO nem perdoa a
+    # idade: sem piso, t - ultimo_erro negativo passava no limiar.
+    agora = 2_000_000.0
+    _grava(tmp_path, {'gdelt_doc': {'ultimo_ok': agora - 14 * 3600,
+                                    'ultimo_erro': agora + 3600,
+                                    'erro': 'limitado'}})
+    out = sf.avalia(tmp_path, ('gdelt_doc',), agora=agora)
+    assert out['gdelt_doc']['estado'] == 'FALHA'
+
+
 def test_erro_comum_recente_com_ok_velho_segue_falha(tmp_path):
     agora = 2_000_000.0
     _grava(tmp_path, {'gdelt_doc': {'ultimo_ok': agora - 14 * 3600,
