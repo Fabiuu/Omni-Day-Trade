@@ -1,9 +1,33 @@
 """Guardas do relay de saude das fontes (passo 3, Quadro 30/11 linha 25):
 estado + timestamp por fonte, sanitizado, nunca inventado."""
 import json
+import time as _time
+
+import pytest
 
 from engine.application.forex_demo_relay import _valida_saude_fontes
 from engine.data import saude_fontes as sf
+
+# bug 14: com o mercado fechado, fonte dependente de mercado sem registro
+# vira OK (nunca FALHA antiga de fim de semana). Estes testes provam o
+# comportamento com o mercado ABERTO, entao o relogio fica congelado numa
+# quarta-feira as 15h UTC; sem isso, rodar no fim de semana quebrava os
+# testes de SEM_REGISTRO/aguardando sem nenhuma mudanca de codigo.
+_AGORA_FIXO = 1780498800.0
+
+
+class _RelogioFixo:
+    @staticmethod
+    def time():
+        return _AGORA_FIXO
+
+    gmtime = staticmethod(_time.gmtime)
+    monotonic = staticmethod(_time.monotonic)
+
+
+@pytest.fixture(autouse=True)
+def _relogio_congelado(monkeypatch):
+    monkeypatch.setattr(sf, 'time', _RelogioFixo)
 
 
 def _grava(root, doc):
