@@ -35,7 +35,7 @@ aberto = não inicia, sem mudar a janela pra compensar.
       e logs limpos após cada etapa preservando a prova.
 - [ ] Instalado 1.0.0: versão/hash registrados antes, pausado só
       na janela, reaberto e conferido ativo ao fim.
-- [ ] Nada do Hidraup tocado; cofre e 1.0.0 nunca apagados.
+- [ ] Nada dos sistemas do trabalho tocado; cofre e 1.0.0 nunca apagados.
 
 ## Prova DEMO e abortos
 
