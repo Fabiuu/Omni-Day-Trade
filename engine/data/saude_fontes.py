@@ -316,6 +316,14 @@ def avalia(work_root, fontes, *, agora=None, mercado_aberto=True):
                      and it['ultimo_erro'] > it['ultimo_ok']
                      and t - it['ultimo_erro']
                      <= LIMIAR_S.get(f, 10800.0))
+        # bug 14: 'limitado' (429 com backoff) recente nunca e FALHA,
+        # nem por idade do ultimo OK: o backoff pode esperar mais que
+        # o limiar da fonte, entao a idade estourava com o servico
+        # coletando e respeitando o limite. Vira ATENCAO visivel; se o
+        # servico parar, o 'limitado' envelhece, erro_novo cai e a
+        # idade volta a sustentar FALHA (fail-closed).
+        if erro_novo and str(it.get('erro') or '').startswith('limitado'):
+            estourou = False
         atrasado = (not estourou and f in ATENCAO_S and idade > ATENCAO_S[f])
         if estourou or (erro_novo and f in FALHA_IMEDIATA):
             est = 'FALHA'

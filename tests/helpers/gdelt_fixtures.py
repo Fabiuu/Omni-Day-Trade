@@ -153,7 +153,7 @@ def make_zip_file(csv_content: bytes, filename: str = "data.CSV") -> bytes:
 def make_zip_and_lastupdate(
     csv_content: bytes,
     filename: str,
-    base_url: str = "http://data.gdeltproject.org/gdeltv2/",
+    base_url: str = "https://data.gdeltproject.org/gdeltv2/",
 ) -> tuple[bytes, str]:
     """
     Create a deterministic ZIP and a matching lastupdate line.
