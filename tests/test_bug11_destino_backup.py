@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 import scripts.run_backup_daily as rbd
+from engine.data import saude_fontes
 from engine.ops import backup_status
 
 R = Path(__file__).resolve().parents[1]
@@ -32,3 +33,6 @@ def test_recusa_destino_dentro_do_work_registra_estado(tmp_path):
     assert estado['erro_classe'] == 'DestinoDentroDoWork'
     assert estado['falhas_seguidas'] == 1
     assert estado['ultima_tentativa_ts'] is not None
+    fonte = saude_fontes.avalia(str(work), ('backup',))['backup']
+    assert fonte['estado'] == 'FALHA'
+    assert fonte['erro'] == 'DestinoDentroDoWork'
