@@ -69,3 +69,21 @@ exigida, conta como NAO FEITO. Spec mergeada nao conta sozinha.
 Formal: 20/20 provados no recorte aceito, 0/20 campo integrado.
 Nao-motor com codigo+teste em main: 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35
 = 14 de 14. Somando os 20 formais provados e a DEMO longa: 35/35 verificados.
+
+## Aceite de campo: 33/35
+
+Contagem de campo aceita pelo dono: 33/35, abertos somente os
+itens 5 e 29, ambos com janela de prova em curso na v1.3.1.
+
+- Bug 9 (agentes/consenso painel x backend): ACEITO. Tres
+  leituras no PC de teste com painel igual ao backend no mesmo
+  segundo (2/5, 2/5 e 3/5), numerador nao trivial.
+- Item 31 (painel RAM/CPU/carga): ACEITO COM CONDICAO. Janela
+  limpa de 120 amostras: RAM media 18,23 MB e pico 70,99 MB
+  (limite 300 MB), CPU media 0,0015% e pico 0,026% (limite
+  2%), carga principal mediana 0,798 s (limite 2 s). Ressalva:
+  RAM/CPU e carga medidos em builds diferentes. Condicao:
+  reconfirmar RAM/CPU/carga do painel na v1.3.1 usando somente
+  as amostras da janela do item 29, sem sonda extra; se
+  reprovar, o item 31 volta a aberto e a contagem cai de
+  33/35.
