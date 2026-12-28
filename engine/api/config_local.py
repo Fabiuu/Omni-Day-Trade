@@ -32,6 +32,60 @@ _ALVO_CREDENCIAL_COMPOSTO = _USUARIO_CREDENCIAL + '@' + _ALVO_CREDENCIAL
 _NOMES_CHAVE_LLM = frozenset(
     {'nvidia-key', 'llm-groq', 'llm-gemini', 'llm-gemini2',
      'llm-openrouter'})
+# Lacuna primeiro uso: chave LLM validada no provedor ANTES de gravar
+# (GET autenticado barato, sem gerar texto/cota de inferencia).
+# OpenRouter usa /auth/key porque /models e publico e aceitaria
+# qualquer chave. Hosts fixos, sem URL do usuario (sem SSRF).
+_URL_VALIDACAO_LLM = {
+    'nvidia-key': 'https://integrate.api.nvidia.com/v1/models',
+    'llm-groq': 'https://api.groq.com/openai/v1/models',
+    'llm-gemini': ('https://generativelanguage.googleapis.com'
+                   '/v1beta/openai/models'),
+    'llm-gemini2': ('https://generativelanguage.googleapis.com'
+                    '/v1beta/openai/models'),
+    'llm-openrouter': 'https://openrouter.ai/api/v1/auth/key',
+}
+
+
+class _ChaveLlmInvalida(Exception):
+    """Provedor recusou a chave (401/403): nao grava, nao marca."""
+
+
+def _validar_chave_llm(nome: str, chave: str) -> None:
+    """Prova a chave no provedor; _ChaveLlmInvalida se recusada,
+    RuntimeError honesto se o provedor nao respondeu. A chave nunca
+    entra em excecao/log/resposta."""
+    import urllib.error
+    import urllib.request
+    url = _URL_VALIDACAO_LLM[nome]
+    req = urllib.request.Request(
+        url, method='GET',
+        headers={'Authorization': 'Bearer ' + chave})
+    try:
+        with urllib.request.urlopen(req, timeout=_TIMEOUT_S) as res:
+            res.read(1025)
+            status = res.status
+    except urllib.error.HTTPError as exc:
+        if exc.code in (401, 403):
+            raise _ChaveLlmInvalida() from None
+        raise RuntimeError('provedor_llm_indisponivel') from None
+    except (OSError, ValueError):
+        raise RuntimeError('provedor_llm_indisponivel') from None
+    if status != 200:
+        raise RuntimeError('provedor_llm_indisponivel')
+
+
+def _etapas_obrigatorias_pendentes() -> list:
+    """Etapas obrigatorias sem prova no SetupState. Sem work root
+    nao da para provar nada: tudo pendente (fail-closed)."""
+    import os
+    from pathlib import Path
+    raiz = os.getenv('OMNIDAYT_FOREX_ROOT') or ''
+    if not raiz:
+        from engine.ops.setup_state import REQUIRED_STEPS
+        return list(REQUIRED_STEPS)
+    from engine.ops.setup_state import SetupState
+    return SetupState(Path(raiz) / 'setup-state.json').pending()
 
 
 def _tem_token_demo(cred) -> bool:
@@ -436,13 +490,24 @@ def add_rotas(app: FastAPI, host: str) -> None:
                 or not minimo <= len(segredo) <= 256
                 or any(c.isspace() for c in segredo)):
             raise HTTPException(422, 'segredo_formato_invalido') from None
+        if nome in _NOMES_CHAVE_LLM:
+            # lacuna primeiro uso: qualquer texto marcava api_keys=ok;
+            # agora so grava com a chave provada no provedor
+            try:
+                _validar_chave_llm(nome, segredo)
+            except _ChaveLlmInvalida:
+                raise HTTPException(
+                    422, 'chave_llm_recusada_pelo_provedor') from None
+            except RuntimeError:
+                raise HTTPException(
+                    503, 'provedor_llm_indisponivel') from None
         try:
             cred.gravar_credencial(alvo, usuario, segredo)
         except RuntimeError:
             raise HTTPException(
                 503, 'credential_manager_indisponivel') from None
         if nome in _NOMES_CHAVE_LLM:
-            _marcar_etapa('api_keys', 'chave_llm_gravada_cofre')
+            _marcar_etapa('api_keys', 'chave_llm_validada_provedor')
         return {'ok': True}
 
     @app.delete('/config/segredos/{nome}')
@@ -486,6 +551,14 @@ def add_rotas(app: FastAPI, host: str) -> None:
                 raise HTTPException(
                     422, 'preferencia_invalida:' + chave) from None
             prefs[chave] = valor
+        # lacuna primeiro uso: Finalizar nao grava concluida=true com
+        # etapa obrigatoria pendente (escondia o assistente sem prova)
+        if corpo.get('concluida') is True:
+            pendentes = _etapas_obrigatorias_pendentes()
+            if pendentes:
+                raise HTTPException(
+                    422, 'etapas_obrigatorias_pendentes:'
+                    + ','.join(pendentes)) from None
         try:
             _gravar_prefs(prefs)
         except OSError:
@@ -654,6 +727,10 @@ def add_rotas(app: FastAPI, host: str) -> None:
                 raise HTTPException(
                     422, 'preferencia_invalida:' + chave) from None
             prefs[chave] = valor
+        if prefs.get('concluida') is True \
+                and _etapas_obrigatorias_pendentes():
+            # concluida de outra maquina nao prova as etapas daqui
+            prefs['concluida'] = False
         alvos = _alvos_exportaveis()
         for nome, valor in segredos.items():
             if nome not in alvos or not _segredo_importavel(nome, valor):

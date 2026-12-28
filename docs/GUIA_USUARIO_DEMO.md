@@ -6,6 +6,32 @@
 2. Execute, escolha a pasta e conclua.
 3. Abra o painel: ele nasce em DEMO.
 
+## Primeira abertura (setup inicial)
+
+O app nasce em DEMO e abre a Configuracao Inicial. Etapas
+obrigatorias: token Deriv DEMO, chave de IA, senha de backup com
+teste de recuperacao e aceite dos termos. O botao Finalizar so
+libera com as obrigatorias provadas; Google/Drive e relay sao
+opcionais.
+
+Token Deriv DEMO:
+
+1. Crie a conta na Deriv e abra a conta **DEMO em USD** (uma so
+   conta demo USD ativa: mais de uma, ou demo em outra moeda, e
+   recusada pelo setup).
+2. Na Deriv, gere um token de API do tipo **PAT** (formato
+   `pat_` seguido de 64 caracteres hexadecimais). Token antigo de
+   outro formato e recusado.
+3. Cole o token no card **Deriv** da Configuracao Inicial. O app
+   valida na API que a conta e DEMO/USD/ativa antes de gravar, e o
+   token vai so para o cofre do Windows. Nunca coloque token em
+   arquivo de configuracao em claro.
+
+Chave de IA: gere a sua chave gratuita no provedor (NVIDIA, Groq,
+Gemini ou OpenRouter) e cole no card correspondente. O setup
+valida a chave no provedor antes de gravar: chave recusada nao
+grava nem marca a etapa.
+
 ## Tela de configuracao
 
 Na engrenagem ficam stake, limites de perda da sessao e do dia,

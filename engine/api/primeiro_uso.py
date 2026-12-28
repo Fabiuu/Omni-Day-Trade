@@ -140,7 +140,9 @@ def add_rota_status(app: FastAPI) -> None:
             # para a tela mostrar pendentes junto do concluida.
             'etapas_pendentes': estado.pending(),
             'concluida': concluida,
-            'mostrar_assistente': not concluida and not pronto,
+            # lacuna primeiro uso: concluida legada com etapa
+            # obrigatoria pendente nao esconde o assistente
+            'mostrar_assistente': not pronto,
             'rota_assistente': '/config',
             'modo_padrao': 'DEMO',
             'etapas_obrigatorias': ['deriv_demo', 'api_keys',
