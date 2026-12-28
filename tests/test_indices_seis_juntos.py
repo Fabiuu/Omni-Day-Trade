@@ -88,6 +88,50 @@ def test_nasdaq_cai_para_fred_nasdaq100(tmp_path):
     assert not any('NASDAQCOM' in u for u in urls)
 
 
+def test_stooq_morto_com_fallback_valido_nao_envenena_saude(tmp_path):
+    # bug 14: Stooq sem resposta (timeout/desafio) com fallback
+    # diario valido nao pode virar ATENCAO; a saude e o resultado
+    # final. Segunda passada le o cache do fallback e o Stooq
+    # falha de novo: segue OK.
+    import json as _json
+    agora = time.time()
+
+    def f(url):
+        if url.startswith('https://stooq.com/'):
+            return None
+        if 'id=SP500' in url:
+            return _fred_csv('SP500', [7000, 7010, 7020, 7030, 7040, 7100])
+        if 'id=NASDAQ100' in url:
+            return _fred_csv('NASDAQ100',
+                             [20000, 20100, 20200, 20300, 20400, 21000])
+        if 'id=VIXCLS' in url:
+            return _fred_csv('VIXCLS', [30, 29, 28, 27, 26, 20])
+        if 'id=DTWEXBGS' in url:
+            return _fred_csv('DTWEXBGS', [100, 101, 102, 103, 104, 90])
+        if url.startswith('https://indexes.nikkei.co.jp/'):
+            return _fred_csv('NIKKEI225',
+                             [59000, 59100, 59200, 59300, 59400, 60000])
+        if url.startswith('https://query1.finance.yahoo.com/'):
+            base = int(agora) - 5 * 86400
+            return _json.dumps({'chart': {'result': [{
+                'timestamp': [base + i * 86400 for i in range(6)],
+                'indicators': {'quote': [{'close': [
+                    26000, 26100, 26200, 26300, 26400, 27000]}]}}]}}).encode()
+        return None
+
+    vies = sf.stooq_indices_vies(tmp_path, agora=agora, fetch_fn=f)
+    assert set(vies) == SEIS
+    saude = sa.avalia(tmp_path, SAUDE_SEIS, agora=agora + 1)
+    assert {k: v['estado'] for k, v in saude.items()} == {
+        k: 'OK' for k in SAUDE_SEIS}
+    vies2 = sf.stooq_indices_vies(tmp_path, agora=agora + 3600,
+                                  fetch_fn=f)
+    assert set(vies2) == SEIS
+    saude2 = sa.avalia(tmp_path, SAUDE_SEIS, agora=agora + 3601)
+    assert {k: v['estado'] for k, v in saude2.items()} == {
+        k: 'OK' for k in SAUDE_SEIS}
+
+
 def test_sem_coleta_automatizada_cboe():
     for fontes, _faixa in sf.FONTES_DIARIAS.values():
         for url, _col, _nome in fontes:
