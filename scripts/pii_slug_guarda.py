@@ -64,7 +64,7 @@ def _hash(termo):
 def _hashes_extra():
     # Gancho de teste: hashes adicionais separados por virgula.
     bruto = os.environ.get("ODT_PII_HASHES_EXTRA", "")
-    return frozenset(h.strip() for h in bruto.split(",") if h.strip())
+    return frozenset(h.strip().lower() for h in bruto.split(",") if h.strip())
 
 
 _CACHE_TOKEN = {}
