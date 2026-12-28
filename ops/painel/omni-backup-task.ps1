@@ -45,7 +45,10 @@ if($Remover){
  return
 }
 $work=Join-Path $InstallDir 'work'
-if(-not $DriveDir){$DriveDir=Join-Path $work 'backup-drive'}
+# bug 11: destino padrao FORA do work (irma da pasta work). Dentro do work o
+# runner recusa (apagar/corromper o work levaria o backup junto) e o backup
+# nunca roda nem registra estado.
+if(-not $DriveDir){$DriveDir=Join-Path $InstallDir 'backup-drive'}
 # v22x37x: a pasta de destino precisa existir (run_backup recusa inexistente)
 if(-not (Test-Path -LiteralPath $DriveDir)){New-Item -ItemType Directory -Force -Path $DriveDir | Out-Null}
 $py=Join-Path $InstallDir 'python\python.exe'
