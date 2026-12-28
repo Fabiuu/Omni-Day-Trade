@@ -226,7 +226,7 @@ class TestOfficialCalendarRuntimeRefresh:
         runtime = OfficialCalendarRuntime(client, ttl_s=60, timeout_s=10, clock=clock)
 
         bea_html = load_fixture(BEA_FIXTURE)
-        bea_url = "https://www.bea.gov/news/schedule"
+        bea_url = "https://www.bea.gov/news/schedule/full"
         client.set_response(bea_url, bea_html)
 
         data = await runtime.refresh("BEA")
@@ -606,7 +606,7 @@ class TestOfficialCalendarRuntimeKeyIsolation:
 
         ecb_url = "https://www.ecb.europa.eu/press/calendars/statscal/html/index.en.html"
         fomc_url = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
-        bea_url = "https://www.bea.gov/news/schedule"
+        bea_url = "https://www.bea.gov/news/schedule/full"
 
         client.set_response(ecb_url, load_fixture(ECB_FIXTURE))
         client.set_response(fomc_url, load_fixture(FOMC_FIXTURE))
@@ -639,7 +639,7 @@ class TestOfficialCalendarRuntimeKeyIsolation:
 
         ecb_url = "https://www.ecb.europa.eu/press/calendars/statscal/html/index.en.html"
         fomc_url = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
-        bea_url = "https://www.bea.gov/news/schedule"
+        bea_url = "https://www.bea.gov/news/schedule/full"
 
         client.set_response(ecb_url, load_fixture(ECB_FIXTURE))
         client.set_response(fomc_url, load_fixture(FOMC_FIXTURE))
@@ -671,7 +671,7 @@ class TestOfficialCalendarRuntimeKeyIsolation:
 
         ecb_url = "https://www.ecb.europa.eu/press/calendars/statscal/html/index.en.html"
         fomc_url = "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm"
-        bea_url = "https://www.bea.gov/news/schedule"
+        bea_url = "https://www.bea.gov/news/schedule/full"
 
         client.set_response(ecb_url, load_fixture(ECB_FIXTURE))
         client.set_response(fomc_url, load_fixture(FOMC_FIXTURE))

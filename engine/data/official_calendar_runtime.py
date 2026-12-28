@@ -24,8 +24,10 @@ _SOURCES: dict[str, tuple[str, Callable[[str], list[dict]]]] = {
         "https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm",
         parse_fomc_calendar,
     ),
+    # bug 14: a pagina principal nao traz a tabela no HTML servido
+    # (parser retorna vazio); a rota completa traz a tabela.
     "BEA": (
-        "https://www.bea.gov/news/schedule",
+        "https://www.bea.gov/news/schedule/full",
         parse_bea_calendar,
     ),
 }
