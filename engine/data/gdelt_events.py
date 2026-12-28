@@ -4,7 +4,7 @@ Downloads only new files, verifies size/hash before parsing,
 ZIP bounded (size/memory limits), dedupes by ID.
 GEO unavailability = PENDING, not dependency.
 
-API: http://data.gdeltproject.org/gdeltv2/lastupdate.txt
+API: https://data.gdeltproject.org/gdeltv2/lastupdate.txt
 Format: Events (CSV), GKG (CSV), mentions (CSV) - all in ZIP.
 """
 import csv
@@ -23,9 +23,9 @@ from typing import Any
 import httpx
 
 CONNECTOR_VERSION = "1.0.0"
-LASTUPDATE_URL = "http://data.gdeltproject.org/gdeltv2/lastupdate.txt"
+LASTUPDATE_URL = "https://data.gdeltproject.org/gdeltv2/lastupdate.txt"
 logger = logging.getLogger(__name__)
-BASE_DOWNLOAD_URL = "http://data.gdeltproject.org/gdeltv2"
+BASE_DOWNLOAD_URL = "https://data.gdeltproject.org/gdeltv2"
 
 # Bounded limits for ZIP processing
 MAX_ZIP_SIZE = 100 * 1024 * 1024  # 100MB max download
@@ -348,6 +348,12 @@ class GdeltEventsClient:
             url = parts[2] if len(parts) > 2 else None
             if not url:
                 continue
+            # bug 14: o lastupdate lista os arquivos em http://, mas o
+            # host responde 301 para https e o cliente nao segue
+            # redirect (raise_for_status virava HTTPStatusError e o
+            # download devolvia None). Normaliza so o host conhecido.
+            if url.startswith('http://data.gdeltproject.org/'):
+                url = 'https://' + url[len('http://'):]
             
             filename = url.split('/')[-1]
             # Filename format: YYYYMMDDHHMMSS.type.CSV.zip or YYYYMMDDHHMMSS.type.csv.zip

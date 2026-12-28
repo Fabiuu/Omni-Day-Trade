@@ -473,9 +473,9 @@ async def test_events_geo_file_pending_not_error():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeResponse(200, text_data=LASTUPDATE_CONTENT),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.geo.csv.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.geo.csv.zip": 
             FakeZipResponse(200, EVENTS_ZIP),
     })
     client._client = fake
@@ -498,11 +498,11 @@ async def test_events_full_cycle_with_duplicate_skip():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeResponse(200, text_data=LASTUPDATE_CONTENT),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeZipResponse(200, EVENTS_ZIP, {"content-length": str(len(EVENTS_ZIP))}),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
             FakeZipResponse(200, GKG_ZIP, {"content-length": str(len(GKG_ZIP))}),
     })
     client._client = fake
@@ -513,11 +513,11 @@ async def test_events_full_cycle_with_duplicate_skip():
     
     # Second cycle - same files
     fake2 = FakeClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeResponse(200, text_data=LASTUPDATE_CONTENT),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeZipResponse(200, EVENTS_ZIP, {"content-length": str(len(EVENTS_ZIP))}),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
             FakeZipResponse(200, GKG_ZIP, {"content-length": str(len(GKG_ZIP))}),
     })
     client._client = fake2
@@ -538,9 +538,9 @@ async def test_events_backoff_on_http_error():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeResponse(200, text_data=LASTUPDATE_CONTENT),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeZipResponse(500, b"server error"),
     })
     client._client = fake
@@ -586,9 +586,9 @@ async def test_no_secrets_in_logs():
     tmp_db2 = Path(tempfile.mktemp(suffix=".sqlite"))
     evt_client = GdeltEventsClient(tmp_db2, clock=clock)
     fake2 = FakeClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeResponse(200, text_data=LASTUPDATE_CONTENT),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeZipResponse(200, EVENTS_ZIP, {"content-length": str(len(EVENTS_ZIP))}),
     })
     evt_client._client = fake2
@@ -654,9 +654,9 @@ async def test_events_provenance_tracking():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeResponse(200, text_data=LASTUPDATE_CONTENT),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeZipResponse(200, EVENTS_ZIP, {"content-length": str(len(EVENTS_ZIP))}),
     })
     client._client = fake

@@ -32,8 +32,8 @@ LASTUPDATE_CONTENT = "\n".join([
 LASTUPDATE_EMPTY = ""
 
 LASTUPDATE_MALFORMED = """not a valid line
-http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip
-3367572 1211ccbc5f5e8772f38fc01144b13ef7 http://data.gdeltproject.org/gdeltv2/20261118064500.gkg.csv.zip
+https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip
+3367572 1211ccbc5f5e8772f38fc01144b13ef7 https://data.gdeltproject.org/gdeltv2/20261118064500.gkg.csv.zip
 """
 
 EVENTS_ZIP_TRUNCATED = b"PK\x03\x04" + b"x" * 100  # Invalid/truncated ZIP
@@ -174,13 +174,14 @@ async def test_parse_lastupdate_malformed():
 async def test_parse_lastupdate_real_source(tmp_path):
     from engine.data.gdelt_events import GdeltEventsClient
     # Captured from the real GDELT lastupdate endpoint on 2026-11-18.
+    # bug 14: a linha real vem em http://; a entrada sai em https://
     line = '73170 18a1fe01f117cd63e4193fe6309a8f80 http://data.gdeltproject.org/gdeltv2/20261118064500.export.CSV.zip'
     client = GdeltEventsClient(tmp_path / "gdelt.sqlite")
     entries = client._parse_lastupdate(line)
     assert len(entries) == 1
     assert entries[0].size_bytes == 73170
     assert entries[0].md5_hash == '18a1fe01f117cd63e4193fe6309a8f80'
-    assert entries[0].url == 'http://data.gdeltproject.org/gdeltv2/20261118064500.export.CSV.zip'
+    assert entries[0].url == 'https://data.gdeltproject.org/gdeltv2/20261118064500.export.CSV.zip'
     assert entries[0].file_type == "events"
     await client.close()
 
@@ -193,7 +194,7 @@ async def test_fetch_lastupdate():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeGdeltEventsResponse(200, LASTUPDATE_CONTENT.encode(), {"content-type": "text/plain"})
     })
     client._client = fake
@@ -460,15 +461,15 @@ async def test_process_new_files_full_cycle():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeGdeltEventsResponse(200, LASTUPDATE_CONTENT.encode(), {"content-type": "text/plain"}),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeGdeltEventsResponse(200, EVENTS_ZIP, {"content-length": str(len(EVENTS_ZIP))}),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
             FakeGdeltEventsResponse(200, GKG_ZIP, {"content-length": str(len(GKG_ZIP))}),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.mentions.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.mentions.CSV.zip": 
             FakeGdeltEventsResponse(200, MENTIONS_ZIP, {"content-length": str(len(MENTIONS_ZIP))}),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.geo.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.geo.CSV.zip": 
             FakeGdeltEventsResponse(200, GEO_ZIP, {"content-length": str(len(GEO_ZIP))}),
     })
     client._client = fake
@@ -497,22 +498,22 @@ async def test_process_new_files_duplicate_skipped():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeGdeltEventsResponse(200, LASTUPDATE_CONTENT.encode()),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeGdeltEventsResponse(200, EVENTS_ZIP, {"content-length": str(len(EVENTS_ZIP))}),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
             FakeGdeltEventsResponse(200, GKG_ZIP, {"content-length": str(len(GKG_ZIP))}),
     })
     client._client = fake
     await client.process_new_files()
     
     fake2 = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeGdeltEventsResponse(200, LASTUPDATE_CONTENT.encode()),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeGdeltEventsResponse(200, EVENTS_ZIP, {"content-length": str(len(EVENTS_ZIP))}),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
             FakeGdeltEventsResponse(200, GKG_ZIP, {"content-length": str(len(GKG_ZIP))}),
     })
     client._client = fake2
@@ -531,9 +532,9 @@ async def test_process_new_files_geo_pending():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeGdeltEventsResponse(200, LASTUPDATE_CONTENT.encode()),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.geo.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.geo.CSV.zip": 
             FakeGdeltEventsResponse(200, GEO_ZIP),
     })
     client._client = fake
@@ -554,9 +555,9 @@ async def test_get_recent_events():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeGdeltEventsResponse(200, LASTUPDATE_CONTENT.encode()),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeGdeltEventsResponse(200, EVENTS_ZIP, {"content-length": str(len(EVENTS_ZIP))}),
     })
     client._client = fake
@@ -579,9 +580,9 @@ async def test_get_recent_gkg():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeGdeltEventsResponse(200, LASTUPDATE_CONTENT.encode()),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.gkg.csv.zip": 
             FakeGdeltEventsResponse(200, GKG_ZIP, {"content-length": str(len(GKG_ZIP))}),
     })
     client._client = fake
@@ -647,9 +648,9 @@ async def test_no_secrets_in_logs():
     
     client = GdeltEventsClient(tmp_db, clock=clock)
     fake = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeGdeltEventsResponse(200, LASTUPDATE_CONTENT.encode()),
-        "http://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
+        "https://data.gdeltproject.org/gdeltv2/20261117120000.export.CSV.zip": 
             FakeGdeltEventsResponse(200, EVENTS_ZIP, {"content-length": str(len(EVENTS_ZIP))}),
     })
     client._client = fake
@@ -678,7 +679,7 @@ async def test_context_manager():
     from engine.data.gdelt_events import GdeltEventsClient
     
     fake = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt": 
             FakeGdeltEventsResponse(200, LASTUPDATE_CONTENT.encode()),
     })
     

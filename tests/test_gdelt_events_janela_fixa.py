@@ -12,7 +12,7 @@ from tests.test_gdelt_events import (
     EVENTS_ZIP, GKG_ZIP, LASTUPDATE_CONTENT, FakeGdeltEventsClient,
     FakeGdeltEventsClock, FakeGdeltEventsResponse)
 
-BASE = "http://data.gdeltproject.org/gdeltv2/"
+BASE = "https://data.gdeltproject.org/gdeltv2/"
 
 
 def _cliente(arquivo, zip_bytes):
