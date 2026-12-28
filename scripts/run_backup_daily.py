@@ -128,6 +128,18 @@ def main(root, drive_dir, sources, *, once=False, work_root=None,
         # corromper o work levaria o backup junto
         d_res, w_res = Path(drive_dir).resolve(), Path(work_root).resolve()
         if d_res == w_res or w_res in d_res.parents:
+            # bug 11: recusa continua fail-closed, mas registra o estado
+            # antes de sair; sem registro o painel mostra sem_backup para
+            # sempre e a causa fica invisivel.
+            try:
+                backup_status.registra(work_root, ok=False,
+                                       erro='DestinoDentroDoWork')
+            except Exception:
+                pass
+            # bug 11: a fonte 'backup' tambem reflete a recusa; sem
+            # isso ela segue SEM_REGISTRO na saude das fontes.
+            saude_fontes.registra(work_root, 'backup', False,
+                                  'DestinoDentroDoWork')
             raise ValueError("destino do backup dentro do work_root: recusado")
     # Horario (o dono): marca propria por hora UTC; a diaria fica intacta.
     unit = "hour" if horario else "day"

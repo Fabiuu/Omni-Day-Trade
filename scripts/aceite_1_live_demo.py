@@ -20521,7 +20521,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # preenche _settle_desfechos (call_soon). Um passo do loop
                 # deixa os callbacks ja agendados rodarem antes da leitura.
                 await asyncio.sleep(0)
-                if 'settled' in _settle_desfechos:
+                # Bug 17: um settle aplicado NAO mascara outro pendente
+                # ou em revisao manual do mesmo episodio - o desfecho
+                # honesto e manual_review_unknown (rc 3), e o launcher
+                # reconcilia o bought_unrecorded conhecido em runtime.
+                if (not stop_flag['stop']
+                        and ('manual_review_unknown' in _settle_desfechos
+                             or any(not t.done()
+                                    for t in _settle_tasks))):
+                    outcome = 'manual_review_unknown'
+                elif 'settled' in _settle_desfechos:
                     outcome = 'settled'
                 elif (outcome == 'no_signal_documented'
                         and _settle_desfechos):
