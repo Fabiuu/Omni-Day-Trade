@@ -61,10 +61,10 @@ def test_rota_429_cai_na_proxima_e_entra_em_cooldown():
     ag, fc = _agente([a, b])
     v = asyncio.run(ag.analyze_direction(None, CTX))
     assert v['status'] == 'available' and v['direction'] == 'CALL'
-    assert a.calls == 3 and fc.cooldowns_429 == 1  # 1 + 2 retries
+    assert a.calls == 1 and fc.cooldowns_429 == 1  # bug 18: sem retry com vizinho
     v2 = asyncio.run(ag.analyze_direction(None, CTX))
     assert v2['status'] == 'available'
-    assert a.calls == 3  # rota em cooldown nao e chamada de novo
+    assert a.calls == 1  # rota em cooldown nao e chamada de novo
     assert b.calls == 2
 
 
@@ -74,7 +74,7 @@ def test_cooldown_vencido_devolve_a_rota():
     asyncio.run(ag.analyze_direction(None, CTX))
     fc._cooldown_ate[(0, 'm')] = runner.time.monotonic() - 1
     asyncio.run(ag.analyze_direction(None, CTX))
-    assert a.calls == 6  # tentou a rota de novo (1 + 2 retries)
+    assert a.calls == 2  # tentou a rota de novo (bug 18: 1 por vez)
 
 
 def test_todas_as_rotas_429_vira_abstencao_model_unavailable_sem_excecao():
