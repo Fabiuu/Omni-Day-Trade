@@ -8,7 +8,6 @@ override opcional ODT_DEMO_ACCOUNT_ID (vazio por padrao) tem que
 bater com a conta derivada. Testes usam so IDs falsos (DOTFAKE01).
 """
 
-import re
 from decimal import Decimal
 from pathlib import Path
 
