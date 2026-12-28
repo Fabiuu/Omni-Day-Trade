@@ -99,6 +99,9 @@ def test_wizard_grava_pool_llm_relay_e_callmebot(monkeypatch, api):
                         lambda alvo: cofre.get(alvo))
     monkeypatch.setattr(cred, 'gravar_credencial',
                         lambda a, u, s: cofre.__setitem__(a, s))
+    # lacuna primeiro uso: chave LLM valida no provedor antes de
+    # gravar; aqui a prova e mockada (sem rede)
+    monkeypatch.setattr(cl, '_validar_chave_llm', lambda nome, chave: None)
     casos = {
         'llm-groq': ('groq-1@OmniDayTrade/LLM', 'groq-1'),
         'llm-gemini': ('gemini-1@OmniDayTrade/LLM', 'gemini-1'),

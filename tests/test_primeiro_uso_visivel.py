@@ -63,11 +63,26 @@ def test_status_nao_vaza_segredo(painel, monkeypatch):
     assert r.json()['sinais']['token_demo_no_cofre'] is True
 
 
-def test_concluida_esconde_o_assistente(painel, tmp_path):
+def test_concluida_com_pendentes_nao_esconde_o_assistente(
+        painel, tmp_path):
+    # lacuna primeiro uso: concluida legada com etapa obrigatoria
+    # pendente nao pode esconder o assistente
     (tmp_path / 'config-local.json').write_text(
         json.dumps({'concluida': True}), encoding='utf-8')
     j = TestClient(painel()).get('/config/primeiro-uso/status').json()
     assert j['concluida'] is True
+    assert j['mostrar_assistente'] is True
+
+
+def test_pronto_esconde_o_assistente(painel, tmp_path):
+    from engine.ops.setup_state import REQUIRED_STEPS, SetupState
+    estado = SetupState(tmp_path / 'setup-state.json')
+    for etapa in REQUIRED_STEPS:
+        estado.mark(etapa, 'ok', proof='prova_teste', now=1)
+    (tmp_path / 'config-local.json').write_text(
+        json.dumps({'concluida': True}), encoding='utf-8')
+    j = TestClient(painel()).get('/config/primeiro-uso/status').json()
+    assert j['pronto'] is True
     assert j['mostrar_assistente'] is False
 
 
