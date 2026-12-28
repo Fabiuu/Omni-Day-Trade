@@ -72,7 +72,8 @@ from engine.application.dispatch_multi_ciclo import executar_borda_async
 from engine.risk.stake_cadeia import kelly_apto_de_ops
 from engine.application.coleta_paralela_borda import (
     CONCORRENCIA_COLETA_BORDA, CONCORRENCIA_VOTACAO_BORDA, coletar_top_n,
-    limite_pre_coleta, RATE_ARRANQUE_COLETA_S, RATE_ARRANQUE_VOTACAO_S)
+    limite_pre_coleta, ORCAMENTO_MINIMO_VOTACAO_S,
+    RATE_ARRANQUE_COLETA_S, RATE_ARRANQUE_VOTACAO_S)
 from engine.application.ciclo_deadline import (
     ProfilerEtapas, aguardar_com_deadline_duro)
 from engine.application.votacao_paralela_borda import votar_top_n
@@ -18846,7 +18847,9 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                                     profiler=_prof_onda,
                                     etapa='onda_votacao',
                                     clock=monotonic, sleep=sleep,
-                                    ao_concluir=_salva_voto_onda)
+                                    ao_concluir=_salva_voto_onda,
+                                    orcamento_minimo_item_s=(
+                                        ORCAMENTO_MINIMO_VOTACAO_S))
                                 log_cycle(
                                     symbol=None, approved=False,
                                     gate_reason='onda_votacao_fim',

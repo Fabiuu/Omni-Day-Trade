@@ -40,6 +40,9 @@ CONCORRENCIA_COLETA_BORDA = 8
 CONCORRENCIA_VOTACAO_BORDA = 6
 RATE_ARRANQUE_COLETA_S = 0.15
 RATE_ARRANQUE_VOTACAO_S = 0.1
+# Orcamento minimo pra um par arrancar a votacao: sem esse restante
+# ate o deadline ele nao fecha especialistas e so consome LLM/429.
+ORCAMENTO_MINIMO_VOTACAO_S = 6.0
 PRE_COLETA_LEGADO = 3
 
 
@@ -57,7 +60,8 @@ async def coletar_top_n(simbolos, coletar, *, ocupados=(),
                         max_concorrencia=4, limite=None,
                         deadline_mono=None, rate_intervalo_s=0.0,
                         profiler=None, etapa=None, clock=None,
-                        sleep=None, ao_concluir=None):
+                        sleep=None, ao_concluir=None,
+                        orcamento_minimo_item_s=0.0):
     """Coleta `coletar(symbol)` em ONDA UNICA paralela para os top-N.
 
     Retorna dict {symbol: (status, valor)} na ordem do ranking, com
@@ -85,4 +89,5 @@ async def coletar_top_n(simbolos, coletar, *, ocupados=(),
         fila, coletar, concorrencia=max(1, int(max_concorrencia)),
         rate_intervalo_s=rate_intervalo_s, deadline_mono=deadline_mono,
         profiler=profiler, etapa=etapa, clock=clock, sleep=sleep,
-        ao_concluir=ao_concluir)
+        ao_concluir=ao_concluir,
+        orcamento_minimo_item_s=orcamento_minimo_item_s)
