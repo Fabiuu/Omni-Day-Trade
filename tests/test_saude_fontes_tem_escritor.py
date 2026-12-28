@@ -18,7 +18,6 @@ RAIZ = Path(__file__).resolve().parents[1]
 # (nao alertam) ate ganharem. Cada uma com o motivo. Tirar da lista quando
 # ganhar escritor; este teste falha nos dois sentidos.
 SEM_ESCRITOR = {
-    'calendario': 'entrada legada agregada, substituida por calendario_ecb/fomc/bea',
     'gdelt_events': 'GdeltEventsClient sem agendador',
     'gdelt_gkg': 'GdeltEventsClient sem agendador',
 }
