@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.2](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.1...v1.3.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* relay da bandeja registra falha de publicacao ([#666](https://github.com/Fabiuu/Omni-Day-Trade/issues/666)) ([c60554a](https://github.com/Fabiuu/Omni-Day-Trade/commit/c60554a25f4b9d9c174bad35cd35cc29aa02a2ac))
+
 ## [1.3.1](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.0...v1.3.1) (2026-12-28)
 
 
