@@ -186,6 +186,30 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
             except (OSError, sqlite3.Error, TypeError, KeyError):
                 return _json({'detail': 'Status do contínuo indisponível'},
                              503)
+            # Payout atual no caminho local: o front le
+            # contrato_aberto/ultimo_buy do status; o continuo nao
+            # publica nenhum dos dois (so o relay), entao o painel
+            # local mostrava 'sem dado' com trades no dia. Anexa o
+            # ultimo buy real sanitizado (sem identificador).
+            if type(dados) is dict:
+                try:
+                    from engine.application.forex_demo_relay import (
+                        _ultimo_buy)
+                    ub = _ultimo_buy(forex_root) or {}
+                    payout = ub.get('payout')
+                    if type(payout) in (int, float) \
+                            and not isinstance(payout, bool):
+                        dados['ultimo_buy'] = {
+                            'payout': float(payout),
+                            'purchase_time': ub.get('purchase_time')
+                            if type(ub.get('purchase_time')) is int
+                            else None,
+                            'stake': ub.get('stake')
+                            if type(ub.get('stake')) in (int, float)
+                            else None}
+                except Exception as exc:
+                    from engine.data.saude_fontes import fallback
+                    fallback('painel_estatico.ultimo_buy', exc)
             # Parcial bug 8 (campo build 603): sem linha do par, o 404
             # por desenho virava spam continuo no polling (a cada
             # ciclo do painel). A base 'unavailable' marcada
@@ -474,6 +498,14 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
                 'trades_dia': sd.get('trades_dia')
                 if type(sd.get('trades_dia')) in (int, float) else None,
                 'limite_diario': None, 'parada_automatica': None}
+            # Placar dia/total: o state.json ja publica wins/losses;
+            # cortar aqui deixava o painel local em 'sem dado' com
+            # trades no dia (o caminho relay ja repassava).
+            for k in ('wins_dia', 'losses_dia',
+                      'wins_total', 'losses_total'):
+                v = sd.get(k)
+                if type(v) is int and v >= 0:
+                    stats[k] = v
         return _json({
             'schema_version': 1, 'symbol': symbol, 'granularity_s': 900,
             'candles': candles, 'stats_dia': stats,
