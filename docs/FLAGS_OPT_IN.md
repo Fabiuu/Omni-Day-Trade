@@ -53,7 +53,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_DRY_FORCA_PARES | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |
 | ODT_DXY_SEMENTE | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_EPISODIO_MAX_MINUTOS | - | scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
-| ODT_ERROS_LOG | `1` | engine/agents/llm.py, engine/ops/erros_log.py +1 | 6 | (sem nota) | (sem nota) |
+| ODT_ERROS_LOG | `1` | engine/agents/llm.py, engine/ops/erros_log.py +1 | 7 | (sem nota) | (sem nota) |
 | ODT_ESFORCO_AGENTE | - | scripts/aceite_1_live_demo.py | 3 | Esforco de raciocinio por agente (fora do perfil) | Remover a flag |
 | ODT_FALLBACK_ANTECIPADO_E20 | - | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | Issue #268 (decisao registrada 09/12): cancelamento antecipado E-20 da pipeline para a reserva do FALLBACK_FORCADO com candidato pronto (perfil DEMO com tolerancia; teto E-12/E-8 segue como rede; rotulo timer_e20 no log) | Remover a flag; o runner volta ao cancelamento legado (teto E-12/E-8), sem nada a desfazer |
 | ODT_FASES_LOG | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
@@ -123,7 +123,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_RAM_AVISO_PCT | - | scripts/aceite_5_monitor.py | 2 | (sem nota) | (sem nota) |
 | ODT_RECONCILIA_NO_BOOT | `1` | scripts/launcher_demo_continuo.py | 4 | Restart com contrato aberto reconcilia da Deriv no boot (1 spawn --reconcile-only read-only) em vez de HALT intents_manual_review; fail-closed: nao reconciliavel, falha ou audit sujo = halt manual (DONO, ligado no instalador) | Remover a flag do perfil do launcher; volta o HALT manual no boot com pendencia |
 | ODT_RECONCILIA_UNKNOWN | - | engine/application/forex_demo_dispatch_ledger.py, engine/data/deriv_demo_reconciliation.py +1 | 7 | Startup do runner: so se houver intent unknown sem contrato, le portfolio e profit_table (somente leitura, DEMO) e resolve para resolved_no_buy so com prova da corretora; senao segue unknown. 1 retentativa unica aos 900 s | Remover a flag do ambiente; nada a desfazer (a evidencia gravada fica em unknown_resolution_evidence) |
-| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 9 | (sem nota) | (sem nota) |
+| ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 10 | (sem nota) | (sem nota) |
 | ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 8 | (sem nota) | (sem nota) |
 | ODT_RESERVA_FALLBACK_PCT | - | scripts/aceite_1_live_demo.py | 2 | Reserva de prazo para o fallback (Ultra no maximo pct% do restante, 10 a 90; Groq antes do Gemini sem ModelPolicy) | Remover a flag |
 | ODT_RESUMO_FINAL | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
