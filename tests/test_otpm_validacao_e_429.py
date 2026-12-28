@@ -131,14 +131,15 @@ def test_failover_429_otpm_sem_retry_sem_cooldown_vai_ao_vizinho():
     assert c.otpm_recusas == 1
 
 
-def test_failover_429_comum_continua_com_retry_e_cooldown():
+def test_failover_429_comum_sem_retry_com_vizinho_e_cooldown():
     k1 = _Inner([_http_exc(429)] * 3, otpm=False)
     k2 = _Inner(['ok'])
     c = runner._FailoverLlmClient(
         [k1, k2], ['m1'], provider='groq',
         sleep=lambda s: asyncio.sleep(0), cooldown_429_s=(30.0, 60.0))
     asyncio.run(c.complete('s', 'u', 'm1'))
-    assert k1.calls == 3 and (0, 'm1') in c._exhausted
+    # bug 18: com vizinho elegivel, 429 troca sem retry
+    assert k1.calls == 1 and (0, 'm1') in c._exhausted
     assert c.cooldowns_429 == 1
 
 

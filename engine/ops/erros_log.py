@@ -22,6 +22,7 @@ CATALOGO = {
     'FEED_403': 'Fonte bloqueada (403): o robo usa o cache e a cobertura alternativa; nada a fazer.',
     'FEED_429': 'Fonte limitou o ritmo (429): o robo espera e tenta de novo mais tarde; nada a fazer.',
     'GROQ_429': 'Limite de uso da Groq: o robo usa o provedor reserva; se persistir, confira o plano gratuito.',
+    'LLM_429': 'Limite de uso de um provedor de IA: o robo troca para o provedor reserva; se persistir, confira os planos gratuitos.',
     'LLM_TIMEOUT': 'Modelo de IA demorou demais: o robo usa o reserva; se persistir, confira a internet.',
     'RAM_ALTA': 'Memoria do PC alta: feche programas pesados; o robo segue em modo leve.',
     'NET_DOWN': 'Sem internet: confira o cabo/Wi-Fi; o robo retoma sozinho quando voltar.',
@@ -104,7 +105,7 @@ def classifica_excecao(exc):
     resp = getattr(exc, 'response', None)
     st = getattr(resp, 'status_code', None)
     if st == 429:
-        return 'GROQ_429', 'HTTP429'
+        return 'LLM_429', 'HTTP429'
     if 'Timeout' in nome:
         return 'LLM_TIMEOUT', nome
     if nome in ('ConnectError', 'gaierror', 'NetworkError'):

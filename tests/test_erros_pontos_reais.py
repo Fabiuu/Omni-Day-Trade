@@ -52,7 +52,7 @@ def test_llm_429_timeout_e_net(tmp_path):
     assert not el.pende_excecao('llm', ValueError('x'))
     assert el.drena_pendentes(tmp_path, agora=lambda: 1000) == 3
     cods = sorted(r['codigo'] for r in _linhas(tmp_path))
-    assert cods == ['GROQ_429', 'LLM_TIMEOUT', 'NET_DOWN']
+    assert cods == ['LLM_429', 'LLM_TIMEOUT', 'NET_DOWN']
     # canal do relay recebe a linha com a solucao
     inv = _linhas(tmp_path, 'invalid-responses.jsonl')
     assert len(inv) == 3 and all('SOLUCAO' in r['body'] for r in inv)

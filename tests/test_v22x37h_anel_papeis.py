@@ -72,9 +72,9 @@ def test_anel_ordem_completa_do_papel_2():
 def test_rota_em_cooldown_pula_para_o_proximo_do_anel():
     log = []
     fc = _fc(log, True, falha_groq=_E429(), cooldown=(60.0, 75.0))
-    # papel 1 comeca no groq: 429 esgota (3 tentativas), cooldown, cai
+    # papel 1 comeca no groq: bug 18, 429 sem retry com vizinho, cai
     asyncio.run(fc.complete('s', 'u', 'm', agent=PAPEIS[0]))
-    assert log == ['groq'] * 3 + ['nvidia']
+    assert log == ['groq', 'nvidia']
     assert fc._rota_em_cooldown((0, 'm'))
     log.clear()
     asyncio.run(fc.complete('s', 'u', 'm', agent=PAPEIS[0]))
@@ -87,7 +87,7 @@ def test_telemetria_por_papel_provedor_429_e_latencia():
     asyncio.run(fc.complete('s', 'u', 'm', agent=PAPEIS[0]))
     t = fc.telemetria_por_papel()
     g = t[PAPEIS[0]]['groq']
-    assert g['chamadas'] == 3 and g['n429'] == 3 and g['ok'] == 0
+    assert g['chamadas'] == 1 and g['n429'] == 1 and g['ok'] == 0
     n = t[PAPEIS[0]]['nvidia']
     assert n['chamadas'] == 1 and n['ok'] == 1 and n['n429'] == 0
     assert 'lat_s' in n and 'key' not in repr(t).lower()

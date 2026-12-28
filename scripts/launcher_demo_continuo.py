@@ -2176,6 +2176,43 @@ def classifica_pendencias(db_path):
     return 'bloqueado'
 
 
+def _pendentes_bought_conhecidos(db_path):
+    """Bug 17: created_ms dos intents bought_unrecorded COM contrato
+    quando eles sao a UNICA sujeira do audit (sem ordem aberta e sem
+    outro intent nao terminal alem de unknown/uncertain). Outro caso
+    = None (fail-closed: o HALT de hoje segue). Somente leitura; o
+    contract_id nunca sai daqui (so a idade do intent)."""
+    import contextlib
+    import sqlite3
+    try:
+        with contextlib.closing(sqlite3.connect(
+                'file:%s?mode=ro' % Path(db_path), uri=True)) as c:
+            tabelas = {r[0] for r in c.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'")}
+            if 'order_intents' not in tabelas:
+                return None
+            marks = ','.join('?' * len(_ESTADOS_INTENT_TERMINAIS))
+            linhas = c.execute(
+                'SELECT state, contract_id, created_ms FROM order_intents '
+                'WHERE state NOT IN (%s)' % marks,
+                _ESTADOS_INTENT_TERMINAIS).fetchall()
+            if 'orders' in tabelas:
+                marks2 = ','.join('?' * len(_STATUS_ORDER_TERMINAIS))
+                if c.execute(
+                        'SELECT count(*) FROM orders '
+                        'WHERE status NOT IN (%s)' % marks2,
+                        _STATUS_ORDER_TERMINAIS).fetchone()[0]:
+                    return None
+    except Exception:
+        return None
+    pendentes = []
+    for st, cid, created_ms in linhas:
+        if st != 'bought_unrecorded' or cid is None:
+            return None
+        pendentes.append(int(created_ms))
+    return sorted(pendentes) or None
+
+
 def reconcilia_no_boot(cfg, *, agora, spawn, status_final, audit_limpo,
                        classifica=None, environ=None):
     """v22x37zz28s (decisão registrada, aprovado apos medicao): opt-in
@@ -2361,6 +2398,46 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
         rede_falhas = 0
         rede_longa_avisada = False
         episodio = 0
+
+        def _tenta_reconciliar_bought(episodio_, alvo_, rc_):
+            # Bug 17: audit sujo SO por bought_unrecorded com contrato
+            # conhecido (settle em task paralela nao aplicado no fim do
+            # episodio) nao e HALT imediato: reconcilia em runtime pelo
+            # caminho --reconcile-only (somente leitura na conta DEMO,
+            # nenhuma ordem nova; fail-closed pra entrada nova ate o
+            # audit limpar). Uma tentativa por conjunto de pendentes;
+            # persistiu = False e o chamador HALTA como hoje. O motivo
+            # fica registrado sem contract_id.
+            pendentes = _pendentes_bought_conhecidos(cfg.db_path)
+            if not pendentes:
+                return False
+            if estado.get('drain_bought_tentado') == pendentes:
+                _registra(cfg, {
+                    'evento': 'bought_unrecorded_drain_persistiu',
+                    'episodio': episodio_, 'borda_alvo': alvo_,
+                    'returncode': rc_, 'pendentes': len(pendentes),
+                    'criados_ms': pendentes})
+                return False
+            estado['drain_bought_tentado'] = pendentes
+            _grava_estado(cfg, estado)
+            _registra(cfg, {
+                'evento': 'bought_unrecorded_drain_inicio',
+                'episodio': episodio_, 'borda_alvo': alvo_,
+                'returncode': rc_, 'pendentes': len(pendentes),
+                'criados_ms': pendentes,
+                'motivo': 'settle_nao_aplicado_no_fim_do_episodio'})
+            ok, motivo_rec = reconcilia_no_boot(
+                cfg, agora=agora, spawn=spawn,
+                status_final=status_final, audit_limpo=audit_limpo)
+            _registra(cfg, {
+                'evento': 'bought_unrecorded_drain_fim',
+                'episodio': episodio_, 'ok': bool(ok),
+                'motivo': motivo_rec})
+            if ok:
+                estado.pop('drain_bought_tentado', None)
+                _grava_estado(cfg, estado)
+            return bool(ok)
+
         piso = None  # 9d4: market_closed reagenda a borda SEM gravar terminal
         terminou_episodio = False  # v22x24: saida versionada so ENTRE episodios
         while True:
@@ -2681,8 +2758,12 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                                  'rc=%s status=%r episodio=%d'
                                  % (rc, st, episodio))
                 if not audit_limpo(cfg.db_path, exige_db=True):
-                    return _halt(cfg, 'terminal_sem_prova',
-                                 'rc=%s audit episodio=%d' % (rc, episodio))
+                    # Bug 17: sujeira so de bought_unrecorded conhecido
+                    # reconcilia em runtime antes do HALT.
+                    if not _tenta_reconciliar_bought(episodio, alvo, rc):
+                        return _halt(cfg, 'terminal_sem_prova',
+                                     'rc=%s audit episodio=%d'
+                                     % (rc, episodio))
                 if not prova_terminal(cfg.db_path, rc=rc, desde_s=t_spawn):
                     return _halt(cfg, 'terminal_sem_prova',
                                  'rc=%s prova_db episodio=%d'
@@ -2706,6 +2787,19 @@ def loop_continuo(cfg, *, agora=time.time, dormir=time.sleep,
                 if rc == 3:
                     _p3, _bu3, _erro3 = _pares_bloqueados_manual_review(
                         cfg.db_path)
+                    # Bug 17: rc 3 so por bought_unrecorded conhecido
+                    # reconcilia em runtime; reconciliado, a borda
+                    # avanca sem HALT e sem ordem nova.
+                    if (not _erro3 and _bu3 and not _p3
+                            and _tenta_reconciliar_bought(
+                                episodio, alvo, rc)):
+                        estado['ultimo_terminal'] = alvo
+                        _grava_estado(cfg, estado)
+                        piso = alvo + cfg.janela_s
+                        quedas = []
+                        terminou_episodio = True
+                        dormir(1)
+                        continue
                     if not _erro3 and not _bu3 and _p3:
                         _registra(cfg, {
                             'evento': 'par_bloqueado_manual_review',

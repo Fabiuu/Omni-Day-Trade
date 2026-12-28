@@ -1455,6 +1455,35 @@ class _FailoverLlmClient:
                     continue
                 if self._rota_em_cooldown((ki, m)):
                     continue
+                # Bug 18: provedor que acabou de falhar (429/cota) e
+                # pulado enquanto houver rota seguinte elegivel - os
+                # agentes paralelos nao fazem stampede na mesma cota.
+                # Sem rota seguinte, tenta mesmo assim (ultimo recurso).
+                _falha_ate = getattr(
+                    self, '_provedor_falha_ate', {}).get(
+                        self._nome_provedor(ki), 0)
+                if _falha_ate > time.monotonic():
+                    # cooldown de rota vencido devolve a rota E o
+                    # provedor (mesma regra da ordem por saude)
+                    _esg = [k for k in self._exhausted
+                            if self._nome_provedor(k[0])
+                            == self._nome_provedor(ki)]
+                    if _esg and all(
+                            self._cooldown_ate.get(k) is not None
+                            and self._cooldown_ate[k] <= time.monotonic()
+                            for k in _esg):
+                        self._provedor_falha_ate.pop(
+                            self._nome_provedor(ki), None)
+                        _falha_ate = 0
+                if (_falha_ate > time.monotonic()
+                        and self._ha_rota_depois(agent, ki, m, rotas)):
+                    _t = time.monotonic()
+                    self.calls_log.append(
+                        (ki, m, 0.0, 'skip', 'ProvedorEmFalha', None))
+                    self.calls_t.append((_t, _t))
+                    self.calls_meta.append(
+                        (agent, len(system) + len(user), ki, m, 'skip'))
+                    continue
                 if (_news_teto_total is not None
                         and time.monotonic() - _news_inicio
                         >= _news_teto_total):
@@ -1680,6 +1709,14 @@ class _FailoverLlmClient:
                                 self, 'otpm_recusas', 0) + 1
                             break
                         if status == 429:
+                            # Bug 18: havendo rota seguinte, 429 troca de
+                            # provedor na hora, sem retry na cota estourada
+                            # (retry so quando e a ultima rota elegivel).
+                            if self._ha_rota_depois(agent, ki, m, rotas):
+                                self._exhausted.add((ki, m))
+                                self._marca_cooldown_429((ki, m), exc)
+                                self._marca_falha_provedor(ki)
+                                break
                             _r2 = self._restante_s()
                             if (_r2 is not None and _r2 < self._backoff_for(
                                     attempt) + self._MIN_CALL_S):
@@ -20484,7 +20521,16 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # preenche _settle_desfechos (call_soon). Um passo do loop
                 # deixa os callbacks ja agendados rodarem antes da leitura.
                 await asyncio.sleep(0)
-                if 'settled' in _settle_desfechos:
+                # Bug 17: um settle aplicado NAO mascara outro pendente
+                # ou em revisao manual do mesmo episodio - o desfecho
+                # honesto e manual_review_unknown (rc 3), e o launcher
+                # reconcilia o bought_unrecorded conhecido em runtime.
+                if (not stop_flag['stop']
+                        and ('manual_review_unknown' in _settle_desfechos
+                             or any(not t.done()
+                                    for t in _settle_tasks))):
+                    outcome = 'manual_review_unknown'
+                elif 'settled' in _settle_desfechos:
                     outcome = 'settled'
                 elif (outcome == 'no_signal_documented'
                         and _settle_desfechos):
