@@ -56,7 +56,7 @@ def test_guarda_hash_extra_sintetico(tmp_path):
     termo = "zzq" + "xwv"
     env = dict(os.environ)
     env["ODT_PII_HASHES_EXTRA"] = hashlib.sha256(
-        termo.encode()).hexdigest()
+        termo.encode()).hexdigest().upper()
     env["ODT_PII_COMPRIMENTOS_EXTRA"] = str(len(termo))
     alvo = tmp_path / "alvo.txt"
     alvo.write_text("valor %s aqui\n" % termo, encoding="utf-8")
