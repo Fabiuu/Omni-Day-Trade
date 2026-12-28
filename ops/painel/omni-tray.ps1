@@ -201,6 +201,9 @@ function Start-OmniRelay($Plano){
  # sem abrir socket); as credenciais vem do Credential Manager
  # (servico ODT_CFG_RELAY) no proprio processo do relay.
  $env:ODT_RELAY_ENABLED='1'
+ # Erro do relay precisa aparecer em errors.jsonl: sem esta env
+ # relay_falhou e no-op e falha de publicacao fica invisivel.
+ $env:ODT_ERROS_LOG='1'
  $script:procRelay=Start-OmniFilho $Plano.relay[0] ($Plano.relay[1..($Plano.relay.Count-1)]) (Join-Path $InstallDir 'app')
 }
 
