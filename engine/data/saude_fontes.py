@@ -312,10 +312,18 @@ def avalia(work_root, fontes, *, agora=None, mercado_aberto=True):
         # bug 14: erro apos o ultimo OK so sustenta ATENCAO/FALHA
         # enquanto recente; erro antigo (ex.: sexta, mercado fechado
         # no fim de semana) nao fica grudado como estado atual.
+        # piso com tolerancia de relogio: erro gravado 1 s a frente
+        # do OK do mesmo ciclo (ordenacao) segue novo; erro muito no
+        # futuro nao sustenta estado nem perdoa idade.
         erro_novo = (type(it.get('ultimo_erro')) in (int, float)
                      and it['ultimo_erro'] > it['ultimo_ok']
-                     and t - it['ultimo_erro']
+                     and -60.0 <= t - it['ultimo_erro']
                      <= LIMIAR_S.get(f, 10800.0))
+        # bug 14: 'limitado' recente zera o estourou por idade e vira
+        # ATENCAO; quando envelhece, erro_novo cai e a idade volta a
+        # sustentar FALHA (fail-closed).
+        if erro_novo and str(it.get('erro') or '').startswith('limitado'):
+            estourou = False
         atrasado = (not estourou and f in ATENCAO_S and idade > ATENCAO_S[f])
         if estourou or (erro_novo and f in FALHA_IMEDIATA):
             est = 'FALHA'

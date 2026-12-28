@@ -191,3 +191,24 @@ payout) e win_rate vs breakeven.
 Agentes LLM, Atlas e TimeMachine — igual ao backtest do motor. O
 backtest nunca escreve em agents-memory, nunca alimenta aprendizado e
 nunca toca no motor. O resultado e historico, NAO e garantia.
+
+## Captura e delta do bug 16 (saldo/settle)
+
+Instrumento somente-leitura: le status do painel local e o banco em
+`mode=ro`/`query_only`, imprimindo uma linha `CAPTURA_BUG16 {...}` so
+com agregados e numeros em whitelist (sem identificadores, segredos
+ou horarios de ordem). A comparacao de tres leituras do mesmo settle
+(pre, pos60, pos5m) prova o delta uma unica vez: settles +1 e depois
+estavel, credito de payout no win e zero no loss, saldo estavel em
+pos5m, wins/losses +1 no lado certo; repeticao vira
+`settle_duplicado` e contrato que some sem settle vira
+`settle_orfao`.
+
+```bash
+python3 -m analysis.prova_bug16 --rotulo base
+python3 -m analysis.prova_bug16 --pre pre.txt --pos60 pos60.txt --pos5m pos5m.txt
+```
+
+Pasta da instalacao e URL do painel por `--base-dir`/`--base-url` ou
+`OMNI_DAY_TRADE_HOME`/`OMNI_PANEL_URL`. Comparacao sai 0 = PASS,
+1 = FAIL.

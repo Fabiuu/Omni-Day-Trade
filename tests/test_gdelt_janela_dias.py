@@ -25,7 +25,7 @@ def test_janela_virada_de_mes():
 def _client_com_dados(tmp):
     client = GdeltEventsClient(Path(tmp) / "g.db")
     client._client = FakeGdeltEventsClient({
-        "http://data.gdeltproject.org/gdeltv2/lastupdate.txt":
+        "https://data.gdeltproject.org/gdeltv2/lastupdate.txt":
             FakeGdeltEventsResponse(200, (EVENTS_LASTUPDATE + chr(10) + GKG_LASTUPDATE).encode()),
         EVENTS_LASTUPDATE.split()[2]: FakeGdeltEventsResponse(200, EVENTS_ZIP),
         GKG_LASTUPDATE.split()[2]: FakeGdeltEventsResponse(200, GKG_ZIP),

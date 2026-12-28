@@ -49,8 +49,8 @@ summary = await run_doc_cycle("gdelt_doc.sqlite", queries=[
 
 ## 2. GDELT Events/GKG via lastupdate (`engine.data.gdelt_events`)
 
-**Source:** http://data.gdeltproject.org/gdeltv2/lastupdate.txt  
-**Base URL:** http://data.gdeltproject.org/gdeltv2/  
+**Source:** https://data.gdeltproject.org/gdeltv2/lastupdate.txt  
+**Base URL:** https://data.gdeltproject.org/gdeltv2/  
 **Authentication:** None (public)  
 **License:** Same as above
 
