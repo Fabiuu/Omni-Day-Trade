@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.3](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.2...v1.3.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* onda de votacao respeita orcamento minimo por par ([#669](https://github.com/Fabiuu/Omni-Day-Trade/issues/669)) ([1604fcd](https://github.com/Fabiuu/Omni-Day-Trade/commit/1604fcdaed4fdb0062ef243d56a3127622958808))
+
 ## [1.3.2](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.1...v1.3.2) (2026-12-28)
 
 
