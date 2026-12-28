@@ -27,15 +27,17 @@ PAIRS = {
     for p in ("frxEURUSD", "frxGBPUSD", "frxUSDJPY")
 }
 
+DEMO_LOGINID = os.environ.get("ODT_ACEITE_DEMO_LOGINID", "DOTFAKE01")
+
 VALID_PAYLOAD = {
-    "loginid": "VRTC9000001",
+    "loginid": DEMO_LOGINID,
     "is_virtual": 1,
     "currency": "USD",
     "environment": "demo",
     "broker": "deriv",
 }
 
-PIN = DedicatedDemoPin(expected_loginid="VRTC9000001", expected_currency="USD")
+PIN = DedicatedDemoPin(expected_loginid=DEMO_LOGINID, expected_currency="USD")
 
 def check(name, fn):
     try:
@@ -58,7 +60,7 @@ def main():
 
     def c2():
         payload = dict(VALID_PAYLOAD)
-        payload["loginid"] = "CR9000001"
+        payload["loginid"] = "CR0000000"
         res = validate_dedicated_demo_session(payload, pin=PIN)
         return res.allowed is False
     ok, reason = check("pin_refuses_real_loginid", c2)
@@ -66,7 +68,7 @@ def main():
 
     def c3():
         payload = dict(VALID_PAYLOAD)
-        payload["loginid"] = "VRTC9000002"
+        payload["loginid"] = "VRTC0000000"
         res = validate_dedicated_demo_session(payload, pin=PIN)
         return res.allowed is False
     ok, reason = check("pin_refuses_wrong_vrtc", c3)
