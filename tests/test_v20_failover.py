@@ -48,16 +48,16 @@ def test_retry_429_com_backoff_e_sucesso():
 
 
 def test_429_persistente_esgota_e_cai_para_proxima_chave():
-    k1 = FakeInner([_http_exc(429)] * 3)  # estoura os 2 retries
+    k1 = FakeInner([_http_exc(429)] * 3)  # bug 18: sem retry com vizinho
     k2 = FakeInner(['ok'])
     c, sleeps = _mk([k1, k2])
     out = asyncio.run(c.complete('s', 'u', 'm1'))
     assert 'CALL' in out
-    assert len(k1.calls) == 3 and len(k2.calls) == 1
+    assert len(k1.calls) == 1 and len(k2.calls) == 1
     assert (0, 'm1') in c._exhausted
     # chamada seguinte pula DIRETO a rota esgotada (sem novo 429):
     out = asyncio.run(c.complete('s', 'u', 'm1'))
-    assert len(k1.calls) == 3 and len(k2.calls) == 2
+    assert len(k1.calls) == 1 and len(k2.calls) == 2
 
 
 def test_401_sem_retry_proxima_chave():
