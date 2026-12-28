@@ -134,24 +134,29 @@ def test_bootstrap_validar_delega_para_derivar(monkeypatch):
 
 # --- guarda de PII: padrao DOT+8 digitos -----------------------------------
 
-def _padrao_guarda():
-    script = (Path(__file__).resolve().parents[1]
-              / "scripts" / "pii_slug_guarda.sh").read_text(encoding="utf-8")
-    match = re.search(r"grep -rniE '([^']+)'", script)
-    assert match, "padrao da guarda nao encontrado no script"
-    return re.compile(match.group(1), re.IGNORECASE)
+def _guarda_rc(tmp_path, conteudo):
+    alvo = tmp_path / "alvo.txt"
+    alvo.write_text(conteudo, encoding="utf-8")
+    import subprocess
+    import sys
+    r = subprocess.run(
+        [sys.executable,
+         str(Path(__file__).resolve().parents[1]
+             / "scripts" / "pii_slug_guarda.py"),
+         str(alvo)],
+        capture_output=True, text=True)
+    return r.returncode
 
 
-def test_guarda_pii_flagra_dot_mais_8_digitos():
-    padrao = _padrao_guarda()
+def test_guarda_pii_flagra_dot_mais_8_digitos(tmp_path):
     # Literal construido em partes: o arquivo de teste nao pode conter
     # DOT+8 digitos, senao a propria guarda o sinaliza.
-    assert padrao.search("account_id = '" + "DOT" + "12345678" + "'")
+    assert _guarda_rc(
+        tmp_path, "account_id = '" + "DOT" + "12345678" + "'\n") == 1
 
 
-def test_guarda_pii_nao_flagra_id_falso():
-    padrao = _padrao_guarda()
-    assert not padrao.search('account_id = "DOTFAKE01"')
+def test_guarda_pii_nao_flagra_id_falso(tmp_path):
+    assert _guarda_rc(tmp_path, 'account_id = "DOTFAKE01"\n') == 0
 
 
 # --- hostname: comentario virou 'PC de produção' ---------------------------

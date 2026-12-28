@@ -2,7 +2,7 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 152; no perfil: 41; com nota: 23.
+- flags lidas no codigo: 154; no perfil: 41; com nota: 23.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
@@ -112,6 +112,8 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_PAR_HORA_SOMBRA | - | engine/ops/flags_update1.py | 1 | (sem nota) | (sem nota) |
 | ODT_PAR_TROCA_EXCLUI_OCUPADOS | - | scripts/aceite_1_live_demo.py, scripts/gerar_evidencia_dry_instalado.py +1 | 1 | (sem nota) | (sem nota) |
 | ODT_PAYOUT_DIRECAO | - | scripts/aceite_1_live_demo.py, scripts/gerar_evidencia_dry_instalado.py +1 | 1 | (sem nota) | (sem nota) |
+| ODT_PII_COMPRIMENTOS_EXTRA | - | scripts/pii_slug_guarda.py | 1 | (sem nota) | (sem nota) |
+| ODT_PII_HASHES_EXTRA | - | scripts/pii_slug_guarda.py | 1 | (sem nota) | (sem nota) |
 | ODT_POLICY_CADEIA | - | engine/agents/llm.py, scripts/aceite_1_live_demo.py +1 | 4 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_ | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |
 | ODT_POOL_COMPUTE_WORKERS | - | scripts/aceite_1_live_demo.py | 1 | (sem nota) | (sem nota) |

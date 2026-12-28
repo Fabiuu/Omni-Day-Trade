@@ -165,7 +165,7 @@ foreach ($caso in $casos) {
 
 
 def test_ps1_arvore_omitida_por_teto_sem_job():
-    # Fechamento v7 (Muse+Fabio): coleta pos-Kill limitada nao existe em
+    # Fechamento v7 (revisao conjunta): coleta pos-Kill limitada nao existe em
     # PowerShell sem furar o teto; o timeout registra SEMPRE o marcador
     # pre-aprovado. Nenhum job/CIM em lugar nenhum do arquivo.
     assert 'omitida_por_teto' in PS1

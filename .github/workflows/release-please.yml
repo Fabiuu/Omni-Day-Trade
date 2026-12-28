@@ -61,16 +61,8 @@ jobs:
         if: steps.rel.outputs.tag != ''
         shell: pwsh
         run: |
-          $raw = Get-Content -Raw evidencia\dry-evidence.json
-          $padroes = @(
-            '(?i)fabio','(?i)fabin','(?i)henrique','(?i)corr[eê]a',
-            '(?i)scaling-space',
-            '[A-Za-z]:\\\\Users\\\\(?!Public)(?!Default)(?!runneradmin)[^"\\]+',
-            '(?i)"host(name)?"\s*:'
-          )
-          foreach($p in $padroes){
-            if($raw -match $p){ throw "evidence failed the PII scan (pattern: $p). Nothing was uploaded." }
-          }
+          python scripts/pii_slug_guarda.py --evidencia evidencia\dry-evidence.json
+          if($LASTEXITCODE -ne 0){ throw "evidence failed the PII scan. Nothing was uploaded." }
           Write-Output 'evidence PII scan: CLEAN'
 
       - name: build payload

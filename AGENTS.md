@@ -20,7 +20,7 @@ Este documento estabelece as diretrizes sagradas para desenvolvimento no reposit
   - Nomes de máquinas
   - Horários específicos de ordens
   - Slugs pessoais em qualquer forma
-- **REGRA**: nenhum nome pessoal em arquivos do repo; a lista exata de padroes proibidos esta no job pii-slug-guarda em `.github/workflows/guardas.yml`, que e a fonte canonica
+- **REGRA**: nenhum nome pessoal em arquivos do repo; a lista exata de termos proibidos esta so como hashes sha256 normalizados em `scripts/pii_slug_guarda.py`, que e a fonte canonica (nenhum nome em texto claro no repo)
 - Todos os commits/issues/PRs/logs devem ser verificados quanto a PII
 - Use placeholders genéricos em testes e documentação
 
@@ -60,7 +60,7 @@ Este documento estabelece as diretrizes sagradas para desenvolvimento no reposit
 ## Verificação Obrigatória
 
 Antes de qualquer commit ou PR:
-1. [ ] Escanear por PII com a mesma varredura do job pii-slug-guarda (padroes em `.github/workflows/guardas.yml`)
+1. [ ] Escanear por PII com `bash scripts/pii_slug_guarda.sh` (mesma varredura do job pii-slug-guarda)
 2. [ ] Verificar ausência de segredos
 3. [ ] Confirmar que guardas de PII estão verdes (se aplicável)
 4. [ ] Seguir convenção de commits

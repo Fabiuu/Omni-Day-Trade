@@ -63,8 +63,8 @@ def test_hook_pre_commit_roda_pre_pr_incremental():
 def test_pii_slug_guarda_aceita_lista_de_arquivos():
     script = (RAIZ / 'scripts' / 'pii_slug_guarda.sh').read_text(encoding='utf-8')
     assert '"$@"' in script, 'guarda aceita arquivos como args (escopo incremental)'
-    assert '[ -n "$ARQUIVOS" ] || exit 0' in script, \
-        'lista vazia apos exclusoes = limpo, sem ler stdin'
+    assert 'pii_slug_guarda.py' in script, \
+        'wrapper delega pra implementacao unica em python'
 
 
 def _git(repo, *args):
@@ -75,13 +75,13 @@ def _git(repo, *args):
 def test_pii_slug_guarda_so_varre_arquivos_dados(tmp_path):
     repo = tmp_path / 'repo'
     (repo / 'scripts').mkdir(parents=True)
-    shutil.copy(RAIZ / 'scripts' / 'pii_slug_guarda.sh',
-                repo / 'scripts' / 'pii_slug_guarda.sh')
+    for nome in ('pii_slug_guarda.sh', 'pii_slug_guarda.py'):
+        shutil.copy(RAIZ / 'scripts' / nome, repo / 'scripts' / nome)
     _git(repo, 'init', '-q')
     (repo / 'limpo.txt').write_text('nada aqui\n', encoding='utf-8')
     # string sensivel montada em pedacos em runtime, para este arquivo
     # nao tripar a propria guarda de PII.
-    alvo = '-' + 'fabio'
+    alvo = '-' + 'fab' + 'io'
     (repo / 'ruim.txt').write_text('# %s\n' % alvo, encoding='utf-8')
     _git(repo, 'add', '.')
     _git(repo, '-c', 'user.email=t@t', '-c', 'user.name=t',

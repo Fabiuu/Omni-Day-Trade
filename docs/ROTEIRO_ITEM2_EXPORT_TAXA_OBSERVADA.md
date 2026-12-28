@@ -1,6 +1,6 @@
 # Item 2: export da taxa observada em DEMO
 
-O ensaio offline usa dados sintéticos. Não é uma medição de acerto nem um aceite do PC. A taxa observada só será apurada no próximo ensaio DEMO autorizado, sem interferir na decisão de aceite do Fábio.
+O ensaio offline usa dados sintéticos. Não é uma medição de acerto nem um aceite do PC. A taxa observada só será apurada no próximo ensaio DEMO autorizado, sem interferir na decisão de aceite do dono.
 
 ## Escolher a origem
 
