@@ -68,6 +68,27 @@ if(-not $Horario){$gatilho=New-ScheduledTaskTrigger -Daily -At $Hora}
 else{$gatilho=New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Days 3650)}
 $cfg=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries `
  -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 2) -Priority 7
+# bug 11: poda de orfas da MESMA pasta. Instalacao apagada sem
+# desinstalar deixa a tarefa dela disparando para sempre contra um
+# executavel que nao existe (falha horaria eterna, sem backup).
+# So sai tarefa BackupDiario-*/BackupHorario-* da pasta propria, que
+# nao seja a desta instalacao e cujas acoes apontem todas para
+# caminho absoluto local inexistente. Executavel presente, caminho
+# relativo ou tarefa de outra pasta: nao toca.
+Get-ScheduledTask -TaskPath $pasta -ErrorAction SilentlyContinue |
+ Where-Object { $_.TaskName -match '^Backup(Diario|Horario)-' -and $_.TaskName -ne $nome } |
+ ForEach-Object {
+  $acoes=@($_.Actions)
+  $orfa=$acoes.Count -gt 0
+  foreach($a in $acoes){
+   $exe=[string]$a.Execute
+   # unidade ausente (removivel desplugada) nao prova orfa: mantem
+   if($exe -notmatch '^[A-Za-z]:\\' -or -not (Test-Path -LiteralPath ([IO.Path]::GetPathRoot($exe))) -or (Test-Path -LiteralPath $exe)){$orfa=$false}
+  }
+  if($orfa){
+   Unregister-ScheduledTask -TaskPath $_.TaskPath -TaskName $_.TaskName -Confirm:$false -ErrorAction SilentlyContinue
+  }
+ }
 Register-ScheduledTask -TaskPath $pasta -TaskName $nome -Action $acao -Trigger $gatilho -Settings $cfg `
  -Description $(if($Horario){'Backup horario cifrado do Omni (teto de espaco, rotacao 24 horarias + 7 diarias)'}else{'Backup diario cifrado do Omni (rotacao 7 diarios + 4 semanais)'}) -Force | Out-Null
 # grava (sem duplicar) o que foi criado, para o desinstalador

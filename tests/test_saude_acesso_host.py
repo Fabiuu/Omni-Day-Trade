@@ -47,14 +47,14 @@ def test_ausente_invalido_e_grande_sao_falha_sem_levantar(tmp_path):
 def test_painel_saude_junta_fontes_acesso_e_escrita(tmp_path):
     from engine.data import saude_fontes as sf
     sf.registra(tmp_path, 'news', True, agora=T - 60)
-    sf.registra(tmp_path, 'calendario', False, 'timeout', agora=T - 10)
+    sf.registra(tmp_path, 'calendario_bea', False, 'timeout', agora=T - 10)
     r = sf.painel_saude(tmp_path, _w(tmp_path, _ok(ok=False)), agora=T)
     assert r['fontes']['news']['estado'] == 'OK'
-    assert r['fontes']['calendario']['estado'] == 'FALHA'
+    assert r['fontes']['calendario_bea']['estado'] == 'FALHA'
     assert r['acesso_host']['estado'] == 'ATENCAO'
     assert set(r['escrita_retry']) >= {'retries', 'esgotados'}
     assert any('acesso_host ATENCAO' in a for a in r['alertas'])
-    assert any('calendario' in a for a in r['alertas'])
+    assert any('calendario_bea' in a for a in r['alertas'])
 
 
 def test_painel_saude_sem_config_nao_levanta(tmp_path):
