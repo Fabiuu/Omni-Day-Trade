@@ -207,8 +207,9 @@ def add_painel_estatico(app, *, static_dir=None, api_base=BASE_PADRAO,
                             'stake': ub.get('stake')
                             if type(ub.get('stake')) in (int, float)
                             else None}
-                except Exception:
-                    pass
+                except Exception as exc:
+                    from engine.data.saude_fontes import fallback
+                    fallback('painel_estatico.ultimo_buy', exc)
             # Parcial bug 8 (campo build 603): sem linha do par, o 404
             # por desenho virava spam continuo no polling (a cada
             # ciclo do painel). A base 'unavailable' marcada
