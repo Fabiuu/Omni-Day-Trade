@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.2.3](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.2.2...v1.2.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* 429 troca de provedor sem retry com rota seguinte ([#655](https://github.com/Fabiuu/Omni-Day-Trade/issues/655)) ([b3af69a](https://github.com/Fabiuu/Omni-Day-Trade/commit/b3af69a4d8ddc7ecb9cb81ee8b053596d70cc598))
+* busca calendario BEA na rota completa (bug 14) ([#653](https://github.com/Fabiuu/Omni-Day-Trade/issues/653)) ([d0025b1](https://github.com/Fabiuu/Omni-Day-Trade/commit/d0025b1ee1032692704fbcc043ab22faf92d6a45))
+* congela relogio nos testes de saude das fontes ([#648](https://github.com/Fabiuu/Omni-Day-Trade/issues/648)) ([41ca363](https://github.com/Fabiuu/Omni-Day-Trade/commit/41ca3633a80b9c13c85b527a909904584648e230))
+* destino padrao do backup fora do work (bug 11) ([#651](https://github.com/Fabiuu/Omni-Day-Trade/issues/651)) ([ec00525](https://github.com/Fabiuu/Omni-Day-Trade/commit/ec00525dccd1bba9fe2a1044b571b356531b9d67))
+* grafico do par exibido, placar e payout no painel local ([#656](https://github.com/Fabiuu/Omni-Day-Trade/issues/656)) ([c04b7c6](https://github.com/Fabiuu/Omni-Day-Trade/commit/c04b7c6c8c5f277404fa02cedb72e80b8ab975ab))
+* reconcilia bought_unrecorded conhecido em runtime ([#654](https://github.com/Fabiuu/Omni-Day-Trade/issues/654)) ([0eba421](https://github.com/Fabiuu/Omni-Day-Trade/commit/0eba4210f147904a25c57df015760b3d0f28d7ec))
+* usa https no GDELT Events/GKG e nao marca 429 como FALHA (bug 14) ([#650](https://github.com/Fabiuu/Omni-Day-Trade/issues/650)) ([8071815](https://github.com/Fabiuu/Omni-Day-Trade/commit/8071815b8f32764ccfe7e9aaa0320c4d728c5c7e))
+
 ## [1.2.2](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.2.1...v1.2.2) (2026-12-24)
 
 
