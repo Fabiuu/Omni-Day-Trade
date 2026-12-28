@@ -113,35 +113,22 @@ def test_instalador_workflow_estrutura():
         'instalador.yml sem upload-artifact (artefato nao e publicado)')
 
 
-def _padrao_guarda_pii():
-    # O padrao e lido do script da guarda (fonte unica), nao copiado:
-    # o arquivo de teste nao pode conter o padrao literal, senao a
-    # propria guarda o sinaliza (mesmo truque do test_privacidade).
-    script = _ler(RAIZ + '/scripts/pii_slug_guarda.sh')
-    match = re.search(r"grep -rniE '([^']+)'", script)
-    assert match, 'padrao da guarda nao encontrado no script'
-    return re.compile(match.group(1), re.IGNORECASE)
-
-
 def test_guarda_pii_exclui_instalador_so_pelos_padroes():
-    # instalador.yml contem os padroes da varredura PII da evidencia DRY
-    # (mesmo caso do dry-windows.yml), entao a guarda o exclui do scan.
-    # A exclusao so vale se o arquivo nao tiver PII fora das linhas dos
-    # padroes: remove as linhas dos padroes e verifica o resto com o
-    # mesmo padrao da guarda.
-    guarda = _ler(RAIZ + '/scripts/pii_slug_guarda.sh')
-    assert '.github/workflows/instalador.yml' in guarda, (
-        'pii_slug_guarda.sh nao exclui instalador.yml '
-        '(o arquivo contem os padroes da varredura PII)')
-    linhas = _ler(WORKFLOW).splitlines()
-    resto = [l for l in linhas
-             if '(?i)fabio' not in l and 'dono [0-9]{2}' not in l]
-    padrao = _padrao_guarda_pii()
-    achados = [l for l in resto
-               if padrao.search(l) and 'fabiuu' not in l.lower()]
-    assert not achados, (
-        'instalador.yml tem PII fora das linhas dos padroes: '
-        + str(achados[:3]))
+    # A varredura PII da evidencia chama a guarda unica (termos pessoais
+    # so como hashes, nenhum nome em texto claro no workflow): nao ha
+    # mais padrao literal pra excluir do scan, e o proprio arquivo passa
+    # na guarda.
+    texto = _ler(WORKFLOW)
+    assert "pii_slug_guarda.py --evidencia" in texto, (
+        "instalador.yml nao chama a guarda unica na varredura PII")
+    import subprocess
+    import sys
+    r = subprocess.run(
+        [sys.executable, RAIZ + "/scripts/pii_slug_guarda.py",
+         ".github/workflows/instalador.yml"],
+        cwd=RAIZ, capture_output=True, text=True)
+    assert r.returncode == 0, (
+        "instalador.yml reprovado na guarda PII: " + r.stdout[:200])
 
 
 def test_instalador_workflow_sem_real():
