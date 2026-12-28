@@ -37,7 +37,7 @@ checagem POSIX) rodam em qualquer plataforma.
 
 ```bat
 set OMNI_BACKUP_PASS=uma-senha-longa-sua
-python scripts\run_backup_daily.py --root . --drive-dir "C:\Users\dono\Google Drive\Omni DayT - Backups criptografados" --sources engine\data\omni.db
+python scripts\run_backup_daily.py --root . --drive-dir "%USERPROFILE%\Google Drive\Omni DayT - Backups criptografados" --sources engine\data\omni.db
 ```
 
 Esperado: `backup diário AAAA-MM-DD feito` e o par `backup-*.enc` +

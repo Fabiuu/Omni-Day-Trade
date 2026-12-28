@@ -20,15 +20,16 @@ def main() -> int:
     fail_count = 0
 
     # Valid payload for reuse
+    demo_loginid = os.environ.get('ODT_ACEITE_DEMO_LOGINID', 'DOTFAKE01')
     valid_payload = {
-        'loginid': 'VRTC9000001',
+        'loginid': demo_loginid,
         'is_virtual': 1,
         'currency': 'USD',
         'environment': 'demo',
         'broker': 'deriv'
     }
 
-    pin = DedicatedDemoPin(expected_loginid='VRTC9000001', expected_currency='USD')
+    pin = DedicatedDemoPin(expected_loginid=demo_loginid, expected_currency='USD')
 
     # Check 1: flag_off_denies
     try:
@@ -68,7 +69,7 @@ def main() -> int:
     try:
         flag = DemoBuyFlag()
         real_payload = valid_payload.copy()
-        real_payload['loginid'] = 'CR9000001'
+        real_payload['loginid'] = 'CR0000000'
         flag.enable(pin=pin, session_payload=real_payload)
         print("flag_enable_refuses_real FAIL: ValueError not raised")
         fail_count += 1
@@ -103,7 +104,7 @@ def main() -> int:
         flag = DemoBuyFlag()
         flag.enable(pin=pin, session_payload=valid_payload)
         tampered_payload = valid_payload.copy()
-        tampered_payload['loginid'] = 'VRTC9000002'
+        tampered_payload['loginid'] = 'VRTC0000000'
         decision = flag.evaluate(session_payload=tampered_payload)
         if decision.allowed is not False:
             print("flag_evaluate_revalidates FAIL: allowed should be False with tampered payload")
