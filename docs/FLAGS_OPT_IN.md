@@ -2,10 +2,11 @@
 
 Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; reproduzivel, so leitura. "No perfil" = valor em `_PERFIL_ENV_FIXA` do launcher (ligada no DEMO continuo); "-" = fora do perfil (default do codigo). Nota = efeito e rollback, de docs/FLAGS_OPT_IN_NOTAS.txt (so as flags com decisao registrada).
 
-- flags lidas no codigo: 154; no perfil: 41; com nota: 23.
+- flags lidas no codigo: 155; no perfil: 41; com nota: 23.
 
 | Flag | No perfil | Lida em | Testes | Efeito | Rollback |
 |---|---|---|---|---|---|
+| ODT_ACEITE_DEMO_LOGINID | - | scripts/aceite_2_harness.py, scripts/aceite_3_harness.py | 0 | (sem nota) | (sem nota) |
 | ODT_ANALISE_CONTINUA | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
 | ODT_ANALISE_CONTINUA_MODELO | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |
 | ODT_ANALISE_CONTINUA_TOKENS_EST | - | scripts/aceite_1_live_demo.py | 0 | (sem nota) | (sem nota) |

@@ -1,13 +1,13 @@
 ﻿$env:PYTHONASYNCIODEBUG=$null
 $ErrorActionPreference='Stop'
 if(@(Get-CimInstance Win32_Process|Where-Object {$_.CommandLine -and ($_.CommandLine.Contains('aceite_1_live_demo.py') -or $_.CommandLine.Contains('launcher_demo_continuo.py'))}).Count -gt 0){throw 'EXCLUSIVITY_FAILED'}
-$history='C:\Users\Operador\OmniDayTrade-review-5cf087e-20261123\continuo-demo-20261123-0746'
+$history=($env:USERPROFILE + '\OmniDayTrade-review-5cf087e-20261123\continuo-demo-20261123-0746')
 $s=Get-Content ($history+'\work\state.json') -Raw|ConvertFrom-Json
 if($null -ne $s.contrato_aberto){throw 'PRODUCTION_CONTRACT_OPEN'}
 if(-not(Test-Path ($history+'\work\HALT_SISTEMA'))){throw 'PRODUCTION_NOT_PAUSED'}
-if((Get-Content 'C:\Users\Operador\OmniDayTrade-dry-ee545414-20261125\venv-install.exit.txt' -Raw).Trim() -ne '0'){throw 'VENV_NOT_READY'}
+if((Get-Content ($env:USERPROFILE + '\OmniDayTrade-dry-ee545414-20261125\venv-install.exit.txt') -Raw).Trim() -ne '0'){throw 'VENV_NOT_READY'}
 $ErrorActionPreference='Stop'
-$r='C:\Users\Operador\OmniDayTrade-dry-ee545414-20261125'
+$r=($env:USERPROFILE + '\OmniDayTrade-dry-ee545414-20261125')
 $b=$r+'\source-clean'
 $o=$r+'\ops\ensaio1'
 try {
@@ -15,7 +15,7 @@ try {
  $os=Get-CimInstance Win32_OperatingSystem;if((1-$os.FreePhysicalMemory/$os.TotalVisibleMemorySize)*100 -ge 85){throw 'RAM_LIMIT_PRECHECK'}
  New-Item -ItemType Directory -Path $o -ErrorAction Stop | Out-Null
  $env:PYTHONUTF8='1';$env:PYTHONDONTWRITEBYTECODE='1'
- $source='C:\Users\Operador\OmniDayTrade-acceptance1-v14b-20261120-1911\aceite1-v14b-live-wrapper.py'
+ $source=($env:USERPROFILE + '\OmniDayTrade-acceptance1-v14b-20261120-1911\aceite1-v14b-live-wrapper.py')
  $text=[IO.File]::ReadAllText($source)
  $quote='['+[char]34+[char]39+']'
  foreach($name in @('service','username','pin','llm-service','llm-username')){
@@ -29,9 +29,9 @@ try {
  # Match v4 launcher _PERFIL_ENV_FIXA. Absent means removed, not '0'.
  foreach($flag in @('ODT_APRENDIZADO_NUMERICO','ODT_ATLAS_MOEDAS','ODT_ATLAS_CALIBRA','ODT_PRE_TREINO','ODT_GRAFICO','ODT_STOOQ_FNG')){[Environment]::SetEnvironmentVariable($flag,$null,'Process')}
  foreach($flag in @('ODT_APRENDIZADO_LLM','ODT_ATLAS_USD_FEED','ODT_FEED_WARMUP')){[Environment]::SetEnvironmentVariable($flag,'1','Process')}
- $env:ODT_FOREX_NEWS_DB='C:\Users\Operador\OmniDayTrade-review-2adaa1e-20261122\news-runtime\news\news.sqlite'
+ $env:ODT_FOREX_NEWS_DB=($env:USERPROFILE + '\OmniDayTrade-review-2adaa1e-20261122\news-runtime\news\news.sqlite')
  $controller=$b+'\ops\host\controlador-ensaio1-live-demo.ps1'
- $env:ODT_FOREX_NEWS_STATUS='C:\Users\Operador\OmniDayTrade-review-2adaa1e-20261122\news-runtime\news\news_runtime_status.json'
+ $env:ODT_FOREX_NEWS_STATUS=($env:USERPROFILE + '\OmniDayTrade-review-2adaa1e-20261122\news-runtime\news\news_runtime_status.json')
  $ramJob=Start-Job -ArgumentList $o -ScriptBlock {param($out)
  $peak=0;while(-not(Test-Path ($out+'\ram-guard-stop'))){
   $os=Get-CimInstance Win32_OperatingSystem;$used=(1-$os.FreePhysicalMemory/$os.TotalVisibleMemorySize)*100;$peak=[math]::Max($peak,$used)

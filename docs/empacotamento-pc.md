@@ -62,7 +62,7 @@
 > **Em qualquer execução no PC da empresa: fazer SOMENTE o necessário para o Omni Day Trade. Proibido vasculhar a empresa ou a rede interna (há servidores internos): não abrir pastas fora do projeto, não varrer rede, arquivos de outras pessoas ou outros dispositivos.**
 
 Aplicação prática no .exe:
-- **Caminho de trabalho:** apenas a pasta onde o .exe está (ex.: `C:\Users\Dono\OmniBridge\`).
+- **Caminho de trabalho:** apenas a pasta onde o .exe está (ex.: `%USERPROFILE%\OmniBridge\`).
 - **Arquivos criados:** `logs/`, `bridge.db` (outbox), `.env` (lido, não escrito).
 - **Rede:** **apenas** `wss://ws.derivws.com` (Deriv) + `wss://<cloud-host>/bridge` (nuvem). **Nenhum** outro host, porta, broadcast, descoberta de rede, UPnP, mDNS, scanner de porta.
 - **Processos:** não lista processos, não lê registro do Windows, não acessa WMI, não toca em `C:\Windows`, `Program Files`, pastas de outros usuários.
