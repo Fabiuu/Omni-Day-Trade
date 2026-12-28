@@ -28,7 +28,7 @@ def test_sem_loginid_real_em_scripts_e_docs():
         texto = p.read_text(encoding="utf-8", errors="ignore")
         for m in LOGINID.finditer(texto):
             if set(m.group(1)) != {"0"}:  # zerado = placeholder
-                achados.append(str(p.relative_to(ROOT)))
+                achados.append(p.relative_to(ROOT).as_posix())
     assert achados == []
 
 
@@ -39,5 +39,5 @@ def test_sem_caminho_com_username_em_scripts_e_docs():
         for m in WIN_USER.finditer(texto):
             if m.group(0) not in PERMITIDOS and \
                     m.group(1) not in {"<usuario>", "<user>"}:
-                achados.append(str(p.relative_to(ROOT)))
+                achados.append(p.relative_to(ROOT).as_posix())
     assert achados == []
