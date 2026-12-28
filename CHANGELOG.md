@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.3.0](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.2.3...v1.3.0) (2026-12-28)
+
+
+### Features
+
+* amostrador de campo versionado substitui scripts soltos (itens 5, 29 e 31) ([#657](https://github.com/Fabiuu/Omni-Day-Trade/issues/657)) ([922a206](https://github.com/Fabiuu/Omni-Day-Trade/commit/922a20692f39023947078886eb6c7b38b89c0157))
+
+
+### Bug Fixes
+
+* fecha lacunas do primeiro uso (finalizar, chave LLM, guias) ([#661](https://github.com/Fabiuu/Omni-Day-Trade/issues/661)) ([7d75b69](https://github.com/Fabiuu/Omni-Day-Trade/commit/7d75b699d66557c67940ba9e45690634959fa55e))
+* poda tarefas de backup orfas ao registrar a nova (bug 11) ([#658](https://github.com/Fabiuu/Omni-Day-Trade/issues/658)) ([354f015](https://github.com/Fabiuu/Omni-Day-Trade/commit/354f015101d69f9438c903d8a11d6ecc1c93ceda))
+* saude dos indices pelo resultado final e calendario orfao fora do painel (bug 14) ([#659](https://github.com/Fabiuu/Omni-Day-Trade/issues/659)) ([666a3c3](https://github.com/Fabiuu/Omni-Day-Trade/commit/666a3c327345d7cb5611dc26f7768a158aa2b59d))
+
 ## [1.2.3](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.2.2...v1.2.3) (2026-12-28)
 
 
