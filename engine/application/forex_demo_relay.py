@@ -1369,7 +1369,7 @@ def _estado_runner_json(work_root, *, utc, frescor_s=90):
     return d
 
 
-def _valida_candles(valor, *, max_linhas=120, max_simbolos=8):
+def _valida_candles(valor, *, max_linhas=120, max_simbolos=25):
     """v22x26: shape estrito do estado do launcher; qualquer desvio =
     None (o painel mostra 'sem dado', NUNCA desenha dado invalido)."""
     import math as _m

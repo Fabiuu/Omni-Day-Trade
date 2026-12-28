@@ -1819,7 +1819,14 @@ def _le_candles_dia(cfg, *, agora=time.time):
                              uri=True, timeout=0.5)) as conn:
             conn.execute('PRAGMA query_only=ON')
             candles = {}
-            for symbol in cfg.symbols:
+            # O painel segue o par dos agentes (seletor dos 25 pares);
+            # publicar so cfg.symbols (default um par) deixava o
+            # grafico em preparacao sempre que o par exibido era
+            # outro. Publica o universo forex inteiro do DB.
+            from engine.data.forex_universe_20261112 import (
+                FOREX_UNIVERSE_20261112)
+            for symbol in sorted(set(cfg.symbols)
+                                 | set(FOREX_UNIVERSE_20261112)):
                 rows = conn.execute(
                     'SELECT epoch,open,high,low,close FROM candles'
                     ' WHERE symbol=? AND granularity_s=900'

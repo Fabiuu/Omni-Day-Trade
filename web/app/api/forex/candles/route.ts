@@ -38,11 +38,18 @@ export async function GET(request: NextRequest) {
     const lista = raw?.candles?.[symbol];
     const candles = (Array.isArray(lista) ? lista.filter(candleOk) : []).slice(-60);
     const sd = raw?.stats_dia;
+    const inteiroNaoNegativo = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : undefined;
     const stats = sd && typeof sd === 'object' ? {
       resultado_dia: typeof sd.resultado_dia === 'number' && Number.isFinite(sd.resultado_dia) ? sd.resultado_dia : null,
       trades_dia: typeof sd.trades_dia === 'number' && Number.isFinite(sd.trades_dia) ? sd.trades_dia : null,
       limite_diario: null,
       parada_automatica: null,
+      // Placar dia/total (paridade com painel_estatico.py): sem
+      // repassar wins/losses o painel local ficava em 'sem dado'.
+      wins_dia: inteiroNaoNegativo(sd.wins_dia),
+      losses_dia: inteiroNaoNegativo(sd.losses_dia),
+      wins_total: inteiroNaoNegativo(sd.wins_total),
+      losses_total: inteiroNaoNegativo(sd.losses_total),
     } : null;
     return NextResponse.json({
       schema_version: 1, symbol, granularity_s: 900, candles,
