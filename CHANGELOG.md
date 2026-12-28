@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.3.1](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.0...v1.3.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* guarda PII aceita hash extra em maiusculas ([#664](https://github.com/Fabiuu/Omni-Day-Trade/issues/664)) ([701a3cc](https://github.com/Fabiuu/Omni-Day-Trade/commit/701a3cccf74536a7011b98bad575a1cb4ba9c0b6))
+
 ## [1.3.0](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.2.3...v1.3.0) (2026-12-28)
 
 
