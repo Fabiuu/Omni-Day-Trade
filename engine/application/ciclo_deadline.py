@@ -212,7 +212,8 @@ async def onda_unica(itens, fn, *, concorrencia=8,
                      rate_intervalo_s=0.0, deadline_mono=None,
                      timeout_s=None, clock=None, sleep=None,
                      graca_s=GRACA_CANCELAMENTO_S, profiler=None,
-                     etapa=None, ao_concluir=None):
+                     etapa=None, ao_concluir=None,
+                     orcamento_minimo_item_s=0.0):
     """Uma onda so: todos os itens, semaforo de concorrencia + rate de
     arranque, deadline global unico que cancela os pendentes.
 
@@ -232,6 +233,9 @@ async def onda_unica(itens, fn, *, concorrencia=8,
         raise ValueError('invalid_deadline_mono')
     if timeout_s is not None and (not _num(timeout_s) or timeout_s <= 0):
         raise ValueError('invalid_timeout_s')
+    if not _num(orcamento_minimo_item_s) \
+            or orcamento_minimo_item_s < 0:
+        raise ValueError('invalid_orcamento_minimo_item_s')
     fila, vistos = [], set()
     for item in itens or ():
         if item in vistos:
@@ -288,6 +292,13 @@ async def onda_unica(itens, fn, *, concorrencia=8,
                 if not await _arranca():
                     resultado = (item, ('timeout', None))
                 elif deadline is not None and clock() >= deadline:
+                    resultado = (item, ('timeout', None))
+                elif deadline is not None and orcamento_minimo_item_s \
+                        and deadline - clock() \
+                        < orcamento_minimo_item_s:
+                    # Orcamento: item do fim da fila sem tempo
+                    # minimo pra fechar nao arranca nem consome
+                    # LLM/rede; timeout registrado, topo priorizado.
                     resultado = (item, ('timeout', None))
                 else:
                     try:
