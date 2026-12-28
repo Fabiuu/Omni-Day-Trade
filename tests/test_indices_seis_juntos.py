@@ -97,7 +97,7 @@ def test_stooq_morto_com_fallback_valido_nao_envenena_saude(tmp_path):
     agora = time.time()
 
     def f(url):
-        if 'stooq.com' in url:
+        if url.startswith('https://stooq.com/'):
             return None
         if 'id=SP500' in url:
             return _fred_csv('SP500', [7000, 7010, 7020, 7030, 7040, 7100])
@@ -108,10 +108,10 @@ def test_stooq_morto_com_fallback_valido_nao_envenena_saude(tmp_path):
             return _fred_csv('VIXCLS', [30, 29, 28, 27, 26, 20])
         if 'id=DTWEXBGS' in url:
             return _fred_csv('DTWEXBGS', [100, 101, 102, 103, 104, 90])
-        if 'nikkei' in url:
+        if url.startswith('https://indexes.nikkei.co.jp/'):
             return _fred_csv('NIKKEI225',
                              [59000, 59100, 59200, 59300, 59400, 60000])
-        if 'yahoo' in url:
+        if url.startswith('https://query1.finance.yahoo.com/'):
             base = int(agora) - 5 * 86400
             return _json.dumps({'chart': {'result': [{
                 'timestamp': [base + i * 86400 for i in range(6)],
