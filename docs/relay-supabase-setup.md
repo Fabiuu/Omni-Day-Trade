@@ -71,7 +71,7 @@ create table if not exists odt_commands (
   id          bigint generated always as identity primary key,
   ts          bigint not null,
   nonce       text not null,
-  kind        text not null check (kind in ('stop','resume')),
+  kind        text not null check (kind in ('stop','resume','pause','unpause','set_stake','set_limite_diario','set_limite_sessao','backtest')),
   payload     jsonb not null default '{}'::jsonb,
   sig         text not null,
   ack         boolean not null default false,
@@ -90,17 +90,37 @@ alter table odt_trades enable row level security;
 alter table odt_erros enable row level security;
 ```
 
-## Envs a provisionar (lista ja aprovada)
+## Colunas extras do odt_status
 
-Vercel (projeto do PAINEL ui7, server-side, producao):
+O schema acima e a base. As colunas que o relay publica depois
+(latencia, halt_details, licoes, agentes_par, agentes_quorum_dir,
+saude_fontes, limites de perda, real_ativo, rede, cerebro, etc.)
+estao em `supabase/migrations/` deste repo: rode **todos** os
+arquivos de la, em ordem de nome, no SQL Editor do seu projeto.
+Sem uma coluna o relay segue publicando sem aquele campo
+(fallback PGRST204), mas o painel fica sem o dado.
+
+## Envs a provisionar
+
+Vercel (projeto do PAINEL, server-side, producao; deploy do repo
+`web/` na sua conta Vercel):
 - SUPABASE_URL = https://seu-projeto.supabase.co
-- SUPABASE_SERVICE_ROLE_KEY = vault "Supabase ODT relay - legacy service_role JWT" (NUNCA NEXT_PUBLIC_)
-- ODT_RELAY_HMAC_SECRET = vault "ODT relay HMAC secret (Vercel + PC)"
+- SUPABASE_SERVICE_ROLE_KEY = a chave **service_role** do seu
+  projeto (Settings -> API no Supabase; NUNCA NEXT_PUBLIC_ e NUNCA
+  a anon: com RLS ligado e zero policies a anon nao le nada)
+- ODT_RELAY_HMAC_SECRET = um segredo forte gerado por voce
+  (o mesmo valor vai no card Supabase da Configuracao Inicial)
+- PANEL_OWNER_EMAIL = o seu e-mail de login no painel; sem ele o
+  painel nega qualquer sessao (nenhum e-mail vem embutido)
+- Login do painel: habilite o provedor Google no Supabase Auth do
+  seu projeto e use a sua conta; so o PANEL_OWNER_EMAIL entra.
 
 Windows (host; Credential Manager, fora do Git):
-- servico ODT_CFG_RELAY, usuarios: supabase_url, supabase_key, hmac_secret
-  (mesmos valores; o runner exporta como SUPABASE_URL /
-  SUPABASE_RELAY_KEY / ODT_RELAY_HMAC_SECRET)
+- Grave os 3 valores no card **Supabase (relay)** da Configuracao
+  Inicial: Project URL, chave **service_role** (nao a anon) e o
+  segredo HMAC. Vao para o cofre (servico ODT_CFG_RELAY, usuarios
+  supabase_url, supabase_key, hmac_secret; o runner exporta como
+  SUPABASE_URL / SUPABASE_RELAY_KEY / ODT_RELAY_HMAC_SECRET)
 - Ligar: ODT_RELAY_ENABLED=1 no ambiente do runner (default OFF)
 
 Assinatura: HMAC-SHA256 hex sobre <ts>.<nonce>.<kind>.<payload canonico>

@@ -280,6 +280,15 @@ def test_preferencias_ler_e_gravar(monkeypatch, api, tmp_path):
     monkeypatch.setenv('OMNIDAYT_FOREX_ROOT', str(tmp_path))
     assert api.get('/config/preferencias').json()[
         'retencao_dias'] == 30
+    # lacuna primeiro uso: Finalizar com etapa obrigatoria pendente
+    # e recusado sem gravar; com as etapas provadas, grava
+    r = api.post('/config/preferencias',
+                 json={'retencao_dias': 7, 'concluida': True})
+    assert r.status_code == 422
+    from engine.ops.setup_state import REQUIRED_STEPS, SetupState
+    estado = SetupState(tmp_path / 'setup-state.json')
+    for etapa in REQUIRED_STEPS:
+        estado.mark(etapa, 'ok', proof='prova_teste', now=1)
     r = api.post('/config/preferencias',
                  json={'retencao_dias': 7, 'concluida': True})
     assert r.status_code == 200

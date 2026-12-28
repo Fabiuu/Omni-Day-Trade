@@ -264,7 +264,7 @@ export function RelayCard() {
     <div className="v7-cfg-sub"><h3>Painel remoto (opcional)</h3><p>Para ver o painel pelo celular: endereço e chaves do seu projeto Supabase (plano gratuito).</p></div>
     <div className="v7-conn-card">
       <span className="v7-ci"><span style={{ color: '#3ecf8e', fontWeight: 700 }}>S</span></span>
-      <div><h3>Supabase (relay)</h3><p>{gravados > 0 ? '● ' + gravados + '/3 gravados' : 'Project URL, anon key e segredo HMAC'}</p></div>
+      <div><h3>Supabase (relay)</h3><p>{gravados > 0 ? '● ' + gravados + '/3 gravados' : 'Project URL, chave service_role e segredo HMAC (a anon nao le nada: RLS ligado, zero policies)'}</p></div>
       <div className="v7-cc-act" style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}>
         <input className="v7-cfg-input" type="text" placeholder="Project URL (https://....supabase.co)" value={url} onChange={(e) => setUrl(e.target.value)} />
         <input className="v7-cfg-input" type="password" placeholder="Chave do relay..." value={chave} onChange={(e) => setChave(e.target.value)} />
@@ -320,8 +320,9 @@ export function CallMeBotCard() {
 }
 
 // v22x36b-drive (decisão registrada): o card Google dispara o consent screen
-// do Drive (OAuth). Antes de conectar, o client_secret precisa estar
-// em config/drive_credentials.json (passo a passo no LEIA-ME).
+// do Drive (OAuth). Antes de conectar, cole o JSON do client_secret
+// no card: vai direto ao cofre do Windows, sem arquivo em disco
+// (passo a passo em docs/CONFIG-DRIVE-OAUTH.md).
 export function GoogleCard() {
   const [estado, setEstado] = useState<'carregando' | 'desconectado' | 'conectado' | 'indisponivel'>('carregando');
   const [secretPresente, setSecretPresente] = useState(false);
@@ -536,11 +537,11 @@ function FinalizarRow(props: { prefs: Prefs; ocupado: boolean; msg: string; onFi
   }, []);
   return (
     <>
-      <button type="button" className="v7-btn-finish" disabled={props.ocupado} onClick={props.onFinalizar}>
+      <button type="button" className="v7-btn-finish" disabled={props.ocupado || Boolean(pendentes)} onClick={props.onFinalizar}>
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4.5 16.5c-1.5 1.3-2 5-2 5s3.7-.5 5-2c.7-.8.7-2 0-2.8-.8-.7-2.1-.7-3 .8z"/><path d="M12 15l-3-3a22 22 0 012-3.9A12.7 12.7 0 0122 2c0 2.7-.9 7.4-5.5 11a22.3 22.3 0 01-4.5 2z"/><path d="M9 12H4s.5-3.8 8-9c0 0 1.9 4.6-3 9z"/><path d="M12 15v5s3.8-.5 9-8c0 0-4.6-1.9-9 3z"/></svg>
         {props.prefs.concluida
           ? '✓ Configuração concluída' + (pendentes ? ` · ${pendentes} etapa(s) pendente(s)` : '')
-          : 'Finalizar Configuração →'}
+          : pendentes ? `Finalizar bloqueado · ${pendentes} etapa(s) obrigatória(s) pendente(s)` : 'Finalizar Configuração →'}
       </button>
       {props.msg && <span className="v7-conn-status">{props.msg}</span>}
     </>

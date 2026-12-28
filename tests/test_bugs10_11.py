@@ -102,6 +102,8 @@ def test_bug11_gravar_token_marca_deriv_demo(api, tmp_path, monkeypatch):
 def test_bug11_chave_llm_marca_api_keys(api, tmp_path, monkeypatch):
     monkeypatch.setattr(cred, 'gravar_credencial',
                         lambda alvo, usuario, segredo: True)
+    # lacuna primeiro uso: chave so marca com prova no provedor
+    monkeypatch.setattr(cl, '_validar_chave_llm', lambda nome, chave: None)
     r = api.post('/config/segredos/nvidia-key',
                  json={'segredo': 'chave-teste-123'})
     assert r.status_code == 200
