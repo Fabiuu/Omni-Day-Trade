@@ -212,3 +212,22 @@ python3 -m analysis.prova_bug16 --pre pre.txt --pos60 pos60.txt --pos5m pos5m.tx
 Pasta da instalacao e URL do painel por `--base-dir`/`--base-url` ou
 `OMNI_DAY_TRADE_HOME`/`OMNI_PANEL_URL`. Comparacao sai 0 = PASS,
 1 = FAIL.
+
+## Amostrador de campo (itens 5, 29 e 31)
+
+Instrumento somente-leitura que substitui os amostradores soltos da
+pasta de testes do PC de campo: le status do painel local e a lista
+de processos da instalacao, grava uma linha JSON por amostra
+(whitelist de campos, sem linha de comando, identificador ou segredo)
+e resume o arquivo com `--resumir`. O papel de cada processo e
+classificado pelo nome especifico do script antes de substring solta,
+para o relay nao virar "motor" nem o runner virar "painel".
+
+```bash
+python3 -m analysis.amostrador_campo --saida amostras.jsonl --intervalo-s 60 --duracao-s 86400
+python3 -m analysis.amostrador_campo --resumir amostras.jsonl
+```
+
+URL do painel e pasta da instalacao por `--base-url`/`--app-dir` ou
+`OMNI_PANEL_URL`/`OMNI_DAY_TRADE_HOME`. Nao instala, nao reinicia e
+nao escreve no app.

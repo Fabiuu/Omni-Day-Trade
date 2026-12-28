@@ -411,7 +411,9 @@ def avalia_acesso_host(caminho, *, agora=None):
             'via': d['via'], 'quedas': d['quedas'], 'ultima_queda_ts': ult}
 
 
-FONTES_PAINEL = ('feed', 'payout', 'dxy', 'llm', 'news', 'calendario',
+# bug 14: 'calendario' agregado nao tem escritor (substituido por
+# calendario_ecb/fomc/bea): fora do painel, nao vira SEM_REGISTRO eterno.
+FONTES_PAINEL = ('feed', 'payout', 'dxy', 'llm', 'news',
                  'vix', 'sp500', 'nasdaq100', 'dax', 'nikkei225', 'dxy_diario',
                  'fxnewsbias', 'gdelt_doc',
                  'calendario_ecb', 'calendario_fomc', 'calendario_bea',

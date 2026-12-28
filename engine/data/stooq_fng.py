@@ -651,9 +651,12 @@ def _stooq_indices_vies(work_root, *, agora=None, fetch_fn=None):
             if v_p in (-1, 0, 1):
                 out[nome] = v_p
                 continue
+        # bug 14: a saude do indice e o RESULTADO final (primario ou
+        # fallback/cache), nunca a falha isolada do Stooq: com o
+        # fallback valido em cache, o erro do primario envenenava o
+        # painel (ATENCAO com dado bom). Registro unico no fim.
         vies = (None if stq is None else _vies_de_closes(_stooq_closes(
-            work_root, stq, agora=agora, fetch_fn=fetch_fn,
-            saude_nome=_SAUDE_SERIE.get(nome, nome.lower()))))
+            work_root, stq, agora=agora, fetch_fn=fetch_fn)))
         if vies not in (-1, 0, 1) and nome in FONTES_DIARIAS:
             # Stooq morto (JS challenge): serie diaria gratuita sem
             # chave (FRED / oficial Nikkei). Sem dado = fora.
@@ -666,7 +669,10 @@ def _stooq_indices_vies(work_root, *, agora=None, fetch_fn=None):
     if not bool(getattr(fetch, 'somente_cache', False)):
         agora_t = time.time() if agora is None else agora
         for nome in INDICES_SEIS:
-            if nome not in out:
+            if nome in out:
+                _saude(work_root, _SAUDE_SERIE.get(nome, nome.lower()),
+                       True, None, agora_t)
+            else:
                 _saude(work_root, _SAUDE_SERIE.get(nome, nome.lower()),
                        False, 'sem dado das fontes', agora_t)
     return out
