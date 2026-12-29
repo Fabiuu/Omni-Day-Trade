@@ -159,13 +159,15 @@ def _instala_fakes(monkeypatch, tmp_path, diag, resultado_linha, rc_ctrl):
         monkeypatch.setattr(pai, atributo, mod, raising=False)
     out_dir = tmp_path / 'work' / 'evidencia-dry-1' / 'out'
 
-    def fake_run(cmd, stdout=None, stderr=None, env=None, cwd=None):
+    def fake_popen(cmd, stdout=None, stderr=None, env=None,
+                   cwd=None, **kwargs):
         (out_dir / 'controlador-ensaio1-diag.json').write_text(
             json.dumps(diag), encoding='utf-8')
         stdout.write((resultado_linha + '\n').encode('utf-8'))
-        return types.SimpleNamespace(returncode=rc_ctrl)
+        return types.SimpleNamespace(
+            pid=1, wait=lambda timeout=None: rc_ctrl)
 
-    monkeypatch.setattr(gerador.subprocess, 'run', fake_run)
+    monkeypatch.setattr(gerador.subprocess, 'Popen', fake_popen)
     (tmp_path / 'COMMIT').write_text(COMMIT, encoding='utf-8')
     return out_dir
 
