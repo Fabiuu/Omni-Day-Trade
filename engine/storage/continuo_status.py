@@ -194,6 +194,18 @@ def _migracao_evidencia(work_root, now_epoch):
         out['teto_s'] = 1800.0
         out['falta_s'] = (max(0.0, 1800.0 - idade)
                           if idade is not None else None)
+    # Gerador morto no meio (instalacao/rollback por cima mata a
+    # arvore) nunca grava falhou: o 'rodando' orfao nao pode segurar
+    # o continuo para sempre. Alem do teto + folga do deadline do
+    # controlador (janela+300s), a tentativa esta expirada: o painel
+    # mostra o fato, mas estado/live voltam a seguir o ciclo real.
+    # O gate de evidencia do motor nao muda (bootstrap/bandeja).
+    if type(prazo) in (int, float) and not isinstance(prazo, bool) \
+            and math.isfinite(prazo) and prazo > 0:
+        out['expirada'] = float(now_epoch) > float(prazo) + 300.0
+    else:
+        out['expirada'] = bool(idade is not None
+                               and idade > out['teto_s'] + 300.0)
     out['proxima_borda_em_s'] = 900.0 - (float(now_epoch) % 900.0)
     out['etapa'] = 'gerando_prova'
     out['bordas_tentadas'] = None
@@ -301,6 +313,7 @@ def read_continuo_status(work_root, *, symbol=None, now_epoch):
         # o unavailable (motor sobe so com a prova nova) e
         # parada maior que 5 min sem sinal vira estado proprio.
         if migracao['status'] in ('rodando', 'aguardando_janela') \
+                and not migracao.get('expirada') \
                 and 'estado_robo' not in base:
             base['estado_robo'] = (
                 'migracao_parada'
@@ -492,8 +505,24 @@ def read_continuo_status(work_root, *, symbol=None, now_epoch):
     # Item 8: live e frescor real da linha observada, nao constante.
     # Duas bordas M15 sem renovacao (idade > 1800s), HALT, pausa ou
     # migracao em curso nao sao producao viva, mesmo com voto antigo.
+    # Linha de ciclo fresca do par renova mesmo sem votos (ex.
+    # analise_continua_sem_quorum nao carrega votes): sequencia sem
+    # quorum com motor ciclando nao e motor morto. age_s segue sendo
+    # a idade da linha de votos exibida.
+    ciclo_age = None
+    for obj in linhas:
+        if obj.get('symbol') != symbol:
+            continue
+        ep = _ts_epoch(obj)
+        if ep is not None and ep <= now_epoch:
+            idade_ciclo = float(now_epoch) - ep
+            if ciclo_age is None or idade_ciclo < ciclo_age:
+                ciclo_age = idade_ciclo
+    base['ciclo_age_s'] = ciclo_age
+    frescor = min((a for a in (age, ciclo_age) if a is not None),
+                  default=None)
     base.update(conta='DEMO', status='observed', age_s=age,
-                live=(age is not None and age <= 1800.0
+                live=(frescor is not None and frescor <= 1800.0
                       and base.get('estado_robo') not in (
                           'halt', 'pausado', 'migrando_evidencia',
                           'migracao_parada')),
