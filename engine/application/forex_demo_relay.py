@@ -419,6 +419,118 @@ def _ler_jsonl(root, nome, max_linhas, _chunk_bytes=262144):
     return linhas[-max_linhas:]
 
 
+# Item 31 (CPU do painel): o polling de 5 s relia e reparseava a
+# mesma cauda de 2000 linhas e varria todos os recibos de evidence
+# a cada chamada, mesmo sem nada novo gravado. Cache por assinatura
+# (mtime_ns + tamanho): arquivo mudou, rele; nao mudou, custo ~0.
+# Nunca serve dado velho alem da assinatura conferida na chamada.
+_CACHE_CAUDA = {}
+_CACHE_ULTIMO_BUY = {}
+
+
+def _assinatura(path):
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
+def _parseia_linhas(linhas):
+    objetos = []
+    for ln in linhas:
+        try:
+            d = json.loads(ln)
+        except ValueError:
+            d = None
+        objetos.append(d if type(d) is dict else None)
+    return objetos
+
+
+def _cauda_parseada(root, nome, max_linhas):
+    """(linhas cruas, objetos parseados alinhados) da cauda.
+
+    Item 31: leitura incremental por offset. Arquivo parado = cache
+    por assinatura; arquivo cresceu (append do runner) = le e
+    parseia SO os bytes novos e apara para max_linhas; encolheu,
+    rotacionou ou cresceu demais = relitura completa da cauda.
+    Linha parcial no fim (escrita em curso) so entra quando o
+    newline chega. Objeto invalido vira None na posicao, igual ao
+    json.loads com continue dos chamadores."""
+    path = Path(root) / nome
+    chave = (str(path), max_linhas)
+    sig = _assinatura(path)
+    if sig is None:
+        return [], []
+    ant = _CACHE_CAUDA.get(chave)
+    if ant is not None and ant[0] == sig:
+        return ant[2], ant[3]
+    tamanho = sig[1]
+    if ant is not None:
+        offset = ant[1]
+        if offset <= tamanho <= offset + 8 * 1024 * 1024:
+            # Continuidade provada por hash dos ultimos bytes antes
+            # do offset: rewrite no mesmo inode (truncate+escreve)
+            # nao passa por append.
+            ini = max(0, offset - 4096)
+            try:
+                with open(path, 'rb') as fh:
+                    fh.seek(ini)
+                    bruto = fh.read()
+            except OSError:
+                bruto = None
+            if bruto is not None and len(bruto) == tamanho - ini and \
+                    hashlib.sha256(bruto[:offset - ini]).digest() == ant[4]:
+                dados = bruto[offset - ini:]
+                corte = dados.rfind(b'\n')
+                if corte < 0:
+                    # So linha parcial nova: nada completo ainda.
+                    _CACHE_CAUDA[chave] = (sig, offset, ant[2], ant[3],
+                                           ant[4])
+                    return ant[2], ant[3]
+                novas = dados[:corte].decode(
+                    'utf-8', errors='replace').splitlines()
+                linhas = (ant[2] + novas)[-max_linhas:]
+                objetos = (ant[3] + _parseia_linhas(novas))[-max_linhas:]
+                novo_offset = offset + corte + 1
+                if _assinatura(path) == sig:
+                    _CACHE_CAUDA.clear()
+                    _CACHE_CAUDA[chave] = (
+                        sig, novo_offset, linhas, objetos,
+                        hashlib.sha256(
+                            bruto[max(0, novo_offset - 4096) - ini:
+                                  novo_offset - ini]).digest())
+                return linhas, objetos
+    linhas = _ler_jsonl(root, nome, max_linhas)
+    # Offset incremental: fim da ultima linha completa do arquivo.
+    # Linha parcial final (escrita em curso) fica fora ate completar,
+    # senao entraria duas vezes quando o newline chegasse.
+    offset = tamanho
+    try:
+        with open(path, 'rb') as fh:
+            fh.seek(max(0, tamanho - 65536))
+            dados = fh.read()
+        corte = dados.rfind(b'\n')
+        if corte >= 0:
+            offset = max(0, tamanho - 65536) + corte + 1
+        if dados and not dados.endswith(b'\n') and linhas:
+            linhas = linhas[:-1]
+    except OSError:
+        offset = tamanho
+    objetos = _parseia_linhas(linhas)
+    if _assinatura(path) == sig:
+        try:
+            with open(path, 'rb') as fh:
+                fh.seek(max(0, offset - 4096))
+                prefixo = fh.read(offset - max(0, offset - 4096))
+        except OSError:
+            prefixo = b''
+        _CACHE_CAUDA.clear()
+        _CACHE_CAUDA[chave] = (sig, offset, linhas, objetos,
+                               hashlib.sha256(prefixo).digest())
+    return linhas, objetos
+
+
 def _valida_decisao(d):
     """v22x36d (decisão registrada): uma entrada do Diario ao vivo a partir de
     uma linha de ciclo REAL (horario, par, acao CALL/PUT/recusa e
@@ -849,7 +961,7 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # por par e empurra a linha de votos para fora da janela, entao
     # agentes oscilava {} <-> votos entre polls. Uma leitura so da
     # cauda (2000 linhas) alimenta resumo, votos e decisoes.
-    cauda = _ler_jsonl(root, 'cycle-log.jsonl', 2000)
+    cauda, objetos = _cauda_parseada(root, 'cycle-log.jsonl', 2000)
     linhas = [sanitizar_erro(ln) for ln in cauda[-max_linhas:]] \
         if max_linhas else []
     erros = [sanitizar_erro(ln)
@@ -868,12 +980,8 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # mais nova COM votos reais; agentes_par e o par DESSA linha
     # (voto de outro par nunca e atribuido ao par exibido) e par
     # acompanha os votos quando eles existem.
-    for ln in reversed(cauda):
-        try:
-            d = json.loads(ln)
-        except ValueError:
-            continue
-        if type(d) is not dict or 'symbol' not in d:
+    for d in reversed(objetos):
+        if d is None or 'symbol' not in d:
             continue
         if par is None:
             par = d.get('symbol')
@@ -991,10 +1099,8 @@ def montar_status(work_root, *, utc=None, max_linhas=5, db_path=None):
     # v22x36d (decisão registrada): Diario ao vivo - ultimas 8 decisoes reais
     # (entradas CALL/PUT e recusas) com horario gravado na linha.
     decisoes = []
-    for ln in reversed(cauda):
-        try:
-            d = json.loads(ln)
-        except ValueError:
+    for d in reversed(objetos):
+        if d is None:
             continue
         dec = _valida_decisao(d)
         if dec is not None:
@@ -1579,7 +1685,7 @@ def _buy_por_contrato(work_root, cid):
     return None
 
 
-def _ultimo_buy(work_root):
+def _ultimo_buy_sem_cache(work_root):
     """v22x23 (decisão registrada): ultimo BUY real = recibo com maior
     purchase_time em evidence/evidence-*.json. Sem recibo = None."""
     root = Path(work_root) / 'evidence'
@@ -1616,6 +1722,29 @@ def _ultimo_buy(work_root):
     buy = _buy_por_contrato(work_root, cid)
     if buy:
         out.update(buy)
+    return out
+
+
+def _ultimo_buy(work_root):
+    """_ultimo_buy_sem_cache com cache por assinatura dos recibos
+    (item 31): a varredura lia e parseava TODOS os evidence-*.json
+    duas vezes por poll. Assinatura = (nome, mtime_ns, tamanho) de
+    cada recibo; recibo novo/alterado invalida na chamada seguinte."""
+    root = Path(work_root) / 'evidence'
+    try:
+        sig = tuple(sorted(
+            (arq.name, st.st_mtime_ns, st.st_size)
+            for arq in root.glob('evidence-*.json')
+            for st in (arq.stat(),)))
+    except OSError:
+        return _ultimo_buy_sem_cache(work_root)
+    chave = str(root)
+    ant = _CACHE_ULTIMO_BUY.get(chave)
+    if ant is not None and ant[0] == sig:
+        return dict(ant[1]) if ant[1] is not None else None
+    out = _ultimo_buy_sem_cache(work_root)
+    _CACHE_ULTIMO_BUY.clear()
+    _CACHE_ULTIMO_BUY[chave] = (sig, dict(out) if out is not None else None)
     return out
 
 

@@ -14,6 +14,7 @@ Regras duras (contrato): NADA de votos sintetizados - agente sem
 registro na linha aparece 'unavailable'; shadow/hipotetico NUNCA vira
 BUY; falha de leitura = indisponivel honesto, nunca inventa dado.
 """
+import hashlib
 import json
 import math
 import sqlite3
@@ -35,6 +36,22 @@ _TAIL_BYTES = 262144
 _MAX_LINE_BYTES = 65536
 
 
+# Item 31 (CPU do painel): o polling relia e reparseava a cauda do
+# cycle-log e a cauda de TODOS os votes-*.jsonl a cada chamada,
+# mesmo sem nada novo. Cache por assinatura (mtime_ns + tamanho):
+# arquivo mudou, rele na chamada seguinte; nunca serve alem dela.
+_CACHE_TAIL = {}
+_CACHE_EXPORT = {}
+
+
+def _assinatura(path):
+    try:
+        st = Path(path).stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size)
+
+
 def _tail_linhas(path):
     """Ultimas linhas do cycle-log (cauda limitada; arquivo grande nao
     e lido inteiro). Linhas truncadas/corrompidas sao ignoradas."""
@@ -43,13 +60,60 @@ def _tail_linhas(path):
         raise ValueError('symlink_forbidden')
     if not p.is_file():
         return []
+    sig = _assinatura(p)
+    if sig is None:
+        return []
+    ant = _CACHE_TAIL.get(str(p))
+    if ant is not None and ant[0] == sig:
+        return [obj for obj, _n in ant[2]]
+    tamanho = sig[1]
+    # Incremental: append le e parseia so os bytes novos, aparando a
+    # janela para os ultimos _TAIL_BYTES (mesma semantica da cauda).
+    if ant is not None and ant[1] <= tamanho <= ant[1] + 8 * 1024 * 1024:
+        ini = max(0, ant[1] - 4096)
+        try:
+            with open(p, 'rb') as fh:
+                fh.seek(ini)
+                bruto = fh.read()
+        except OSError:
+            bruto = None
+        if bruto is not None and len(bruto) == tamanho - ini and \
+                hashlib.sha256(bruto[:ant[1] - ini]).digest() == ant[3]:
+            dados = bruto[ant[1] - ini:]
+            corte = dados.rfind(b'\n')
+            if corte < 0:
+                _CACHE_TAIL[str(p)] = (sig, ant[1], ant[2], ant[3])
+                return [obj for obj, _n in ant[2]]
+            itens = list(ant[2])
+            for raw in dados[:corte].split(b'\n'):
+                if not raw or len(raw) > _MAX_LINE_BYTES:
+                    continue
+                try:
+                    obj = json.loads(raw.decode('utf-8'))
+                except (ValueError, UnicodeDecodeError):
+                    continue
+                if type(obj) is dict:
+                    itens.append((obj, len(raw) + 1))
+            total = sum(n for _o, n in itens)
+            while itens and total > _TAIL_BYTES:
+                total -= itens.pop(0)[1]
+            if _assinatura(p) == sig:
+                _CACHE_TAIL.clear()
+                novo = ant[1] + corte + 1
+                _CACHE_TAIL[str(p)] = (
+                    sig, novo, itens,
+                    hashlib.sha256(
+                        bruto[max(0, novo - 4096) - ini:
+                              novo - ini]).digest())
+            return [obj for obj, _n in itens]
     with open(p, 'rb') as fh:
         fh.seek(0, 2)
         size = fh.tell()
         fh.seek(max(0, size - _TAIL_BYTES))
         data = fh.read()
-    linhas = []
-    for raw in data.split(b'\n'):
+    corte = data.rfind(b'\n')
+    itens = []
+    for raw in data[:corte].split(b'\n') if corte >= 0 else []:
         if not raw or len(raw) > _MAX_LINE_BYTES:
             continue
         try:
@@ -57,8 +121,20 @@ def _tail_linhas(path):
         except (ValueError, UnicodeDecodeError):
             continue
         if type(obj) is dict:
-            linhas.append(obj)
-    return linhas
+            itens.append((obj, len(raw) + 1))
+    offset = (max(0, size - _TAIL_BYTES) + corte + 1
+              if corte >= 0 else size)
+    if _assinatura(p) == sig:
+        try:
+            with open(p, 'rb') as fh:
+                fh.seek(max(0, offset - 4096))
+                prefixo = fh.read(offset - max(0, offset - 4096))
+        except OSError:
+            prefixo = b''
+        _CACHE_TAIL.clear()
+        _CACHE_TAIL[str(p)] = (sig, offset, itens,
+                               hashlib.sha256(prefixo).digest())
+    return [obj for obj, _n in itens]
 
 
 def _ts_epoch(obj):
@@ -79,7 +155,7 @@ def _ts_epoch(obj):
         return None
 
 
-def _export_votos(work_root, dia=None):
+def _export_votos_sem_cache(work_root, dia=None):
     """Driver gate v22x11 item 1: o export --export-votes-jsonl grava
     votos REAIS em work/votes-YYYY-MM-DD.jsonl ANTES dos gates de
     coleta/reserva (o cycle-log dessas bordas sai SEM votes). Chave de
@@ -117,6 +193,30 @@ def _export_votos(work_root, dia=None):
                     and obj.get('cycle_id') is not None:
                 por_ciclo[obj['cycle_id']] = obj
     return por_ciclo
+
+
+def _export_votos(work_root, dia=None):
+    """_export_votos_sem_cache com cache por assinatura dos arquivos
+    votes-*.jsonl (item 31): sem cache, cada poll relia a cauda de
+    todos os dias gravados. Dia explicito nao usa cache."""
+    if dia:
+        return _export_votos_sem_cache(work_root, dia)
+    root = Path(work_root)
+    try:
+        sig = tuple(sorted(
+            (p.name, st.st_mtime_ns, st.st_size)
+            for p in root.glob('votes-*.jsonl')
+            for st in (p.stat(),)))
+    except OSError:
+        return _export_votos_sem_cache(work_root)
+    chave = str(root)
+    ant = _CACHE_EXPORT.get(chave)
+    if ant is not None and ant[0] == sig:
+        return dict(ant[1])
+    out = _export_votos_sem_cache(work_root)
+    _CACHE_EXPORT.clear()
+    _CACHE_EXPORT[chave] = (sig, out)
+    return dict(out)
 
 
 def _base(symbol):
