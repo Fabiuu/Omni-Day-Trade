@@ -26,10 +26,17 @@ def test_resumo_final_so_com_flag_e_antes_do_marcar_borda():
 
 
 def test_saida_antecipada_fecha_na_janela_seguinte():
-    i = SRC.index("'saida_antecipada')")
-    ctx = SRC[i - 600:i + 300]
-    assert "phase='window_open'" in SRC[i - 900:i]
-    assert "_RESUMO_CTL['pend'] != entry_s" in ctx
+    # Item 5: registro antecipado na espera + watchdog de grade saltada
+    # dentro do helper; janela aberta so marca a pendencia como aberta.
+    i = SRC.index("def _resumo_registra_borda(")
+    ctx = SRC[i:i + 1600]
+    assert "_resumo_recupera(root, log)" in ctx
+    assert "pend < entry_s" in ctx
+    assert "'saida_antecipada'" in ctx
+    assert "_resumo_persiste(entry_s)" in ctx
+    j = SRC.index("phase='window_open'")
+    assert "_resumo_registra_borda(work_root, log_cycle, entry_s," in SRC[j:j + 600]
+    assert "aberta=True" in SRC[j:j + 600]
 
 
 def test_emite_uma_vez_e_limpa_pendencia():
@@ -65,6 +72,7 @@ def test_parada_fecha_pendente_uma_vez_sem_janela_nova():
     m._RESUMO_ESTADO.clear()
     m._RESUMO_ESTADO['frxEURUSD'] = {'gate_reason': 'halt', 'quorum': 3}
     m._RESUMO_CTL['pend'] = 200
+    m._RESUMO_CTL['aberta'] = True
     achados = []
     log = lambda **kw: achados.append(kw)
     assert m._resumo_fecha_parada(log, 'stopped_by_owner') is True
@@ -93,7 +101,8 @@ def test_finally_do_run_chama_fechamento_sob_flag():
 
 
 def _fresh(tmp_path):
-    m._RESUMO_CTL.update(pend=None, root=str(tmp_path), recuperado=False)
+    m._RESUMO_CTL.update(pend=None, root=str(tmp_path), recuperado=False,
+                         aberta=False)
     m._RESUMO_ESTADO.clear()
 
 
@@ -139,6 +148,55 @@ def test_arquivo_corrompido_conta_e_nao_derruba(tmp_path):
 
 
 def test_janela_persiste_e_recupera_sob_flag():
-    i = SRC.index("_resumo_recupera(work_root, log_cycle)")
-    assert "ODT_RESUMO_FINAL" in SRC[i - 200:i]
-    assert SRC[i:i + 900].count('_resumo_persiste(entry_s)') == 2
+    # Item 5: registro na espera (antes do sleep fatiado) sob a flag.
+    i = SRC.index("_resumo_registra_borda(work_root, log_cycle, entry_s)")
+    assert "ODT_RESUMO_FINAL" in SRC[i - 400:i]
+    assert SRC.index("_sleep_fatiado(min(wait_s, 10)") > i
+
+
+def test_item5_fim_de_episodio_na_espera_nao_apaga_borda(tmp_path):
+    # Reproduz a perda entre episodios: borda registrada na espera,
+    # episodio termina antes da janela abrir -> resumo existe.
+    _fresh(tmp_path)
+    achados = []
+    log = lambda **kw: achados.append(kw)
+    assert m._resumo_registra_borda(str(tmp_path), log, 900) == 900
+    assert (tmp_path / m._RESUMO_ORFAO).exists()
+    # espera fatiada recomputa a mesma borda: idempotente, sem resumo
+    assert m._resumo_registra_borda(str(tmp_path), log, 900) == 900
+    assert achados == []
+    # deadline do episodio: finally fecha a pendencia
+    assert m._resumo_fecha_parada(log, 'no_signal_documented') is True
+    assert len(achados) == 1
+    assert achados[0]['entry_s'] == 900
+    assert achados[0]['desfecho'] == 'saida_antecipada'
+    assert not (tmp_path / m._RESUMO_ORFAO).exists()
+
+
+def test_item5_kill_na_espera_recupera_no_boot_seguinte(tmp_path):
+    _fresh(tmp_path)
+    m._resumo_registra_borda(str(tmp_path), lambda **kw: None, 900)
+    _fresh(tmp_path)  # novo episodio/processo, memoria zerada
+    achados = []
+    m._resumo_registra_borda(str(tmp_path),
+                             lambda **kw: achados.append(kw), 1800)
+    assert [a['entry_s'] for a in achados] == [900]
+    assert achados[0]['desfecho'] == 'interrompido'
+    assert m._RESUMO_CTL['pend'] == 1800
+
+
+def test_item5_bloqueio_saltando_grades_registra_todas(tmp_path):
+    # Topo do loop bloqueado alem de duas bordas: watchdog fecha as
+    # duas grades puladas, sem buraco silencioso.
+    _fresh(tmp_path)
+    achados = []
+    log = lambda **kw: achados.append(kw)
+    m._resumo_registra_borda(str(tmp_path), log, 900)
+    m._resumo_registra_borda(str(tmp_path), log, 2700)
+    assert [a['entry_s'] for a in achados] == [900, 1800]
+    assert all(a['desfecho'] == 'saida_antecipada' for a in achados)
+    assert m._RESUMO_CTL['pend'] == 2700
+    # janela da borda vigente abre: marca aberta, parada usa desfecho real
+    m._resumo_registra_borda(str(tmp_path), log, 2700, aberta=True)
+    assert m._resumo_fecha_parada(log, 'stopped_by_owner') is True
+    assert achados[-1]['desfecho'] == 'stopped_by_owner'
