@@ -87,3 +87,15 @@ itens 5 e 29, ambos com janela de prova em curso na v1.3.1.
   as amostras da janela do item 29, sem sonda extra; se
   reprovar, o item 31 volta a aberto e a contagem cai de
   33/35.
+
+## Correcao de contagem: 32/35 oficiais
+
+Leitura da janela do item 29: duracao, bordas, saude e reconexao
+passaram, mas o amostrador nao gravava RAM/CPU, e RAM sem
+vazamento sustentado e criterio do item. Item 29 NAO fechado sem
+RAM; item 31 segue pendente de reconfirmacao com RAM/CPU/carga
+medidos. Contagem oficial ate provar: 32/35 confirmados, fora
+itens 5 (janela em curso), 29 (RAM nao medido) e 31 (pendente).
+O amostrador passa a gravar ram_mb/cpu_s/cpu_pct por processo e
+carga_ms, com resumo por papel, para a janela nova fechar 29 e
+31 juntos.

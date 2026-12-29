@@ -60,7 +60,7 @@ _REGRAS_PAPEL = (
 
 _CAMPOS_NUMERICOS_RESUMO = (
     "ram_mb", "cpu_omni_pct", "cpu_total_pct", "mem_uso_pct",
-    "health_ms", "continuo_ms",
+    "health_ms", "continuo_ms", "carga_ms",
 )
 
 
@@ -85,6 +85,22 @@ def monta_amostra(relay, continuo, health_http, procs, epoch):
     decisoes = decisoes if isinstance(decisoes, list) else []
     ultima = _dict(decisoes[-1]) if decisoes else {}
     agentes = relay.get("agentes")
+    procs_limpos = [
+        {
+            "pid": p.get("pid"),
+            "ppid": p.get("ppid"),
+            "papel": p.get("papel") or classifica_papel(
+                p.get("linha_comando")),
+            "criado": p.get("criado"),
+            "ram_mb": round(float(p["ram_mb"]), 2)
+            if isinstance(p.get("ram_mb"), (int, float)) else None,
+            "cpu_s": round(float(p["cpu_s"]), 3)
+            if isinstance(p.get("cpu_s"), (int, float)) else None,
+            "cpu_pct": round(float(p["cpu_pct"]), 3)
+            if isinstance(p.get("cpu_pct"), (int, float)) else None,
+        }
+        for p in (procs or []) if isinstance(p, dict)
+    ]
     tokei = _dict(relay.get("tokei"))
     return {
         "ts": datetime.fromtimestamp(epoch).astimezone().isoformat(),
@@ -111,16 +127,16 @@ def monta_amostra(relay, continuo, health_http, procs, epoch):
         "continuo_age_s": continuo.get("age_s"),
         "quorum_dir": continuo.get("quorum_dir"),
         "symbol": continuo.get("symbol"),
-        "procs": [
-            {
-                "pid": p.get("pid"),
-                "ppid": p.get("ppid"),
-                "papel": p.get("papel") or classifica_papel(
-                    p.get("linha_comando")),
-                "criado": p.get("criado"),
-            }
-            for p in (procs or []) if isinstance(p, dict)
-        ],
+        "procs": procs_limpos,
+        "ram_mb": round(sum(p["ram_mb"] for p in procs_limpos
+                            if isinstance(p.get("ram_mb"), (int, float))), 2)
+        if any(isinstance(p.get("ram_mb"), (int, float))
+               for p in procs_limpos) else None,
+        "cpu_omni_pct": round(sum(p["cpu_pct"] for p in procs_limpos
+                                  if isinstance(p.get("cpu_pct"),
+                                                (int, float))), 3)
+        if any(isinstance(p.get("cpu_pct"), (int, float))
+               for p in procs_limpos) else None,
     }
 
 
@@ -166,6 +182,22 @@ def resumo_amostras(rows):
                 papeis.setdefault(p["papel"], set()).add(p.get("pid"))
     resumo["pids_por_papel"] = {
         papel: len(pids) for papel, pids in sorted(papeis.items())}
+    por_papel = {}
+    for r in rows:
+        for p in (r.get("procs") or []):
+            if isinstance(p, dict) and p.get("papel"):
+                por_papel.setdefault(p["papel"], []).append(p)
+    resumo["ram_cpu_por_papel"] = {}
+    for papel, lista in sorted(por_papel.items()):
+        entrada = {"amostras_proc": len(lista)}
+        for chave in ("ram_mb", "cpu_pct"):
+            vals = sorted(p[chave] for p in lista
+                          if isinstance(p.get(chave), (int, float)))
+            if vals:
+                entrada[chave] = {
+                    "media": round(statistics.mean(vals), 3),
+                    "pico": vals[-1], "min": vals[0], "n": len(vals)}
+        resumo["ram_cpu_por_papel"][papel] = entrada
     return resumo
 
 
@@ -187,13 +219,16 @@ $procs = Get-CimInstance Win32_Process | Where-Object {
   $_.ProcessId -ne [int]$env:OMNI_AMOSTRADOR_EXCLUIR_PID }
 $rows = @()
 foreach ($p in $procs) {
-  $criado = $null
+  $criado = $null; $ram = $null; $cpu = $null
   try {
-    $criado = (Get-Process -Id $p.ProcessId -ErrorAction Stop
-      ).StartTime.ToString('yyyy-MM-dd HH:mm:ss')
+    $gp = Get-Process -Id $p.ProcessId -ErrorAction Stop
+    $criado = $gp.StartTime.ToString('yyyy-MM-dd HH:mm:ss')
+    $ram = [math]::Round($gp.WorkingSet64 / 1MB, 2)
+    $cpu = [math]::Round([double]$gp.CPU, 3)
   } catch {}
   $rows += @{pid=[int]$p.ProcessId; ppid=[int]$p.ParentProcessId
-             cmd=[string]$p.CommandLine; criado=$criado}
+             cmd=[string]$p.CommandLine; criado=$criado
+             ram_mb=$ram; cpu_s=$cpu}
 }
 @{procs=$rows} | ConvertTo-Json -Compress -Depth 4
 """
@@ -224,18 +259,58 @@ def processos_da_instalacao(app_dir):
     return [
         {"pid": p.get("pid"), "ppid": p.get("ppid"),
          "papel": classifica_papel(p.get("cmd")),
-         "criado": p.get("criado")}
+         "criado": p.get("criado"), "ram_mb": p.get("ram_mb"),
+         "cpu_s": p.get("cpu_s")}
         for p in brutos if isinstance(p, dict)
     ]
 
 
+_CPU_ANTERIOR = {}
+
+
+def enriquece_cpu_pct(procs, epoch, anterior=None):
+    """cpu_pct por processo pelo delta de cpu_s entre amostras.
+
+    Primeira amostra de um pid nao tem delta: cpu_pct fica None,
+    nunca zero inventado. Percentual de um nucleo (100 = 1 core).
+    """
+    anterior = _CPU_ANTERIOR if anterior is None else anterior
+    saida = []
+    vistos = set()
+    for p in (procs or []):
+        if not isinstance(p, dict):
+            continue
+        p = dict(p)
+        pid, cpu_s = p.get("pid"), p.get("cpu_s")
+        if pid is not None:
+            vistos.add(pid)
+        prev = anterior.get(pid)
+        if (prev and isinstance(cpu_s, (int, float))
+                and epoch > prev[0] and cpu_s >= prev[1]):
+            p["cpu_pct"] = round(
+                100.0 * (cpu_s - prev[1]) / (epoch - prev[0]), 3)
+        if pid is not None and isinstance(cpu_s, (int, float)):
+            anterior[pid] = (epoch, cpu_s)
+        saida.append(p)
+    for pid in list(anterior):
+        if pid not in vistos:
+            del anterior[pid]
+    return saida
+
+
 def coleta(base_url, app_dir, buscar=_get_json,
            listar_processos=processos_da_instalacao, agora=time.time):
+    t0 = agora()
     _, relay = buscar(base_url, "/api/forex/relay/status")
+    carga_ms = round((agora() - t0) * 1000, 1)
     _, continuo = buscar(base_url, "/api/continuo/status")
     health_http, _ = buscar(base_url, "/health", timeout_s=5)
-    return monta_amostra(relay, continuo, health_http,
-                         listar_processos(app_dir), agora())
+    epoch = agora()
+    amostra = monta_amostra(
+        relay, continuo, health_http,
+        enriquece_cpu_pct(listar_processos(app_dir), epoch), epoch)
+    amostra["carga_ms"] = carga_ms
+    return amostra
 
 
 def roda(base_url, app_dir, saida, intervalo_s, duracao_s,
