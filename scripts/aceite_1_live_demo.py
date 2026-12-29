@@ -11957,6 +11957,30 @@ def _motivo_fim_terminal(outcome, deadline_atingido, em_excecao):
     return _motivo_fim
 
 
+# Item 5: deadline do episodio nao pode cair na janela da borda. O
+# respawn do launcher + boot nao cabem entre a abertura da janela
+# (E-janela) e a entrada E: encerrar ali pula a borda sem ranking nem
+# resumo. Se o deadline expira com a janela aberta ou abrindo em ate
+# MARGEM, o episodio adia o fim UMA vez ate E+FOLGA (borda resolve,
+# respawn acontece longe da proxima janela).
+DEADLINE_BORDA_MARGEM_S = 90.0
+DEADLINE_BORDA_FOLGA_S = 180.0
+
+
+def _deadline_adiamento_borda_s(agora_epoch, janela_s,
+                                duracao_s=DURATION_S):
+    """(entry_s, adiamento_s) se a proxima borda precisa protecao.
+
+    Protege quando a janela ja abriu ou abre em <= MARGEM; fora disso
+    devolve None (deadline encerra normal, respawn tem folga). Puro.
+    """
+    agora = float(agora_epoch)
+    entry_s = (math.floor(agora / duracao_s) + 1) * duracao_s
+    if agora < entry_s - float(janela_s) - DEADLINE_BORDA_MARGEM_S:
+        return None
+    return entry_s, entry_s + DEADLINE_BORDA_FOLGA_S - agora
+
+
 class _RelogioParado:
     """v22k (decisão registrada): detector de relogio PARADO.
 
@@ -14520,6 +14544,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
         _ultima_borda_mono = monotonic()
         _motivo_fim_emitido = False
         _deadline_atingido = False
+        _deadline_adiado_borda = False
         _aguardou_settle = False
         _seg_borda_no_prazo = None
         _t_espera_ini = None
@@ -19370,9 +19395,29 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                         symbol=None, approved=False,
                         gate_reason='analise_continua_nao_ligou',
                         gate_erro=type(_exc_cont).__name__)
+            def _deadline_expirou_sem_adiar():
+                # Item 5: True so quando o deadline expirou DE VERDADE.
+                # Perto/dentro da janela da borda, adia uma vez ate
+                # E+FOLGA em vez de encerrar e pular a borda.
+                nonlocal deadline, _deadline_adiado_borda
+                if monotonic() < deadline:
+                    return False
+                if not _deadline_adiado_borda:
+                    _r = _deadline_adiamento_borda_s(
+                        utc_borda(), _janela_entrada)
+                    if _r is not None:
+                        _entry_p, _adia_s = _r
+                        deadline = monotonic() + _adia_s
+                        _deadline_adiado_borda = True
+                        log_cycle(approved=False,
+                                  gate_reason='deadline_adiado_borda',
+                                  entry_s=int(_entry_p))
+                        return False
+                return True
+
             while not stop_flag['stop'] and not _divergencia_reconnect:
                 _mono = monotonic()
-                if _mono >= deadline:
+                if _deadline_expirou_sem_adiar():
                     _deadline_atingido = True
                     if _seg_borda_no_prazo is None:
                         _seg_borda_no_prazo = max(
@@ -19438,7 +19483,7 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     # fatiada - ENCERRAR_RUNNER cancela de verdade.
                     # Janela de entrada INTACTA (mesmo wait_s total).
                     await _sleep_fatiado(wait_s, stop_flag, sleep)
-                if stop_flag['stop'] or monotonic() >= deadline:
+                if stop_flag['stop'] or _deadline_expirou_sem_adiar():
                     if monotonic() >= deadline:
                         _deadline_atingido = True
                         if _seg_borda_no_prazo is None:
