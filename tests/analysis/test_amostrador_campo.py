@@ -59,7 +59,10 @@ def test_amostra_whitelist_nao_copia_identificador():
     assert amostra["agentes_n"] == 2
     assert amostra["decisoes_n"] == 1
     assert amostra["procs"] == [
-        {"pid": 1, "ppid": 0, "papel": "relay", "criado": "x"}]
+        {"pid": 1, "ppid": 0, "papel": "relay", "criado": "x",
+         "ram_mb": None, "cpu_s": None, "cpu_pct": None}]
+    assert amostra["ram_mb"] is None
+    assert amostra["cpu_omni_pct"] is None
 
 
 def test_amostra_entrada_invalida_nao_quebra():
@@ -149,3 +152,40 @@ def test_main_resumir(tmp_path, capsys):
     resumo = json.loads(capsys.readouterr().out)
     assert resumo["amostras"] == 1
     assert resumo["health_200"] == 1
+
+
+def test_amostra_ram_cpu_por_processo_e_agregados():
+    procs = [
+        {"pid": 1, "ppid": 0, "papel": "painel", "criado": "x",
+         "ram_mb": 89.5, "cpu_s": 10.0, "cpu_pct": 0.5},
+        {"pid": 2, "ppid": 0, "papel": "motor", "criado": "x",
+         "ram_mb": 20.0, "cpu_s": 5.0, "cpu_pct": 1.5},
+    ]
+    amostra = ac.monta_amostra({}, {}, 200, procs, 1000.0)
+    assert amostra["ram_mb"] == 109.5
+    assert amostra["cpu_omni_pct"] == 2.0
+    assert amostra["procs"][0]["ram_mb"] == 89.5
+
+
+def test_cpu_pct_delta_e_primeira_amostra_none():
+    anterior = {}
+    p1 = [{"pid": 1, "cpu_s": 10.0}]
+    assert ac.enriquece_cpu_pct(p1, 100.0, anterior)[0].get(
+        "cpu_pct") is None
+    p2 = [{"pid": 1, "cpu_s": 10.6}]
+    assert ac.enriquece_cpu_pct(p2, 160.0, anterior)[0][
+        "cpu_pct"] == 1.0
+
+
+def test_resumo_ram_cpu_por_papel():
+    rows = [
+        {"epoch": 0, "procs": [{"pid": 1, "papel": "painel",
+                                "ram_mb": 80.0, "cpu_pct": 0.1}]},
+        {"epoch": 60, "procs": [{"pid": 1, "papel": "painel",
+                                 "ram_mb": 100.0, "cpu_pct": 0.3}]},
+    ]
+    resumo = ac.resumo_amostras(rows)
+    painel = resumo["ram_cpu_por_papel"]["painel"]
+    assert painel["ram_mb"] == {"media": 90.0, "pico": 100.0,
+                                "min": 80.0, "n": 2}
+    assert painel["cpu_pct"]["media"] == 0.2
