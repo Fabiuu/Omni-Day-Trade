@@ -682,14 +682,24 @@ function Vigiar-Motor {
    $script:proximaMigracao=(Get-Date).AddMinutes(1)
   }elseif($rcMigracao -eq 4){
    # Issue 631: janela fechada/sem votos nao e falha e nao entra no
-   # backoff exponencial (que perdia a reabertura): reagenda para
-   # logo apos a virada da hora, sem incrementar as tentativas de
-   # falha, e alinha o respawn para disparar na reabertura.
+   # backoff exponencial (que perdia a reabertura): reagenda para o
+   # retry_after_ts que o gerador gravou (inicio que alcanca a
+   # primeira borda aberta; a janela diaria de oferta nao reabre na
+   # virada da hora), sem incrementar as tentativas de falha, e
+   # alinha o respawn para disparar no retry. Sem retry valido no
+   # arquivo, cai para logo apos a virada da hora, como antes.
    $agoraMig=Get-Date
    $script:proximaMigracao=$agoraMig.Date.AddHours($agoraMig.Hour+1).AddMinutes(1)
+   try{
+    $migDoc=Get-Content (Join-Path $InstallDir 'work\migracao-evidencia.json') -Raw | ConvertFrom-Json
+    $retryTs=[int64]$migDoc.retry_after_ts
+    if($retryTs -gt [DateTimeOffset]::UtcNow.ToUnixTimeSeconds()){
+     $script:proximaMigracao=[DateTimeOffset]::FromUnixTimeSeconds($retryTs).LocalDateTime
+    }
+   }catch{}
    $script:respawnTentativas=0
    $script:proximoRespawn=$script:proximaMigracao
-   Log-TrayAviso 'Vigiar-Motor' 'migracao_aguardando_janela retry=virada_da_hora'
+   Log-TrayAviso 'Vigiar-Motor' 'migracao_aguardando_janela retry=retry_after_ts'
    $icone.BalloonTipText='Janela da corretora fechada agora. Gero a prova DEMO de novo na reabertura; o painel segue aberto.'
    $icone.ShowBalloonTip(8000)
   }else{
