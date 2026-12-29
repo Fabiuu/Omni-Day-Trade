@@ -16,7 +16,11 @@ Issue 631: trial inteiro em janela fechada (inconclusivo auditado,
 sem votos) nao e falha nem queima a prova: rc proprio de
 aguardando_janela e a bandeja reagenda para a reabertura, sem
 backoff de falha e sem HALT. O gate segue intacto: no_signal so
-vira evidencia com votos gravados.
+vira evidencia com votos gravados. A janela diaria de oferta
+(21:00-24:00 UTC) pula a borda antes da coleta, entao trial cuja
+janela nao alcanca nenhuma borda aberta nem roda: rc de
+aguardando_janela na hora, com retry no inicio que alcanca a
+primeira borda aberta (nunca a virada da hora ainda fechada).
 """
 from __future__ import annotations
 
@@ -37,6 +41,8 @@ _RAIZ = str(Path(__file__).resolve().parent.parent)
 if _RAIZ not in sys.path:
     sys.path.insert(0, _RAIZ)
 
+from engine.data.deriv_janela_oferta import (
+    forex_duracao_curta_bloqueada)
 from engine.ops.linkguard import is_link
 
 # Flags do perfil de producao que o controlador nao poe sozinho
@@ -129,16 +135,51 @@ def seed_base_study_fresco(install_dir, *, hoje=None):
 # incrementar o backoff exponencial de falha (bug 37).
 RC_AGUARDANDO_JANELA = 4
 # Folga apos a virada da hora para o feed da reabertura voltar antes
-# do novo trial (a janela fechada da corretora reabre na virada).
+# do novo trial (janela fechada generica da corretora).
 REABERTURA_FOLGA_S = 60
+# Grade das bordas e folga pos-borda (dispatch/checker) da janela:
+# mesma folga da retomada da issue 625.
+BORDA_S = 900
+FOLGA_POS_BORDA_S = 180
+
+
+def primeira_borda_aberta_ts(agora):
+    """Primeira borda (grade de 900s) fora da janela diaria de
+    oferta, com pelo menos 60s para o trial subir e coletar. A
+    borda dentro da janela e pulada antes da coleta (zero votos),
+    entao ela nunca fecha evidencia."""
+    agora = float(agora)
+    borda = (math.floor((agora + 60.0) / BORDA_S) + 1) * BORDA_S
+    # A janela diaria bloqueia 12 bordas seguidas; o teto do laco
+    # e so guarda contra relogio deformado.
+    for _ in range(32):
+        if not forex_duracao_curta_bloqueada(borda):
+            return int(borda)
+        borda += BORDA_S
+    return int(borda)
+
+
+def trial_alcanca_borda_aberta(agora, janela_s):
+    """True se um trial comecando agora, com esta janela, alcanca
+    uma borda aberta com a folga pos-borda. False = trial inteiro
+    sem coleta possivel (0 votos garantido): nao roda."""
+    return (primeira_borda_aberta_ts(agora) + FOLGA_POS_BORDA_S
+            <= float(agora) + float(janela_s))
 
 
 def proxima_reabertura_ts(agora):
-    """Epoch do retry apos a reabertura (issue 631): proxima virada
-    de hora + folga. Trial que termina inconclusivo sem votos dentro
-    da janela fechada reagenda para logo depois da virada, em vez de
-    esperar o backoff de falha e perder a reabertura."""
+    """Epoch do retry (issue 631). Se a janela cheia comecando
+    agora nao alcanca borda aberta (janela diaria de oferta), o
+    retry e o inicio mais cedo cuja janela cheia alcanca a
+    primeira borda aberta com folga -- reagendar para a virada da
+    hora ainda dentro da janela fechada so queimava outro trial
+    inteiro sem votos. Fora disso, proxima virada de hora + folga
+    (janela fechada generica), como antes."""
     agora = float(agora)
+    if not trial_alcanca_borda_aberta(agora, JANELA_MIGRACAO_S):
+        inicio = (primeira_borda_aberta_ts(agora)
+                  + FOLGA_POS_BORDA_S - JANELA_MIGRACAO_S)
+        return int(max(agora + REABERTURA_FOLGA_S, inicio))
     return int((math.floor(agora / 3600.0) + 1) * 3600
                + REABERTURA_FOLGA_S)
 
@@ -391,6 +432,20 @@ def main(argv=None):
         inicio_ts = checkpoint['inicio_ts'] if checkpoint else agora
         janela_s = checkpoint['janela_s'] if checkpoint \
             else JANELA_MIGRACAO_S
+        if not trial_alcanca_borda_aberta(agora, janela_s):
+            # Issue 631: nenhuma borda aberta dentro da janela =
+            # coleta pulada em todas, 0 votos garantido. Nao queima
+            # o trial nem segura o motor pelo teto inteiro: rc de
+            # aguardando_janela na hora, retry no inicio que
+            # alcanca a primeira borda aberta. Nao e checkpoint de
+            # retomada: a proxima rodada roda a janela cheia.
+            retry = proxima_reabertura_ts(agora)
+            _grava_status(install_dir, 'aguardando_janela',
+                          RC_AGUARDANDO_JANELA, retry_after_ts=retry)
+            print(json.dumps({'status': 'aguardando_janela',
+                              'resultado': 'sem_borda_aberta_na_janela',
+                              'retry_after_ts': retry}))
+            return RC_AGUARDANDO_JANELA
         out_dir = checkpoint['out_dir'] if checkpoint else None
         if out_dir is None:
             ts_nome = time.strftime('%Y%m%d-%H%M%S')

@@ -92,6 +92,69 @@ def test_proxima_reabertura_e_virada_da_hora_mais_folga():
         3600 * 12 + gerador.REABERTURA_FOLGA_S
 
 
+# Meia-noite UTC de um dia qualquer; a janela diaria de oferta
+# bloqueia 21:00-24:00 UTC e a borda bloqueada e pulada antes da
+# coleta (0 votos). Horas abaixo sao UTC.
+_DIA = 86400 * 20000
+
+
+def test_trial_sem_borda_aberta_na_janela_diaria():
+    # Retomada da issue 625 dentro da janela diaria: janela
+    # restante de 945s so com bordas bloqueadas nao alcanca borda
+    # aberta; o retry e o inicio cuja janela cheia alcanca a
+    # primeira borda aberta (meia-noite UTC) com folga, nunca a
+    # virada da hora ainda fechada.
+    agora = _DIA + 22 * 3600 + 28 * 60 + 14
+    assert gerador.janela_retomada_s(agora - 855, agora) == 945
+    assert not gerador.trial_alcanca_borda_aberta(agora, 945)
+    assert not gerador.trial_alcanca_borda_aberta(
+        agora, gerador.JANELA_MIGRACAO_S)
+    retry = _DIA + 86400 + gerador.FOLGA_POS_BORDA_S \
+        - gerador.JANELA_MIGRACAO_S
+    assert gerador.proxima_reabertura_ts(agora) == retry
+    # No retry a janela cheia alcanca a borda da reabertura.
+    assert gerador.trial_alcanca_borda_aberta(
+        retry, gerador.JANELA_MIGRACAO_S)
+    # Fim de trial inconclusivo dentro da janela diaria reagenda
+    # para o mesmo inicio, nao para a proxima virada da hora.
+    fim = _DIA + 22 * 3600 + 48 * 60 + 15
+    assert gerador.proxima_reabertura_ts(fim) == retry
+    # Comecar antes do fechamento sem borda aberta na janela
+    # tambem nao alcanca; com borda aberta alcanca.
+    assert not gerador.trial_alcanca_borda_aberta(
+        _DIA + 20 * 3600 + 50 * 60, gerador.JANELA_MIGRACAO_S)
+    assert gerador.trial_alcanca_borda_aberta(
+        _DIA + 20 * 3600 + 20 * 60, gerador.JANELA_MIGRACAO_S)
+    # Dentro da janela diaria mas com a reabertura na janela do
+    # trial, roda normal.
+    assert gerador.trial_alcanca_borda_aberta(
+        _DIA + 23 * 3600 + 45 * 60, gerador.JANELA_MIGRACAO_S)
+
+
+def test_main_sem_borda_aberta_nao_roda_trial(tmp_path, monkeypatch):
+    (tmp_path / 'COMMIT').write_text(COMMIT, encoding='utf-8')
+    agora = _DIA + 22 * 3600 + 28 * 60 + 14
+    monkeypatch.setattr(gerador.time, 'time', lambda: agora)
+    chamou = []
+    monkeypatch.setattr(
+        gerador, '_main_gerador',
+        lambda *a, **k: chamou.append(1) or 0)
+    rc = gerador.main(['--install-dir', str(tmp_path)])
+    assert rc == gerador.RC_AGUARDANDO_JANELA
+    assert chamou == []
+    doc = json.loads((tmp_path / 'work'
+                      / 'migracao-evidencia.json').read_text())
+    assert doc['status'] == 'aguardando_janela'
+    assert doc['rc'] == gerador.RC_AGUARDANDO_JANELA
+    assert doc['retry_after_ts'] == (
+        _DIA + 86400 + gerador.FOLGA_POS_BORDA_S
+        - gerador.JANELA_MIGRACAO_S)
+    # nenhum trial/pasta de ensaio criado e nada de HALT
+    assert not list((tmp_path / 'work').glob('evidencia-dry-*'))
+    assert not list(tmp_path.rglob('HALT_SISTEMA'))
+    assert gerador.ler_checkpoint(tmp_path) is None
+
+
 def test_aguardando_janela_so_inconclusivo_fechado():
     inc = 'ENSAIO1_INCONCLUSIVO'
     assert gerador.aguardando_janela(
@@ -183,8 +246,11 @@ def test_gerador_janela_fechada_rc_aguardando_sem_halt(
     assert rc == gerador.RC_AGUARDANDO_JANELA
     doc = json.loads(capsys.readouterr().out)
     assert doc['status'] == 'aguardando_janela'
-    # retry logo apos a virada da hora (reabertura), nao backoff
-    assert doc['retry_after_ts'] % 3600 == gerador.REABERTURA_FOLGA_S
+    # retry sem backoff de falha: virada da hora + folga fora da
+    # janela diaria, ou inicio que alcanca a primeira borda aberta
+    assert doc['retry_after_ts'] % 3600 == gerador.REABERTURA_FOLGA_S \
+        or gerador.trial_alcanca_borda_aberta(
+            doc['retry_after_ts'], gerador.JANELA_MIGRACAO_S)
     # evidence intocada e nenhum HALT gravado
     assert not (tmp_path / 'evidence').exists()
     assert not list(tmp_path.rglob('HALT_SISTEMA'))
@@ -209,13 +275,17 @@ def test_main_aguardando_grava_status_proprio(tmp_path, monkeypatch):
         gerador, '_main_gerador',
         lambda install, janela_s=None, out_dir=None:
         gerador.RC_AGUARDANDO_JANELA)
+    monkeypatch.setattr(
+        gerador, 'trial_alcanca_borda_aberta', lambda *a: True)
     rc = gerador.main(['--install-dir', str(tmp_path)])
     assert rc == gerador.RC_AGUARDANDO_JANELA
     doc = json.loads((tmp_path / 'work'
                       / 'migracao-evidencia.json').read_text())
     assert doc['status'] == 'aguardando_janela'
     assert doc['rc'] == gerador.RC_AGUARDANDO_JANELA
-    assert doc['retry_after_ts'] % 3600 == gerador.REABERTURA_FOLGA_S
+    assert doc['retry_after_ts'] % 3600 == gerador.REABERTURA_FOLGA_S \
+        or gerador.trial_alcanca_borda_aberta(
+            doc['retry_after_ts'], gerador.JANELA_MIGRACAO_S)
     # nao e checkpoint de retomada: proxima rodada e janela cheia
     assert gerador.ler_checkpoint(tmp_path) is None
 
@@ -230,7 +300,11 @@ def test_bandeja_rc_aguardando_reagenda_sem_backoff():
     i4 = vigia.index('elseif($rcMigracao -eq 4){')
     ielse = vigia.index('# Bug 37: retry com backoff exponencial', i4)
     ramo = vigia[i4:ielse]
-    # reagenda para logo apos a virada da hora e alinha o respawn
+    # reagenda para o retry_after_ts do gerador (a janela diaria
+    # nao reabre na virada da hora), com fallback para logo apos a
+    # virada da hora, e alinha o respawn
+    assert 'retry_after_ts' in ramo
+    assert 'FromUnixTimeSeconds($retryTs)' in ramo
     assert 'AddHours($agoraMig.Hour+1).AddMinutes(1)' in ramo
     assert '$script:proximoRespawn=$script:proximaMigracao' in ramo
     # nao incrementa tentativas de falha nem usa espera exponencial
