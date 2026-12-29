@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.6](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.5...v1.3.6) (2026-12-29)
+
+
+### Bug Fixes
+
+* migracao de evidencia orfa expirada nao segura o continuo ([#680](https://github.com/Fabiuu/Omni-Day-Trade/issues/680)) ([6c90a18](https://github.com/Fabiuu/Omni-Day-Trade/commit/6c90a18a11485fa7acb8e13671125e412f984a7a))
+* status do painel le cycle-log incremental e cacheia recibos (item 31) ([#681](https://github.com/Fabiuu/Omni-Day-Trade/issues/681)) ([845f9ea](https://github.com/Fabiuu/Omni-Day-Trade/commit/845f9ea5816a442dff9b78f3acc7b41282ea65e1))
+* trial de evidencia sem borda aberta nao queima a janela (issue 631) ([#683](https://github.com/Fabiuu/Omni-Day-Trade/issues/683)) ([07e74d4](https://github.com/Fabiuu/Omni-Day-Trade/commit/07e74d40cf5c43d03e352c2a2a7d191646340015))
+
 ## [1.3.5](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.4...v1.3.5) (2026-12-29)
 
 
