@@ -260,11 +260,97 @@ def test_buraco_de_fim_de_semana_no_horario_de_verao_aceito():
     assert dl.resumo_candles(rows)['fins_de_semana'] == 1
 
 
+def test_buraco_natal_aceito_sem_inventar_vela(tmp_path):
+    # Natal na sexta: fechamento antecipado quinta 22:00 GMT, reabre
+    # segunda 00:00 GMT; 295 velas ausentes, nenhuma inventada.
+    ultimo = _epoch(2026, 12, 24, 22, 0)  # quinta 22:00 UTC
+    proximo = _epoch(2026, 12, 28, 0, 0)  # segunda 00:00 UTC
+    assert (proximo - (ultimo + 900)) // 900 == 295
+    rows = _linhas_com_buraco(ultimo, proximo)
+    assert dl.valida_candles(rows) == rows
+    assert dl.resumo_candles(rows) == {
+        'n': 6, 'primeiro': rows[0][0], 'ultimo': rows[-1][0],
+        'fins_de_semana': 1, 'outros_buracos': 0}
+    dl.salva_candles(tmp_path, 'frxEURUSD', rows)
+    assert dl.carrega_candles(tmp_path, 'frxEURUSD') == rows
+
+
+def test_buraco_ano_novo_aceito_sem_inventar_vela():
+    # Ano Novo na sexta: fechamento antecipado quinta 22:00 GMT,
+    # reabre segunda 00:00 GMT, mesmo formato do Natal.
+    ultimo = _epoch(2026, 12, 31, 22, 0)  # quinta 22:00 UTC
+    proximo = _epoch(2027, 1, 4, 0, 0)  # segunda 00:00 UTC
+    assert (proximo - (ultimo + 900)) // 900 == 295
+    rows = _linhas_com_buraco(ultimo, proximo)
+    assert dl.valida_candles(rows) == rows
+    assert dl.resumo_candles(rows)['fins_de_semana'] == 1
+
+
+@pytest.mark.parametrize('ultimo, proximo', [
+    # Natal na quinta: vespera quarta 22:00, reabre sexta 00:00
+    # (Boxing Day o forex abre, nao entra no calendario)
+    (_epoch(2025, 12, 24, 22, 0), _epoch(2025, 12, 26, 0, 0)),
+    # Ano Novo na quinta: vespera quarta 22:00, reabre sexta 00:00
+    (_epoch(2025, 12, 31, 22, 0), _epoch(2026, 1, 2, 0, 0)),
+    # Natal na segunda: emenda no fim de semana, reabre terca 00:00
+    (_epoch(2028, 12, 22, 20, 45), _epoch(2028, 12, 26, 0, 0)),
+    # Ano Novo na segunda: emenda no fim de semana, reabre terca 00:00
+    (_epoch(2028, 12, 29, 20, 45), _epoch(2029, 1, 2, 0, 0)),
+    # Natal no sabado: fechamento antecipado sexta 22:00, reabre
+    # segunda 00:00
+    (_epoch(2027, 12, 24, 22, 0), _epoch(2027, 12, 27, 0, 0)),
+    # Ano Novo no sabado: fechamento antecipado sexta 22:00, reabre
+    # segunda 00:00
+    (_epoch(2027, 12, 31, 22, 0), _epoch(2028, 1, 3, 0, 0)),
+])
+def test_buraco_feriado_outros_dias_da_semana_aceito(ultimo, proximo):
+    rows = _linhas_com_buraco(ultimo, proximo)
+    assert dl.valida_candles(rows) == rows
+
+
+@pytest.mark.parametrize('ultimo, proximo', [
+    # comeca antes do fechamento antecipado do Natal (queda na vespera)
+    (_epoch(2026, 12, 24, 21, 45), _epoch(2026, 12, 28, 0, 0)),
+    # reabre depois das 00:00 pos-Natal (queda apos a reabertura)
+    (_epoch(2026, 12, 24, 22, 0), _epoch(2026, 12, 28, 0, 15)),
+    # reabre no sabado, no meio do fechamento de Natal
+    (_epoch(2026, 12, 24, 22, 0), _epoch(2026, 12, 26, 0, 0)),
+    # comeca antes do fechamento antecipado do Ano Novo
+    (_epoch(2026, 12, 31, 20, 45), _epoch(2027, 1, 4, 0, 0)),
+    # reabre depois das 00:00 pos-Ano-Novo
+    (_epoch(2026, 12, 31, 22, 0), _epoch(2027, 1, 4, 1, 0)),
+    # Sexta Santa o forex abre: buraco no formato de feriado e queda
+    (_epoch(2026, 4, 2, 22, 0), _epoch(2026, 4, 6, 0, 0)),
+    # dia comum entre Natal e Ano Novo sumindo inteiro e queda
+    (_epoch(2026, 12, 28, 22, 0), _epoch(2026, 12, 30, 0, 0)),
+])
+def test_buraco_feriado_com_desvio_e_recusado(ultimo, proximo):
+    rows = _linhas_com_buraco(ultimo, proximo)
+    with pytest.raises(ValueError, match='buraco_fora_de_fim_de_semana'):
+        dl.valida_candles(rows)
+
+
+def test_coleta_com_buraco_natal_grava_sem_inventar_vela(tmp_path):
+    ultimo = _epoch(2026, 12, 24, 22, 0)
+    proximo = _epoch(2026, 12, 28, 0, 0)
+    linhas = _linhas_com_buraco(ultimo, proximo, antes=3, depois=4)
+    page = [{'epoch': r[0], 'open': r[1], 'high': r[2], 'low': r[3],
+             'close': r[4]} for r in linhas]
+    rows = asyncio.run(dl.baixa_par(
+        'frxEURUSD', tmp_path, dias=1, count=10,
+        conectar=_conectar([page]), agora=proximo + 86400))
+    # ultimo candle da pagina descartado (incompleto); o buraco de
+    # Natal fica como esta, sem nenhuma vela inventada no meio
+    assert [r[0] for r in rows] == [r[0] for r in linhas[:-1]]
+    assert dl.carrega_candles(tmp_path, 'frxEURUSD') == rows
+
+
 @pytest.mark.parametrize('ultimo, proximo', [
     # terca -> quinta, 51 h mas no meio da semana
     (_epoch(2026, 11, 17, 12, 0),
      _epoch(2026, 11, 17, 12, 0) + 900 + 51 * 3600),
-    # feriado: quinta -> sexta, 25 h
+    # vespera de Natal com formato errado: comeca antes do fechamento
+    # antecipado e "reabre" no proprio feriado
     (_epoch(2026, 12, 24, 20, 45), _epoch(2026, 12, 25, 22, 0)),
     # comeca sexta 21:00 mas termina domingo 19:45 (antes de 20:00)
     (_epoch(2026, 11, 20, 20, 45), _epoch(2026, 11, 22, 19, 45)),

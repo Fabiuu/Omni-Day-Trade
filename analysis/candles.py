@@ -15,8 +15,9 @@ mercado). O endpoint antigo ws.derivws.com/websockets/v3 devolve HTTP 520.
 O publico devolve no maximo ~1400 candles por request, entao a paginacao
 anda pra tras ate cobrir `dias`. O primeiro candle de uma pagina pode vir
 desalinhado (parcial) e e descartado. Buraco so e aceito se for fechamento
-de fim de semana do forex (regra estrita em `_buraco_fim_de_semana`);
-qualquer outro buraco e erro.
+de fim de semana ou feriado de mercado fechado do forex (regras estritas
+em `_buraco_fim_de_semana` e `_buraco_feriado`); qualquer outro buraco
+e erro, sem vela inventada.
 
 Fail-closed: qualquer falha de rede ou resposta invalida e erro claro;
 NUNCA se inventa candle. Erro transitorio de conexao (handshake
@@ -81,8 +82,8 @@ def _buraco_fim_de_semana(ultimo, proximo):
 
     Regra estrita (UTC): o buraco comeca (ultimo + 900) na sexta entre
     20:00 e 22:00, termina (proximo) entre domingo 20:00 e segunda 01:00
-    e dura de 46 h a 52 h. Qualquer outro buraco (feriado, queda, meio de
-    semana) NAO e fim de semana.
+    e dura de 46 h a 52 h. Qualquer outro buraco (queda, meio de semana)
+    NAO e fim de semana; feriado tem regra propria em `_buraco_feriado`.
     """
     inicio = ultimo + GRANULARIDADE_S
     duracao = proximo - inicio
@@ -95,11 +96,68 @@ def _buraco_fim_de_semana(ultimo, proximo):
     return s_fim >= 6 * 86400 + 20 * 3600 or s_fim <= 3600
 
 
+# Feriados em que o forex fecha de verdade no calendario da corretora:
+# Natal (25/12) e Ano Novo (01/01), com fechamento antecipado as 22:00
+# GMT da vespera. Sao os unicos: nos demais feriados (Sexta Santa,
+# Boxing Day, Thanksgiving etc.) o forex ABRE, so com liquidez fina, e
+# buraco neles continua sendo erro.
+_FERIADOS_MERCADO_FECHADO = ((12, 25), (1, 1))
+
+
+def _buraco_feriado(ultimo, proximo):
+    """True so se o buraco e o fechamento de Natal/Ano Novo do forex.
+
+    Regra estrita (UTC/GMT, horario do calendario da corretora):
+    feriado de terca a sabado -> o buraco comeca as 22:15 da vespera
+    (ultimo candle 22:00, fechamento antecipado) e termina as 00:00 do
+    proximo dia util, pulando o fim de semana; feriado na segunda ->
+    emenda no fim de semana (comeca na janela de fechamento de sexta,
+    20:00-22:00, e termina terca 00:00); feriado no domingo ja e fim
+    de semana normal. Qualquer desvio (comecar antes do fechamento,
+    reabrir depois das 00:00) NAO e feriado: e queda, e segue erro.
+    Nenhuma vela e inventada: o buraco so e reconhecido como esperado.
+    """
+    inicio = ultimo + GRANULARIDADE_S
+    t_ini = datetime.datetime.fromtimestamp(inicio, datetime.timezone.utc)
+    t_fim = datetime.datetime.fromtimestamp(proximo, datetime.timezone.utc)
+    if (t_fim.hour, t_fim.minute, t_fim.second) != (0, 0, 0):
+        return False
+    for ano in (t_ini.year, t_fim.year):
+        for mes, dia in _FERIADOS_MERCADO_FECHADO:
+            feriado = datetime.date(ano, mes, dia)
+            if feriado.weekday() == 6:
+                continue  # domingo: o fim de semana normal ja cobre
+            reabre = feriado + datetime.timedelta(days=1)
+            while reabre.weekday() >= 5 or (reabre.month, reabre.day) \
+                    in _FERIADOS_MERCADO_FECHADO:
+                reabre += datetime.timedelta(days=1)
+            if t_fim.date() != reabre:
+                continue
+            if feriado.weekday() == 0:
+                sexta = feriado - datetime.timedelta(days=3)
+                s_ini = _segundos_da_semana(inicio)
+                return (t_ini.date() == sexta
+                        and 4 * 86400 + 20 * 3600 <= s_ini
+                        <= 4 * 86400 + 22 * 3600)
+            vespera = feriado - datetime.timedelta(days=1)
+            return (t_ini.date() == vespera
+                    and (t_ini.hour, t_ini.minute, t_ini.second)
+                    == (22, 15, 0))
+    return False
+
+
+def _buraco_esperado(ultimo, proximo):
+    """Buraco de mercado fechado: fim de semana ou feriado do calendario."""
+    return (_buraco_fim_de_semana(ultimo, proximo)
+            or _buraco_feriado(ultimo, proximo))
+
+
 def resumo_candles(rows):
     """Resumo de candles ja validados: n, primeiro, ultimo, buracos.
 
-    `fins_de_semana` conta os buracos de fim de semana aceitos;
-    `outros_buracos` e sempre 0 (qualquer outro buraco e erro).
+    `fins_de_semana` conta os buracos de mercado fechado aceitos (fim
+    de semana e feriado do calendario); `outros_buracos` e sempre 0
+    (qualquer outro buraco e erro).
     """
     rows = valida_candles(rows)
     fins = sum(1 for a, b in zip(rows, rows[1:])
@@ -113,7 +171,7 @@ def valida_candles(rows):
 
     Regras: nao vazia; epochs inteiros, multiplos de 900, estritamente
     crescentes com passo de 900 (sem duplicata; buraco so se for fim de
-    semana do forex);
+    semana ou feriado de mercado fechado do forex);
     OHLC finitos com high >= max(open, close) >= min(open, close) >= low.
     Devolve a lista normalizada (listas de [int, float x4]).
     """
@@ -132,7 +190,7 @@ def valida_candles(rows):
             if epoch <= anterior:
                 raise ValueError('vela_duplicada_ou_desordenada')
             if epoch - anterior != GRANULARIDADE_S \
-                    and not _buraco_fim_de_semana(anterior, epoch):
+                    and not _buraco_esperado(anterior, epoch):
                 raise ValueError('buraco_fora_de_fim_de_semana')
         if not all(_numero(v) for v in (o, h, l, c)):
             raise ValueError('ohlc_invalido')
@@ -288,7 +346,7 @@ def _loga_lacunas_recusadas(symbol, rows):
                 or a % GRANULARIDADE_S or b % GRANULARIDADE_S
                 or b - a <= GRANULARIDADE_S):
             continue
-        if not _buraco_fim_de_semana(a, b):
+        if not _buraco_esperado(a, b):
             total += 1
             inicio = a + GRANULARIDADE_S
             tamanho = b - inicio
