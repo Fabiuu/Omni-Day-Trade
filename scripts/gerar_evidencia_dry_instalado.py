@@ -420,6 +420,47 @@ def main(argv=None):
         lease.release()
 
 
+# Controlador travado alem do deadline dele (janela+300s) + folga:
+# o gerador encerra a arvore e devolve falha (a bandeja reagenda com
+# backoff), em vez de esperar para sempre segurando a posse e o
+# status 'rodando' -- o timeout da bandeja so alcanca o filho que
+# ela mesma lancou e some se a bandeja reiniciar no meio.
+RC_CONTROLADOR_TIMEOUT = 124
+CONTROLADOR_TIMEOUT_FOLGA_S = 600
+
+
+def _roda_controlador(cmd, *, stdout, env, cwd, timeout_s):
+    """Roda o controlador com teto duro; devolve o rc (124 no
+    timeout, com a arvore encerrada)."""
+    kwargs = {}
+    if os.name == 'nt':
+        kwargs['creationflags'] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        kwargs['start_new_session'] = True
+    proc = subprocess.Popen(cmd, stdout=stdout,
+                            stderr=subprocess.STDOUT, env=env,
+                            cwd=cwd, **kwargs)
+    try:
+        return proc.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        pass
+    try:
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/PID', str(proc.pid),
+                            '/T', '/F'], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, timeout=30)
+        else:
+            import signal
+            os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, subprocess.TimeoutExpired):
+        proc.kill()
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        pass
+    return RC_CONTROLADOR_TIMEOUT
+
+
 def _main_gerador(install_dir, *, janela_s=JANELA_MIGRACAO_S,
                   out_dir=None):
     from engine.application import omni_app_bootstrap as boot
@@ -455,12 +496,13 @@ def _main_gerador(install_dir, *, janela_s=JANELA_MIGRACAO_S,
     # resultado lido e so o desta rodada (offset), nunca linha velha.
     log_offset = log_path.stat().st_size if log_path.is_file() else 0
     with open(log_path, 'ab') as fo:
-        r = subprocess.run(comando_controlador(
-            install_dir, out_dir, commit,
-            seed_dir=seed_base_study_fresco(install_dir),
-            janela_s=janela_s),
-                           stdout=fo, stderr=subprocess.STDOUT, env=env,
-                           cwd=str(install_dir / 'app'))
+        rc_controlador = _roda_controlador(
+            comando_controlador(
+                install_dir, out_dir, commit,
+                seed_dir=seed_base_study_fresco(install_dir),
+                janela_s=janela_s),
+            stdout=fo, env=env, cwd=str(install_dir / 'app'),
+            timeout_s=janela_s + CONTROLADOR_TIMEOUT_FOLGA_S)
     resultado = None
     with open(log_path, 'rb') as fh:
         fh.seek(log_offset)
@@ -478,10 +520,11 @@ def _main_gerador(install_dir, *, janela_s=JANELA_MIGRACAO_S,
             'status': 'aguardando_janela', 'resultado': resultado,
             'retry_after_ts': proxima_reabertura_ts(time.time())}))
         return RC_AGUARDANDO_JANELA
-    if r.returncode != 0 or resultado not in (
+    if rc_controlador != 0 or resultado not in (
             'ENSAIO1_DRY_OK', 'SEM_SINAL_NA_JANELA'):
         print(json.dumps({'status': 'dry_nao_aceito',
-                          'resultado': resultado, 'rc': r.returncode}))
+                          'resultado': resultado,
+                          'rc': rc_controlador}))
         return 1
     canonico = caminho_evidencia(install_dir / 'work', commit)
     man = json.loads(canonico.read_text(encoding='utf-8'))
