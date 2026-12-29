@@ -159,9 +159,12 @@ begin
   else if CurStep = ssPostInstall then
   begin
     { O ssInstall parou a pilha antiga; relancar e obrigatorio para o
-      update nao terminar com o painel fora do ar. O helper sobe a
-      bandeja instalada e espera /health 200 por ate 60s. Sem painel
-      respondendo, o setup falha em vez de declarar sucesso. }
+      update nao terminar com o painel fora do ar. O helper sobe o app
+      pela tarefa oficial OmniAppStart (schtasks /Run) quando ela
+      existe -- relaunch direto ficava sem dado e morria em silencio --
+      com fallback direto logado so sem a tarefa, e espera /health 200
+      por ate 60s. Sem painel respondendo, o setup falha em vez de
+      declarar sucesso. }
     Raiz := ExpandConstant('{app}');
     Reabrir := Raiz + '\app\ops\painel\omni-reabrir-pos-instalacao.ps1';
     if not FileExists(Reabrir) then
