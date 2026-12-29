@@ -126,7 +126,7 @@ Gerado por `python scripts/inventario_flags.py --out docs/FLAGS_OPT_IN.md`; repr
 | ODT_RELAY_ENABLED | `1` | engine/application/forex_demo_relay.py, engine/data/saude_fontes.py +3 | 10 | (sem nota) | (sem nota) |
 | ODT_RELAY_HMAC_SECRET | - | engine/application/forex_demo_relay.py, scripts/relay_demo_continuo.py | 8 | (sem nota) | (sem nota) |
 | ODT_RESERVA_FALLBACK_PCT | - | scripts/aceite_1_live_demo.py | 2 | Reserva de prazo para o fallback (Ultra no maximo pct% do restante, 10 a 90; Groq antes do Gemini sem ModelPolicy) | Remover a flag |
-| ODT_RESUMO_FINAL | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 1 | (sem nota) | (sem nota) |
+| ODT_RESUMO_FINAL | `1` | scripts/aceite_1_live_demo.py, scripts/launcher_demo_continuo.py | 2 | (sem nota) | (sem nota) |
 | ODT_RETENCAO_APAGA | - | scripts/run_backup_daily.py | 2 | (sem nota) | (sem nota) |
 | ODT_ROTACAO_24H_7D | - | engine/ops/backup_rotacao_24h7d.py, scripts/run_backup_daily.py | 1 | (sem nota) | (sem nota) |
 | ODT_RPC_DIR | - | scripts/gerar_evidencia_dry_instalado.py | 3 | (sem nota) | (sem nota) |
