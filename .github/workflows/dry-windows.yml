@@ -114,6 +114,14 @@ jobs:
           function L($m){ $m | Tee-Object -FilePath $log -Append }
           $d='C:\Omni Teste Com Espaço AcentoÇÃO'
           $exe=(Get-ChildItem installer\saida\*.exe)[0].FullName
+          # Tarefa oficial OmniAppStart apontando para a bandeja do
+          # destino (ainda nao instalada): o relaunch pos-instalacao
+          # tem de disparar a tarefa (schtasks /Run), nunca subir o
+          # app direto. Sem a tarefa o helper cai no fallback logado;
+          # aqui a tarefa existe, entao a via tem de ser a tarefa.
+          $acaoTarefa=New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{0}\app\ops\painel\omni-tray.ps1" -InstallDir "{0}"' -f $d)
+          $gatilhoTarefa=New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+          Register-ScheduledTask -TaskName 'OmniAppStart' -Action $acaoTarefa -Trigger $gatilhoTarefa -Force | Out-Null
           $p=Start-Process -FilePath $exe -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/DIR=`"$d`"",'/TASKS=backupdiario,desktopicon') -PassThru
           if(-not $p.WaitForExit(240000)){ try{ $p.Kill() }catch{}; throw 'install timeout duro 240s (setup nao encerrou)' }
           $p.WaitForExit()
@@ -132,7 +140,12 @@ jobs:
           $resp=Invoke-WebRequest -Uri 'http://127.0.0.1:3100/health' -UseBasicParsing -TimeoutSec 5
           if($resp.StatusCode -ne 200){ throw "painel relancado pelo instalador nao respondeu /health 200: $($resp.StatusCode)" }
           L 'INSTALL_RELAUNCH_OK: instalador relancou o app e o painel respondeu /health 200'
+          $logRelancamento=Get-Content -Raw (Join-Path $d 'work\reabrir-pos-instalacao.log')
+          if($logRelancamento -notmatch 'RELAUNCH_VIA_TAREFA'){ throw "relaunch nao foi pela tarefa OmniAppStart: $logRelancamento" }
+          if($logRelancamento -match 'RELAUNCH_FALLBACK_DIRETO'){ throw "relaunch caiu no fallback direto com a tarefa presente: $logRelancamento" }
+          L 'INSTALL_RELAUNCH_VIA_TAREFA_OK: relaunch disparou a tarefa oficial OmniAppStart'
           powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $d 'app\ops\painel\omni-parar-processos.ps1') -InstallDir $d
+          Unregister-ScheduledTask -TaskName 'OmniAppStart' -Confirm:$false
           $livre=$false
           for($i=1; $i -le 30; $i++){
             $ouvindo=@(Get-NetTCPConnection -State Listen -ErrorAction Stop | Where-Object LocalPort -eq 3100)
