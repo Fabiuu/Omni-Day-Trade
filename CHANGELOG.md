@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.5](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.4...v1.3.5) (2026-12-29)
+
+
+### Bug Fixes
+
+* deadline do episodio nao pula borda na janela (item 5) ([#676](https://github.com/Fabiuu/Omni-Day-Trade/issues/676)) ([c9412c7](https://github.com/Fabiuu/Omni-Day-Trade/commit/c9412c7375940cd6cbaab54ccc848a48a9ca2579))
+* relaunch pos-instalacao dispara a tarefa oficial OmniAppStart ([#678](https://github.com/Fabiuu/Omni-Day-Trade/issues/678)) ([0e2d9f0](https://github.com/Fabiuu/Omni-Day-Trade/commit/0e2d9f00686615c4e2e4cae04fc4efdfd77174ac))
+
 ## [1.3.4](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.3...v1.3.4) (2026-12-29)
 
 
