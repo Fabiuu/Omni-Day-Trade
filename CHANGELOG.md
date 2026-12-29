@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.3.4](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.3...v1.3.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* amostrador grava RAM e CPU por processo ([#671](https://github.com/Fabiuu/Omni-Day-Trade/issues/671)) ([0a6c3c6](https://github.com/Fabiuu/Omni-Day-Trade/commit/0a6c3c6ed4fe2126f0fe3c6f93b83189b592004e))
+* nightly aceita buraco de feriado de mercado fechado ([#675](https://github.com/Fabiuu/Omni-Day-Trade/issues/675)) ([dc42a5f](https://github.com/Fabiuu/Omni-Day-Trade/commit/dc42a5f843dadd6a932c79226460e62b0e962843))
+* registra borda pendente na espera e fecha grades puladas (item 5) ([#677](https://github.com/Fabiuu/Omni-Day-Trade/issues/677)) ([b18f9c7](https://github.com/Fabiuu/Omni-Day-Trade/commit/b18f9c7ca9eddb74b650338f92a417a12bef242a))
+
 ## [1.3.3](https://github.com/Fabiuu/Omni-Day-Trade/compare/v1.3.2...v1.3.3) (2026-12-28)
 
 
