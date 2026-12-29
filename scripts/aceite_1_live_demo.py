@@ -3359,7 +3359,8 @@ def _diag_sano(d):
 _CT_SOMBRA_FALHAS = {'n': 0}
 _FASES_LOG_FALHAS = {'n': 0}
 _RESUMO_ESTADO = {}
-_RESUMO_CTL = {'pend': None, 'falhas': 0, 'root': None, 'recuperado': False}
+_RESUMO_CTL = {'pend': None, 'falhas': 0, 'root': None, 'recuperado': False,
+               'aberta': False}
 _RESUMO_ORFAO = 'resumo_pendente.json'
 _FILA_ESTADO = {'chave': None, 'ult': None, 'suprimidas': 0}
 FILA_HEARTBEAT_S = 60.0
@@ -3439,10 +3440,15 @@ def _resumo_recupera(root, log):
 
 
 def _resumo_fecha_parada(log, desfecho):
-    """Parada/HALT/erro: fecha a borda pendente sem abrir janela nova."""
+    """Parada/HALT/erro: fecha a borda pendente sem abrir janela nova.
+    Item 5: borda registrada mas cuja janela nunca abriu (ex.: fim do
+    episodio do runner durante a espera) fecha como 'saida_antecipada',
+    nunca com o desfecho da borda anterior."""
     pend = _RESUMO_CTL['pend']
     if pend is None:
         return False
+    if not _RESUMO_CTL.get('aberta'):
+        desfecho = 'saida_antecipada'
     try:
         _resumo_emite(log, pend, desfecho)
         return True
@@ -3458,12 +3464,44 @@ def _resumo_emite(log, entry_s, desfecho, traded=False, pipe_cancelado=False,
     uma vez por borda pendente; saidas antecipadas sao fechadas na abertura
     da janela seguinte com desfecho 'saida_antecipada'."""
     _RESUMO_CTL['pend'] = None
+    _RESUMO_CTL['aberta'] = False
     _resumo_limpa()
     log(symbol=None, approved=False, gate_reason='resumo_ciclo',
         cycle_id=None, entry_s=entry_s, pares=dict(_RESUMO_ESTADO),
         traded=bool(traded), desfecho=str(desfecho),
         pipe_cancelado=bool(pipe_cancelado),
         fallback_tentado=bool(fallback_tentado))
+
+
+def _resumo_registra_borda(root, log, entry_s, aberta=False):
+    """Item 5: registra a proxima borda como pendente ANTES da espera
+    (e persiste o orfao em disco), nao so na abertura da janela.
+    Antes, se o episodio do runner terminava durante a espera (deadline
+    do episodio caindo entre o fim da borda anterior e a abertura da
+    janela seguinte) ou algo bloqueava o topo do loop alem da borda, a
+    borda sumia sem resumo: o episodio seguinte ja computava a grade
+    seguinte e nao havia pendencia nem orfao para recuperar.
+    Watchdog: se entry_s saltou grades alem da pendente, cada grade
+    pulada fecha com resumo 'saida_antecipada' (registro garantido,
+    sem ordem). Idempotente para a mesma borda (espera fatiada)."""
+    _resumo_recupera(root, log)
+    pend = _RESUMO_CTL['pend']
+    if pend is not None and pend < entry_s:
+        _passo = DURATION_S if DURATION_S > 0 else 900
+        _grade = pend
+        while _grade < entry_s:
+            _resumo_emite(log, _grade, 'saida_antecipada')
+            _RESUMO_ESTADO.clear()
+            _grade += _passo
+        pend = None
+    if pend is None:
+        _RESUMO_ESTADO.clear()
+        _RESUMO_CTL['pend'] = entry_s
+        _RESUMO_CTL['aberta'] = bool(aberta)
+        _resumo_persiste(entry_s)
+    elif aberta:
+        _RESUMO_CTL['aberta'] = True
+    return _RESUMO_CTL['pend']
 
 
 def _candle_ticks_sombra_log(feed, symbol, fecha_alvo, anchor_candle,
@@ -19420,6 +19458,12 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                 # repete o skip a cada ~10s no mesmo ciclo.
                 while entry_s in _entries_puladas:
                     entry_s += DURATION_S
+                # Item 5: pendencia registrada ja na espera - fim de
+                # episodio/bloqueio antes da janela nao apaga a borda
+                # (fecha saida_antecipada no finally, no boot seguinte
+                # via orfao, ou aqui se a grade saltar).
+                if os.environ.get('ODT_RESUMO_FINAL') == '1':
+                    _resumo_registra_borda(work_root, log_cycle, entry_s)
                 ciclo_t0 = monotonic()
                 _marca_ciclo.clear()
                 _prep_marks = {}
@@ -19455,18 +19499,11 @@ async def run(*, session_factory, llm_factory, calendar_factory, sleep, argv,
                     _loop_close_t0 = ciclo_t0
                 _feed_pub(phase='window_open', entry_s=entry_s)
                 if os.environ.get('ODT_RESUMO_FINAL') == '1':
-                    _resumo_recupera(work_root, log_cycle)
-                    if _RESUMO_CTL['pend'] is None:
-                        _RESUMO_ESTADO.clear()
-                        _RESUMO_CTL['pend'] = entry_s
-                        _resumo_persiste(entry_s)
-                    elif _RESUMO_CTL['pend'] != entry_s:
-                        # borda anterior saiu cedo sem resumo: fecha agora
-                        _resumo_emite(log_cycle, _RESUMO_CTL['pend'],
-                                      'saida_antecipada')
-                        _RESUMO_ESTADO.clear()
-                        _RESUMO_CTL['pend'] = entry_s
-                        _resumo_persiste(entry_s)
+                    # Item 5: janela aberta marca a pendencia (ja
+                    # registrada na espera) como aberta; grade saltada
+                    # fecha saida_antecipada dentro do helper.
+                    _resumo_registra_borda(work_root, log_cycle, entry_s,
+                                           aberta=True)
                 traded = False
                 feed_down = 0
                 if _demo96_paralelo:

@@ -371,3 +371,28 @@ async def test_coleta_isola_so_lacuna_e_falha_real_aborta(tmp_path,
     assert incompletos[0]['par'] == 'frxAUDCHF'
     with pytest.raises(OSError, match='sem rota'):
         await bt15._coleta(['frxGBPUSD'], str(tmp_path))
+
+
+@pytest.mark.asyncio
+async def test_coleta_atravessa_natal_sem_incompleto_nem_vela_inventada(
+        tmp_path, monkeypatch):
+    # Buraco de Natal no formato do calendario (vespera 22:00 GMT ->
+    # segunda 00:00 GMT) e esperado: o par coleta inteiro, nao entra
+    # em pares_incompletos e nenhuma vela e inventada no buraco.
+    import datetime
+    ultimo = int(datetime.datetime(2026, 12, 24, 22, 0,
+                                   tzinfo=datetime.timezone.utc).timestamp())
+    proximo = int(datetime.datetime(2026, 12, 28, 0, 0,
+                                    tzinfo=datetime.timezone.utc).timestamp())
+    pagina = _pagina(ultimo - 299 * 900, 300) + _pagina(proximo, 10)
+    conectar, _estado = _conectar([pagina])
+    monkeypatch.setattr(bt15, 'DIAS_COLETA', 1)
+    monkeypatch.setattr(dl, 'ESPACO_ENTRE_PARES_S', 0)
+    coletados, incompletos = await bt15._coleta(
+        ['frxEURUSD'], str(tmp_path), conectar=conectar)
+    assert coletados == ['frxEURUSD']
+    assert incompletos == []
+    rows = dl.carrega_candles(str(tmp_path), 'frxEURUSD')
+    assert [r[0] for r in rows] == [r['epoch'] for r in pagina[:-1]]
+    assert ultimo in [r[0] for r in rows]
+    assert proximo in [r[0] for r in rows]
