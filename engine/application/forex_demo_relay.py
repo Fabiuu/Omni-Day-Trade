@@ -387,12 +387,36 @@ def executar_comando(work_root, kind, payload=None, *, pin_loader=None):
     raise ValueError('comando desconhecido')
 
 
-def _ler_jsonl(root, nome, max_linhas):
+def _ler_jsonl(root, nome, max_linhas, _chunk_bytes=262144):
+    """Ultimas max_linhas linhas lendo so a cauda do arquivo.
+
+    Item 31 (CPU do painel): o cycle-log cresce sem teto e o status
+    e consultado em polling; ler o arquivo inteiro a cada chamada
+    custava dezenas de MB de leitura e split por poll. A leitura
+    comeca pela cauda e dobra o bloco ate reunir linhas bastantes
+    ou chegar ao inicio; a primeira linha parcial do bloco e
+    descartada. Arquivo ausente/ilegivel = [] (legado).
+    """
+    if not isinstance(max_linhas, int) or max_linhas <= 0:
+        return []
     try:
-        return (Path(root) / nome).read_text(
-            encoding='utf-8', errors='replace').splitlines()[-max_linhas:]
+        with open(Path(root) / nome, 'rb') as fh:
+            fh.seek(0, 2)
+            tamanho = fh.tell()
+            bloco = max(1, int(_chunk_bytes))
+            while True:
+                inicio = max(0, tamanho - bloco)
+                fh.seek(inicio)
+                dados = fh.read()
+                if inicio == 0 or dados.count(b'\n') > max_linhas:
+                    break
+                bloco *= 2
     except OSError:
         return []
+    linhas = dados.decode('utf-8', errors='replace').splitlines()
+    if inicio > 0 and linhas:
+        linhas = linhas[1:]
+    return linhas[-max_linhas:]
 
 
 def _valida_decisao(d):
