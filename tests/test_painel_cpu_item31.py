@@ -95,3 +95,16 @@ def test_cache_export_votos_e_tail_invalidam(tmp_path):
     with open(tmp_path / 'cycle-log.jsonl', 'a', encoding='utf-8') as fh:
         fh.write(json.dumps({'symbol': 'frxGBPUSD'}) + '\n')
     assert len(_tail_linhas(tmp_path / 'cycle-log.jsonl')) == 2
+
+
+def test_cache_nao_confunde_rewrite_com_append(tmp_path):
+    linha = {'symbol': 'frxEURUSD', 'ts_epoch': 1700000000,
+             'approved': False, 'gate_reason': 'sem_quorum',
+             'quorum_dir': 3,
+             'votes': {'a1': {'action': 'CALL', 'confidence': 0.6}}}
+    _escreve(tmp_path, 'cycle-log.jsonl', [json.dumps(linha)])
+    assert montar_status(tmp_path)['agentes_quorum_dir'] == 3
+    # Rewrite maior no mesmo arquivo nao e append: relitura completa.
+    linha2 = dict(linha, quorum_dir=5, pad='w' * 500)
+    _escreve(tmp_path, 'cycle-log.jsonl', [json.dumps(linha2)])
+    assert montar_status(tmp_path)['agentes_quorum_dir'] == 5

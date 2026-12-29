@@ -469,17 +469,24 @@ def _cauda_parseada(root, nome, max_linhas):
     if ant is not None:
         offset = ant[1]
         if offset <= tamanho <= offset + 8 * 1024 * 1024:
+            # Continuidade provada por hash dos ultimos bytes antes
+            # do offset: rewrite no mesmo inode (truncate+escreve)
+            # nao passa por append.
+            ini = max(0, offset - 4096)
             try:
                 with open(path, 'rb') as fh:
-                    fh.seek(offset)
-                    dados = fh.read()
+                    fh.seek(ini)
+                    bruto = fh.read()
             except OSError:
-                dados = None
-            if dados is not None and len(dados) == tamanho - offset:
+                bruto = None
+            if bruto is not None and len(bruto) == tamanho - ini and \
+                    hashlib.sha256(bruto[:offset - ini]).digest() == ant[4]:
+                dados = bruto[offset - ini:]
                 corte = dados.rfind(b'\n')
                 if corte < 0:
                     # So linha parcial nova: nada completo ainda.
-                    _CACHE_CAUDA[chave] = (sig, offset, ant[2], ant[3])
+                    _CACHE_CAUDA[chave] = (sig, offset, ant[2], ant[3],
+                                           ant[4])
                     return ant[2], ant[3]
                 novas = dados[:corte].decode(
                     'utf-8', errors='replace').splitlines()
@@ -488,8 +495,11 @@ def _cauda_parseada(root, nome, max_linhas):
                 novo_offset = offset + corte + 1
                 if _assinatura(path) == sig:
                     _CACHE_CAUDA.clear()
-                    _CACHE_CAUDA[chave] = (sig, novo_offset, linhas,
-                                           objetos)
+                    _CACHE_CAUDA[chave] = (
+                        sig, novo_offset, linhas, objetos,
+                        hashlib.sha256(
+                            bruto[max(0, novo_offset - 4096) - ini:
+                                  novo_offset - ini]).digest())
                 return linhas, objetos
     linhas = _ler_jsonl(root, nome, max_linhas)
     # Offset incremental: fim da ultima linha completa do arquivo.
@@ -509,8 +519,15 @@ def _cauda_parseada(root, nome, max_linhas):
         offset = tamanho
     objetos = _parseia_linhas(linhas)
     if _assinatura(path) == sig:
+        try:
+            with open(path, 'rb') as fh:
+                fh.seek(max(0, offset - 4096))
+                prefixo = fh.read(offset - max(0, offset - 4096))
+        except OSError:
+            prefixo = b''
         _CACHE_CAUDA.clear()
-        _CACHE_CAUDA[chave] = (sig, offset, linhas, objetos)
+        _CACHE_CAUDA[chave] = (sig, offset, linhas, objetos,
+                               hashlib.sha256(prefixo).digest())
     return linhas, objetos
 
 

@@ -14,6 +14,7 @@ Regras duras (contrato): NADA de votos sintetizados - agente sem
 registro na linha aparece 'unavailable'; shadow/hipotetico NUNCA vira
 BUY; falha de leitura = indisponivel honesto, nunca inventa dado.
 """
+import hashlib
 import json
 import math
 import sqlite3
@@ -69,16 +70,19 @@ def _tail_linhas(path):
     # Incremental: append le e parseia so os bytes novos, aparando a
     # janela para os ultimos _TAIL_BYTES (mesma semantica da cauda).
     if ant is not None and ant[1] <= tamanho <= ant[1] + 8 * 1024 * 1024:
+        ini = max(0, ant[1] - 4096)
         try:
             with open(p, 'rb') as fh:
-                fh.seek(ant[1])
-                dados = fh.read()
+                fh.seek(ini)
+                bruto = fh.read()
         except OSError:
-            dados = None
-        if dados is not None and len(dados) == tamanho - ant[1]:
+            bruto = None
+        if bruto is not None and len(bruto) == tamanho - ini and \
+                hashlib.sha256(bruto[:ant[1] - ini]).digest() == ant[3]:
+            dados = bruto[ant[1] - ini:]
             corte = dados.rfind(b'\n')
             if corte < 0:
-                _CACHE_TAIL[str(p)] = (sig, ant[1], ant[2])
+                _CACHE_TAIL[str(p)] = (sig, ant[1], ant[2], ant[3])
                 return [obj for obj, _n in ant[2]]
             itens = list(ant[2])
             for raw in dados[:corte].split(b'\n'):
@@ -95,7 +99,12 @@ def _tail_linhas(path):
                 total -= itens.pop(0)[1]
             if _assinatura(p) == sig:
                 _CACHE_TAIL.clear()
-                _CACHE_TAIL[str(p)] = (sig, ant[1] + corte + 1, itens)
+                novo = ant[1] + corte + 1
+                _CACHE_TAIL[str(p)] = (
+                    sig, novo, itens,
+                    hashlib.sha256(
+                        bruto[max(0, novo - 4096) - ini:
+                              novo - ini]).digest())
             return [obj for obj, _n in itens]
     with open(p, 'rb') as fh:
         fh.seek(0, 2)
@@ -116,8 +125,15 @@ def _tail_linhas(path):
     offset = (max(0, size - _TAIL_BYTES) + corte + 1
               if corte >= 0 else size)
     if _assinatura(p) == sig:
+        try:
+            with open(p, 'rb') as fh:
+                fh.seek(max(0, offset - 4096))
+                prefixo = fh.read(offset - max(0, offset - 4096))
+        except OSError:
+            prefixo = b''
         _CACHE_TAIL.clear()
-        _CACHE_TAIL[str(p)] = (sig, offset, itens)
+        _CACHE_TAIL[str(p)] = (sig, offset, itens,
+                               hashlib.sha256(prefixo).digest())
     return [obj for obj, _n in itens]
 
 
